@@ -33,9 +33,9 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
     const perFile: Array<[string, number]> = [
       ['finance-intercompany-pairs.ts', 1], ['accounting-profiles.ts', 1], ['supplier-payment-corrections.ts', 1],
       ['finance-asset-policies.ts', 0], ['finance-group-ownership.ts', 1], ['finance-due-drafts.ts', 2],
-      ['finance-assets.ts', 2], ['finance-books.ts', 1], ['finance-business-contracts.ts', 0],
-      ['finance-book-adjustments.ts', 1], ['finance-instruments.ts', 2], ['finance-bank-automation.ts', 1],
-      ['finance-collections.ts', 0], ['refund-bank-evidence.ts', 1],
+      ['finance-assets.ts', 0], ['finance-books.ts', 1], ['finance-business-contracts.ts', 0],
+      ['finance-book-adjustments.ts', 1], ['finance-instruments.ts', 0], ['finance-bank-automation.ts', 1],
+      ['finance-collections.ts', 0], ['refund-bank-evidence.ts', 0],
       ['finance-thai-documents.ts', 1], ['document-posting-preview.ts', 1], ['workflow-document-sources.ts', 1],
     ];
     let total = 0;
@@ -45,7 +45,7 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
       if (expected > 0) expect(src).toContain("from './finance-read-tail-r49-sql'");
       total += expected;
     }
-    expect(total).toBe(17); // the retired business-contract and asset-policy sites plus the remaining scout/dynamic/reversed-order sites
+    expect(total).toBe(12); // the retired business-contract, asset-policy, refund-bank and point-read sites plus the remaining scout/dynamic/reversed-order sites
     const nativeRecordFacts = read('records-record-details-owned-facts.ts');
     expect(nativeRecordFacts).not.toContain('tableByIdSql(');
     expect(nativeRecordFacts).not.toContain("from './finance-read-tail-r49-sql'");
@@ -137,7 +137,7 @@ describe('Finance read-tail r49 protected families and retirement', () => {
     walk(srcRoot);
     // 25 table-by-id + 7 journal guards + 4 consolidation SELECTs collapse into
     // four r49 helpers (-32: 1844 -> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1324);
+    expect(total).toBe(1322);
     expect(total).toBeLessThan(1812);
   });
 });

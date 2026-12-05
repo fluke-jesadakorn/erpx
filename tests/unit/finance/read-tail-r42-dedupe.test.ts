@@ -101,7 +101,8 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     expect(chartPointSql('')).toBe(CHART_POINT);
     expect(chartPointSql(" AND status='active'")).toBe(`${CHART_POINT} AND status='active'`);
     expect(count(read('finance-business-contracts.ts'), 'chartPointSql(')).toBe(0);
-    expect(count(read('finance-instruments.ts'), 'chartPointSql(')).toBe(1);
+    expect(count(read('finance-instruments.ts'), 'chartPointSql(')).toBe(0);
+    expect(read('finance-instruments.ts')).toContain('FINANCE_RD_INSTRUMENT_CHART_POINT');
 
     expect(bankImportMarkerExistsSql("result_json::jsonb->'marker'->>'instructionId'")).toBe(`${BANK_MARKER}result_json::jsonb->'marker'->>'instructionId'=?`);
     expect(bankImportMarkerExistsSql("result_json::jsonb->>'refundInstructionId'")).toBe(`${BANK_MARKER}result_json::jsonb->>'refundInstructionId'=?`);
@@ -121,7 +122,7 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     expect(read('pos-core-facts.ts')).toContain('FOR SHARE');
     expect(read('commerce-facts.ts')).toContain('FOR UPDATE');
     expect(read('finance-tax-register.ts')).toContain('SELECT');
-    expect(read('finance.ts')).toContain('assertion(write, id, "credited-payment-source"');
+    expect(read('finance.ts')).toContain("nativeFinanceGuard('finance_guard_payment_credited_source', id, 'credited-payment-source'");
     expect(readRepo('modules/collaboration/server/src/adapters/native-finance-billing-corrections.ts')).toContain('Native-owned finance billing correction statements.');
     expect(read('finance-read-tail-r15-sql.ts')).toContain('CHART_BASE_CURRENCY_BY_ID_SQL');
     expect(read('finance-read-tail-r32-sql.ts')).toContain('ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL');

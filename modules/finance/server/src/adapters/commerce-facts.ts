@@ -1,7 +1,6 @@
 import { ACTIVE_ACCOUNT_CATEGORY_PROBE_SQL } from './finance-read-tail-r40-sql';
 import { finPeriodIdByCompanySql, finPartiesAllByCompanySql } from './finance-read-tail-r57-sql';
 import { paymentSlipChecksumGuardSql } from './finance-read-tail-r50-sql';
-import { accountChartGuardSql } from './finance-read-tail-r46-sql';
 import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import {commerceExpensePaymentEffects} from "@erpx/people-payroll-server/public/commerce-expense-payment-effects";
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
@@ -11,7 +10,7 @@ import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {Row} from "@erpx/commerce-server/public/commerce-contracts";
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_COMMERCE_JOURNAL_LINES,FINANCE_RD_COMMERCE_JOURNAL_LINE_NET,FINANCE_RD_COMMERCE_SUPPLIER_INSTRUCTION,FINANCE_RD_COMMERCE_INVOICE_ROW,FINANCE_RD_COMMERCE_JOURNAL_POSTED,FINANCE_RD_COMMERCE_BANK_ACCOUNT,FINANCE_RD_FIN5_CHART_CURRENCY,FINANCE_GUARD_SUPPLIER_RESERVATION,FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN,FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX,FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING,FINANCE_GUARD_COMMERCE_PARTY_ACTIVE_CURRENCY,FINANCE_GUARD_COMMERCE_PARTY_VERSION} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_COMMERCE_JOURNAL_LINES,FINANCE_RD_COMMERCE_JOURNAL_LINE_NET,FINANCE_RD_COMMERCE_SUPPLIER_INSTRUCTION,FINANCE_RD_COMMERCE_INVOICE_ROW,FINANCE_RD_COMMERCE_JOURNAL_POSTED,FINANCE_RD_COMMERCE_BANK_ACCOUNT,FINANCE_RD_FIN5_CHART_CURRENCY,FINANCE_GUARD_SUPPLIER_RESERVATION,FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN,FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX,FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING,FINANCE_GUARD_COMMERCE_PARTY_ACTIVE_CURRENCY,FINANCE_GUARD_COMMERCE_PARTY_VERSION,FINANCE_GUARD_COMMERCE_ACCOUNT_CHART_ACTIVE,FINANCE_GUARD_COMMERCE_BANK_CHART_ACTIVE} from './native-finance-read';
 export function CommerceFinanceFacts(db:SqlDatabase){return {
 invoiceVersion:(key:string,label:string,values:(string|number)[],states:string[])=>assertion(db,key,label,`EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND version=? AND status IN (${states.map(()=>"?").join(",")}))`,values),
 readFinancePeriods1:(facts:{companyId:string;date:string;date2:string;fact3:string | null;fact4:string | null;})=>db.prepare(finPeriodIdByCompanySql(" AND start_date<=? AND end_date>=? AND state='open' AND (?::text IS NULL OR id=?)")).bind(facts.companyId,facts.date,facts.date2,facts.fact3,facts.fact4).all<Row>(),
@@ -56,10 +55,10 @@ guardRule20:(facts:{key:string;guardId:string;values:(string | number | null)[];
           )
         )`,facts.values),
 guardRule21:(facts:{key:string;guardId:string;values:string[];})=>assertion(db,facts.key,facts.guardId,OPEN_PERIOD_GUARD_SQL,facts.values),
-guardRule22:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>assertion(db,facts.key,facts.guardId,accountChartGuardSql(" AND status='active'"),facts.values),
+guardRule22:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>nativeFinanceGuard(FINANCE_GUARD_COMMERCE_ACCOUNT_CHART_ACTIVE,facts.key,facts.guardId,facts.values),
 guardRule31:(facts:{key:string;guardId:string;values:string[];})=>assertion(db,facts.key,facts.guardId,paymentSlipChecksumGuardSql(filesSnapshotSources().commerce_facts_attachments_used_join,filesSnapshotSources().commerce_facts_attachments_proposed_join),facts.values),
 guardRule33:(facts:{key:string;guardId:string;values:(string | null)[];})=>assertion(db,facts.key,facts.guardId,paymentSlipChecksumGuardSql(filesSnapshotSources().commerce_facts_attachments_used_join,filesSnapshotSources().commerce_facts_attachments_proposed_join),facts.values),
-guardRule34:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>assertion(db,facts.key,facts.guardId,accountChartGuardSql(" AND currency=? AND category='asset' AND control_kind='bank' AND status='active'"),facts.values),
+guardRule34:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>nativeFinanceGuard(FINANCE_GUARD_COMMERCE_BANK_CHART_ACTIVE,facts.key,facts.guardId,facts.values),
 guardRule35:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>nativeFinanceGuard(FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX,facts.key,facts.guardId,facts.values),
 guardRule36:(facts:{key:string;guardId:string;values:string[];})=>nativeFinanceGuard(FINANCE_GUARD_SUPPLIER_RESERVATION,facts.key,facts.guardId,facts.values),
 guardRule37:(facts:{key:string;guardId:string;values:(string | number)[];})=>nativeFinanceGuard(FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING,facts.key,facts.guardId,facts.values),

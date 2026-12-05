@@ -1,13 +1,11 @@
-import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { activeAccountListSql } from './finance-read-tail-r51-sql';
 import { accrualRunRowsSql, accrualScheduleRowsSql } from './finance-read-tail-r42-sql';
-import { ACCRUAL_SCHEDULE_POINT_SQL } from './finance-read-tail-r38-sql';
 import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import { ACTIVE_ACCOUNT_CHART_ID_SQL } from './finance-read-tail-r34-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceAccruals } from '@erpx/collaboration-server/public/native/native-finance-accruals';
-import {nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_ACCRUAL_EXISTING_RUN,FINANCE_RD_ACCRUAL_RUN_ROW,FINANCE_GUARD_ACCRUAL_RUN_PREPARED,FINANCE_GUARD_ACCRUAL_PERIOD_OPEN} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_ACCRUAL_EXISTING_RUN,FINANCE_RD_ACCRUAL_RUN_ROW,FINANCE_RD_ACCRUAL_SCHEDULE_POINT,FINANCE_GUARD_ACCRUAL_RUN_PREPARED,FINANCE_GUARD_ACCRUAL_PERIOD_OPEN,FINANCE_GUARD_ACCRUAL_SCHEDULE_VERSION} from './native-finance-read';
 import { createAccruals } from '@erpx/finance-server/application/accruals';
 import { accrualScheduleSchema, accrualScheduleDecisionSchema, accrualRunPostSchema, type AccrualRow } from '@erpx/finance-server/domain/accruals';
 import "server-only";
@@ -43,13 +41,13 @@ function accrualService(provided?:SqlDatabase) {
             const { actor, key, input, id, result, total, now, count } = facts;
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, "finance.accrual.create", input, id, 1, result, 'collab_accrual_schedule', [id, actor.companyId, input.description, input.debitAccountId, input.creditAccountId, input.currency, total, input.startDate, input.endDate, input.startDate, input.frequency, actor.userId, now, now, `accrual-event-${key}`, id, actor.companyId, "created", actor.userId, "Schedule prepared for independent approval", JSON.stringify({ totalMinor: total, periodCount: count, frequency: input.frequency }), now]);
-        }, scheduleDecisionRow: async (facts) => { const { scheduleId, actor } = facts; const write = await db(actor); return write.prepare(ACCRUAL_SCHEDULE_POINT_SQL).bind(scheduleId, actor.companyId).first<Record<string, string | number | null>>(); }, commitDecideAccrualSchedule: async (facts) => {
+        }, scheduleDecisionRow: async (facts) => { const { scheduleId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<Record<string, string | number | null>>(FINANCE_RD_ACCRUAL_SCHEDULE_POINT,[scheduleId, actor.companyId], write); }, commitDecideAccrualSchedule: async (facts) => {
             const { actor, key, action, input, scheduleId, version, status, row, now } = facts;
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, `finance.accrual.${action}`, input, scheduleId, version, { id: scheduleId, status, version }, 'collab_accrual_schedule_decision', [status, status, actor.userId, now, scheduleId, `accrual-event-${key}`, scheduleId, actor.companyId, action === "approve" ? "approved" : "cancelled", actor.userId, version, input.reason, JSON.stringify({ status }), now], [
-                assertion(write, key, "schedule-version", versionStatusGuardSql('finance_accrual_schedules', '?', ''), [scheduleId, actor.companyId, input.expectedVersion, row.status]),
+                nativeFinanceGuard(FINANCE_GUARD_ACCRUAL_SCHEDULE_VERSION, key, "schedule-version", [scheduleId, actor.companyId, input.expectedVersion, row.status]),
             ]);
-        }, schedule: async (facts) => { const { scheduleId, actor } = facts; const write = await db(actor); return write.prepare(ACCRUAL_SCHEDULE_POINT_SQL).bind(scheduleId, actor.companyId).first<Record<string, string | number | null>>(); }, openPeriod: async (facts) => { const { actor, periodStart, periodEndValue } = facts; const write = await db(actor); return write.prepare(OPEN_PERIOD_IDS_SQL).bind(actor.companyId, periodStart, periodEndValue).first<{
+        }, schedule: async (facts) => { const { scheduleId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<Record<string, string | number | null>>(FINANCE_RD_ACCRUAL_SCHEDULE_POINT,[scheduleId, actor.companyId], write); }, openPeriod: async (facts) => { const { actor, periodStart, periodEndValue } = facts; const write = await db(actor); return write.prepare(OPEN_PERIOD_IDS_SQL).bind(actor.companyId, periodStart, periodEndValue).first<{
             id: string;
         }>(); }, existingRun: async (facts) => { const { scheduleId, periodStart, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<AccrualRow>(FINANCE_RD_ACCRUAL_EXISTING_RUN,[scheduleId, periodStart], write); }, chart: async (facts) => { const { schedule, actor } = facts; const write = await db(actor); return write.prepare(ACTIVE_ACCOUNT_CHART_ID_SQL).bind(schedule.debit_account_id, actor.companyId).first<{
             chart_id: string;

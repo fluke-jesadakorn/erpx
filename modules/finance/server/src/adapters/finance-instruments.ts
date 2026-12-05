@@ -1,6 +1,5 @@
 import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
-import { tableByIdSql } from './finance-read-tail-r49-sql';
-import { chartPointSql, financeReferenceListSql } from './finance-read-tail-r42-sql';
+import { financeReferenceListSql } from './finance-read-tail-r42-sql';
 import { bankTxnGuardSql } from './finance-read-tail-r48-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { APPROVED_SECONDARY_CHART_RULE_SQL } from './finance-read-tail-r15-sql';
@@ -26,7 +25,7 @@ import { prepareOwnedJournalReversal } from "@erpx/finance-server/public/finance
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,FINANCE_RD_INSTRUMENT_HISTORY,FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,FINANCE_RD_INSTRUMENT_HISTORY,FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION,FINANCE_RD_INSTRUMENT_EDITION_ROW,FINANCE_RD_INSTRUMENT_RUN_ROW,FINANCE_RD_INSTRUMENT_CHART_POINT} from './native-finance-read';
 import {createFinanceInstruments,type InstrumentRepository} from '@erpx/finance-server/application/instruments';
 import type {InstrumentRow as Row,instrumentEditionSchema} from '@erpx/finance-server/domain/instruments';
 import type {instrumentDecisionSchema,instrumentReversalSchema} from '@erpx/finance-server/domain/instrument-decisions';
@@ -34,18 +33,8 @@ import type {instrumentRunSchema} from '@erpx/finance-server/domain/due-inputs';
 export {instrumentEditionSchema} from '@erpx/finance-server/domain/instruments';
 export {instrumentDecisionSchema,instrumentReversalSchema} from '@erpx/finance-server/domain/instrument-decisions';
 export {instrumentRunSchema} from '@erpx/finance-server/domain/due-inputs';
-function nativeInstrumentRepository(db:SqlDatabase):InstrumentRepository{const journals=new Map<string,Awaited<ReturnType<typeof prepareJournal>>>(),reversals=new Map<string,Awaited<ReturnType<typeof prepareOwnedJournalReversal>>>();return {moneyScale:(companyId,currency)=>requireFinanceMoneyScale(db,companyId,currency),tool:companyId=>requireFinanceTool(db,companyId,'instruments'),replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),prepareJournal:async(actor,input,key,status)=>{const prepared=await prepareJournal(db,actor,input,key,status);const id=String(prepared.result.id);journals.set(id,prepared);return id},prepareReversal:async(actor,journalId,sourceType,id,input,key)=>{const prepared=await prepareOwnedJournalReversal(db,actor,journalId,sourceType,id,input,key);reversals.set(prepared.id,prepared);return prepared.id},edition:async(actor,id)=>db
-    .prepare(
-      tableByIdSql('finance_instrument_editions'),
-    )
-    .bind(id, actor.companyId)
-    .first<Row>(),
-chart:async(actor,chartId)=>db
-    .prepare(
-      chartPointSql(" AND status='active'"),
-    )
-    .bind(chartId, actor.companyId)
-    .first<Row>(),
+function nativeInstrumentRepository(db:SqlDatabase):InstrumentRepository{const journals=new Map<string,Awaited<ReturnType<typeof prepareJournal>>>(),reversals=new Map<string,Awaited<ReturnType<typeof prepareOwnedJournalReversal>>>();return {moneyScale:(companyId,currency)=>requireFinanceMoneyScale(db,companyId,currency),tool:companyId=>requireFinanceTool(db,companyId,'instruments'),replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),prepareJournal:async(actor,input,key,status)=>{const prepared=await prepareJournal(db,actor,input,key,status);const id=String(prepared.result.id);journals.set(id,prepared);return id},prepareReversal:async(actor,journalId,sourceType,id,input,key)=>{const prepared=await prepareOwnedJournalReversal(db,actor,journalId,sourceType,id,input,key);reversals.set(prepared.id,prepared);return prepared.id},edition:async(actor,id)=>nativeFinanceReadFirst<Row>(FINANCE_RD_INSTRUMENT_EDITION_ROW,[id,actor.companyId],db),
+chart:async(actor,chartId)=>nativeFinanceReadFirst<Row>(FINANCE_RD_INSTRUMENT_CHART_POINT,[chartId,actor.companyId],db),
 secondary:async(actor,chartId)=>db
       .prepare(
         APPROVED_SECONDARY_CHART_RULE_SQL,
@@ -105,12 +94,7 @@ decideEditionCommit:async(facts)=>{const {actor,id,input,key,op,e,journalId,stat
       steps,
     );},
 prepareRunCommit:async(facts)=>{const {actor,id,input,key,op,runId,e,now}=facts;return nativeFinanceCommit(db, actor, key, op, { id, input }, runId, 1, { id: runId, status: "draft", version: 1, result: e.result }, 'collab_instrument_run_insert', [runId, actor.companyId, id, input.kind, e.ordinal, JSON.stringify(input), JSON.stringify(e.result), e.hash, input.bankTransactionId, actor.userId, input.reason, now, now]);},
-run:async(actor,id)=>db
-    .prepare(
-      tableByIdSql('finance_instrument_runs'),
-    )
-    .bind(id, actor.companyId)
-    .first<Row>(),
+run:async(actor,id)=>nativeFinanceReadFirst<Row>(FINANCE_RD_INSTRUMENT_RUN_ROW,[id,actor.companyId],db),
 decideRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,journalId,status,agreementStatus,agreementUpdatedAt,updatedAt}=facts;const journal=journalId?journals.get(journalId):null;    const steps = journal
       ? [
           ...journal.steps,

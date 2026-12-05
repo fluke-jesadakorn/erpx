@@ -1,7 +1,5 @@
 import { companyIdRowsSql } from './finance-read-tail-r56-sql';
-import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { financeReferenceListSql } from './finance-read-tail-r42-sql';
-import { tableByIdSql } from './finance-read-tail-r49-sql';
 import { ASSET_DEPRECIATIONS_SQL, ASSET_DRAFT_DISPOSAL_SQL } from './finance-read-tail-r39-sql';
 import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
 import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
@@ -9,7 +7,7 @@ import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/fin
 import { APPROVED_SECONDARY_CHART_RULE_SQL } from './finance-read-tail-r15-sql';
 import { DIMENSION_DEFINITIONS_SQL } from './finance-read-tail-r17-sql';
 import { nativeFinanceAssets } from '@erpx/collaboration-server/public/native/native-finance-assets';
-import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, nativeFinanceGuard, FINANCE_GUARD_ASSET_POLICY_ABSENT, FINANCE_GUARD_ASSET_DRAFT_DISPOSAL_ABSENT, FINANCE_RD_ASSET_ACCOUNT_ROWS, FINANCE_RD_ASSET_EVENT_LIST, FINANCE_RD_ASSET_DISPOSAL_LIST, FINANCE_RD_ASSET_REVIEWED_POLICY, FINANCE_RD_ASSET_DEPRECIATION_HISTORY, FINANCE_RD_ASSET_LATEST_DEPRECIATION, FINANCE_RD_ASSET_RETAINED_POLICY_HASH, FINANCE_RD_ASSET_DIMENSION_VALUES } from './native-finance-read';
+import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, nativeFinanceGuard, FINANCE_GUARD_ASSET_POLICY_ABSENT, FINANCE_GUARD_ASSET_DRAFT_DISPOSAL_ABSENT, FINANCE_GUARD_ASSET_VERSION, FINANCE_RD_ASSET_ROW, FINANCE_RD_ASSET_DISPOSAL_ROW, FINANCE_RD_ASSET_ACCOUNT_ROWS, FINANCE_RD_ASSET_EVENT_LIST, FINANCE_RD_ASSET_DISPOSAL_LIST, FINANCE_RD_ASSET_REVIEWED_POLICY, FINANCE_RD_ASSET_DEPRECIATION_HISTORY, FINANCE_RD_ASSET_LATEST_DEPRECIATION, FINANCE_RD_ASSET_RETAINED_POLICY_HASH, FINANCE_RD_ASSET_DIMENSION_VALUES } from './native-finance-read';
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { z } from "zod";
@@ -30,7 +28,7 @@ export { assetSchema, assetEditSchema, assetActivationSchema, assetDepreciationS
 function assetGuards(write: SqlDatabase, actor: WorkContext, id: string, asset: Asset) {
     return [
         write.prepare("SELECT id FROM finance_assets WHERE id=? AND company_id=? FOR UPDATE").bind(asset.id, actor.companyId),
-        assertion(write, id, "asset-version", versionStatusGuardSql('finance_assets', '?', ''), [asset.id, actor.companyId, asset.version, asset.status]),
+        nativeFinanceGuard(FINANCE_GUARD_ASSET_VERSION, id, "asset-version", [asset.id, actor.companyId, asset.version, asset.status]),
     ];
 }
 async function event(write: SqlDatabase, actor: WorkContext, key: string, assetId: string, assetVersion: number, type: string, payload: unknown, createdAt: number) {
@@ -57,7 +55,7 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
         finally {
             owned = undefined;
         } }), replay: async (actor, key, op, id, input) => replayCommand(await database(actor), actor, key, op, id, input),
-        asset: async (actor, id) => (await database(actor)).prepare(tableByIdSql('finance_assets')).bind(id, actor.companyId).first<Asset>(),
+        asset: async (actor, id) => nativeFinanceReadFirst<Asset>(FINANCE_RD_ASSET_ROW,[id, actor.companyId],await database(actor)),
         accountRows: async (actor, ids) => (await nativeFinanceReadAll<{ id: string; chart_id: string; category: string }>(FINANCE_RD_ASSET_ACCOUNT_ROWS, [actor.companyId, ids.cost, ids.accumulated ?? null, ids.expense ?? null], await database(actor))).results,
         secondaryChart: async (actor, chart) => !!await (await database(actor)).prepare(APPROVED_SECONDARY_CHART_RULE_SQL).bind(actor.companyId, chart).first(),
         events: async (actor, id) => (await nativeFinanceReadAll<AssetRow>(FINANCE_RD_ASSET_EVENT_LIST, [id], await database(actor))).results,
@@ -73,7 +71,7 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
             id: string;
             category: string;
         }>()).results,
-        disposal: async (actor, id) => (await database(actor)).prepare(tableByIdSql('finance_asset_disposals')).bind(id, actor.companyId).first<Disposal>(),
+        disposal: async (actor, id) => nativeFinanceReadFirst<Disposal>(FINANCE_RD_ASSET_DISPOSAL_ROW,[id, actor.companyId],await database(actor)),
         retainedPolicyHash: async (actor, id) => await nativeFinanceReadScalarFirst<string | null>(FINANCE_RD_ASSET_RETAINED_POLICY_HASH, [id], await database(actor), 'policy_source_hash') ?? null,
         preparePolicyDisposal: async (actor, assetId, input, key, status) => { const plan = await (await import("@erpx/finance-server/public/finance-asset-policies")).prepareAssetPolicyDisposal(await database(actor), actor, assetId, input, key, status); policies.set(input.id, plan); return { hash: plan.hash, dimensions: plan.dimensions, journalIds: plan.journalIds }; },
         prepareJournal: async (actor, input, key) => { const plan = await prepareJournal(await database(actor), actor, input, key, "posted"); journals.set(plan.result.id, plan); return { result: { id: plan.result.id } }; },

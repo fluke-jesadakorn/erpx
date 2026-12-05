@@ -2,7 +2,7 @@ import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { idCompanyStatusVersionGuard, aggByCompany } from './finance-read-tail-r20-sql';
 import { TAX_SOURCE_APPROVED_INVOICE_SQL, TAX_SOURCE_APPROVED_COMMERCE_RETURN_SQL, TAX_SOURCE_APPROVED_BILLING_CREDIT_SQL } from './finance-read-tail-r24-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_TAX_PROFILE,FINANCE_RD_TAX_PACKAGE,FINANCE_RD_TAX_CORRECTION,FINANCE_RD_TAX_ENTRY,FINANCE_RD_TAX_PREVIOUS_ENTRY,FINANCE_RD_TAX_ORIGINAL_ENTRY,FINANCE_RD_TAX_PENDING_FAMILY,FINANCE_RD_TAX_PROFILES,FINANCE_RD_TAX_CHART,FINANCE_RD_TAX_CURRENT_ENTRY,FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,FINANCE_RD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_PARTY_VERSION,FINANCE_GUARD_TAX_PROFILE_STATUTORY,FINANCE_GUARD_TAX_CLOSE_PROFILE_ABSENT,FINANCE_GUARD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_FAMILY_CORRECTION_ABSENT,FINANCE_GUARD_TAX_PROFILE_APPROVED,FINANCE_GUARD_TAX_CALCULATION_PREPARED} from "./native-finance-read";
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_TAX_PROFILE,FINANCE_RD_TAX_PACKAGE,FINANCE_RD_TAX_CORRECTION,FINANCE_RD_TAX_ENTRY,FINANCE_RD_TAX_PREVIOUS_ENTRY,FINANCE_RD_TAX_ORIGINAL_ENTRY,FINANCE_RD_TAX_PENDING_FAMILY,FINANCE_RD_TAX_PROFILES,FINANCE_RD_TAX_CHART,FINANCE_RD_TAX_CURRENT_ENTRY,FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,FINANCE_RD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_PARTY_VERSION,FINANCE_GUARD_TAX_PROFILE_STATUTORY,FINANCE_GUARD_TAX_CLOSE_PROFILE_ABSENT,FINANCE_GUARD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_FAMILY_CORRECTION_ABSENT,FINANCE_GUARD_TAX_PROFILE_APPROVED,FINANCE_GUARD_TAX_CALCULATION_PREPARED,FINANCE_GUARD_TAX_VAT_CORRECTION_VOLUME,FINANCE_GUARD_TAX_STATUTORY_PACKAGE_OPEN} from "./native-finance-read";
 import {FINANCE_RD_TAX_REGISTER_RECONCILIATION_ROWS,FINANCE_RD_TAX_REGISTER_MISSING_SOURCES,FINANCE_RD_TAX_REGISTER_REPLACEMENT_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CANDIDATES,FINANCE_RD_TAX_REGISTER_WORKSPACE_PACKAGES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS,FINANCE_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS,FINANCE_RD_TAX_REGISTER_ENTRY_HISTORY,FINANCE_RD_TAX_REGISTER_PACKAGE_EVENTS,FINANCE_RD_TAX_REGISTER_SOURCE_INVOICE,FINANCE_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT} from "./native-finance-read";
 import { nativeFinanceTaxRegister } from '@erpx/collaboration-server/public/native/native-finance-tax-register';
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
@@ -165,7 +165,7 @@ function vatService(provided?: SqlDatabase) {
             ], [
                 familyGuard(write, actor, key, familyId, json),
                 assertion(write, key, "vat-correction-current", versionStatusGuardSql('finance_current_tax_entries', "'approved'", ''), [entryId, actor.companyId, input.expectedEntryVersion]),
-                assertion(write, key, "vat-correction-volume", "(SELECT COUNT(*) FROM finance_vat_corrections WHERE company_id=? AND status='prepared')<100", [actor.companyId]),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_VAT_CORRECTION_VOLUME, key, "vat-correction-volume", [actor.companyId]),
                 ...members.flatMap((member, index) => sourceGuards(write, actor, key, member.facts.sourceType, member.current.source, `replacement-${index}-`)),
             ]);
         }, replacementEntries: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_REPLACEMENT_ENTRIES, [id], write)).results; }, commitReviewVatCorrection: async (facts) => {
@@ -227,7 +227,7 @@ function vatService(provided?: SqlDatabase) {
                 now, id,
                 crypto.randomUUID(), id, key, input.expectedVersion + 1, "supersede", actor.userId, JSON.stringify(input), now,
             ], [
-                assertion(write, key, "vat-package", "EXISTS(SELECT 1 FROM finance_statutory_packages WHERE id=? AND company_id=? AND version=? AND status IN ('prepared','approved_for_export','exported'))", [id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_STATUTORY_PACKAGE_OPEN, key, "vat-package", [id, actor.companyId, input.expectedVersion]),
             ]);
         }, profiles: async (facts) => { const { actor } = facts; return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_PROFILES,[actor.companyId],await db(actor))).results; }, chart: async (facts) => { const { chartId, actor } = facts; return nativeFinanceReadFirst<{ id: string }>(FINANCE_RD_TAX_CHART,[chartId, actor.companyId],await db(actor)); }, workspaceEntries: async (facts) => { const { actor, chartId, filingMonth } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_WORKSPACE_ENTRIES, [actor.companyId, chartId, filingMonth], write)).results; }, workspaceCandidates: async (facts) => {
             const { actor, chartId } = facts;

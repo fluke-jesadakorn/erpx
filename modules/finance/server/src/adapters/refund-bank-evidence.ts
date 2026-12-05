@@ -1,10 +1,7 @@
-import { tableByIdSql } from './finance-read-tail-r49-sql';
 import { bankImportMarkerExistsSql } from './finance-read-tail-r42-sql';
 import { commandReceiptReplayProbeSql } from './finance-read-tail-r40-sql';
-import { REFUND_INSTRUCTION_POINT_SQL } from './finance-read-tail-r38-sql';
 import 'server-only';
 import { APPROVED_SECONDARY_CHART_RULE_SQL } from './finance-read-tail-r15-sql';
-import { CHART_IMAGE_BY_COMPANY_SQL } from './finance-read-tail-r36-sql';
 import {createHash} from 'node:crypto';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
 import {financeCsvRows} from '@erpx/finance-ui/lib/finance-csv';
@@ -28,7 +25,7 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/adapters/finance
 import {csvCell,createRefundPolicy,type Row} from '@erpx/finance-server/domain/refunds';
 import {validateRefundBankEvidenceInput,type RefundBankEvidenceInput,type RefundBankEvidenceFacts} from '@erpx/finance-server/domain/refund-bank-evidence';
 import type {BankImportInput,FinanceBankPorts} from '@erpx/finance-server/application/bank';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_BANK_MAPPINGS,FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_BANK_MAPPINGS,FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,FINANCE_RD_REFUND_BANK_CHART_ROW} from './native-finance-read';
 
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new ApiError(409,'REFUND_BANK_EVIDENCE_SOURCE_CHANGED','The original refund instruction or its exact bank evidence changed. Review the original owner workflow.');
@@ -46,13 +43,13 @@ const businessInstruction=(i:Row)=>[i.id,i.obligation_id,i.company_id,i.amount_m
 const businessOwner=(o:Row)=>[o.id,o.company_id,o.branch_id,o.department_id,o.return_id,o.billing_correction_id,o.invoice_id,o.source_credit_journal_id,o.party_id,o.currency,o.chart_id,o.balance_account_id,o.amount_minor,o.base_amount_minor,o.created_by,o.created_at,o.approved_by,o.approved_at,o.beneficiary_name,o.beneficiary_account,o.approval_reason,o.direction];
 const csvHeaders=['instruction_id','source_return','direction','date','currency','amount','company_bank_account','counterparty','counterparty_account'];
 async function source(database:SqlDatabase,actor:WorkContext,id:string):Promise<Source>{
- const row=await database.prepare(REFUND_INSTRUCTION_POINT_SQL).bind(id,actor.companyId).first<Row>();
+ const row=await nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_INSTRUCTION_POINT,[id,actor.companyId],database);
  if(!row)throw new ApiError(404,'REFUND_INSTRUCTION_NOT_FOUND','The actual refund instruction is unavailable in this Company.');
  const owner=await database.prepare(`SELECT o.*,COALESCE(r.number,c.number) return_number FROM finance_refund_obligations o LEFT ${commerceSnapshotSources().refunds_commerce_returns_r_join} ON r.id=o.return_id AND r.company_id=o.company_id LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id WHERE o.id=? AND o.company_id=?`).bind(row.obligation_id,actor.companyId).first<Row>();
  if(!owner)throw new ApiError(404,'REFUND_NOT_FOUND','The original refund obligation is unavailable.');
  const [account,chart,receipt]=await Promise.all([
-  database.prepare(tableByIdSql('finance_accounts')).bind(row.cash_account_id,actor.companyId).first<Row>(),
-  database.prepare(CHART_IMAGE_BY_COMPANY_SQL).bind(owner.chart_id,actor.companyId).first<Row>(),
+  nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,[row.cash_account_id,actor.companyId],database),
+  nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_BANK_CHART_ROW,[owner.chart_id,actor.companyId],database),
   nativeFinanceReadFirst<ExportReceipt>(FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,[row.export_command_id,actor.companyId],database),
  ]);
  if(!account||!chart||!receipt||receipt.record_id!==row.export_command_id||row.bank_account!==row.cash_account_id||account.chart_id!==owner.chart_id||account.currency!==owner.currency)throw changed();
