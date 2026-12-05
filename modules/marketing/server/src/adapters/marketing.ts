@@ -9,7 +9,6 @@ import {
   LANE40_CANDIDATE_LIST,
   readMarketingLane40,
 } from './native-lane-40/client';
-import { commercialOwnerProjectionSources as organizationProjectionSources } from "@erpx/organization-server/public/commercial-owner-projection-sources";
 
 import "server-only";
 
@@ -29,10 +28,10 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {marketingFormReadiness,marketingPresentationAssertions} from "@erpx/marketing-server/adapters/public-form";
 import {marketingCompanyListSql} from "./marketing-company-list-sql";
-import {marketingSelectHeadSql} from './select-head-sql';
 import {
   MARKETING_RD_ASSET_LIST,
   MARKETING_RD_ASSET_POINT,
+  MARKETING_RD_BRANCHES,
   MARKETING_RD_CANDIDATE_POINT,
   nativeMarketingPlan,
   nativeMarketingReadAll,
@@ -70,12 +69,7 @@ async candidates(){return readMarketingLane40(LANE40_CANDIDATE_LIST, a, {
         departmentId: a.departmentId,
         enforced: await commercePackageEnforcementMode() === 'enforced',
       });},
-async branches(){return (await write
-        .prepare(
-          `${marketingSelectHeadSql('id,display_name name', ` FROM (${organizationProjectionSources.organization_nodes}) organization_nodes WHERE company_id=? AND kind IN ('branch','headquarters') AND status='active' AND (?::text IS NULL OR id=?) ORDER BY display_name`)}`,
-        )
-        .bind(a.companyId, a.branchId, a.branchId)
-        .all<Row>()).results;},
+async branches(){return (await nativeMarketingReadAll<Row>(MARKETING_RD_BRANCHES,{companyId:a.companyId,branchId:a.branchId},write)).results;},
 async campaignSummary(){return readMarketingLane40(LANE40_CAMPAIGN_SUMMARY, a, {
         branchId: a.branchId,
         departmentId: a.departmentId,

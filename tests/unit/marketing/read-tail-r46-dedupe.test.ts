@@ -146,8 +146,8 @@ describe('marketing read-tail r46 dedupe', () => {
     expect(await src('native-marketing-read.ts')).toContain('export');
 
     // FOR SHARE locks and ORDER/FOR UPDATE tails stay byte-identical.
-    expect(await src('public-form.ts')).toContain('`${lock.sql} FOR SHARE`');
-    expect(await src('public-submission.ts')).toContain('`${lock.sql} FOR SHARE`');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-submission.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
     expect(await src('marketing-company-list-sql.ts')).toContain('ORDER BY updated_at DESC');
     expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
   });

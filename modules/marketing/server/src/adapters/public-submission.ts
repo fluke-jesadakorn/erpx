@@ -11,8 +11,7 @@ import type {PublicMarketingForm} from '@erpx/marketing-server/application/publi
 import type {PublicMarketingSubmission} from '@erpx/marketing-server/domain/public-submission';
 import {createPublicMarketingSubmissionApplication,type PublicMarketingSubmissionUnit} from '@erpx/marketing-server/application/public-submission';
 import {withMarketingPublicSubmission} from '@erpx/marketing-server/adapters/purchases';
-import {MARKETING_RD_CAMPAIGN_EXISTS,nativeMarketingReadFirst} from './native-marketing-read';
-import {MARKETING_RD_FORM_LOCK_VERSIONED,nativeMarketingPlan} from './native-marketing-read';
+import {MARKETING_LK_FORM_VERSIONED,MARKETING_RD_CAMPAIGN_EXISTS,nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
 import { LANE40_PUBLIC_RECEIPT, readMarketingLane40ForCompany } from './native-lane-40/client';
 function unit(db:SqlDatabase,companyId:string):PublicMarketingSubmissionUnit{return {
  receipt:async key=>{
@@ -20,7 +19,7 @@ function unit(db:SqlDatabase,companyId:string):PublicMarketingSubmissionUnit{ret
   const row=rows[0];
   return row&&typeof row.request_hash==='string'&&typeof row.candidate_id==='string'
    ?{request_hash:row.request_hash,candidate_id:row.candidate_id}:null;},
- current:async row=>{const lock=await nativeMarketingPlan(MARKETING_RD_FORM_LOCK_VERSIONED);return db.prepare(`${lock.sql} FOR SHARE`).bind(row.id,row.company_id,row.version).first();},
+ current:async row=>{const lock=await nativeMarketingLock(MARKETING_LK_FORM_VERSIONED,{assetId:row.id,companyId:row.company_id,version:row.version},db);return lock.first();},
  presentation:async (key,row)=>db.batch(await marketingPresentationAssertions(db,key,row.company_id,row.configuration_json)),
  limit:(rateKey,bucket)=>nativeMarketingStatement('marketing_stmt_1', { companyId: '', now: Date.now(), actor: undefined }).bind(rateKey,bucket).first<{count:number}>(),
  branch:companyId=>publicMarketingReceivingBranch(db,companyId),

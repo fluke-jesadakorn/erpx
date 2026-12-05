@@ -36,7 +36,7 @@ describe('marketing read-tail r65 point-read head cutover', () => {
     expect(head).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
     expect(head).toContain("marketingSelectHeadSql(projection, ` FROM ${source} WHERE ${q}id=? AND ${q}company_id=?`)");
     for (const name of ['record-purchases.ts'])
-      expect(await src(name)).toContain('marketingOwnerPointReadSql(');
+      expect(await src(name)).toContain('MARKETING_RD_RECORD_POINT');
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=5 at 3 after r66', async () => {

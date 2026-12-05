@@ -2,21 +2,18 @@ import "server-only";
 import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {AttachmentOperation,AttachmentPolicy} from "@erpx/files-server/public/attachments/types";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {commercePackageEnforcementMode,checkPurchasedCapability,purchaseCommandBoundary,observePurchaseResults,companyPurchaseReadLocks} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {assertion,assertionPlan} from "@erpx/workflow-server/public/command-assertions";
+import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finance-transactions";
 import {marketingPurchaseSourceReadLocks,requireMarketingCurrentAuthority} from "@erpx/marketing-server/adapters/purchases";
-import {MARKETING_GUARD_MODULE_MEMBER_EXISTS,MARKETING_RD_ATTACHMENT_SOURCE_ASSET,MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN,nativeMarketingPlan,nativeMarketingReadFirst} from "./native-marketing-read";
+import {MARKETING_GUARD_ATTACHMENT_REVIEWER,MARKETING_GUARD_FILE_AUTHORITY,MARKETING_GUARD_MODULE_MEMBER_EXISTS,MARKETING_RD_ATTACHMENT_REVIEWER,MARKETING_RD_ATTACHMENT_SOURCE_ASSET,MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN,nativeMarketingPlan,nativeMarketingReadFirst} from "./native-marketing-read";
 import {nativeMarketingGuard} from "./native-marketing-guard";
-import {attachmentReviewerGuardSql} from "./attachment-reviewer-guard";
-import {actorScopeAssignmentSql} from "./marketing-actor-scope-guard";
 
 type Target={kind:"asset"|"campaign";id:string};
 export type MarketingAttachmentPurchase={companyId:string;capability:"sales.marketing";purpose:CapabilityPurpose;actor:WorkContext;target:Target;witness:string;approverRequired:boolean};
@@ -31,7 +28,7 @@ export async function authorizeMarketingAttachmentPurchase(database:SqlDatabase,
  const scope=await marketingAttachmentPurchaseScope(database,actor,policy,id,operation);if(!scope)return;
  await requireMarketingCurrentAuthority(database,actor,[operation==="read"?"records.read":"records.write"],`marketing-file-read:${randomUUID()}`);
  if(scope.approverRequired){
-  const current=await database.prepare(attachmentReviewerGuardSql('allowed')).bind(actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId).first<{allowed:boolean}>();
+  const current=await nativeMarketingReadFirst<{allowed:boolean}>(MARKETING_RD_ATTACHMENT_REVIEWER,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId},database);
   if(!current?.allowed)throw new ApiError(403,"PUBLICATION_APPROVER_REQUIRED","An authorized reviewer must revoke public media.");
  }
  await checkPurchasedCapability(database,await commercePackageEnforcementMode(),scope);
@@ -39,12 +36,12 @@ export async function authorizeMarketingAttachmentPurchase(database:SqlDatabase,
 export async function marketingAttachmentSourceReadLocks(database:SqlDatabase,scopes:readonly MarketingAttachmentPurchase[]){
  if(!scopes.length||await commercePackageEnforcementMode()==="disabled")return [];
  const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(companyId=>companyPurchaseReadLocks(database,companyId));
- return [...locks.map(items=>items[0]),...marketingPurchaseSourceReadLocks(database),...locks.flatMap(items=>items.slice(1))];
+ return [...locks.map(items=>items[0]),...await marketingPurchaseSourceReadLocks(database),...locks.flatMap(items=>items.slice(1))];
 }
 export async function marketingAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly MarketingAttachmentPurchase[]){
  const mode=await commercePackageEnforcementMode();if(mode==="disabled"||!scopes.length)return undefined;
  const unique=[...new Map(scopes.map(scope=>[`${scope.companyId}:${scope.target.kind}:${scope.target.id}:${scope.purpose}:${scope.approverRequired}`,scope])).values()],boundaries=unique.map(scope=>{const key=`marketing-file-purchase:${randomUUID()}`;return {key,companyId:scope.companyId,boundary:purchaseCommandBoundary(database,mode,key,scope)!};});
- const guards=async (phase:string)=>(await Promise.all(unique.map(async scope=>{const actor=scope.actor,key=`marketing-file-${phase}:${randomUUID()}`,source=await nativeMarketingPlan(sourceKind(scope.target.kind),{recordId:scope.target.id,companyId:scope.companyId});return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),assertion(database,key,"marketing-file-authority",`(${actorScopeAssignmentSql(assignmentReadSql("marketing_file_scope","records.write"),'marketing_file_scope')})`,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]),...(scope.approverRequired?[assertion(database,key,"marketing-file-reviewer",`(${attachmentReviewerGuardSql()})`,[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId])]:[]),nativeMarketingGuard(database,key,"marketing-file-module",MARKETING_GUARD_MODULE_MEMBER_EXISTS,[actor.assignmentId]),assertionPlan(database,key,"marketing-file-source",{sql:`(${source.sql})::jsonb=?::jsonb`,values:[...source.values,scope.witness]}),await nativeClearCommandAssertions(database, actor.companyId, key)];}))).flat();
+ const guards=async (phase:string)=>(await Promise.all(unique.map(async scope=>{const actor=scope.actor,key=`marketing-file-${phase}:${randomUUID()}`,source=await nativeMarketingPlan(sourceKind(scope.target.kind),{recordId:scope.target.id,companyId:scope.companyId});return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),nativeMarketingGuard(database,key,"marketing-file-authority",MARKETING_GUARD_FILE_AUTHORITY,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]),...(scope.approverRequired?[nativeMarketingGuard(database,key,"marketing-file-reviewer",MARKETING_GUARD_ATTACHMENT_REVIEWER,[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId])]:[]),nativeMarketingGuard(database,key,"marketing-file-module",MARKETING_GUARD_MODULE_MEMBER_EXISTS,[actor.assignmentId]),assertionPlan(database,key,"marketing-file-source",{sql:`(${source.sql})::jsonb=?::jsonb`,values:[...source.values,scope.witness]}),await nativeClearCommandAssertions(database, actor.companyId, key)];}))).flat();
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...await guards("before")],after:[...financeDeferredEffectStatements(database),...await guards("after"),...boundaries.flatMap(item=>item.boundary.after),...await Promise.all(boundaries.map(item=>nativeClearCommandAssertions(database, item.companyId, item.key)))],observe:mode==="shadow"?observePurchaseResults:undefined};
 }
 export function marketingAttachmentFailure(error:unknown){let cause=error;for(let depth=0;depth<5&&cause&&typeof cause==="object";depth++){const value=cause as {code?:string;detail?:string;cause?:unknown};if(value.code==="23514"&&value.detail?.includes("marketing-file-")){const failure=new ApiError(409,"MARKETING_ATTACHMENT_CHANGED","The original Marketing file source or authority changed. Refresh before retrying.");failure.cause=cause;return failure;}cause=value.cause;}return null;}

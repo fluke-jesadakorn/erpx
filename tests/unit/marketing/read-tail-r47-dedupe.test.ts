@@ -138,8 +138,8 @@ describe('marketing read-tail r47 dedupe', () => {
       "marketingPlainSourceSql('candidate')",
     );
 
-    expect(await src('public-form.ts')).toContain('`${lock.sql} FOR SHARE`');
-    expect(await src('public-submission.ts')).toContain('`${lock.sql} FOR SHARE`');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-submission.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
     expect(await src('marketing-company-list-sql.ts')).toContain('ORDER BY updated_at DESC');
     expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
   });

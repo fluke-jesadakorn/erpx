@@ -25,6 +25,13 @@ pub struct ReadScope<'a> {
     pub submission_key: Option<&'a str>,
     /// Assignment id for the selected Marketing module probe.
     pub assignment_id: Option<&'a str>,
+    /// Current actor facts used by the retired assignment-scope guards.
+    pub user_id: Option<&'a str>,
+    pub role: Option<&'a str>,
+    /// Nullable scope node; absent binds SQL `NULL`.
+    pub branch_id: Option<&'a str>,
+    /// Nullable scope node; absent binds SQL `NULL`.
+    pub department_id: Option<&'a str>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -32,7 +39,8 @@ pub struct ReadScope<'a> {
 pub struct BoundPlan {
     pub kind: &'static str,
     pub sql: &'static str,
-    pub binds: Vec<String>,
+    /// `None` is a PG `NULL` bind (scope nodes are nullable).
+    pub binds: Vec<Option<String>>,
 }
 
 fn scope_required(field: BindField) -> BusinessError {
@@ -47,6 +55,9 @@ fn scope_required(field: BindField) -> BusinessError {
         BindField::ActorId => "The Marketing read needs the command actor id.",
         BindField::SubmissionKey => "The Marketing read needs the form submission key.",
         BindField::AssignmentId => "The Marketing read needs the assignment id.",
+        BindField::UserId => "The Marketing read needs the current user.",
+        BindField::Role => "The Marketing read needs the current role.",
+        BindField::BranchId | BindField::DepartmentId => unreachable!("nullable scope node"),
     };
     BusinessError::invalid("MARKETING_READ_SCOPE_REQUIRED", message)
 }
@@ -56,19 +67,33 @@ pub fn bind(kind: &str, scope: &ReadScope<'_>) -> Result<BoundPlan, BusinessErro
     let plan: &'static ReadPlan = native_read::plan(kind).ok_or_else(native_read::invalid)?;
     let mut binds = Vec::with_capacity(plan.binds.len());
     for &field in plan.binds {
-        let value = match field {
-            BindField::AssetId => scope.asset_id.map(str::to_owned),
-            BindField::CompanyId => scope.company_id.map(str::to_owned),
-            BindField::Version => scope.version.map(|version| version.to_string()),
-            BindField::CampaignId => scope.campaign_id.map(str::to_owned),
-            BindField::CommandId => scope.command_id.map(str::to_owned),
-            BindField::Operation => scope.operation.map(str::to_owned),
-            BindField::RecordId => scope.record_id.map(str::to_owned),
-            BindField::ActorId => scope.actor_id.map(str::to_owned),
-            BindField::SubmissionKey => scope.submission_key.map(str::to_owned),
-            BindField::AssignmentId => scope.assignment_id.map(str::to_owned),
+        let required = |value: Option<&str>| {
+            value
+                .map(str::to_owned)
+                .ok_or_else(|| scope_required(field))
         };
-        let value = value.ok_or_else(|| scope_required(field))?;
+        let value = match field {
+            // Nullable scope nodes bind SQL `NULL` when the caller has no node.
+            BindField::BranchId => scope.branch_id.map(str::to_owned),
+            BindField::DepartmentId => scope.department_id.map(str::to_owned),
+            BindField::AssetId => Some(required(scope.asset_id)?),
+            BindField::CompanyId => Some(required(scope.company_id)?),
+            BindField::Version => Some(
+                scope
+                    .version
+                    .map(|version| version.to_string())
+                    .ok_or_else(|| scope_required(field))?,
+            ),
+            BindField::CampaignId => Some(required(scope.campaign_id)?),
+            BindField::CommandId => Some(required(scope.command_id)?),
+            BindField::Operation => Some(required(scope.operation)?),
+            BindField::RecordId => Some(required(scope.record_id)?),
+            BindField::ActorId => Some(required(scope.actor_id)?),
+            BindField::SubmissionKey => Some(required(scope.submission_key)?),
+            BindField::AssignmentId => Some(required(scope.assignment_id)?),
+            BindField::UserId => Some(required(scope.user_id)?),
+            BindField::Role => Some(required(scope.role)?),
+        };
         binds.push(value);
     }
     Ok(BoundPlan {
@@ -95,6 +120,10 @@ mod tests {
             actor_id: Some("actor-1"),
             submission_key: Some("submission-1"),
             assignment_id: Some("assignment-1"),
+            user_id: Some("user-1"),
+            role: Some("owner"),
+            branch_id: None,
+            department_id: Some("department-1"),
         }
     }
 
@@ -114,14 +143,21 @@ mod tests {
         let bound = bind(kinds::RD_FORM_CONTENT_ROW, &full_scope()).unwrap();
         assert_eq!(
             bound.binds,
-            vec!["asset-1".to_owned(), "company-1".to_owned(), "3".to_owned()]
+            vec![
+                Some("asset-1".to_owned()),
+                Some("company-1".to_owned()),
+                Some("3".to_owned())
+            ]
         );
         let public = bind(kinds::RD_FORM_PUBLIC, &full_scope()).unwrap();
-        assert_eq!(public.binds, vec!["asset-1".to_owned()]);
+        assert_eq!(public.binds, vec![Some("asset-1".to_owned())]);
         let campaign = bind(kinds::RD_CAMPAIGN_EXISTS, &full_scope()).unwrap();
         assert_eq!(
             campaign.binds,
-            vec!["campaign-1".to_owned(), "company-1".to_owned()]
+            vec![
+                Some("campaign-1".to_owned()),
+                Some("company-1".to_owned())
+            ]
         );
     }
 
@@ -131,11 +167,11 @@ mod tests {
         assert_eq!(
             bound.binds,
             vec![
-                "command-1".to_owned(),
-                "marketing.asset.activate".to_owned(),
-                "record-1".to_owned(),
-                "actor-1".to_owned(),
-                "company-1".to_owned(),
+                Some("command-1".to_owned()),
+                Some("marketing.asset.activate".to_owned()),
+                Some("record-1".to_owned()),
+                Some("actor-1".to_owned()),
+                Some("company-1".to_owned()),
             ]
         );
         assert_eq!(bound.binds.len(), bound.sql.matches('?').count());

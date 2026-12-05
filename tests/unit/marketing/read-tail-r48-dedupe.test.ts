@@ -26,18 +26,6 @@ const expectedRows = {
     'SELECT cost.id,cost.company_id,NULL::text branch_id,NULL::text department_id,to_jsonb(cost) witness FROM marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id',
 } as const;
 
-const sourceOracle = (row: string) =>
-  `SELECT id,company_id,branch_id,department_id,witness::text witness FROM (${row}) actual WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id IS NULL OR department_id=?)`;
-
-const bindsOracle = [
-  'target.id',
-  'actor.companyId',
-  'actor.branchId',
-  'actor.branchId',
-  'actor.departmentId',
-  'actor.departmentId',
-] as const;
-
 /** AST evidence: count SELECT tokens only inside string/template text nodes. */
 function selectTokens(text: string): number {
   const file = ts.createSourceFile('owner.ts', text, ts.ScriptTarget.Latest, true);
@@ -69,8 +57,8 @@ async function ownerSelectTokens(): Promise<number> {
   return total;
 }
 
-/** Locate source() and read its database.prepare() argument plus .bind() args. */
-function sourceStatement(text: string): { arg: string; binds: string[] } {
+/** Locate source() and read its native owner-read call argument. */
+function sourceCall(text: string): string {
   const sf = ts.createSourceFile('purchases.ts', text, ts.ScriptTarget.Latest, true);
   let fn: ts.FunctionDeclaration | undefined;
   const findFn = (node: ts.Node): void => {
@@ -79,24 +67,14 @@ function sourceStatement(text: string): { arg: string; binds: string[] } {
   };
   findFn(sf);
   if (!fn) throw new Error('source() not found');
-  let out: { arg: string; binds: string[] } | undefined;
+  let out: string | undefined;
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && node.expression.getText(sf) === 'database.prepare') {
-      const arg = node.arguments[0]!.getText(sf);
-      const parent = node.parent;
-      let binds: string[] = [];
-      if (
-        ts.isPropertyAccessExpression(parent) &&
-        parent.name.getText(sf) === 'bind' &&
-        ts.isCallExpression(parent.parent)
-      )
-        binds = parent.parent.arguments.map((a) => a.getText(sf));
-      out = { arg, binds };
-    }
+    if (ts.isCallExpression(node) && node.expression.getText(sf) === 'nativeMarketingReadFirst')
+      out = node.arguments.map((argument) => argument.getText(sf)).join(',');
     ts.forEachChild(node, visit);
   };
   visit(fn);
-  if (!out) throw new Error('database.prepare() inside source() not found');
+  if (!out) throw new Error('nativeMarketingReadFirst() inside source() not found');
   return out;
 }
 
@@ -107,25 +85,21 @@ describe('marketing read-tail r48 dedupe', () => {
     expect(expectedRows.candidate).toContain(crmMarketingCandidateSources);
   });
 
-  it('renders source() byte-identically and keeps the six binds in order', async () => {
-    const statement = sourceStatement(await src('purchases.ts'));
-    expect(statement.arg.startsWith('marketingSelectHeadSql(')).toBe(true);
-
-    // Evaluate the extracted call the way TypeScript renders it: real helper,
-    // one substituted row frame, one target kind.
-    const rendered = new Function(
-      'marketingSelectHeadSql',
-      'rows',
-      'target',
-      `return ${statement.arg};`,
-    )(marketingSelectHeadSql, { x: 'ROW' }, { kind: 'x' }) as string;
-    expect(rendered).toBe(sourceOracle('ROW'));
-    expect(rendered).toContain('FROM (ROW) actual WHERE id=? AND company_id=?');
-    expect(rendered.match(/\?/g)).toHaveLength(6);
-
-    // Bind order and text are untouched by the fold.
-    expect(statement.binds).toEqual([...bindsOracle]);
-    expect(statement.binds).toHaveLength(6);
+  it('plans source() through the four closed owner kinds and keeps the six binds', async () => {
+    const text = await src('purchases.ts');
+    const call = sourceCall(text);
+    expect(call).toContain('sourceKinds[target.kind]');
+    expect(call).toContain('{recordId:target.id,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId}');
+    expect(text).toContain('asset:MARKETING_RD_PURCHASE_SOURCE_ASSET');
+    expect(text).toContain('candidate:MARKETING_RD_PURCHASE_SOURCE_CANDIDATE');
+    expect(text).toContain('campaign:MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN');
+    expect(text).toContain('"campaign-cost":MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN_COST');
+    const rust = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(rust).toContain('(?::text IS NULL OR branch_id IS NULL OR branch_id=?)');
+    expect(rust).toContain('(?::text IS NULL OR department_id IS NULL OR department_id=?)');
   });
 
   it('keeps one terminal token in the shared renderer and none in the folded projection head', async () => {
@@ -141,7 +115,8 @@ describe('marketing read-tail r48 dedupe', () => {
     // r57 retired the last purchases.ts token (the command-receipts guard) to
     // the native owner read port; the caller owns no SQL literal now.
     const purchases = await src('purchases.ts');
-    expect(purchases).toContain("marketingSelectHeadSql('id,company_id,branch_id,department_id,witness::text witness'");
+    expect(purchases).not.toContain("marketingSelectHeadSql('id,company_id,branch_id,department_id,witness::text witness'");
+    expect(purchases).toContain('MARKETING_RD_PURCHASE_SOURCE_ASSET');
     expect(selectTokens(purchases)).toBe(0);
   });
 
@@ -157,8 +132,8 @@ describe('marketing read-tail r48 dedupe', () => {
     expect(await src('record-purchases.ts')).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
     expect(await src('package-obligations.ts')).toContain('marketingPointExistsSql(');
     expect(await src('native-marketing-read.ts')).toContain('export');
-    expect(await src('public-form.ts')).toContain('`${lock.sql} FOR SHARE`');
-    expect(await src('public-submission.ts')).toContain('`${lock.sql} FOR SHARE`');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-submission.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
     expect(await src('marketing-company-list-sql.ts')).toContain('ORDER BY updated_at DESC');
     expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
   });

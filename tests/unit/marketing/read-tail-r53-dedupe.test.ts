@@ -103,9 +103,9 @@ describe('marketing read-tail r53 dedupe', () => {
     expect(marketingSelectHeadSql('t', ' FROM s WHERE id=?')).toBe('SELECT t FROM s WHERE id=?');
 
     const repo = await src('marketing.ts');
-    expect(repo).toContain("import {marketingSelectHeadSql} from './select-head-sql';");
-    expect(repo).toContain("marketingSelectHeadSql('id,display_name name',");
-    expect(repo).toContain("organization_nodes WHERE company_id=? AND kind IN ('branch','headquarters')");
+    expect(repo).not.toContain("import {marketingSelectHeadSql} from './select-head-sql';");
+    expect(repo).not.toContain("marketingSelectHeadSql('id,display_name name',");
+    expect(repo).toContain('MARKETING_RD_BRANCHES');
     expect(repo).not.toContain('SELECT id,display_name name FROM (');
     expect(headTokens(repo)).toBe(0); // lane 40 moved the aggregate to native Rust
   });
@@ -127,7 +127,7 @@ describe('marketing read-tail r53 dedupe', () => {
     expect(await src('public-submission.ts')).toContain(
       'readMarketingLane40ForCompany(LANE40_PUBLIC_RECEIPT,companyId,',
     );
-    expect(await src('public-form.ts')).toContain('FOR SHARE');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
     expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
     expect(await src('crm-purchase-sources.ts')).toContain(
       'candidate.* FROM marketing_lead_candidates candidate',

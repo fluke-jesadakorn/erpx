@@ -130,7 +130,7 @@ describe('marketing projection-source and point-read head dedupe (r40)', () => {
     expect(transport).toContain('MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN');
     const purchases = await src('record-purchases.ts');
     expect(purchases).not.toContain('SELECT kind FROM (${rows}) actual');
-    expect(purchases).toContain("marketingOwnerPointReadSql('kind',`(${rows}) actual`)");
+    expect(purchases).toContain('MARKETING_RD_RECORD_POINT');
   });
 
   it('preserves every consumer call and its two binds', async () => {
@@ -157,15 +157,15 @@ describe('marketing projection-source and point-read head dedupe (r40)', () => {
     expect(campaigns).toContain('`EXISTS(${exists.sql})`');
 
     const purchases = await src('record-purchases.ts');
-    expect(purchases).toContain("marketingOwnerPointReadSql('kind',`(${rows}) actual`)).bind(id,actor.companyId)");
+    expect(purchases).toContain('MARKETING_RD_RECORD_POINT');
   });
 
   it('leaves FOR SHARE, command_receipts settlement and native read ports untouched', async () => {
-    expect(await src('public-form.ts')).toContain('`${lock.sql} FOR SHARE`');
-    expect(await src('public-submission.ts')).toContain('`${lock.sql} FOR SHARE`');
-    expect(await src('package-obligations.ts')).toContain('LOCK TABLE marketing_assets,marketing_asset_events');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-submission.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
+    expect(await src('package-obligations.ts')).toContain('nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION');
     expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('purchases.ts')).toContain('IN SHARE ROW EXCLUSIVE MODE');
+    expect(await src('purchases.ts')).toContain('nativeMarketingLock(MARKETING_LK_PURCHASE');
     expect(await src('native-marketing-read.ts')).toContain('export');
     expect(await src('marketing.ts')).toContain('from "./native-marketing-read"');
   });

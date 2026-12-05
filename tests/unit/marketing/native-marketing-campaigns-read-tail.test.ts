@@ -279,10 +279,11 @@ describe('Marketing owner-local campaign read tail', () => {
     expect(helper).not.toContain('(SELECT ?::text company_id,?::text branch_id,?::text department_id)');
     expect(helper).toContain("from './marketing-actor-scope-guard'");
 
-    expect(purchases).toContain('import {attachmentReviewerGuardSql} from "./attachment-reviewer-guard"');
+    expect(purchases).not.toContain('attachmentReviewerGuardSql');
     expect(purchases).not.toContain('assignmentReadSql("marketing_file_review"');
-    expect(purchases).toContain("attachmentReviewerGuardSql('allowed')");
-    expect(purchases).toContain('`(${attachmentReviewerGuardSql()})`');
+    expect(purchases).toContain('MARKETING_RD_ATTACHMENT_REVIEWER');
+    expect(purchases).toContain('MARKETING_GUARD_ATTACHMENT_REVIEWER');
+    expect(purchases).toContain('MARKETING_GUARD_FILE_AUTHORITY');
   });
 
   it('keeps one fixed owner predicate for record-scope authority witnesses', async () => {

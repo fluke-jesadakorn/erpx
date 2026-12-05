@@ -55,6 +55,29 @@ pub const RD_ATTACHMENT_FACT_ASSET: &str = "marketing-attachment-fact-asset";
 pub const RD_ATTACHMENT_FACT_CAMPAIGN: &str = "marketing-attachment-fact-campaign";
 pub const RD_MODULE_MEMBER_ALLOWED: &str = "marketing-module-member-allowed";
 
+// Retired purchase-source, record-kind, branch and attachment-reviewer reads.
+pub const RD_BRANCHES: &str = "marketing-branches";
+pub const RD_PURCHASE_SOURCE_ASSET: &str = "marketing-purchase-source-asset";
+pub const RD_PURCHASE_SOURCE_CANDIDATE: &str = "marketing-purchase-source-candidate";
+pub const RD_PURCHASE_SOURCE_CAMPAIGN: &str = "marketing-purchase-source-campaign";
+pub const RD_PURCHASE_SOURCE_CAMPAIGN_COST: &str = "marketing-purchase-source-campaign-cost";
+pub const RD_RECORD_POINT: &str = "marketing-record-point";
+pub const RD_ATTACHMENT_REVIEWER: &str = "marketing-attachment-reviewer";
+pub const RD_METRIC_SCOPE: &str = "marketing-metric-scope";
+pub const RD_SCOPE_RECORDS_READ: &str = "marketing-scope-records-read";
+pub const RD_SCOPE_RECORDS_WRITE: &str = "marketing-scope-records-write";
+pub const RD_SCOPE_FINANCE_READ: &str = "marketing-scope-finance-read";
+pub const RD_SCOPE_HANDOFF_COMMERCE_READ: &str = "marketing-scope-handoff-commerce-read";
+pub const RD_SCOPE_HANDOFF_COMMERCE_SALES: &str = "marketing-scope-handoff-commerce-sales";
+
+/// Fixed caller-unit locks retired from TypeScript `LOCK TABLE`/`FOR SHARE`.
+pub const LK_ATTACHMENT_READ: &str = "marketing-lock-attachment-read";
+pub const LK_PACKAGE_OBLIGATION: &str = "marketing-lock-package-obligation";
+pub const LK_PUBLIC_FORM_READ: &str = "marketing-lock-public-form-read";
+pub const LK_PURCHASE: &str = "marketing-lock-purchase";
+pub const LK_FORM_CONTENT: &str = "marketing-lock-form-content";
+pub const LK_FORM_VERSIONED: &str = "marketing-lock-form-versioned";
+
 /// A bind position in a planned statement, in wire order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BindField {
@@ -71,6 +94,12 @@ pub enum BindField {
     SubmissionKey,
     /// Work assignment id for the selected Marketing module probe.
     AssignmentId,
+    UserId,
+    Role,
+    /// Nullable scope node; absent binds SQL `NULL`.
+    BranchId,
+    /// Nullable scope node; absent binds SQL `NULL`.
+    DepartmentId,
 }
 
 /// Scope facts a kind needs from its caller before its plan can be bound.
@@ -178,6 +207,131 @@ macro_rules! package_obligations {
     };
 }
 const PLAN_PACKAGE_OBLIGATIONS: &str = package_obligations!();
+
+// Verbatim purchase-source projections from `marketingPurchaseRowsSql`. The
+// candidate arm reuses `crm_candidates!` so its captured consent witness stays
+// byte-identical to the retired TypeScript renderer.
+macro_rules! purchase_asset_rows {
+    () => {
+        "SELECT asset.id,asset.company_id,NULL::text branch_id,NULL::text department_id,(to_jsonb(asset)-'status'-'reviewed_by'-'version'-'updated_at') witness FROM marketing_assets asset"
+    };
+}
+macro_rules! purchase_candidate_rows {
+    () => {
+        concat!(
+            "SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (",
+            crm_candidates!(),
+            ") candidate"
+        )
+    };
+}
+macro_rules! purchase_campaign_rows {
+    () => {
+        "SELECT campaign.id,campaign.company_id,NULL::text branch_id,NULL::text department_id,to_jsonb(campaign) witness FROM marketing_campaigns campaign"
+    };
+}
+macro_rules! purchase_campaign_cost_rows {
+    () => {
+        "SELECT cost.id,cost.company_id,NULL::text branch_id,NULL::text department_id,to_jsonb(cost) witness FROM marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id"
+    };
+}
+macro_rules! purchase_source {
+    ($rows:expr) => {
+        concat!(
+            "SELECT id,company_id,branch_id,department_id,witness::text witness FROM (",
+            $rows,
+            ") actual WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id IS NULL OR department_id=?)"
+        )
+    };
+}
+const PLAN_PURCHASE_SOURCE_ASSET: &str = purchase_source!(purchase_asset_rows!());
+const PLAN_PURCHASE_SOURCE_CANDIDATE: &str = purchase_source!(purchase_candidate_rows!());
+const PLAN_PURCHASE_SOURCE_CAMPAIGN: &str = purchase_source!(purchase_campaign_rows!());
+const PLAN_PURCHASE_SOURCE_CAMPAIGN_COST: &str = purchase_source!(purchase_campaign_cost_rows!());
+const PLAN_RECORD_POINT: &str = concat!(
+    "SELECT kind FROM (SELECT asset.id,'asset' kind,asset.company_id,asset.branch_id,asset.department_id FROM (",
+    purchase_asset_rows!(),
+    ") asset UNION ALL SELECT candidate.id,'candidate',candidate.company_id,candidate.branch_id,candidate.department_id FROM (",
+    purchase_candidate_rows!(),
+    ") candidate UNION ALL SELECT id,'campaign',company_id,NULL,NULL FROM marketing_campaigns UNION ALL SELECT cost.id,'campaign-cost',cost.company_id,NULL,NULL FROM marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id) actual WHERE id=? AND company_id=?"
+);
+macro_rules! organization_nodes {
+    () => {
+        "SELECT \"id\",\"kind\",\"slug\",\"display_name\",\"parent_id\",\"company_id\",\"branch_id\",\"status\",\"hierarchy_revision\" FROM organization_nodes"
+    };
+}
+const ORG_NODES: &str = organization_nodes!();
+const PLAN_BRANCHES: &str = concat!(
+    "SELECT id,display_name name FROM (",
+    organization_nodes!(),
+    ") organization_nodes WHERE company_id=? AND kind IN ('branch','headquarters') AND status='active' AND (?::text IS NULL OR id=?) ORDER BY display_name"
+);
+
+// Verbatim identity-access assignment predicates inlined by the retired actor
+// scope guard. The alias and permission are closed owner variants.
+macro_rules! assignment_read {
+    ($alias:literal, $permission:literal) => {
+        concat!(
+            "EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=", $alias, ".company_id\n",
+            "    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n",
+            "    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n",
+            "    AND iam_role_allows(g.role,g.company_id,'", $permission, "')\n",
+            "    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=", $alias, ".branch_id OR g.scope_kind='department' AND g.scope_node_id=", $alias, ".department_id))"
+        )
+    };
+}
+macro_rules! actor_scope {
+    () => {
+        "(SELECT ?::text company_id,?::text branch_id,?::text department_id)"
+    };
+}
+const PLAN_ATTACHMENT_REVIEWER: &str = concat!(
+    "SELECT (",
+    assignment_read!("marketing_file_review", "records.review"),
+    " OR ",
+    assignment_read!("marketing_file_review", "commerce.approve"),
+    ") allowed FROM ",
+    actor_scope!(),
+    " marketing_file_review"
+);
+pub(crate) const PLAN_ATTACHMENT_REVIEWER_GUARD: &str = concat!(
+    "(SELECT (",
+    assignment_read!("marketing_file_review", "records.review"),
+    " OR ",
+    assignment_read!("marketing_file_review", "commerce.approve"),
+    ") FROM ",
+    actor_scope!(),
+    " marketing_file_review)"
+);
+pub(crate) const PLAN_FILE_AUTHORITY_GUARD: &str = concat!(
+    "(SELECT ",
+    assignment_read!("marketing_file_scope", "records.write"),
+    " FROM ",
+    actor_scope!(),
+    " marketing_file_scope)"
+);
+const PLAN_METRIC_SCOPE: &str = concat!(
+    "SELECT ",
+    assignment_read!("marketing_metric_scope", "records.read"),
+    " AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND (jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array('marketing'::text))) allowed FROM ",
+    actor_scope!(),
+    " marketing_metric_scope"
+);
+const PLAN_SCOPE_RECORDS_READ: &str = concat!(
+    "SELECT ", assignment_read!("marketing_scope", "records.read"), " allowed FROM ", actor_scope!(), " marketing_scope"
+);
+const PLAN_SCOPE_RECORDS_WRITE: &str = concat!(
+    "SELECT ", assignment_read!("marketing_scope", "records.write"), " allowed FROM ", actor_scope!(), " marketing_scope"
+);
+const PLAN_SCOPE_FINANCE_READ: &str = concat!(
+    "SELECT ", assignment_read!("marketing_scope", "finance.read"), " allowed FROM ", actor_scope!(), " marketing_scope"
+);
+const PLAN_SCOPE_HANDOFF_COMMERCE_READ: &str = concat!(
+    "SELECT ", assignment_read!("marketing_handoff", "commerce.read"), " allowed FROM ", actor_scope!(), " marketing_handoff"
+);
+const PLAN_SCOPE_HANDOFF_COMMERCE_SALES: &str = concat!(
+    "SELECT ", assignment_read!("marketing_handoff", "commerce.sales"), " allowed FROM ", actor_scope!(), " marketing_handoff"
+);
 
 const NO_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
@@ -600,6 +754,243 @@ pub const MODULE_MEMBER_ALLOWED_READ: ReadPlan = ReadPlan {
     authority: "assignments",
 };
 
+/// Exact former live reads of `marketingPurchaseRowsSql` and the workspace
+/// source-kind point probe. Branch/department scope nodes bind SQL `NULL`.
+pub const BRANCHES_READ: ReadPlan = ReadPlan {
+    kind: RD_BRANCHES,
+    caller: "marketing.workspace.branches",
+    sql: PLAN_BRANCHES,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[ORG_NODES],
+    authority: "organization_nodes",
+};
+pub const PURCHASE_SOURCE_ASSET_READ: ReadPlan = ReadPlan {
+    kind: RD_PURCHASE_SOURCE_ASSET,
+    caller: "marketing.purchase.source.asset",
+    sql: PLAN_PURCHASE_SOURCE_ASSET,
+    binds: &[
+        BindField::RecordId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+    ],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: ASSET_TABLES,
+};
+pub const PURCHASE_SOURCE_CANDIDATE_READ: ReadPlan = ReadPlan {
+    kind: RD_PURCHASE_SOURCE_CANDIDATE,
+    caller: "marketing.purchase.source.candidate",
+    sql: PLAN_PURCHASE_SOURCE_CANDIDATE,
+    binds: &[
+        BindField::RecordId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+    ],
+    scope: RECORD_SCOPE,
+    cross_owner: &[crm_candidates!()],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events",
+};
+pub const PURCHASE_SOURCE_CAMPAIGN_READ: ReadPlan = ReadPlan {
+    kind: RD_PURCHASE_SOURCE_CAMPAIGN,
+    caller: "marketing.purchase.source.campaign",
+    sql: PLAN_PURCHASE_SOURCE_CAMPAIGN,
+    binds: &[
+        BindField::RecordId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+    ],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_campaigns",
+};
+pub const PURCHASE_SOURCE_CAMPAIGN_COST_READ: ReadPlan = ReadPlan {
+    kind: RD_PURCHASE_SOURCE_CAMPAIGN_COST,
+    caller: "marketing.purchase.source.campaign-cost",
+    sql: PLAN_PURCHASE_SOURCE_CAMPAIGN_COST,
+    binds: &[
+        BindField::RecordId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+    ],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: CAMPAIGN_TABLES,
+};
+pub const RECORD_POINT_READ: ReadPlan = ReadPlan {
+    kind: RD_RECORD_POINT,
+    caller: "marketing.record-purchases.point",
+    sql: PLAN_RECORD_POINT,
+    binds: &[BindField::RecordId, BindField::CompanyId],
+    scope: RECORD_SCOPE,
+    cross_owner: &[crm_candidates!()],
+    authority: "marketing_assets,marketing_lead_candidates,marketing_campaigns,marketing_campaign_costs",
+};
+const ASSIGNMENT_COMPANY_SCOPE: ScopeRequirement = ScopeRequirement {
+    asset: false,
+    company: true,
+    version: false,
+    campaign: false,
+    command: false,
+    operation: false,
+    record: false,
+    actor: false,
+    submission: false,
+    assignment: true,
+};
+pub const ATTACHMENT_REVIEWER_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_REVIEWER,
+    caller: "marketing.attachment.reviewer",
+    sql: PLAN_ATTACHMENT_REVIEWER,
+    binds: &[
+        BindField::AssignmentId,
+        BindField::UserId,
+        BindField::Role,
+        BindField::AssignmentId,
+        BindField::UserId,
+        BindField::Role,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+    ],
+    scope: ASSIGNMENT_COMPANY_SCOPE,
+    cross_owner: &[],
+    authority: "assignments",
+};
+pub const METRIC_SCOPE_READ: ReadPlan = ReadPlan {
+    kind: RD_METRIC_SCOPE,
+    caller: "marketing.metric.scope",
+    sql: PLAN_METRIC_SCOPE,
+    binds: &[
+        BindField::AssignmentId,
+        BindField::UserId,
+        BindField::Role,
+        BindField::AssignmentId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+    ],
+    scope: ASSIGNMENT_COMPANY_SCOPE,
+    cross_owner: &[],
+    authority: "assignments",
+};
+const fn scope_read(kind: &'static str, caller: &'static str, sql: &'static str) -> ReadPlan {
+    ReadPlan {
+        kind,
+        caller,
+        sql,
+        binds: &[
+            BindField::AssignmentId,
+            BindField::UserId,
+            BindField::Role,
+            BindField::CompanyId,
+            BindField::BranchId,
+            BindField::DepartmentId,
+        ],
+        scope: ASSIGNMENT_COMPANY_SCOPE,
+        cross_owner: &[],
+        authority: "assignments",
+    }
+}
+pub const SCOPE_RECORDS_READ_READ: ReadPlan = scope_read(
+    RD_SCOPE_RECORDS_READ,
+    "marketing.purchase.scope.records-read",
+    PLAN_SCOPE_RECORDS_READ,
+);
+pub const SCOPE_RECORDS_WRITE_READ: ReadPlan = scope_read(
+    RD_SCOPE_RECORDS_WRITE,
+    "marketing.purchase.scope.records-write",
+    PLAN_SCOPE_RECORDS_WRITE,
+);
+pub const SCOPE_FINANCE_READ_READ: ReadPlan = scope_read(
+    RD_SCOPE_FINANCE_READ,
+    "marketing.purchase.scope.finance-read",
+    PLAN_SCOPE_FINANCE_READ,
+);
+pub const SCOPE_HANDOFF_COMMERCE_READ_READ: ReadPlan = scope_read(
+    RD_SCOPE_HANDOFF_COMMERCE_READ,
+    "marketing.handoff.scope.commerce-read",
+    PLAN_SCOPE_HANDOFF_COMMERCE_READ,
+);
+pub const SCOPE_HANDOFF_COMMERCE_SALES_READ: ReadPlan = scope_read(
+    RD_SCOPE_HANDOFF_COMMERCE_SALES,
+    "marketing.handoff.scope.commerce-sales",
+    PLAN_SCOPE_HANDOFF_COMMERCE_SALES,
+);
+
+/// Fixed caller-unit locks. Statements keep the exact bytes and bind order of
+/// the retired TypeScript lock sites; the caller still owns the transaction.
+pub const ATTACHMENT_READ_LOCK: ReadPlan = ReadPlan {
+    kind: LK_ATTACHMENT_READ,
+    caller: "marketing.attachment-read.lock",
+    sql: "LOCK TABLE marketing_assets,marketing_campaigns IN SHARE ROW EXCLUSIVE MODE",
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_assets,marketing_campaigns",
+};
+pub const PACKAGE_OBLIGATION_LOCK: ReadPlan = ReadPlan {
+    kind: LK_PACKAGE_OBLIGATION,
+    caller: "marketing.package-obligation.lock",
+    sql: "LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,marketing_touches,marketing_public_receipts,marketing_public_limits,command_receipts IN SHARE MODE",
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: PKG_TABLES,
+};
+pub const PUBLIC_FORM_READ_LOCK: ReadPlan = ReadPlan {
+    kind: LK_PUBLIC_FORM_READ,
+    caller: "public-form.read.lock",
+    sql: "LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_public_receipts IN SHARE MODE",
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_public_receipts",
+};
+pub const PURCHASE_LOCK: ReadPlan = ReadPlan {
+    kind: LK_PURCHASE,
+    caller: "marketing.purchase.lock",
+    sql: "LOCK TABLE marketing_campaign_costs,marketing_public_limits,marketing_public_receipts IN SHARE ROW EXCLUSIVE MODE",
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_campaign_costs,marketing_public_limits,marketing_public_receipts",
+};
+pub const FORM_CONTENT_LOCK: ReadPlan = ReadPlan {
+    kind: LK_FORM_CONTENT,
+    caller: "public-form.content-lock",
+    sql: "SELECT id FROM marketing_assets WHERE id=? AND company_id=? FOR SHARE",
+    binds: &[BindField::AssetId, BindField::CompanyId],
+    scope: ASSET_SCOPE,
+    cross_owner: &[],
+    authority: ASSET_TABLES,
+};
+pub const FORM_VERSIONED_LOCK: ReadPlan = ReadPlan {
+    kind: LK_FORM_VERSIONED,
+    caller: "public-submission.form-lock",
+    sql: "SELECT id FROM marketing_assets WHERE id=? AND company_id=? AND version=? AND status='active' FOR SHARE",
+    binds: &[
+        BindField::AssetId,
+        BindField::CompanyId,
+        BindField::Version,
+    ],
+    scope: FORM_SCOPE,
+    cross_owner: &[],
+    authority: ASSET_TABLES,
+};
+
 /// The closed registry, in stable wire order.
 pub const PLANS: &[ReadPlan] = &[
     ASSET_POINT_READ,
@@ -628,18 +1019,49 @@ pub const PLANS: &[ReadPlan] = &[
     ATTACHMENT_FACT_ASSET_READ,
     ATTACHMENT_FACT_CAMPAIGN_READ,
     MODULE_MEMBER_ALLOWED_READ,
+    BRANCHES_READ,
+    PURCHASE_SOURCE_ASSET_READ,
+    PURCHASE_SOURCE_CANDIDATE_READ,
+    PURCHASE_SOURCE_CAMPAIGN_READ,
+    PURCHASE_SOURCE_CAMPAIGN_COST_READ,
+    RECORD_POINT_READ,
+    ATTACHMENT_REVIEWER_READ,
+    METRIC_SCOPE_READ,
+    SCOPE_RECORDS_READ_READ,
+    SCOPE_RECORDS_WRITE_READ,
+    SCOPE_FINANCE_READ_READ,
+    SCOPE_HANDOFF_COMMERCE_READ_READ,
+    SCOPE_HANDOFF_COMMERCE_SALES_READ,
+];
+
+/// The closed caller-unit lock registry, in stable wire order.
+pub const LOCKS: &[ReadPlan] = &[
+    ATTACHMENT_READ_LOCK,
+    PACKAGE_OBLIGATION_LOCK,
+    PUBLIC_FORM_READ_LOCK,
+    PURCHASE_LOCK,
+    FORM_CONTENT_LOCK,
+    FORM_VERSIONED_LOCK,
 ];
 
 pub fn plan(kind: &str) -> Option<&'static ReadPlan> {
-    PLANS.iter().find(|entry| entry.kind == kind)
+    PLANS.iter().chain(LOCKS).find(|entry| entry.kind == kind)
 }
 
 pub fn is_owner_read(kind: &str) -> bool {
-    plan(kind).is_some()
+    PLANS.iter().any(|entry| entry.kind == kind)
+}
+
+pub fn is_owner_lock(kind: &str) -> bool {
+    LOCKS.iter().any(|entry| entry.kind == kind)
 }
 
 pub fn kinds() -> impl Iterator<Item = &'static str> {
     PLANS.iter().map(|entry| entry.kind)
+}
+
+pub fn lock_kinds() -> impl Iterator<Item = &'static str> {
+    LOCKS.iter().map(|entry| entry.kind)
 }
 
 pub fn invalid() -> BusinessError {
@@ -654,20 +1076,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closed_registry_of_twenty_six_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 26);
-        assert_eq!(kinds().count(), 26);
+    fn closed_registry_of_thirty_nine_caller_unit_reads() {
+        assert_eq!(PLANS.len(), 39);
+        assert_eq!(kinds().count(), 39);
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            26,
+            39,
             "read kinds must be unique"
         );
         for kind in kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_read(kind), "{kind}");
+            assert!(!is_owner_lock(kind), "{kind}");
         }
         assert_eq!(plan("bogus.read"), None);
         assert!(!is_owner_read("campaign-write"));
+    }
+
+    #[test]
+    fn closed_registry_has_six_caller_unit_locks() {
+        assert_eq!(LOCKS.len(), 6);
+        assert_eq!(lock_kinds().count(), 6);
+        let all = kinds()
+            .chain(lock_kinds())
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(all.len(), 45, "read and lock kinds must be unique");
+        for kind in lock_kinds() {
+            assert!(plan(kind).is_some(), "{kind}");
+            assert!(is_owner_lock(kind), "{kind}");
+            assert!(!is_owner_read(kind), "{kind}");
+        }
     }
 
     #[test]
@@ -863,6 +1301,117 @@ mod tests {
         );
         assert_eq!(member.binds, &[BindField::AssignmentId]);
         assert!(member.scope.assignment);
+    }
+
+    #[test]
+    fn retired_purchase_source_and_record_reads_keep_their_exact_bytes() {
+        assert_eq!(
+            plan(RD_BRANCHES).unwrap().sql,
+            "SELECT id,display_name name FROM (SELECT \"id\",\"kind\",\"slug\",\"display_name\",\"parent_id\",\"company_id\",\"branch_id\",\"status\",\"hierarchy_revision\" FROM organization_nodes) organization_nodes WHERE company_id=? AND kind IN ('branch','headquarters') AND status='active' AND (?::text IS NULL OR id=?) ORDER BY display_name"
+        );
+        assert_eq!(
+            plan(RD_PURCHASE_SOURCE_ASSET).unwrap().sql,
+            "SELECT id,company_id,branch_id,department_id,witness::text witness FROM (SELECT asset.id,asset.company_id,NULL::text branch_id,NULL::text department_id,(to_jsonb(asset)-'status'-'reviewed_by'-'version'-'updated_at') witness FROM marketing_assets asset) actual WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id IS NULL OR department_id=?)"
+        );
+        assert_eq!(
+            plan(RD_PURCHASE_SOURCE_CAMPAIGN).unwrap().sql,
+            "SELECT id,company_id,branch_id,department_id,witness::text witness FROM (SELECT campaign.id,campaign.company_id,NULL::text branch_id,NULL::text department_id,to_jsonb(campaign) witness FROM marketing_campaigns campaign) actual WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id IS NULL OR department_id=?)"
+        );
+        for kind in [
+            RD_PURCHASE_SOURCE_ASSET,
+            RD_PURCHASE_SOURCE_CANDIDATE,
+            RD_PURCHASE_SOURCE_CAMPAIGN,
+            RD_PURCHASE_SOURCE_CAMPAIGN_COST,
+        ] {
+            let entry = plan(kind).unwrap();
+            assert_eq!(entry.binds.len(), 6, "{kind}");
+            assert_eq!(entry.sql.matches('?').count(), 6, "{kind}");
+            assert!(entry.sql.contains("(?::text IS NULL OR branch_id IS NULL OR branch_id=?)"), "{kind}");
+            assert!(entry.sql.contains("(?::text IS NULL OR department_id IS NULL OR department_id=?)"), "{kind}");
+        }
+        assert_eq!(plan(RD_PURCHASE_SOURCE_CANDIDATE).unwrap().sql, "SELECT id,company_id,branch_id,department_id,witness::text witness FROM (SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (SELECT candidate.* FROM marketing_lead_candidates candidate\n JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version\n JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'\n JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'\n WHERE length(trim(candidate.consent_evidence))>=3) candidate) actual WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id IS NULL OR department_id=?)");
+        assert_eq!(plan(RD_PURCHASE_SOURCE_CAMPAIGN_COST).unwrap().sql, "SELECT id,company_id,branch_id,department_id,witness::text witness FROM (SELECT cost.id,cost.company_id,NULL::text branch_id,NULL::text department_id,to_jsonb(cost) witness FROM marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id) actual WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id IS NULL OR department_id=?)");
+        let record = plan(RD_RECORD_POINT).unwrap();
+        assert_eq!(record.sql, "SELECT kind FROM (SELECT asset.id,'asset' kind,asset.company_id,asset.branch_id,asset.department_id FROM (SELECT asset.id,asset.company_id,NULL::text branch_id,NULL::text department_id,(to_jsonb(asset)-'status'-'reviewed_by'-'version'-'updated_at') witness FROM marketing_assets asset) asset UNION ALL SELECT candidate.id,'candidate',candidate.company_id,candidate.branch_id,candidate.department_id FROM (SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (SELECT candidate.* FROM marketing_lead_candidates candidate\n JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version\n JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'\n JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'\n WHERE length(trim(candidate.consent_evidence))>=3) candidate) candidate UNION ALL SELECT id,'campaign',company_id,NULL,NULL FROM marketing_campaigns UNION ALL SELECT cost.id,'campaign-cost',cost.company_id,NULL,NULL FROM marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id) actual WHERE id=? AND company_id=?");
+        assert!(record.sql.starts_with("SELECT kind FROM (SELECT asset.id,'asset' kind"));
+        assert!(record.sql.contains("UNION ALL SELECT candidate.id,'candidate'"));
+        assert!(record.sql.contains(crm_candidates!()));
+        assert!(record.sql.ends_with(") actual WHERE id=? AND company_id=?"));
+        assert_eq!(record.binds, &[BindField::RecordId, BindField::CompanyId]);
+    }
+
+    #[test]
+    fn retired_actor_scope_guards_keep_their_exact_shape_and_binds() {
+        let reviewer = plan(RD_ATTACHMENT_REVIEWER).unwrap();
+        assert_eq!(reviewer.sql, "SELECT (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_file_review.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.review')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_file_review.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_file_review.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_file_review.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.approve')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_file_review.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_file_review.department_id))) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) marketing_file_review");
+        assert!(reviewer.sql.starts_with("SELECT (EXISTS(SELECT 1 FROM assignments g"));
+        assert!(reviewer.sql.contains("iam_role_allows(g.role,g.company_id,'records.review')"));
+        assert!(reviewer.sql.contains("iam_role_allows(g.role,g.company_id,'commerce.approve')"));
+        assert!(reviewer.sql.ends_with(" marketing_file_review"));
+        assert_eq!(reviewer.binds.len(), 9);
+        let metric = plan(RD_METRIC_SCOPE).unwrap();
+        assert_eq!(metric.sql, "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_metric_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_metric_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_metric_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND (jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array('marketing'::text))) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) marketing_metric_scope");
+        assert!(metric.sql.starts_with("SELECT EXISTS(SELECT 1 FROM assignments g"));
+        assert!(metric.sql.contains("jsonb_build_array('marketing'::text)"));
+        assert!(metric.sql.ends_with(" marketing_metric_scope"));
+        assert_eq!(metric.binds.len(), 7);
+        assert_eq!(plan(RD_SCOPE_RECORDS_READ).unwrap().sql, "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) marketing_scope");
+        assert_eq!(plan(RD_SCOPE_HANDOFF_COMMERCE_SALES).unwrap().sql, "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_handoff.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.sales')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_handoff.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_handoff.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) marketing_handoff");
+        for (kind, permission, alias) in [
+            (RD_SCOPE_RECORDS_READ, "'records.read'", "marketing_scope"),
+            (RD_SCOPE_RECORDS_WRITE, "'records.write'", "marketing_scope"),
+            (RD_SCOPE_FINANCE_READ, "'finance.read'", "marketing_scope"),
+            (RD_SCOPE_HANDOFF_COMMERCE_READ, "'commerce.read'", "marketing_handoff"),
+            (RD_SCOPE_HANDOFF_COMMERCE_SALES, "'commerce.sales'", "marketing_handoff"),
+        ] {
+            let entry = plan(kind).unwrap();
+            assert!(entry.sql.starts_with("SELECT EXISTS(SELECT 1 FROM assignments g"), "{kind}");
+            assert!(entry.sql.contains(&format!("iam_role_allows(g.role,g.company_id,{permission})")), "{kind}");
+            assert!(entry.sql.ends_with(&format!(" {alias}")), "{kind}");
+            assert_eq!(entry.binds.len(), 6, "{kind}");
+        }
+    }
+
+    #[test]
+    fn retired_fixed_locks_keep_their_exact_bytes() {
+        assert_eq!(
+            plan(LK_ATTACHMENT_READ).unwrap().sql,
+            "LOCK TABLE marketing_assets,marketing_campaigns IN SHARE ROW EXCLUSIVE MODE"
+        );
+        assert_eq!(
+            plan(LK_PACKAGE_OBLIGATION).unwrap().sql,
+            "LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,marketing_touches,marketing_public_receipts,marketing_public_limits,command_receipts IN SHARE MODE"
+        );
+        assert_eq!(
+            plan(LK_PUBLIC_FORM_READ).unwrap().sql,
+            "LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_public_receipts IN SHARE MODE"
+        );
+        assert_eq!(
+            plan(LK_PURCHASE).unwrap().sql,
+            "LOCK TABLE marketing_campaign_costs,marketing_public_limits,marketing_public_receipts IN SHARE ROW EXCLUSIVE MODE"
+        );
+        assert_eq!(
+            plan(LK_FORM_CONTENT).unwrap().sql,
+            "SELECT id FROM marketing_assets WHERE id=? AND company_id=? FOR SHARE"
+        );
+        assert_eq!(
+            plan(LK_FORM_VERSIONED).unwrap().sql,
+            "SELECT id FROM marketing_assets WHERE id=? AND company_id=? AND version=? AND status='active' FOR SHARE"
+        );
+        for entry in LOCKS {
+            if entry.kind == LK_FORM_CONTENT {
+                assert_eq!(entry.binds, &[BindField::AssetId, BindField::CompanyId]);
+            } else if entry.kind == LK_FORM_VERSIONED {
+                assert_eq!(
+                    entry.binds,
+                    &[BindField::AssetId, BindField::CompanyId, BindField::Version]
+                );
+            } else {
+                assert!(entry.sql.starts_with("LOCK TABLE "), "{}", entry.kind);
+                assert!(entry.binds.is_empty(), "{}", entry.kind);
+            }
+            assert_eq!(entry.sql.matches('?').count(), entry.binds.len(), "{}", entry.kind);
+        }
     }
 
     #[test]

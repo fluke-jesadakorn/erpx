@@ -138,8 +138,8 @@ describe('marketing evidence-row tail merge (r42)', () => {
   });
 
   it('leaves FOR SHARE, settlement receipts and native read ports untouched', async () => {
-    expect(await src('public-form.ts')).toContain('`${lock.sql} FOR SHARE`');
-    expect(await src('public-submission.ts')).toContain('`${lock.sql} FOR SHARE`');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-submission.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
     expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
     expect(await src('native-marketing-read.ts')).toContain('export');
     expect(await src('marketing.ts')).toContain('from "./native-marketing-read"');

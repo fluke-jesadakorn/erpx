@@ -48,10 +48,10 @@ describe('marketing read-tail r58 form lock cutover', () => {
     await expect(src('form-asset-lock-sql.ts')).rejects.toThrow();
     const form = await src('public-form.ts');
     const submission = await src('public-submission.ts');
-    expect(form).toContain('nativeMarketingPlan(MARKETING_RD_FORM_LOCK)');
-    expect(submission).toContain('nativeMarketingPlan(MARKETING_RD_FORM_LOCK_VERSIONED)');
-    expect(form).toContain('`${lock.sql} FOR SHARE`');
-    expect(submission).toContain('`${lock.sql} FOR SHARE`');
+    expect(form).not.toContain('nativeMarketingPlan(MARKETING_RD_FORM_LOCK)');
+    expect(submission).not.toContain('nativeMarketingPlan(MARKETING_RD_FORM_LOCK_VERSIONED)');
+    expect(form).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(submission).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
     expect(form.match(/SELECT /g)).toBeNull();
     expect(submission.match(/FROM marketing_assets WHERE id=\?/g)).toBeNull();
   });

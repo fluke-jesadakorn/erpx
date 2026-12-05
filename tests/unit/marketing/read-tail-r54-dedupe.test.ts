@@ -109,7 +109,8 @@ describe('marketing read-tail r54 dedupe', () => {
   it('routes the native-source point probe through the owner read kind', async () => {
     const record = await src('record-purchases.ts');
     expect(sha(record)).not.toBe(RECORD_SHA);
-    expect(record).toContain("import {MARKETING_RD_SOURCE_EXISTS,nativeMarketingReadFirst} from './native-marketing-read';");
+    expect(record).toContain('MARKETING_RD_SOURCE_EXISTS');
+    expect(record).toContain("from './native-marketing-read'");
     expect(record).toContain('MARKETING_RD_SOURCE_EXISTS');
     expect(record).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
     // The five-word head now lives only in the one canonical renderer.
@@ -137,7 +138,7 @@ describe('marketing read-tail r54 dedupe', () => {
     expect(await src('public-submission.ts')).toContain(
       'readMarketingLane40ForCompany(LANE40_PUBLIC_RECEIPT,companyId,',
     );
-    expect(await src('public-form.ts')).toContain('FOR SHARE');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
     expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
     expect(await src('crm-purchase-sources.ts')).toContain(
       'candidate.* FROM marketing_lead_candidates candidate',

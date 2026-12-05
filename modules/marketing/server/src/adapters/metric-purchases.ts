@@ -1,19 +1,19 @@
 import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {commercePackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {marketingClockedReportFrameSql} from "./marketing-clocked-report-frame";
 import {crmMarketingCandidateSources} from "@erpx/marketing-server/adapters/crm-purchase-sources";
 import {marketingModuleMemberSql} from "./module-membership";
 import {marketingCandidateSourceSql} from "./marketing-candidate-source";
-import {actorScopeAssignmentSql} from "./marketing-actor-scope-guard";
+import {MARKETING_RD_METRIC_SCOPE,nativeMarketingReadFirst} from "./native-marketing-read";
 export async function marketingMetricHistoryAccess(database:SqlDatabase,actor:WorkContext){
  const mode=await commercePackageEnforcementMode(),access=await readPurchasedAccesses(database,mode,actor.companyId,["sales.marketing"]);if(mode!=="enforced")return {"marketing-lead-candidates":true,"marketing-engagement-events":true};
- const current=actor.modules.includes("marketing")&&hasPermission(actor,"records.read")&&!!await database.prepare(actorScopeAssignmentSql(`${assignmentReadSql("marketing_metric_scope","records.read")} AND EXISTS(${marketingModuleMemberSql()})`,'marketing_metric_scope',' allowed')).bind(actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId).first<boolean>("allowed"),allowed=current&&access["sales.marketing"].history;
+ const current=actor.modules.includes("marketing")&&hasPermission(actor,"records.read")&&!!(await nativeMarketingReadFirst<{allowed:boolean}>(MARKETING_RD_METRIC_SCOPE,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId},database))?.allowed,allowed=current&&access["sales.marketing"].history;
  return {"marketing-lead-candidates":allowed,"marketing-engagement-events":allowed};
 }
 export async function marketingMetricSource(database:SqlDatabase,actor:WorkContext,id:string){

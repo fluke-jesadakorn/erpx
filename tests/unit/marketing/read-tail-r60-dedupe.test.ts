@@ -38,7 +38,9 @@ describe('marketing read-tail r60 purchase-union head cutover', () => {
     expect(head).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
     expect(head).toContain("marketingSelectHeadSql(projection, ` FROM ${from}`)).join(' UNION ALL ')");
     expect(await src('marketing-source-id-sql.ts')).toContain('marketingPurchaseUnionSql(sourceIdTables');
-    expect(await src('record-purchases.ts')).toContain('const rows=marketingPurchaseUnionSql([');
+    const record = await src('record-purchases.ts');
+    expect(record).toContain('const rows=marketingPurchaseUnionSql([');
+    expect(record).toContain('MARKETING_RD_RECORD_POINT');
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=10 at 8 after r61', async () => {

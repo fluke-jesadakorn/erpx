@@ -41,15 +41,19 @@ describe('marketing settlement source dedupe', () => {
     expect(source).not.toContain("database.prepare(`WITH scope AS");
     expect(source).toContain('nativeMarketingReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(MARKETING_RD_PACKAGE_OBLIGATIONS');
     expect(source).toContain('assertMarketingPackageObligationSources(owner,database,input.companyId)');
-    expect(source).toContain('LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,marketing_touches,marketing_public_receipts,marketing_public_limits,command_receipts IN SHARE MODE');
-    for (const owner of ['crm', 'finance']) {
-      const consumer = await readFile(
-        new URL(`../../../modules/${owner}/server/src/adapters/marketing-package-obligations.ts`, import.meta.url),
-        'utf8',
-      );
-      expect(consumer).toContain('marketingPackageSettlementSources as marketing');
-      expect(consumer).toContain('marketing.');
-    }
+    expect(source).toContain('nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION');
+    const finance = await readFile(
+      new URL('../../../modules/finance/server/src/adapters/marketing-package-obligations.ts', import.meta.url),
+      'utf8',
+    );
+    expect(finance).toContain('marketingPackageSettlementSources as marketing');
+    expect(finance).toContain('marketing.');
+    const crm = await readFile(
+      new URL('../../../modules/crm/server/src/adapters/marketing-package-obligations.ts', import.meta.url),
+      'utf8',
+    );
+    expect(crm).toContain('assertMarketingPackageObligationSources');
+    expect(crm).toContain('CRM_RD_MARKETING_PACKAGE_OBLIGATIONS');
   });
 
   it('shares the one projection frame with the legacy candidate reader', async () => {

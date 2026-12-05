@@ -1,8 +1,8 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import { executeNativeBatch, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict owner transport for the native Marketing `read-plan` route.
@@ -42,12 +42,35 @@ export const MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN = 'marketing-attachment-imag
 export const MARKETING_RD_ATTACHMENT_FACT_ASSET = 'marketing-attachment-fact-asset';
 export const MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN = 'marketing-attachment-fact-campaign';
 export const MARKETING_RD_MODULE_MEMBER_ALLOWED = 'marketing-module-member-allowed';
+export const MARKETING_RD_BRANCHES = 'marketing-branches';
+export const MARKETING_RD_PURCHASE_SOURCE_ASSET = 'marketing-purchase-source-asset';
+export const MARKETING_RD_PURCHASE_SOURCE_CANDIDATE = 'marketing-purchase-source-candidate';
+export const MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN = 'marketing-purchase-source-campaign';
+export const MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN_COST = 'marketing-purchase-source-campaign-cost';
+export const MARKETING_RD_RECORD_POINT = 'marketing-record-point';
+export const MARKETING_RD_ATTACHMENT_REVIEWER = 'marketing-attachment-reviewer';
+export const MARKETING_RD_METRIC_SCOPE = 'marketing-metric-scope';
+export const MARKETING_RD_SCOPE_RECORDS_READ = 'marketing-scope-records-read';
+export const MARKETING_RD_SCOPE_RECORDS_WRITE = 'marketing-scope-records-write';
+export const MARKETING_RD_SCOPE_FINANCE_READ = 'marketing-scope-finance-read';
+export const MARKETING_RD_SCOPE_HANDOFF_COMMERCE_READ = 'marketing-scope-handoff-commerce-read';
+export const MARKETING_RD_SCOPE_HANDOFF_COMMERCE_SALES = 'marketing-scope-handoff-commerce-sales';
+
+/** Fixed caller-unit lock kinds shared with the Rust lock registry. */
+export const MARKETING_LK_ATTACHMENT_READ = 'marketing-lock-attachment-read';
+export const MARKETING_LK_PACKAGE_OBLIGATION = 'marketing-lock-package-obligation';
+export const MARKETING_LK_PUBLIC_FORM_READ = 'marketing-lock-public-form-read';
+export const MARKETING_LK_PURCHASE = 'marketing-lock-purchase';
+export const MARKETING_LK_FORM_CONTENT = 'marketing-lock-form-content';
+export const MARKETING_LK_FORM_VERSIONED = 'marketing-lock-form-versioned';
 
 /** Fixed owner guard kinds; the owner returns the exact boolean condition. */
 export const MARKETING_GUARD_ATTACHMENT_ASSET_VERSION = 'marketing_guard_attachment_asset_version';
 export const MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION = 'marketing_guard_attachment_campaign_version';
 export const MARKETING_GUARD_FORM_CONTENT_EXISTS = 'marketing_guard_form_content_exists';
 export const MARKETING_GUARD_MODULE_MEMBER_EXISTS = 'marketing_guard_module_member_exists';
+export const MARKETING_GUARD_ATTACHMENT_REVIEWER = 'marketing_guard_attachment_reviewer';
+export const MARKETING_GUARD_FILE_AUTHORITY = 'marketing_guard_file_authority';
 
 /** Wire order mirrors the owner `BindField` registry. */
 export type NativeMarketingReadScope = Readonly<{
@@ -61,6 +84,12 @@ export type NativeMarketingReadScope = Readonly<{
   actorId?: string;
   submissionKey?: string;
   assignmentId?: string;
+  userId?: string;
+  role?: string;
+  /** Nullable scope node; null binds a PG `NULL`. */
+  branchId?: string | null;
+  /** Nullable scope node; null binds a PG `NULL`. */
+  departmentId?: string | null;
 }>;
 
 export type NativeMarketingPlan = Readonly<{
@@ -96,6 +125,28 @@ const KINDS = new Set<string>([
   MARKETING_RD_ATTACHMENT_FACT_ASSET,
   MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN,
   MARKETING_RD_MODULE_MEMBER_ALLOWED,
+  MARKETING_RD_BRANCHES,
+  MARKETING_RD_PURCHASE_SOURCE_ASSET,
+  MARKETING_RD_PURCHASE_SOURCE_CANDIDATE,
+  MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN,
+  MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN_COST,
+  MARKETING_RD_RECORD_POINT,
+  MARKETING_RD_ATTACHMENT_REVIEWER,
+  MARKETING_RD_METRIC_SCOPE,
+  MARKETING_RD_SCOPE_RECORDS_READ,
+  MARKETING_RD_SCOPE_RECORDS_WRITE,
+  MARKETING_RD_SCOPE_FINANCE_READ,
+  MARKETING_RD_SCOPE_HANDOFF_COMMERCE_READ,
+  MARKETING_RD_SCOPE_HANDOFF_COMMERCE_SALES,
+]);
+
+const LOCK_KINDS = new Set<string>([
+  MARKETING_LK_ATTACHMENT_READ,
+  MARKETING_LK_PACKAGE_OBLIGATION,
+  MARKETING_LK_PUBLIC_FORM_READ,
+  MARKETING_LK_PURCHASE,
+  MARKETING_LK_FORM_CONTENT,
+  MARKETING_LK_FORM_VERSIONED,
 ]);
 
 const unavailable = (): never => {
@@ -146,14 +197,19 @@ export async function nativeMarketingPlan(
   kind: string,
   scope: NativeMarketingReadScope = {},
 ): Promise<NativeMarketingPlan> {
-  if (!KINDS.has(kind)) {
+  if (!KINDS.has(kind) && !LOCK_KINDS.has(kind)) {
     throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
   }
   if (scope.version !== undefined && !Number.isSafeInteger(scope.version)) {
     throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
   }
-  for (const value of [scope.assetId, scope.companyId, scope.campaignId, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.submissionKey, scope.assignmentId]) {
+  for (const value of [scope.assetId, scope.companyId, scope.campaignId, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.submissionKey, scope.assignmentId, scope.userId, scope.role]) {
     if (value !== undefined && (value.length === 0 || value.length > 200)) {
+      throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
+    }
+  }
+  for (const value of [scope.branchId, scope.departmentId]) {
+    if (value !== undefined && value !== null && (value.length === 0 || value.length > 200)) {
       throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
     }
   }
@@ -200,7 +256,10 @@ export async function nativeMarketingPlan(
   if (!statement || typeof statement.sql !== 'string') return unavailable();
   const sql = statement.sql;
   // Guard the response without embedding owner query text in this transport.
-  if (!/^\s*[Ss][Ee][Ll][Ee][Cc][Tt]\s/.test(sql) || sql.length > 64 * 1024) return unavailable();
+  const shape = LOCK_KINDS.has(kind)
+    ? /^\s*(?:[Ss][Ee][Ll][Ee][Cc][Tt]|[Ll][Oo][Cc][Kk]\s+[Tt][Aa][Bb][Ll][Ee])\s/
+    : /^\s*[Ss][Ee][Ll][Ee][Cc][Tt]\s/;
+  if (!shape.test(sql) || sql.length > 64 * 1024) return unavailable();
   const values = statement.values;
   if (!Array.isArray(values) || values.length !== sql.split('?').length - 1) return unavailable();
   if (!values.every((v) => v === null || typeof v === 'string')) return unavailable();
@@ -224,6 +283,8 @@ const GUARD_KINDS = new Set<string>([
   MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION,
   MARKETING_GUARD_FORM_CONTENT_EXISTS,
   MARKETING_GUARD_MODULE_MEMBER_EXISTS,
+  MARKETING_GUARD_ATTACHMENT_REVIEWER,
+  MARKETING_GUARD_FILE_AUTHORITY,
 ]);
 
 /** Ask the owner for one fixed guard condition and validate its shape. */
@@ -271,13 +332,26 @@ export async function nativeMarketingGuardPlan(kind: string): Promise<NativeMark
   const condition = data.condition;
   if (
     typeof condition !== 'string' ||
-    !/^\s*(?:NOT\s+)?EXISTS\(/.test(condition) ||
+    !/^\s*(?:NOT\s+)?(?:EXISTS\s*\(|\()/.test(condition) ||
     condition.length > 64 * 1024 ||
     typeof data.binds !== 'number' ||
     !Number.isSafeInteger(data.binds) ||
     data.binds !== condition.split('?').length - 1
   ) return unavailable();
   return { kind: data.kind, caller: data.caller, condition, binds: data.binds };
+}
+
+/** Plan one fixed owner lock and bind it to the caller's open unit. */
+export async function nativeMarketingLock(
+  kind: string,
+  scope: NativeMarketingReadScope,
+  db: SqlDatabase,
+): Promise<SqlStatement> {
+  if (!LOCK_KINDS.has(kind)) {
+    throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
+  }
+  const planned = await nativeMarketingPlan(kind, scope);
+  return nativeStatement(db, planned);
 }
 
 /** Plan on the owner, then execute on the caller's open unit. */

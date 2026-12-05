@@ -32,7 +32,7 @@ describe('marketing read-tail r63 can_act selection cutover', () => {
   it('keeps the caller-owned guard, bind order and shared heads intact', async () => {
     const record = await src('record-purchases.ts');
     expect(record).toContain("marketingSourceRowGuardSql('marketing_lead_candidates native'");
-    expect(record).toContain('marketingOwnerPointReadSql(\'kind\',`(${rows}) actual`)');
+    expect(record).toContain('MARKETING_RD_RECORD_POINT');
     expect(record).toContain('MARKETING_RD_SOURCE_EXISTS');
     for (const [name, count] of [
       ['select-head-sql.ts', 1],

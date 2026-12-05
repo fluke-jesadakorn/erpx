@@ -63,8 +63,8 @@ describe('marketing read-tail r57 command-receipt guard cutover', () => {
 
   it('leaves the shared point-existence head and purchase locks intact', async () => {
     expect((await src('marketing-point-exists-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(await src('purchases.ts')).toContain('LOCK TABLE marketing_campaign_costs,marketing_public_limits,marketing_public_receipts IN SHARE ROW EXCLUSIVE MODE');
-    expect(await src('public-form.ts')).toContain('FOR SHARE');
+    expect(await src('purchases.ts')).toContain('nativeMarketingLock(MARKETING_LK_PURCHASE');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
   });
 
   it('retirement:ts-statements is BEFORE=13 -> AFTER=12', async () => {

@@ -138,7 +138,8 @@ describe('marketing read-tail r43 dedupe', () => {
     // purchases.ts:35
     const purchasesHead = 'SELECT ${assignmentReadSql(alias,permission)} allowed FROM ${marketingActorScopeSql} ${alias}';
     expect(await src('purchases.ts')).not.toContain(purchasesHead);
-    expect(await src('purchases.ts')).toContain("actorScopeAssignmentSql(assignmentReadSql(alias,permission),alias,' allowed')");
+    expect(await src('purchases.ts')).not.toContain('actorScopeAssignmentSql');
+    expect(await src('purchases.ts')).toContain('MARKETING_RD_SCOPE_RECORDS_READ');
     const arA = '«arA»';
     expect(actorScopeAssignmentSql(arA, 'marketing_scope', ' allowed')).toBe(
       purchasesHead
@@ -150,7 +151,8 @@ describe('marketing read-tail r43 dedupe', () => {
     // metric-purchases.ts:16
     const metricHead = 'SELECT ${assignmentReadSql("marketing_metric_scope","records.read")} AND EXISTS(${marketingModuleMemberSql()}) allowed FROM ${marketingActorScopeSql} marketing_metric_scope';
     expect(await src('metric-purchases.ts')).not.toContain(metricHead);
-    expect(await src('metric-purchases.ts')).toContain("'marketing_metric_scope',' allowed'");
+    expect(await src('metric-purchases.ts')).not.toContain('actorScopeAssignmentSql');
+    expect(await src('metric-purchases.ts')).toContain('MARKETING_RD_METRIC_SCOPE');
     const arB = '«arB»', mm = '«mm»';
     expect(actorScopeAssignmentSql(`${arB} AND EXISTS(${mm})`, 'marketing_metric_scope', ' allowed')).toBe(
       metricHead
@@ -198,7 +200,7 @@ describe('marketing read-tail r43 dedupe', () => {
   });
 
   it('leaves FOR SHARE, command_receipts settlement, package settlement and native ports untouched', async () => {
-    expect(await src('public-form.ts')).toContain('FOR SHARE');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
     expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
     const obligations = await src('package-obligations.ts');
     expect(obligations).toContain('candidates:marketingSelectHeadSql(');

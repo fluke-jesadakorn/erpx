@@ -13,7 +13,7 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {marketingActorScopeSql} from './marketing-actor-scope-sql';
 import {marketingPointExistsSql} from './marketing-point-exists-sql';
-import {MARKETING_RD_ATTACHMENT_IMAGE_ASSET,MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,nativeMarketingReadFirst} from './native-marketing-read';
+import {MARKETING_LK_ATTACHMENT_READ,MARKETING_RD_ATTACHMENT_IMAGE_ASSET,MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
 type Target='marketing_asset'|'marketing_campaign';
 export function isMarketingAttachmentReadTarget(target:string):target is Target{return target==='marketing_asset'||target==='marketing_campaign';}
 async function image(database:SqlDatabase,companyId:string,target:Target,id:string){const row=await nativeMarketingReadFirst<{image:string}>(target==='marketing_asset'?MARKETING_RD_ATTACHMENT_IMAGE_ASSET:MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,{recordId:id,companyId},database);return row?.image??null;}
@@ -25,7 +25,7 @@ export async function withMarketingAttachmentContentRead<Result extends {object:
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'MARKETING_FILE_READ_TRANSACTION_REQUIRED','Private Marketing bytes require their complete fresh owned read transaction.');
  const context=JSON.stringify(actor);type Outcome={kind:'read';result:Result}|{kind:'denied';error:unknown};
  const outcome:Outcome=await owner.transaction(async database=>{
-  await lockPackageSettlementSources(database);await database.batch([database.prepare('LOCK TABLE marketing_assets,marketing_campaigns IN SHARE ROW EXCLUSIVE MODE'),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+  await lockPackageSettlementSources(database);await database.batch([await nativeMarketingLock(MARKETING_LK_ATTACHMENT_READ,{},database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();const before=await image(database,actor.companyId,target,source.targetId);
   const current=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(marketingPointExistsSql(`${marketingActorScopeSql}workforce_actor_scope`,current.where,'')).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args).first(),deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));

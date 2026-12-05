@@ -9,7 +9,7 @@ import {commercePackageEnforcementMode,checkPurchasedCapability} from "@erpx/com
 import {publicSubmissionReceiptWitness} from "@erpx/marketing-server/adapters/crm-purchase-sources";
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {withPublicMarketingFormRead} from '@erpx/marketing-server/adapters/public-form-read';
-import {MARKETING_GUARD_FORM_CONTENT_EXISTS,MARKETING_RD_FORM_LOCK,nativeMarketingPlan} from './native-marketing-read';
+import {MARKETING_GUARD_FORM_CONTENT_EXISTS,MARKETING_LK_FORM_CONTENT,nativeMarketingLock} from './native-marketing-read';
 import {nativeMarketingGuard} from './native-marketing-guard';
 import {readNativePublicFormSource} from './native-public-form-source';
 import { LANE40_FORM_CONTENT_ROW, readMarketingLane40ForCompany } from './native-lane-40/client';
@@ -17,7 +17,7 @@ function translate(error:unknown):never{if(error instanceof BusinessRuleError)th
 export function marketingPresentationReferences(configuration:unknown){try{return references(configuration);}catch(error){return translate(error);}}
 export async function marketingPresentationAssertions(db:SqlDatabase,key:string,companyId:string,configuration:unknown):Promise<SqlStatement[]>{
  const refs=marketingPresentationReferences(configuration),steps:SqlStatement[]=[];
- if(refs.contentAssetId){const lock=await nativeMarketingPlan(MARKETING_RD_FORM_LOCK);steps.push(db.prepare(`${lock.sql} FOR SHARE`).bind(refs.contentAssetId,companyId),nativeMarketingGuard(db,key,'form-content',MARKETING_GUARD_FORM_CONTENT_EXISTS,[refs.contentAssetId,companyId,refs.contentVersion!]));}
+ if(refs.contentAssetId){steps.push(await nativeMarketingLock(MARKETING_LK_FORM_CONTENT,{assetId:refs.contentAssetId,companyId},db),nativeMarketingGuard(db,key,'form-content',MARKETING_GUARD_FORM_CONTENT_EXISTS,[refs.contentAssetId,companyId,refs.contentVersion!]));}
  if(refs.mediaPublicationId)steps.push(...prepareMarketingCreativeGuards(db,key,companyId,refs.mediaPublicationId,refs.contentAssetId!));return steps;
 }
 function application(db:SqlDatabase,holdingSlug:string){return createMarketingPresentationApplication({

@@ -8,9 +8,9 @@ import {crmMarketingCandidateSources} from '@erpx/marketing-server/adapters/crm-
 import {marketingPlainSourceSql} from './marketing-plain-source-sql';
 import {marketingSelectHeadSql} from './select-head-sql';
 import {marketingPointExistsSql} from './marketing-point-exists-sql';
-import {MARKETING_RD_PACKAGE_OBLIGATIONS,nativeMarketingReadAll} from './native-marketing-read';
+import {MARKETING_LK_PACKAGE_OBLIGATION,MARKETING_RD_PACKAGE_OBLIGATIONS,nativeMarketingLock,nativeMarketingReadAll} from './native-marketing-read';
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockMarketingPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare('LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,marketing_touches,marketing_public_receipts,marketing_public_limits,command_receipts IN SHARE MODE').run();await lockMarketingFilePackageObligationSources(owner,lock);sources.set(database,companyId);}
+export async function lockMarketingPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await (await nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION,{},database)).run();await lockMarketingFilePackageObligationSources(owner,lock);sources.set(database,companyId);}
 export function assertMarketingPackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){owner.assertActiveTransaction(database);if(sources.get(database)!==companyId)throw Error('MARKETING_PACKAGE_OBLIGATION_SOURCE_REQUIRED');}
 /** Owner-local fixed settlement source projections. Each admitted variant emits
  * the original byte-identical statement; the shared plain-source frame keeps the

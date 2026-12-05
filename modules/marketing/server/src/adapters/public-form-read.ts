@@ -7,7 +7,7 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {marketingCreativeSourceReadLocks,marketingCreativeSourceImage} from '@erpx/files-server/public/marketing-creative';
 import {marketingPresentationReferences} from '@erpx/marketing-server/domain/presentation';
-import {MARKETING_RD_FORM_IMAGE_CONTENT,MARKETING_RD_FORM_IMAGE_FORM,MARKETING_RD_FORM_IMAGE_RECEIPT,nativeMarketingReadFirst} from './native-marketing-read';
+import {MARKETING_LK_PUBLIC_FORM_READ,MARKETING_RD_FORM_IMAGE_CONTENT,MARKETING_RD_FORM_IMAGE_FORM,MARKETING_RD_FORM_IMAGE_RECEIPT,nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
 
 async function image(database:SqlDatabase,id:string,submissionKey?:string){
  const form=await nativeMarketingReadFirst<{company_id:string;status:string;configuration_json:string;image:string}>(MARKETING_RD_FORM_IMAGE_FORM,{assetId:id},database);
@@ -29,7 +29,7 @@ export async function withPublicMarketingFormRead<Result>(owner:SqlDatabase,id:s
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'FORM_READ_TRANSACTION_REQUIRED','Public form presentation requires its fresh owned read transaction.');
  return owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await database.batch([database.prepare('LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_public_receipts IN SHARE MODE'),...marketingCreativeSourceReadLocks(database)]);
+  await database.batch([await nativeMarketingLock(MARKETING_LK_PUBLIC_FORM_READ,{},database),...marketingCreativeSourceReadLocks(database)]);
   await lockScheduledFeatureSources(database);
   const before=await image(database,id,submissionKey),result=await read(database);
   await flushFinanceDeferredEffects(database);

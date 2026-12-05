@@ -106,7 +106,7 @@ describe('marketing read-tail r45 dedupe', () => {
     expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
     expect(await src('record-purchases.ts')).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
     expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('public-form.ts')).toContain('FOR SHARE');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
     expect(await src('package-obligations.ts')).toContain('marketingPointExistsSql(');
   });
 

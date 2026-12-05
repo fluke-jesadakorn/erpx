@@ -127,7 +127,7 @@ describe('marketing purchase union arm dedupe (r41)', () => {
     const record = await src('record-purchases.ts');
     expect(record).not.toContain("const rows=`SELECT asset.id,'asset' kind");
     expect(record).toContain('const rows=marketingPurchaseUnionSql([');
-    expect(record).toContain('"id,\'campaign\',company_id,NULL,NULL",\'marketing_campaigns\'');
+    expect(record).toContain('MARKETING_RD_RECORD_POINT');
   });
 });
 
@@ -135,8 +135,8 @@ describe('marketing r41 retirement invariants', () => {
   it('leaves the native guard, FOR SHARE, settlement and native read ports untouched', async () => {
     const repo = await src('marketing.ts');
     expect(repo).toContain('async assets(){return (await nativeMarketingReadAll<Row>(MARKETING_RD_ASSET_LIST');
-    expect(await src('public-form.ts')).toContain('`${lock.sql} FOR SHARE`');
-    expect(await src('public-submission.ts')).toContain('`${lock.sql} FOR SHARE`');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-submission.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
     expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
     expect(await src('native-marketing-read.ts')).toContain('export');
   });

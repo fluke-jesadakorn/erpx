@@ -13,8 +13,7 @@ import {marketingPurchaseAssetRows,marketingPurchaseCandidateRows,requireMarketi
 import {marketingModuleMemberSql} from './module-membership';
 import {marketingRecordScopeAuthoritySql} from './record-scope-authority';
 import {marketingSourceIdsSql} from './marketing-source-id-sql';
-import {marketingOwnerPointReadSql} from './owner-point-read-sql';
-import {MARKETING_RD_SOURCE_EXISTS,nativeMarketingReadFirst} from './native-marketing-read';
+import {MARKETING_RD_RECORD_POINT,MARKETING_RD_SOURCE_EXISTS,nativeMarketingReadFirst} from './native-marketing-read';
 import {marketingSourceRowGuardSql} from './attachment-owner-version-guard';
 import {marketingSelectHeadSql} from './select-head-sql';
 const nativeIds=marketingSourceIdsSql();
@@ -35,7 +34,7 @@ export async function marketingSourceReadScope(database:SqlDatabase,actor:WorkCo
  return {where:`(NOT ${relevant} OR ${source.where})`,args:source.args};
 }
 export async function requireMarketingWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,_moduleId:string,id:string){
- if(await commercePackageEnforcementMode()==='disabled')return;const row=await database.prepare(marketingOwnerPointReadSql('kind',`(${rows}) actual`)).bind(id,actor.companyId).first<{kind:MarketingPurchaseTarget['kind']}>();
+ if(await commercePackageEnforcementMode()==='disabled')return;const row=await nativeMarketingReadFirst<{kind:MarketingPurchaseTarget['kind']}>(MARKETING_RD_RECORD_POINT,{recordId:id,companyId:actor.companyId},database);
  if(row)await requireMarketingPurchasedRead(database,actor,{kind:row.kind,id});else if(await nativeMarketingReadFirst<unknown>(MARKETING_RD_SOURCE_EXISTS,{recordId:id},database))throw new ApiError(404,'MARKETING_SOURCE_NOT_FOUND','The original Marketing source is unavailable in this workspace.');
 }
 export async function filterMarketingPurchasedWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){

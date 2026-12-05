@@ -62,14 +62,14 @@ describe('marketing form/content asset read-head dedupe (r38)', () => {
   });
 
   it('leaves locks, settlement receipts and native read ports untouched', async () => {
-    expect(await src('public-form.ts')).toContain('`${lock.sql} FOR SHARE`');
-    expect(await src('public-submission.ts')).toContain('`${lock.sql} FOR SHARE`');
+    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-submission.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
     const obligations = await src('package-obligations.ts');
     expect(obligations).toContain("command.operation='marketing.asset.activate'");
-    expect(obligations).toContain('LOCK TABLE marketing_assets,marketing_asset_events');
+    expect(obligations).toContain('nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION');
     const purchases = await src('purchases.ts');
     expect(purchases).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(purchases).toContain('IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).toContain('nativeMarketingLock(MARKETING_LK_PURCHASE');
     expect(await src('native-marketing-read.ts')).toContain('export');
     expect(await src('marketing.ts')).toContain('from "./native-marketing-read"');
   });

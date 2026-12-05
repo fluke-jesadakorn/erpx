@@ -11,19 +11,21 @@ describe('marketing actor-scope subquery dedupe', () => {
     const canonical = await readFile(adapter('marketing-actor-scope-sql.ts'), 'utf8');
     expect(canonical.match(/SELECT/g) ?? []).toHaveLength(0);
 
-    // r43 routes the four assignment guards through the shared head; the
-    // remaining attachment-read witness still owns its inline scope reference.
-    for (const name of [
-      'purchases.ts',
-      'attachment-purchases.ts',
-      'metric-purchases.ts',
-      'attachment-reviewer-guard.ts',
-    ]) {
-      const source = await readFile(adapter(name), 'utf8');
+    // r68 retires the purchase, metric and attachment actor-scope guards to
+    // closed owner read kinds; the remaining attachment-read witness and the
+    // shared guard renderer keep their canonical scope reference.
+    const purchases = await readFile(adapter('purchases.ts'), 'utf8');
+    const attachments = await readFile(adapter('attachment-purchases.ts'), 'utf8');
+    const metric = await readFile(adapter('metric-purchases.ts'), 'utf8');
+    for (const source of [purchases, attachments, metric]) {
       expect(source).not.toContain(scope);
       expect(source).not.toContain('marketingActorScopeSql');
-      expect(source).toContain('actorScopeAssignmentSql');
+      expect(source).not.toContain('actorScopeAssignmentSql');
     }
+    expect(purchases).toContain('MARKETING_RD_SCOPE_RECORDS_READ');
+    expect(attachments).toContain('MARKETING_GUARD_FILE_AUTHORITY');
+    expect(attachments).toContain('MARKETING_RD_ATTACHMENT_REVIEWER');
+    expect(metric).toContain('MARKETING_RD_METRIC_SCOPE');
     const guard = await readFile(adapter('marketing-actor-scope-guard.ts'), 'utf8');
     expect(guard.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(guard).toContain('marketingSelectHeadSql(');
@@ -54,13 +56,12 @@ describe('marketing actor-scope subquery dedupe', () => {
     const attachments = await readFile(adapter('attachment-purchases.ts'), 'utf8');
     const metric = await readFile(adapter('metric-purchases.ts'), 'utf8');
     const read = await readFile(adapter('attachment-read.ts'), 'utf8');
-    expect(purchases).toContain("actorScopeAssignmentSql(assignmentReadSql(alias,permission),alias,' allowed')");
-    expect(attachments).toContain("actorScopeAssignmentSql(assignmentReadSql(\"marketing_file_scope\",\"records.write\"),'marketing_file_scope')");
-    expect(metric).toContain("'marketing_metric_scope',' allowed'");
+    expect(purchases).toContain('nativeMarketingReadFirst<{allowed:boolean}>(kind,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId},database)');
+    expect(attachments).toContain('MARKETING_GUARD_FILE_AUTHORITY,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]');
+    expect(attachments).toContain('MARKETING_RD_ATTACHMENT_REVIEWER,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId}');
+    expect(attachments).toContain('MARKETING_GUARD_ATTACHMENT_REVIEWER,[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]');
+    expect(metric).toContain('MARKETING_RD_METRIC_SCOPE,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId}');
     expect(read).toContain("marketingPointExistsSql(`${marketingActorScopeSql}workforce_actor_scope`,current.where,'')");
-    expect(purchases).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId)');
-    expect(attachments).toContain('[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]');
-    expect(metric).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId)');
     expect(read).toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...current.args)');
   });
 });

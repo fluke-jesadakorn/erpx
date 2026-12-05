@@ -8,7 +8,7 @@
 //! the caller's single SQL snapshot stay inside the caller's transaction.
 use crate::adapters::native_guard;
 use crate::adapters::native_read::{ReadScope, bind};
-use crate::public::native_read::{invalid, is_owner_read, plan as registry_plan};
+use crate::public::native_read::{invalid, is_owner_lock, is_owner_read, plan as registry_plan};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
@@ -40,6 +40,10 @@ pub struct NativeReadPlanScope {
     pub actor_id: Option<String>,
     pub submission_key: Option<String>,
     pub assignment_id: Option<String>,
+    pub user_id: Option<String>,
+    pub role: Option<String>,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
 }
 
 impl NativeReadPlanScope {
@@ -55,6 +59,10 @@ impl NativeReadPlanScope {
             actor_id: self.actor_id.as_deref(),
             submission_key: self.submission_key.as_deref(),
             assignment_id: self.assignment_id.as_deref(),
+            user_id: self.user_id.as_deref(),
+            role: self.role.as_deref(),
+            branch_id: self.branch_id.as_deref(),
+            department_id: self.department_id.as_deref(),
         }
     }
 }
@@ -157,6 +165,10 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
         scope.actor_id.as_deref(),
         scope.submission_key.as_deref(),
         scope.assignment_id.as_deref(),
+        scope.user_id.as_deref(),
+        scope.role.as_deref(),
+        scope.branch_id.as_deref(),
+        scope.department_id.as_deref(),
     ]
     .into_iter()
     .flatten()
@@ -171,7 +183,7 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
 /// Plan a closed read kind on the owner registry. The caller receives the exact
 /// static SQL and its ordered binds; the owner never sees a live row.
 pub fn plan(kind: &str, scope: &NativeReadPlanScope) -> Result<serde_json::Value, BusinessError> {
-    if !is_owner_read(kind) {
+    if !is_owner_read(kind) && !is_owner_lock(kind) {
         return Err(invalid());
     }
     bounded_scope(scope)?;
@@ -346,12 +358,28 @@ mod tests {
             actor_id: Some("actor-1".into()),
             submission_key: Some("submission-1".into()),
             assignment_id: Some("assignment-1".into()),
+            user_id: Some("user-1".into()),
+            role: Some("owner".into()),
+            branch_id: None,
+            department_id: Some("department-1".into()),
         }
     }
 
     #[test]
     fn every_registered_kind_plans_an_exact_static_statement() {
         for kind in kinds::kinds() {
+            let value = plan(kind, &scope()).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
+            let statement = &value["statement"];
+            let sql = statement["sql"].as_str().unwrap();
+            assert_eq!(sql, kinds::plan(kind).unwrap().sql, "{kind}");
+            let values = statement["values"].as_array().unwrap();
+            assert_eq!(values.len(), sql.matches('?').count(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn every_registered_lock_plans_an_exact_static_statement() {
+        for kind in kinds::lock_kinds() {
             let value = plan(kind, &scope()).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
             let statement = &value["statement"];
             let sql = statement["sql"].as_str().unwrap();
