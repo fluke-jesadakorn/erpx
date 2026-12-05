@@ -80,8 +80,8 @@ export function nativeFlowPlanningPorts(database: SqlDatabase): FlowPlanningPort
         readDefinitionsDelegation(company_id: string, id: string | number | null) { return operations_flow_routing(database).readDefinitionsDelegation(company_id, id); },
         readDefinitionsTeam(company_id: string, teamId: string) { return support_flow_routing(database).readDefinitionsTeam(company_id, teamId); },
         readDefinitionsPending(id: string | number | null) { return commerce_flow_routing(database).readDefinitionsPending(id); },
-        readDefinitionsReady(id: string | number | null) { return commerce_flow_routing(database).readDefinitionsReady(id); },
-        readDefinitionsStockGl(id: string | number | null) { return commerce_flow_routing(database).readDefinitionsStockGl(id); },
+        readDefinitionsReady(id: string | number | null) { return commerce_flow_routing(database).readDefinitionsReady(id) as Promise<Record<string, unknown> | null>; },
+        readDefinitionsStockGl(id: string | number | null) { return commerce_flow_routing(database).readDefinitionsStockGl(id) as Promise<Record<string, unknown> | null>; },
         // Only read-only policy snapshots share company-scoped source facts.
         // Commands keep their individual reads on the transaction client.
         readDefinitionsRequest(source_id: string | number | null, company_id: string) { if (!hasPolicyReadSnapshot()) return records_flow_routing(database).readDefinitionsRequest(source_id, company_id);

@@ -134,3 +134,8 @@ export const clockedSourceCte = (alias: string, separator = ' ') =>
 export const imageChildFrame = (aggregate: string, source: string, separator = ' ') =>
   `(SELECT ${aggregate}${separator}${source})`;
 
+
+/** Retained lateral event frame for the People Payroll package-obligation
+ * composer; the native Learning package read owns its copy. */
+export const latestEventLateral = (projection: string, table: string, key: string, parent: string, separator = '') =>
+  `LEFT JOIN LATERAL${separator}(SELECT ${projection} FROM ${table} e WHERE e.${key}=${parent}.id ORDER BY e.version DESC LIMIT 1) event ON TRUE`;
