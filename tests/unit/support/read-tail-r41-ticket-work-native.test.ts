@@ -81,10 +81,10 @@ describe('Support read-tail r41 ticket work native kind', () => {
         expect(workSource).toContain('sourceVisible');
         expect(src('public/support.ts')).toContain('supportWork');
         expect(src('adapters/support-incidents.ts')).toContain('nativeSupportReadAll<Row>(SUPPORT_RD_INCIDENT_WORK, [a.userId, ...args(a), ...permission.bindings], write)');
-        expect(src('adapters/support-ticket-read.ts')).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
+        expect(src('adapters/support-ticket-read.ts')).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
         expect(registry).not.toContain('FOR SHARE');
-        expect(registry).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
     });
 
     test('retirement:ts-statements drops 35->31 and the registry grows 49->50', () => {
@@ -94,8 +94,8 @@ describe('Support read-tail r41 ticket work native kind', () => {
         // owner SELECT count is now 31.
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(countSelect(true)).toBe(17);
-        expect(countSelect(false)).toBe(18);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 69);');
+        expect(countSelect(true)).toBe(15);
+        expect(countSelect(false)).toBe(16);
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 63);');
     });
 });

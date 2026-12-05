@@ -4,7 +4,7 @@ import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runt
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 
 import { packageSettlementSource, withPackageSettlementSources, type PackageSettlementSourceLock } from "@erpx/commercial-server/public/package-settlement-sources";
-import { nativeSupportReadAll, SUPPORT_RD_PORTAL_BINDINGS_INSTALLED, SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_BINDINGS, SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_FACTS, SUPPORT_RD_SUPPORT_PACKAGE_COMMAND_LOCKS, SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS, SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS } from "@erpx/support-server/adapters/native-support-read";
+import { nativeSupportLock, nativeSupportReadAll, SUPPORT_LOCK_SUPPORT_PACKAGE_COMMAND, SUPPORT_LOCK_SUPPORT_PACKAGE_OBLIGATION, SUPPORT_LOCK_SUPPORT_PACKAGE_PORTAL, SUPPORT_RD_PORTAL_BINDINGS_INSTALLED, SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_BINDINGS, SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_FACTS } from "@erpx/support-server/adapters/native-support-read";
 
 type Input = { companyId: string; packageId: string; packageVersion: number; moduleId: string; now: number };
 type Fact = { kind: string; id: string; version: number; state: string };
@@ -20,13 +20,13 @@ export function withSupportPackageObligations<Result>(owner: PostgresDatabase, c
 }
 export async function lockSupportPackageObligationSources(owner: PostgresDatabase, lock: PackageSettlementSourceLock) {
   const { database, companyId } = packageSettlementSource(owner, lock);
-  await nativeSupportReadAll(SUPPORT_RD_SUPPORT_PACKAGE_COMMAND_LOCKS, [], database);
-  await nativeSupportReadAll(SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS, [], database);
+  await database.batch(await nativeSupportLock(SUPPORT_LOCK_SUPPORT_PACKAGE_COMMAND, [], database));
+  await database.batch(await nativeSupportLock(SUPPORT_LOCK_SUPPORT_PACKAGE_OBLIGATION, [], database));
   // The enclosing settlement already holds the strong package fence. All new
   // Portal writers require that same fence, so this pre-install catalogue read
   // cannot race a normal Portal birth; ordinary pre-1065 paths remain valid.
   if((await nativeSupportReadAll<{installed:boolean}>(SUPPORT_RD_PORTAL_BINDINGS_INSTALLED, [], database)).results[0]?.installed){
-    await nativeSupportReadAll(SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS, [], database);
+    await database.batch(await nativeSupportLock(SUPPORT_LOCK_SUPPORT_PACKAGE_PORTAL, [], database));
     portalSources.add(database);
   }
   sources.set(database, companyId);

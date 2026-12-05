@@ -64,14 +64,14 @@ describe('Support read-tail r32 ticket-identity parameterized family', () => {
         expect(evidence).not.toMatch(/LOCK TABLE|pg_advisory_xact_lock/);
         expect(evidence).toContain('nativeSupportReadRuntime');
         expect(evidence).toContain('SUPPORT_RD_EVIDENCE_ITEMS');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
-        expect(registry).toContain('const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events');
         expect(src('adapters/native-support-read.ts')).toContain("SUPPORT_RD_SLA_ALERTS = 'support_rd_sla_alerts'");
         expect(src('adapters/native-support-read.ts')).toContain("SUPPORT_RD_TICKET_RECIPIENTS = 'support_rd_ticket_recipients'");
     });
 
     test('retirement:ts-statements is strictly below the r32 BEFORE=46 baseline', () => {
-        expect(selectCount()).toBe(18);
+        expect(selectCount()).toBe(16);
         expect(selectCount()).toBeLessThan(44);
     });
 });

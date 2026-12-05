@@ -132,8 +132,8 @@ describe('Support read-tail r24 evidence projection family', () => {
         expect(src('adapters/native_support_read_sql.rs')).toContain('pub const GD_TICKET_VERSION_ACCESS');
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
         expect(src('adapters/support-evidence.ts')).toContain('nativeSupportGuard');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
-        expect(registry).toContain('LOCK TABLE support_tickets,support_ticket_events,support_ticket_portal_bindings');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events,support_ticket_portal_bindings');
     });
 
     test('retirement:ts-statements is 18 with the retained r43/r45 renderers', () => {
@@ -142,7 +142,7 @@ describe('Support read-tail r24 evidence projection family', () => {
             if (!String(rel).endsWith('.ts')) continue;
             total += readFileSync(resolve(srcRoot, String(rel)), 'utf8').match(/SELECT /g)?.length ?? 0;
         }
-        expect(total).toBe(17);
+        expect(total).toBe(15);
         expect(total).toBeLessThan(55);
     });
 });

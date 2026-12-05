@@ -176,16 +176,16 @@ describe('Support read-tail r37 service-team members named kind', () => {
     });
 
     it('pins the KPI: 46->50 registry kinds and 37->31 owner SELECT tokens', () => {
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 69);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 63);');
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(18);
+        expect(selectCount()).toBe(16);
         expect(selectCount()).toBeLessThan(42);
     });
 
     it('leaves locks, advisory and other registered kinds untouched', () => {
-        expect(registry).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
-        expect(registry).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
         for (const kept of [
             'SUPPORT_RD_TICKET_RECIPIENTS',
             'SUPPORT_RD_SLA_ALERTS',

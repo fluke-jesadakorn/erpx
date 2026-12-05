@@ -49,7 +49,7 @@ describe('Support read-tail r35 customer-contact-notes native kind', () => {
         expect(registry).toContain(`"${rustLiteral}"`);
         expect(registry).toContain('kind: RD_CUSTOMER_CONTACT_NOTES,');
         expect(registry).toContain('    READ_CUSTOMER_CONTACT_NOTES,\n');
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 69);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 63);');
         expect(registry).toContain('RD_CUSTOMER_CONTACT_NOTES, SQL_CUSTOMER_CONTACT_NOTES, 2usize');
         expect(registry).toContain('customer_contact_notes_read_renders_the_retired_owner_literal_byte_for_byte');
         expect(registry).toContain('let notes = read_statement(RD_CUSTOMER_CONTACT_NOTES).expect("customer contact notes read");');
@@ -57,10 +57,10 @@ describe('Support read-tail r35 customer-contact-notes native kind', () => {
     });
 
     test('locks, advisory and other registered kinds stay untouched', () => {
-        expect(registry).toContain('const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
-        expect(registry).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
-        expect(registry).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
         for (const kept of [
             'SUPPORT_RD_TICKET_RECIPIENTS',
             'SUPPORT_RD_SLA_ALERTS',
@@ -78,7 +78,7 @@ describe('Support read-tail r35 customer-contact-notes native kind', () => {
     test('retirement:ts-statements is strictly below the r34 AFTER=44 baseline', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(18);
+        expect(selectCount()).toBe(16);
         expect(selectCount()).toBeLessThan(44);
     });
 });

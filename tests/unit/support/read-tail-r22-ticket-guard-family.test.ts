@@ -53,7 +53,7 @@ describe('Support read-tail r22 ticket guard family', () => {
         expect(src('adapters/support-incidents.ts')).toContain('SUPPORT_RD_INCIDENT_WORKSPACE');
         expect(ticketRead).not.toContain('ticketEligibilitySelect');
         expect(evidence).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
-        expect(ticketRead).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
+        expect(ticketRead).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
         expect(ticketRead).toContain('await runtime.requirePurchase("support.tickets")');
         expect(evidence).toContain('await runtime.requirePurchase("support.evidence")');
         expect(evidence).toContain('nativeSupportReadRuntime');
@@ -70,7 +70,7 @@ describe('Support read-tail r22 ticket guard family', () => {
             }
         };
         walk(srcRoot);
-        expect(total).toBe(18);
+        expect(total).toBe(16);
         expect(total).toBeLessThan(57);
     });
 });

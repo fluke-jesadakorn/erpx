@@ -52,10 +52,10 @@ describe('Support SLA policy native read port (r28)', () => {
     test('keeps locks, purchases, native readers and prior dedupe families intact', () => {
         expect(sla).toContain('NATIVE_SUPPORT_SLA_POLICY_READ_UNAVAILABLE');
         expect(support).toContain('requirePurchase("support.tickets")');
-        expect(src('adapters/support-ticket-read.ts')).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
+        expect(src('adapters/support-ticket-read.ts')).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
         expect(src('adapters/service-access.ts')).not.toContain('activeAssignmentSql');
         expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
@@ -99,7 +99,7 @@ describe('Support SLA policy native read port (r28)', () => {
         walk(srcRoot);
         // The two shared SQL renderers are residual under
         // retire.support.read-tail-r43-r45-renderers.
-        expect(total).toBe(18);
+        expect(total).toBe(16);
         expect(total).toBeLessThanOrEqual(20);
         expect(total).toBeLessThan(50);
     });

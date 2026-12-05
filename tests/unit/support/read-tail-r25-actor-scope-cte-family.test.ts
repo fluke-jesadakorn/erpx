@@ -10,8 +10,11 @@ vi.mock('@erpx/commercial-server/public/purchase-command-boundary', () => ({
     checkPurchasedCapability: async () => true,
     purchaseCommandFailure: () => null,
 }));
+const moduleChecks = vi.hoisted(() => [] as { companyId: string; moduleId: string }[]);
 vi.mock('@erpx/pms-server/public/feature-availability', () => ({
-    scheduledFeaturePredicate: (column: string, feature: string) => `FEATURE(${column},${feature})`,
+    assertProductionModuleEnabled: async (_db: unknown, companyId: string, moduleId: string) => {
+        moduleChecks.push({ companyId, moduleId });
+    },
 }));
 
 import { actorScopeCteSql } from '../../../modules/support/server/src/adapters/actor-scope-read-sql';
@@ -26,9 +29,7 @@ const workforce = src('adapters/workforce-actor-scope-read.ts');
 
 /** Exact pre-dedupe (r25 BEFORE=54) actor-scope CTE text from HEAD. Only the CTE
  * fragment moved into the helper; outer projection, binds and WHERE are unchanged. */
-const beforePortalCte = 'SELECT ?::text company_id';
 const beforeWorkforceCte = 'SELECT ?::text company_id,?::text branch_id,?::text department_id';
-const beforePortalSql = 'SELECT FEATURE(portal_scope.company_id,support) allowed FROM (SELECT ?::text company_id) portal_scope';
 const beforeWorkforceSql = 'SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE SCOPE_WHERE';
 
 type Call = { sql: string; values: unknown[] };
@@ -52,23 +53,22 @@ const actor = { companyId: 'company', branchId: 'branch', departmentId: 'departm
 describe('Support read-tail r25 actor-scope CTE family', () => {
     test('one parameterized actor-scope CTE helper renders byte-identically', () => {
         expect(shared.match(/export const actorScopeCteSql\s*=/g) ?? []).toHaveLength(1);
-        expect(actorScopeCteSql('')).toBe(beforePortalCte);
+        expect(actorScopeCteSql('')).toBe('SELECT ?::text company_id');
         expect(actorScopeCteSql(',?::text branch_id,?::text department_id')).toBe(beforeWorkforceCte);
     });
 
-    test('call sites route through the helper with no inline CTE literal', () => {
-        expect(portal.match(/actorScopeCteSql\(/g) ?? []).toHaveLength(1);
+    test('the workforce call site routes through the helper with no inline CTE literal', () => {
+        expect(portal.match(/actorScopeCteSql\(/g) ?? []).toHaveLength(0);
         expect(workforce.match(/actorScopeCteSql\(/g) ?? []).toHaveLength(1);
-        expect(portal).not.toContain('(SELECT ?::text company_id)');
+        expect(portal).not.toContain('scheduledFeaturePredicate');
         expect(workforce).not.toContain('(SELECT ?::text company_id,?::text branch_id');
     });
 
-    test('the portal feature probe renders byte-identically, binds unchanged', async () => {
-        const { db, calls } = capture();
+    test('the portal feature probe uses the exported PMS module helper', async () => {
+        const { db } = capture();
+        moduleChecks.length = 0;
         await ticketPortalCapability(db, 'company', 'history');
-        expect(calls).toHaveLength(1);
-        expect(calls[0].sql).toBe(beforePortalSql);
-        expect(calls[0].values).toEqual(['company']);
+        expect(moduleChecks).toEqual([{ companyId: 'company', moduleId: 'support' }]);
     });
 
     test('the workforce scope probe renders byte-identically, binds unchanged', async () => {
@@ -80,10 +80,10 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
     });
 
     test('keeps locks, purchases, native readers and prior dedupe families intact', () => {
-        expect(portal).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
-        expect(portal).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
+        expect(portal).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(portal).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
-        expect(src('adapters/support-ticket-read.ts')).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
+        expect(src('adapters/support-ticket-read.ts')).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
         expect(workforce).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET/);
         expect(src('adapters/service-access.ts')).not.toContain('activeAssignmentSql');
         expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
@@ -107,7 +107,7 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(18);
+        expect(total).toBe(16);
         expect(total).toBeLessThan(50);
     });
 });

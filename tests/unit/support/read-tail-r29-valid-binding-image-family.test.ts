@@ -128,12 +128,12 @@ describe('Support read-tail r29 valid-binding + image family', () => {
 
     test('locks, purchase gates and prior helpers stay native', () => {
         const unit = src('adapters/ticket-portal-unit.ts');
-        expect(unit).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
-        expect(unit).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
-        expect(unit).toContain('SELECT ${scheduledFeaturePredicate(');
+        expect(unit).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
+        expect(unit).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(unit).toContain('assertProductionModuleEnabled(');
         const sources = src('adapters/ticket-portal-sources.ts');
         expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
-        expect(registry).toContain('const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events');
         expect(sources).toContain('SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL');
     });
 
@@ -149,7 +149,7 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(17);
+        expect(total).toBe(15);
         expect(total).toBeLessThan(24);
     });
 });

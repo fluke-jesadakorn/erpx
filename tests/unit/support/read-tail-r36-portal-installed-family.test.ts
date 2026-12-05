@@ -49,7 +49,7 @@ describe('Support read-tail r36 ticket-portal installed native kind', () => {
         expect(registry).toContain(`"${retiredSelect}"`);
         expect(registry).toContain('kind: RD_TICKET_PORTAL_INSTALLED,');
         expect(registry).toContain('    READ_TICKET_PORTAL_INSTALLED,\n');
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 69);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 63);');
         expect(registry).toContain('                RD_TICKET_PORTAL_INSTALLED,\n                SQL_TICKET_PORTAL_INSTALLED,\n                0usize,');
         expect(registry).toContain('ticket_portal_installed_read_renders_the_retired_owner_literal_byte_for_byte');
     });
@@ -65,10 +65,10 @@ describe('Support read-tail r36 ticket-portal installed native kind', () => {
         expect(registry).toContain('    READ_PORTAL_BINDINGS_INSTALLED,\n');
         expect(bridge).toContain("SUPPORT_RD_PORTAL_BINDINGS_INSTALLED = 'support_rd_portal_bindings_installed'");
         expect(bridge).toContain('[SUPPORT_RD_PORTAL_BINDINGS_INSTALLED]: 0,');
-        expect(registry).toContain('const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
-        expect(registry).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
-        expect(registry).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(src('adapters/native_support_lock_sql.rs')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
         for (const kept of [
             'SUPPORT_RD_TICKET_PORTAL_TICKET_IMAGE',
             'SUPPORT_RD_TICKET_PORTAL_RESPONSE',
@@ -86,7 +86,7 @@ describe('Support read-tail r36 ticket-portal installed native kind', () => {
     test('retirement:ts-statements drops from 43 to 42', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(18);
+        expect(selectCount()).toBe(16);
         expect(selectCount()).toBeLessThan(43);
     });
 });

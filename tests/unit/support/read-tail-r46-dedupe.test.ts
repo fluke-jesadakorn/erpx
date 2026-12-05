@@ -55,13 +55,13 @@ describe('support read-tail r46 selected-bindings retirement', () => {
   test('native registry kinds and caller-unit locks stay fixed', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 69);');
-    expect(bridge).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
-    expect(bridge).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 63);');
+    expect(bridge).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+    expect(bridge).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
     expect(bridge).toContain('SUPPORT_RD_TICKET_WORK');
     expect(bridge).toContain('SUPPORT_RD_INCIDENT_WORK');
     const ticket = src('support-ticket-read.ts');
-    expect(ticket).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
+    expect(ticket).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
     expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r44-sql.ts'))).toBe(false);
     expect(src('read-tail-r45-sql.ts')).toContain('readTailR45AssignmentExistsSql =');
     expect(src('eligibility-projection-sources.ts')).toContain('supportEligibleFlagSql');
@@ -79,7 +79,7 @@ describe('support read-tail r46 selected-bindings retirement', () => {
   });
 
   test('retirement:ts-statements is 18 with the retained r43/r45 renderers', () => {
-    expect(totalSelects()).toBe(17);
+    expect(totalSelects()).toBe(15);
     expect(totalSelects()).toBeLessThan(24);
   });
 });

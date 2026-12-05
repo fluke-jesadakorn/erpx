@@ -93,14 +93,14 @@ describe('Support read-tail r40 by-id native family', () => {
     });
 
     test('locks, planned guards, advisory locks and LOCK TABLE stay untouched', () => {
-        expect(ticketSource).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
+        expect(ticketSource).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
         expect(ticketSource).toContain('nativeSupportGuard(SUPPORT_GD_TICKET_VERSION_ACCESS');
         expect(ticketSource).not.toContain('ticketGuardExistsSql');
         expect(ticketSource).not.toContain('ticketEligibilitySelect');
         expect(incidentSource).not.toContain('incidentEligibilitySelect');
         expect(registry).toContain('pub const GD_TICKET_VERSION_ACCESS: &str = "support_gd_ticket_version_access";');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
         expect(registry).not.toContain('FOR SHARE');
     });
@@ -108,8 +108,8 @@ describe('Support read-tail r40 by-id native family', () => {
     test('retains the Support SQL budget and counts the remaining wire plans', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(18);
+        expect(selectCount()).toBe(16);
         expect(selectCount()).toBeLessThan(37);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 69);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 63);');
     });
 });

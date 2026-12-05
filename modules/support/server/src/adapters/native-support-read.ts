@@ -2,7 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
-import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeBatch, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 
@@ -69,14 +69,20 @@ export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE = 'support_rd_exec_t
 export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OPEN = 'support_rd_exec_ticket_evidence_read_open';
 export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OVERDUE = 'support_rd_exec_ticket_evidence_read_overdue';
 export const SUPPORT_RD_EVIDENCE_ELIGIBILITY = 'support_rd_evidence_eligibility';
-export const SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS = 'support_rd_ticket_portal_unit_locks';
-export const SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK = 'support_rd_ticket_portal_company_lock';
-export const SUPPORT_RD_TICKET_PORTAL_SOURCE_LOCKS = 'support_rd_ticket_portal_source_locks';
 export const SUPPORT_RD_TICKET_PORTAL_BINDING = 'support_rd_ticket_portal_binding';
 export const SUPPORT_RD_TICKET_PORTAL_WORKSPACE = 'support_rd_ticket_portal_workspace';
-export const SUPPORT_RD_SUPPORT_PACKAGE_COMMAND_LOCKS = 'support_rd_support_package_command_locks';
-export const SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS = 'support_rd_support_package_obligation_locks';
-export const SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS = 'support_rd_support_package_portal_locks';
+
+/** Lock-kind ids shared with the Rust lock registry in
+ * `native_support_lock_sql.rs`. Locks are planned, returned as prepared
+ * statements and batched by the caller on its already-open unit. */
+export const SUPPORT_LOCK_TICKET_PORTAL_UNIT = 'support_lock_ticket_portal_unit';
+export const SUPPORT_LOCK_TICKET_PORTAL_COMPANY = 'support_lock_ticket_portal_company';
+export const SUPPORT_LOCK_TICKET_PORTAL_SOURCES = 'support_lock_ticket_portal_sources';
+export const SUPPORT_LOCK_SUPPORT_PACKAGE_COMMAND = 'support_lock_support_package_command';
+export const SUPPORT_LOCK_SUPPORT_PACKAGE_OBLIGATION = 'support_lock_support_package_obligation';
+export const SUPPORT_LOCK_SUPPORT_PACKAGE_PORTAL = 'support_lock_support_package_portal';
+export const SUPPORT_LOCK_PORTAL_PREVIEW_SOURCE = 'support_lock_portal_preview_source';
+export const SUPPORT_LOCK_TICKET_SOURCE_ROW = 'support_lock_ticket_source_row';
 
 /** Registered caller-unit guard conditions. The owner plans the fixed boolean
  * expression; callers hand it to the unchanged Workflow assertion writer on
@@ -167,16 +173,23 @@ const BIND_COUNTS: Readonly<Record<string, number>> = {
   [SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OPEN]: 12,
   [SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OVERDUE]: 12,
   [SUPPORT_RD_EVIDENCE_ELIGIBILITY]: 2,
-  [SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS]: 0,
-  [SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK]: 1,
-  [SUPPORT_RD_TICKET_PORTAL_SOURCE_LOCKS]: 0,
-  [SUPPORT_RD_SUPPORT_PACKAGE_COMMAND_LOCKS]: 0,
-  [SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS]: 0,
-  [SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS]: 0,
   [SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL]: 1,
   [SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE]: 1,
   [SUPPORT_RD_TICKET_PORTAL_BINDING]: 1,
   [SUPPORT_RD_TICKET_PORTAL_WORKSPACE]: 9,
+};
+
+/** Fixed arity of every registered caller-unit lock kind, mirrored from the
+ * Rust lock registry. The lock-plan route re-validates it. */
+const LOCK_BIND_COUNTS: Readonly<Record<string, number>> = {
+  [SUPPORT_LOCK_TICKET_PORTAL_UNIT]: 0,
+  [SUPPORT_LOCK_TICKET_PORTAL_COMPANY]: 1,
+  [SUPPORT_LOCK_TICKET_PORTAL_SOURCES]: 0,
+  [SUPPORT_LOCK_SUPPORT_PACKAGE_COMMAND]: 0,
+  [SUPPORT_LOCK_SUPPORT_PACKAGE_OBLIGATION]: 0,
+  [SUPPORT_LOCK_SUPPORT_PACKAGE_PORTAL]: 0,
+  [SUPPORT_LOCK_PORTAL_PREVIEW_SOURCE]: 0,
+  [SUPPORT_LOCK_TICKET_SOURCE_ROW]: 2,
 };
 
 /** Fixed arity of every registered caller-unit guard condition, mirrored from
@@ -229,8 +242,14 @@ async function plan(
   values: readonly unknown[],
   fragment: boolean,
   guard = false,
+  route: 'command-plan' | 'lock-plan' = 'command-plan',
 ): Promise<{ plan: PlannedSupportRead; tailBindCounts?: readonly number[] }> {
-  if (fragment) {
+  if (route === 'lock-plan') {
+    const binds = LOCK_BIND_COUNTS[kind];
+    if (!kind.startsWith('support_lock_') || binds === undefined || values.length !== binds) {
+      throw new ApiError(422, 'SUPPORT_NATIVE_LOCK_BINDS_INVALID', 'The native Support lock bind set does not match its registered kind.');
+    }
+  } else if (fragment) {
     if (!FRAGMENT_KINDS.has(kind) || values.length !== 0) {
       throw new ApiError(422, 'SUPPORT_NATIVE_READ_BINDS_INVALID', 'The native Support fragment bind set does not match its registered kind.');
     }
@@ -247,8 +266,8 @@ async function plan(
   }
   const config = configuration();
   const holding = config.holdings[0]!;
-  const key = 'sup-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
-  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/support/command-plan`, config.privateBaseUrl);
+  const key = (route === 'lock-plan' ? 'sup-lock-' : 'sup-read-') + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/support/${route}`, config.privateBaseUrl);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -343,6 +362,17 @@ export async function nativeSupportReadFirst<T>(
   db: SqlDatabase,
 ): Promise<T | null> {
   return (await planAndRun<T>(kind, values, db)).result.results[0] ?? null;
+}
+
+/** Plan a fixed caller-unit lock in Rust and prepare it for the caller's open
+ * unit. The caller batches the returned statements, preserving lock order. */
+export async function nativeSupportLock(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement[]> {
+  const { plan: planned } = await plan(kind, values, false, false, 'lock-plan');
+  return [nativeStatement(db, planned)];
 }
 
 /** Plan one owner guard condition and hand it to the unchanged Workflow

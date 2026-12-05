@@ -39,10 +39,9 @@
 //! It also plans the executive Support evidence searches and by-id reads on
 //! `support_tickets`/`support_incidents` (optional query/cursor values are
 //! NULL-safe positional binds), the evidence eligibility witness, the complete
-//! ticket-portal image reads (the binding-id list is one JSON scalar bind), and
-//! the fixed caller-unit lock statements. Caller-unit evidence assertions are
-//! planned from the closed `NativeSupportGuard` registry and handed to the
-//! unchanged Workflow assertion writer; no guard SQL is composed in TypeScript.
+//! ticket-portal image reads (the binding-id list is one JSON scalar bind).
+//! Caller-unit watches and locks live in their own `NativeSupportGuard` and
+//! `NativeSupportLockStatement` registries.
 //! Reads carry no receipt/audit/outbox ledger: the caller executes them on the
 //! same unit as the surrounding command. No SQL is ever accepted from the wire
 //! and no TypeScript SQL remains for these kinds.
@@ -996,53 +995,6 @@ const READ_EVIDENCE_ELIGIBILITY: NativeSupportReadStatement = NativeSupportReadS
     bind_count: 2,
 };
 
-/// Native successors of the TypeScript Support ticket-portal and package
-/// caller-unit locks. These are executable statements, never writes: the
-/// planned lock runs on the already-open owner transaction exactly as the
-/// retired literals did. Caller binds are listed per kind.
-pub const RD_TICKET_PORTAL_UNIT_LOCKS: &str = "support_rd_ticket_portal_unit_locks";
-const SQL_TICKET_PORTAL_UNIT_LOCKS: &str = "LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE";
-const READ_TICKET_PORTAL_UNIT_LOCKS: NativeSupportReadStatement = NativeSupportReadStatement {
-    kind: RD_TICKET_PORTAL_UNIT_LOCKS,
-    sql: SQL_TICKET_PORTAL_UNIT_LOCKS,
-    bind_count: 0,
-};
-pub const RD_TICKET_PORTAL_COMPANY_LOCK: &str = "support_rd_ticket_portal_company_lock";
-const SQL_TICKET_PORTAL_COMPANY_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))";
-const READ_TICKET_PORTAL_COMPANY_LOCK: NativeSupportReadStatement = NativeSupportReadStatement {
-    kind: RD_TICKET_PORTAL_COMPANY_LOCK,
-    sql: SQL_TICKET_PORTAL_COMPANY_LOCK,
-    bind_count: 1,
-};
-pub const RD_TICKET_PORTAL_SOURCE_LOCKS: &str = "support_rd_ticket_portal_source_locks";
-const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events,support_ticket_portal_bindings,support_ticket_portal_events,support_ticket_portal_identities,support_ticket_portal_reads,support_ticket_portal_responses,support_ticket_portal_acknowledgements IN SHARE ROW EXCLUSIVE MODE";
-const READ_TICKET_PORTAL_SOURCE_LOCKS: NativeSupportReadStatement = NativeSupportReadStatement {
-    kind: RD_TICKET_PORTAL_SOURCE_LOCKS,
-    sql: SQL_TICKET_PORTAL_SOURCE_LOCKS,
-    bind_count: 0,
-};
-pub const RD_SUPPORT_PACKAGE_COMMAND_LOCKS: &str = "support_rd_support_package_command_locks";
-const SQL_SUPPORT_PACKAGE_COMMAND_LOCKS: &str = "LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE";
-const READ_SUPPORT_PACKAGE_COMMAND_LOCKS: NativeSupportReadStatement = NativeSupportReadStatement {
-    kind: RD_SUPPORT_PACKAGE_COMMAND_LOCKS,
-    sql: SQL_SUPPORT_PACKAGE_COMMAND_LOCKS,
-    bind_count: 0,
-};
-pub const RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS: &str = "support_rd_support_package_obligation_locks";
-const SQL_SUPPORT_PACKAGE_OBLIGATION_LOCKS: &str = "LOCK TABLE support_tickets,support_incidents,support_sessions,support_capabilities,support_sla_alerts IN SHARE MODE";
-const READ_SUPPORT_PACKAGE_OBLIGATION_LOCKS: NativeSupportReadStatement = NativeSupportReadStatement {
-    kind: RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS,
-    sql: SQL_SUPPORT_PACKAGE_OBLIGATION_LOCKS,
-    bind_count: 0,
-};
-pub const RD_SUPPORT_PACKAGE_PORTAL_LOCKS: &str = "support_rd_support_package_portal_locks";
-const SQL_SUPPORT_PACKAGE_PORTAL_LOCKS: &str = "LOCK TABLE support_ticket_portal_bindings,support_ticket_portal_events,support_ticket_portal_identities,support_ticket_portal_reads,support_ticket_portal_responses,support_ticket_portal_acknowledgements IN SHARE MODE";
-const READ_SUPPORT_PACKAGE_PORTAL_LOCKS: NativeSupportReadStatement = NativeSupportReadStatement {
-    kind: RD_SUPPORT_PACKAGE_PORTAL_LOCKS,
-    sql: SQL_SUPPORT_PACKAGE_PORTAL_LOCKS,
-    bind_count: 0,
-};
-
 /// Native caller-unit assertions for Support evidence. The axum guard route
 /// returns the fixed boolean condition; the caller hands it to the unchanged
 /// Workflow assertion writer on its own open unit. No SQL is accepted.
@@ -1136,12 +1088,6 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_EXEC_TICKET_EVIDENCE_READ_OPEN,
     READ_EXEC_TICKET_EVIDENCE_READ_OVERDUE,
     READ_EVIDENCE_ELIGIBILITY,
-    READ_TICKET_PORTAL_UNIT_LOCKS,
-    READ_TICKET_PORTAL_COMPANY_LOCK,
-    READ_TICKET_PORTAL_SOURCE_LOCKS,
-    READ_SUPPORT_PACKAGE_COMMAND_LOCKS,
-    READ_SUPPORT_PACKAGE_OBLIGATION_LOCKS,
-    READ_SUPPORT_PACKAGE_PORTAL_LOCKS,
     READ_TICKET_PORTAL_IMAGE_FULL,
     READ_TICKET_PORTAL_IMAGE_CORE,
     READ_TICKET_PORTAL_BINDING,
@@ -1525,43 +1471,11 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), binds);
         }
-        assert_eq!(STATEMENTS.len(), 69);
+        assert_eq!(STATEMENTS.len(), 63);
     }
 
     #[test]
-    fn caller_unit_locks_and_guards_are_fixed_owner_plans() {
-        let locks = [
-            (RD_TICKET_PORTAL_UNIT_LOCKS, 0usize),
-            (RD_TICKET_PORTAL_COMPANY_LOCK, 1usize),
-            (RD_TICKET_PORTAL_SOURCE_LOCKS, 0usize),
-            (RD_SUPPORT_PACKAGE_COMMAND_LOCKS, 0usize),
-            (RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS, 0usize),
-            (RD_SUPPORT_PACKAGE_PORTAL_LOCKS, 0usize),
-        ];
-        for (kind, binds) in locks {
-            let statement = read_statement(kind).expect("registered caller-unit lock");
-            assert_eq!(statement.bind_count, binds);
-            assert_eq!(statement.sql.matches('?').count(), binds);
-            assert!(
-                statement.sql.starts_with("LOCK TABLE ") || statement.sql.starts_with("SELECT pg_advisory_xact_lock("),
-                "lock must stay a fixed lock statement: {}",
-                statement.sql
-            );
-            assert!(!statement.sql.contains(';'));
-        }
-        assert_eq!(
-            read_statement(RD_TICKET_PORTAL_UNIT_LOCKS).unwrap().sql,
-            "LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE"
-        );
-        assert_eq!(
-            read_statement(RD_TICKET_PORTAL_COMPANY_LOCK).unwrap().sql,
-            "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"
-        );
-        assert_eq!(
-            read_statement(RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS).unwrap().sql,
-            "LOCK TABLE support_tickets,support_incidents,support_sessions,support_capabilities,support_sla_alerts IN SHARE MODE"
-        );
-
+    fn caller_unit_guards_are_fixed_owner_plans() {
         let guards = [
             (GD_EVIDENCE_MANAGER, GUARD_EVIDENCE_MANAGER.condition, 8usize),
             (GD_EVIDENCE_OWNER, GUARD_EVIDENCE_OWNER.condition, 8usize),

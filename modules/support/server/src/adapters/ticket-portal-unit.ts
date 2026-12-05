@@ -11,15 +11,14 @@ import type {CapabilityPurpose} from '@erpx/commercial-server/public/packages';
 import {commerceCompleteOwnerSourceReadLocks} from '@erpx/commerce-server/public/owner-source-locks';
 import {attachmentPrivateReadSourceLocks} from '@erpx/files-server/public/private-attachment-reads';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
+import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {supportTicketPortalInstalled} from '@erpx/support-server/adapters/ticket-portal-sources';
-import {nativeSupportReadAll,SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS,SUPPORT_RD_TICKET_PORTAL_SOURCE_LOCKS,SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK} from '@erpx/support-server/adapters/native-support-read';
-import {actorScopeCteSql} from './actor-scope-read-sql';
+import {nativeSupportLock,SUPPORT_LOCK_TICKET_PORTAL_UNIT,SUPPORT_LOCK_TICKET_PORTAL_SOURCES,SUPPORT_LOCK_TICKET_PORTAL_COMPANY} from '@erpx/support-server/adapters/native-support-read';
 export const ticketPortalDigest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const ticketPortalChanged=()=>new ApiError(409,'SUPPORT_PORTAL_SOURCE_CHANGED','The original ticket, verified customer access or public response changed before completion.');
 export function ticketPortalKey(key:string){if(!/^[A-Za-z0-9:_.-]{8,180}$/.test(key))throw new ApiError(422,'COMMAND_KEY_REQUIRED','Use a valid Idempotency-Key.');}
-export async function ticketPortalCapability(database:SqlDatabase,companyId:string,purpose:CapabilityPurpose){for(const capability of ['support.tickets','support.portal'])await checkPurchasedCapability(database,'enforced',{companyId,capability,purpose});if(!await database.prepare(`SELECT ${scheduledFeaturePredicate('portal_scope.company_id','support')} allowed FROM (${actorScopeCteSql('')}) portal_scope`).bind(companyId).first<boolean>('allowed'))throw new ApiError(403,'FEATURE_COMING_SOON','Support is not released for this Company.');}
+export async function ticketPortalCapability(database:SqlDatabase,companyId:string,purpose:CapabilityPurpose){for(const capability of ['support.tickets','support.portal'])await checkPurchasedCapability(database,'enforced',{companyId,capability,purpose});await assertProductionModuleEnabled(database,companyId,'support');}
 export async function ticketPortalStaffAuthority(database:SqlDatabase,actor:WorkContext,manage=false){for(const permission of ['support.read',...(manage?['support.manage']:[])]){requirePermission(actor,permission);await requireQueuedCommandAuthority(database,actor,permission);}}
 /** Package-first excludes enabled ordinary writers; receipt SRE precedes all
  * business leases for original disabled receipt-first Support/Files writers.
@@ -29,12 +28,12 @@ export async function withSupportTicketPortalUnit<Result>(owner:SqlDatabase,run:
  if(!await supportTicketPortalInstalled(owner))throw new ApiError(503,'SUPPORT_PORTAL_NOT_INSTALLED','Support Portal storage is not installed.');
  try{return await owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await nativeSupportReadAll(SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS, [], database);
+  await database.batch(await nativeSupportLock(SUPPORT_LOCK_TICKET_PORTAL_UNIT, [], database));
   await database.batch(commerceCompleteOwnerSourceReadLocks(database));
-  await nativeSupportReadAll(SUPPORT_RD_TICKET_PORTAL_SOURCE_LOCKS, [], database);
+  await database.batch(await nativeSupportLock(SUPPORT_LOCK_TICKET_PORTAL_SOURCES, [], database));
   await database.batch([attachmentPrivateReadSourceLocks(database)]);
   if(staff)await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);
-  if(staff)await nativeSupportReadAll(SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK, [`commercial.package:company:${staff.companyId}`], database);
+  if(staff)await database.batch(await nativeSupportLock(SUPPORT_LOCK_TICKET_PORTAL_COMPANY, [`commercial.package:company:${staff.companyId}`], database));
   await assertCurrent?.();const guards:(()=>Promise<void>)[]=[],result=await run(database,guard=>guards.push(guard));
   // No owner writes follow this flush. All final source, purchase, native IAM
   // and Control session checks are read-only while the original leases remain.

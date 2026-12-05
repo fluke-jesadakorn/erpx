@@ -126,6 +126,10 @@ pub fn service_teams_http_router(
             "/api/v1/holdings/{holding_slug}/support/command-plan",
             post(plan_read),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/support/lock-plan",
+            post(plan_lock),
+        )
         .with_state(Arc::new(ServiceTeamHttpState {
             targets: configured,
         })))
@@ -199,6 +203,61 @@ async fn plan_read(
                 "fragment": true,
                 "tailBindCounts": fragment.tail_bind_counts
             }]
+        }))
+    }
+    .await;
+    match result {
+        Ok(data) => ok(data),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Plan a fixed caller-unit lock. No SQL is accepted from the wire: the
+/// allow-listed lock `kind` resolves to the exact statement in the native lock
+/// registry, which the TypeScript caller batches on its own open unit.
+async fn plan_lock(
+    State(state): State<Arc<ServiceTeamHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let _target = selected_target(&state.targets, request.headers(), &slug)?;
+        no_query(request.uri().query())?;
+        let headers = request.headers().clone();
+        if !unique_header(&headers, header::CONTENT_TYPE)?
+            .is_some_and(|value| {
+                value
+                    .split(';')
+                    .next()
+                    .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
+            })
+        {
+            return Err(validation_failed());
+        }
+        let bytes = to_bytes(request.into_body(), SERVICE_TEAM_BODY_LIMIT)
+            .await
+            .map_err(|_| validation_failed())?;
+        let value: Value = serde_json::from_slice(&bytes).map_err(|_| validation_failed())?;
+        let object = value.as_object().ok_or_else(validation_failed)?;
+        let kind = object
+            .get("kind")
+            .and_then(Value::as_str)
+            .ok_or_else(validation_failed)?;
+        let values = object
+            .get("values")
+            .and_then(Value::as_array)
+            .cloned()
+            .ok_or_else(validation_failed)?;
+        if values.len() > 64 || !kind.starts_with("support_lock_") {
+            return Err(validation_failed());
+        }
+        let lock = crate::adapters::native_support_lock_sql::lock_statement(kind)
+            .ok_or_else(validation_failed)?;
+        if values.len() != lock.bind_count {
+            return Err(validation_failed());
+        }
+        Ok(json!({
+            "statements": [{ "sql": lock.sql, "values": values }]
         }))
     }
     .await;
