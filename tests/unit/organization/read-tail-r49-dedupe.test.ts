@@ -108,13 +108,15 @@ describe('Organization read-tail r49 dedupe', () => {
     expect(org).toContain("'org_read_branch_active',[id,companyId]");
     expect(org).toContain("'org_read_department_active',[companyId,id,branchId]");
 
-    // FOR SHARE at pms-command-facts.ts:21 is untouched.
-    expect(pms).toContain("SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active' FOR SHARE");
+    // The PMS branch lock is a native lock-plan kind.
+    expect(pms).toContain("'org_lock_pms_branch_active'");
 
-    // LOCK TABLE, FOR SHARE/FOR UPDATE, native owner writes and spaced JOINs stay untouched.
+    // Retained locks are the externally batched helpers; internal locks moved
+    // to the native registry.
     expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');
-    for (const f of ['people-lifecycle-facts.ts', 'organization-drafts.ts', 'pos-core-facts.ts', 'finance-starter-sources.ts']) {
-      expect(read(f)).toContain('FOR UPDATE');
+    expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
+    for (const f of ['organization-drafts.ts', 'pos-core-facts.ts', 'finance-starter-sources.ts']) {
+      expect(read(f)).toContain('org_lock_');
     }
     expect(org.split('nativeOrgStatement(').length - 1).toBe(13);
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
@@ -149,7 +151,7 @@ describe('Organization read-tail r49 dedupe', () => {
     // r59 folds two executive-metric count heads (-2 literals, +1 renderer): 209 - 1 = 208.
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
-    expect(space).toBe(156);
+    expect(space).toBe(151);
     expect(space).toBeLessThan(237);
   });
 });

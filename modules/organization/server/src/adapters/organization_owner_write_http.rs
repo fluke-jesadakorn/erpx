@@ -6,7 +6,8 @@
 //! actor; composition resolves the current session/authority and runs the
 //! owner executor on one serializable unit with receipt/audit/outbox.
 use crate::adapters::organization_owner_write::{
-    admit_caller_receipt, supported, CallerReceiptEnvelope, OwnerWriteResult, COMMAND_RECEIPT,
+    admit_caller_receipt, statement_supported, supported, CallerReceiptEnvelope, OwnerWriteResult,
+    COMMAND_RECEIPT,
 };
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
@@ -197,7 +198,7 @@ fn target<'a>(
 
 fn decode(raw: serde_json::Value) -> Result<OwnerWriteCommand, BusinessError> {
     let mut command: OwnerWriteCommand = serde_json::from_value(raw).map_err(|_| malformed())?;
-    if !supported(&command.kind) || command.values.len() > 64 {
+    if command.values.len() > 64 {
         return Err(malformed());
     }
     if command.kind == COMMAND_RECEIPT {
@@ -217,7 +218,15 @@ fn decode(raw: serde_json::Value) -> Result<OwnerWriteCommand, BusinessError> {
                 serde_json::to_string(&envelope.authority).map_err(|_| malformed())?,
             ),
         ];
-    } else if command.envelope.is_some() || command.values.is_empty() {
+    } else if command.envelope.is_some() {
+        return Err(malformed());
+    } else if command.statement_mode() {
+        // Read and caller-unit lock plans may be zero-bind. The owner
+        // `owner_statement` arity check stays the final fail-closed gate.
+        if !statement_supported(&command.kind) {
+            return Err(malformed());
+        }
+    } else if !supported(&command.kind) || command.values.is_empty() {
         return Err(malformed());
     }
     Ok(command)
@@ -417,6 +426,10 @@ mod tests {
         assert!(decode(serde_json::json!({"kind":"not_a_kind","values":[1]})).is_err());
         assert!(decode(serde_json::json!({"kind":"node_archive","values":[]})).is_err());
         assert!(decode(serde_json::json!({"kind":"node_archive","values":["n","acme"],"now":1})).is_ok());
+        // Zero-bind lock plans are statement-only; execute mode still rejects them.
+        assert!(decode(serde_json::json!({"kind":"org_lock_attachment_read_sources","values":[],"mode":"statement"})).is_ok());
+        assert!(decode(serde_json::json!({"kind":"org_lock_attachment_read_sources","values":[]})).is_err());
+        assert!(decode(serde_json::json!({"kind":"org_lock_pms_branch_active","values":[],"mode":"statement"})).is_ok());
     }
 
     #[test]

@@ -48,12 +48,13 @@ describe('Organization read-tail r36 active-node-by-kind family', () => {
     expect(r35.match(/export const ownerProjection =/g) ?? []).toHaveLength(1);
   });
 
-  test('inline family literals are gone, sources delegate, FOR SHARE lock variant is untouched', async () => {
+  test('inline family literals are gone, sources delegate, branch lock varies', async () => {
     expect(tail).not.toContain(BRANCH);
     expect(front).not.toContain(COMPANY);
-    // The r36 helper renders the same SQL plus no lock; the PMS FOR SHARE
-    // variant is a different statement and must remain byte-identical.
-    expect(pms).toContain(`${BRANCH} FOR SHARE`);
+    // The r36 helper renders the same SQL plus no lock; the PMS branch lock
+    // is a different statement planned by the native lock registry.
+    expect(pms).toContain("'org_lock_pms_branch_active'");
+    expect(pms).not.toContain('FOR SHARE');
     expect(tail.split('activeNodeByIdCompanyKind(').length - 1).toBeGreaterThanOrEqual(1);
     expect(front.split('activeNodeByIdCompanyKind(').length - 1).toBe(0);
     expect(front).toContain("'front_company_actor_slug',[companyId,companyId2]");
@@ -67,7 +68,7 @@ describe('Organization read-tail r36 active-node-by-kind family', () => {
     expect(spaced.ORG_NODES_SPACED_CLAUSE('JOIN', 'n')).toBe(spaced.ORG_NODES_SPACED_N_JOIN);
     expect(spaced.ORG_NODES_SPACED_CLAUSE('JOIN', 'b')).toBe(spaced.ORG_NODES_SPACED_B_JOIN);
     expect(spaced.ORG_NODES_SPACED_C_JOIN).toBe('JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) c');
-    expect(pms).toContain('FOR SHARE');
+    expect(pms).toContain("'org_lock_pms_branch_active'");
     expect(tail).not.toContain('UPDATE ');
     expect(front).not.toContain('UPDATE ');
   });

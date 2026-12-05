@@ -108,7 +108,8 @@ describe('native Organization caller ledger', () => {
     expect(route).toMatch(/admit_caller_receipt\(&envelope\)/);
     expect(route).toMatch(/command\.envelope\.take\(\)\.ok_or_else\(malformed\)\?/);
     expect(route).toMatch(/COMMAND_RECEIPT/);
-    expect(route).toMatch(/command\.envelope\.is_some\(\) \|\| command\.values\.is_empty\(\)/);
+    expect(route).toMatch(/command\.envelope\.is_some\(\)/);
+    expect(route).toMatch(/statement_supported\(&command\.kind\)/);
     expect(route).toMatch(/command\.statement_mode\(\)/);
     expect(index(route, /command\.statement_mode\(\)/)).toBeLessThan(index(route, /envelope\.take\(\)/));
   });

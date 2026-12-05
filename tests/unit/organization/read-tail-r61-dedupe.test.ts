@@ -94,8 +94,8 @@ describe('Organization read-tail r61 dedupe', () => {
     // Lock and spaced-join fragments remain byte-identical elsewhere.
     const lifecycle = read('people-lifecycle-facts.ts');
     expect(lifecycle).toContain('FOR UPDATE');
-    expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
-    expect(read('organization-drafts.ts')).toContain('FOR UPDATE');
+    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
+    expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
     expect(read('project-worker-startup-sources.ts')).toContain(
       'LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE',
     );
@@ -116,7 +116,7 @@ describe('Organization read-tail r61 dedupe', () => {
     // r61 folds two position-package projection head literals into one
     // renderer (-2 literals, +1 declaration): 207 - 2 + 1 = 206.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(156);
+    expect(total).toBe(151);
     expect(total).toBeLessThan(207);
   });
 });

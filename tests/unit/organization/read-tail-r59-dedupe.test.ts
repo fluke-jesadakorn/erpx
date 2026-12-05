@@ -112,9 +112,9 @@ describe('Organization read-tail r59 dedupe', () => {
     expect(read('organization-read-tail-sources-r57.ts')).toContain('export const authoritySeatExistsSql =');
     expect(read('organization-read-tail-sources-r55.ts')).toContain('export const personEngagementJoin =');
     expect(read('organization-read-tail-sources-r56.ts')).toContain('export const notExistsOrgNodeSql =');
-    expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
+    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
     expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
-    expect(read('organization-drafts.ts')).toContain('FOR UPDATE');
+    expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
     expect(read('project-worker-startup-sources.ts')).toContain(
       'LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE',
     );
@@ -137,7 +137,7 @@ describe('Organization read-tail r59 dedupe', () => {
     // r60 folds two level-history heads (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(4);
-    expect(total).toBe(156);
+    expect(total).toBe(151);
     expect(total).toBeLessThan(209);
   });
 });

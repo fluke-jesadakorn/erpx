@@ -134,7 +134,7 @@ describe('Organization read-tail r51 dedupe', () => {
     expect(profile.split('nativeOrgStatement(').length - 1).toBe(3);
     expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');
     expect(companies).toContain('LOCK TABLE organization_nodes,authority_seats,organization_positions IN SHARE MODE');
-    expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
+    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
   });
 

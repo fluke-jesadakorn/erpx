@@ -47,9 +47,10 @@ describe('Organization read-tail r41 byte-identical families', () => {
     expect(org).toContain("'org_read_relocation_positions',[companyId,departmentId]");
 
     // FOR SHARE/FOR UPDATE locks and spaced JOIN constants stay byte-identical.
-    expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
-    for (const f of ['people-lifecycle-facts.ts', 'organization-drafts.ts', 'pos-core-facts.ts', 'finance-starter-sources.ts']) {
-      expect(read(f)).toContain('FOR UPDATE');
+    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
+    expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
+    for (const f of ['organization-drafts.ts', 'pos-core-facts.ts', 'finance-starter-sources.ts']) {
+      expect(read(f)).toContain('org_lock_');
     }
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
   });
@@ -66,7 +67,7 @@ describe('Organization read-tail r41 byte-identical families', () => {
     };
     walk(srcRoot);
     // r41 collapses three relocation-snapshot reads into one shared source (-2).
-    expect(space).toBe(156);
+    expect(space).toBe(151);
     expect(space).toBeLessThan(251);
   });
 });

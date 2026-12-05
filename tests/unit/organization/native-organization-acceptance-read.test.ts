@@ -219,3 +219,78 @@ describe('organization/acceptance catch-all cutover', () => {
     expect(publicExport).toMatch(/companyBusinessAcceptanceWork/);
   });
 });
+
+describe('Organization native lock plan bridge', () => {
+  const original = process.env.ERPX_NATIVE_ORGANIZATION_CONFIG;
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (original === undefined) delete process.env.ERPX_NATIVE_ORGANIZATION_CONFIG;
+    else process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = original;
+  });
+
+  const configure = () => {
+    process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = JSON.stringify({
+      privateBaseUrl: 'http://127.0.0.1:3101',
+      timeoutMs: 1000,
+      holdings: [{ origin: 'https://acme.example.test', holdingSlug: 'acme', holdingId: 'holding-1' }],
+    });
+  };
+  const handle = (seen: {sql: string; values: unknown[]}) => ({
+    prepare(sql: string) {
+      seen.sql = sql;
+      return {bind(...values: unknown[]) { seen.values = values; return {} as never; }};
+    },
+  }) as never;
+
+  it('plans a zero-bind LOCK TABLE statement in statement mode', async () => {
+    configure();
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({data: {
+        kind: 'org_lock_attachment_read_sources',
+        rows: 0,
+        sql: 'LOCK TABLE organization_nodes IN SHARE ROW EXCLUSIVE MODE',
+        values: [],
+      }}), {status: 200, headers: {'content-type': 'application/json'}});
+    }));
+    const seen = {sql: '', values: [] as unknown[]};
+    const {nativeOrgLock} = await import('../../../modules/organization/server/src/adapters/native-organization-owner-write');
+    await nativeOrgLock(handle(seen), 'company-1', 'org_lock_attachment_read_sources');
+    expect(bodies).toEqual([{
+      kind: 'org_lock_attachment_read_sources',
+      values: [],
+      now: expect.any(Number),
+      mode: 'statement',
+    }]);
+    expect(seen.sql).toBe('LOCK TABLE organization_nodes IN SHARE ROW EXCLUSIVE MODE');
+    expect(seen.values).toEqual([]);
+  });
+
+  it('plans a bound FOR SHARE statement with unchanged positional values', async () => {
+    configure();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({data: {
+      kind: 'org_lock_pms_branch_active',
+      rows: 0,
+      sql: "SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active' FOR SHARE",
+      values: ['branch-1', 'company-1'],
+    }}), {status: 200, headers: {'content-type': 'application/json'}})));
+    const seen = {sql: '', values: [] as unknown[]};
+    const {nativeOrgLock} = await import('../../../modules/organization/server/src/adapters/native-organization-owner-write');
+    await nativeOrgLock(handle(seen), 'company-1', 'org_lock_pms_branch_active', ['branch-1', 'company-1']);
+    expect(seen.sql).toContain('FOR SHARE');
+    expect(seen.values).toEqual(['branch-1', 'company-1']);
+  });
+
+  it('rejects a non-lock kind before any transport call', async () => {
+    configure();
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const {nativeOrgLock} = await import('../../../modules/organization/server/src/adapters/native-organization-owner-write');
+    await expect(nativeOrgLock(handle({sql: '', values: []}), 'company-1', 'node_archive')).rejects.toMatchObject({
+      status: 422,
+      code: 'ORGANIZATION_LOCK_INVALID',
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

@@ -59,9 +59,10 @@ describe('Organization read-tail r45 parameterized head', () => {
 
     // LOCK TABLE, FOR SHARE/FOR UPDATE and spaced JOIN constants stay byte-identical.
     expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');
-    expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
-    for (const f of ['people-lifecycle-facts.ts', 'organization-drafts.ts', 'pos-core-facts.ts', 'finance-starter-sources.ts']) {
-      expect(read(f)).toContain('FOR UPDATE');
+    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
+    expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
+    for (const f of ['organization-drafts.ts', 'pos-core-facts.ts', 'finance-starter-sources.ts']) {
+      expect(read(f)).toContain('org_lock_');
     }
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
   });
@@ -78,7 +79,7 @@ describe('Organization read-tail r45 parameterized head', () => {
     };
     walk(srcRoot);
     // r45 collapses two organization child-existence reads into one shared source (-1).
-    expect(space).toBe(156);
+    expect(space).toBe(151);
     expect(space).toBeLessThan(241);
   });
 });

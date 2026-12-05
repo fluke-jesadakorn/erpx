@@ -9,11 +9,19 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 const one = vi.hoisted(() => vi.fn(async (_db: unknown, _companyId: string, _kind: string, _values: unknown[]) => null as unknown));
 const all = vi.hoisted(() => vi.fn(async (_db: unknown, _companyId: string, _kind: string, _values: unknown[]) => [] as unknown[]));
 const execute = vi.hoisted(() => vi.fn(async (_companyId: string, _kind: string, _values: unknown[], _key: string) => ({kind: _kind, rows: 0})));
+const lock = vi.hoisted(() => vi.fn(async (_db: unknown, _companyId: string, _kind: string, _values: unknown[]) => ({
+  bind() { return this; },
+  async first() { return null; },
+  async all() { return {results: [], success: true, meta: {changes: 0, duration: 0}}; },
+  async run() { return {results: [], success: true, meta: {changes: 0, duration: 0}}; },
+  async raw() { return []; },
+})));
 const laneMarketLevels = vi.hoisted(() => vi.fn(async (_target: unknown, _companyId: string) => [] as unknown[]));
 vi.mock('../../../modules/organization/server/src/adapters/native-organization-owner-write', () => ({
   nativeOrgOne: one,
   nativeOrgAll: all,
   nativeOrgExecute: execute,
+  nativeOrgLock: lock,
 }));
 vi.mock('../../../modules/organization/server/src/adapters/native-lane-24/client', () => ({
   nativeLane24MarketLevels: laneMarketLevels,
@@ -456,17 +464,21 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
     const source = read('finance-starter-sources.ts');
     expect(source).not.toContain(SQL);
     expect(source).toContain(CALL);
-    expect(source).toContain("import {nativeOrgAll} from './native-organization-owner-write';");
+    expect(source).toContain("import {nativeOrgAll, nativeOrgLock} from './native-organization-owner-write';");
     expect(source.split('nativeOrgAll<').length - 1).toBe(1);
     expect(source.split(KIND).length - 1).toBe(1);
-    // The Company-owning row lock is deliberately untouched by this slice.
-    expect(source).toContain("kind='company' AND status='active' FOR UPDATE");
+    // The Company-owning row lock is planned by the native lock registry.
+    expect(source).toContain("'org_lock_finance_starter_company'");
+    expect(source).not.toContain('FOR UPDATE');
     const {financeStarterOrganizationNodes, lockFinanceStarterCompany} = await import(
       '../../../modules/organization/server/src/adapters/finance-starter-sources'
     );
     expect(lockFinanceStarterCompany).toBeTypeOf('function');
-    all.mockClear();
+    lock.mockClear();
     const db = {prepare: vi.fn(() => {throw new Error('TS read tail must not build SQL');})} as unknown as SqlDatabase;
+    await expect(lockFinanceStarterCompany(db, 'company-1')).resolves.toBeNull();
+    expect(lock).toHaveBeenCalledWith(db, 'company-1', 'org_lock_finance_starter_company', ['company-1']);
+    all.mockClear();
     const rows = [
       {id: 'n1', kind: 'branch', display_name: 'New York'},
       {id: 'n2', kind: 'department', display_name: 'Finance'},
@@ -496,7 +508,7 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
       }
     };
     walk(srcRoot);
-    expect(total).toBe(156);
+    expect(total).toBe(151);
     expect(total).toBeLessThan(189);
     // The worker-position cut deleted the shared r38 helper literal after both
     // former consumers moved to the native owner, so the KPI falls by one.
@@ -676,9 +688,11 @@ describe('Organization draft leave-defaults read native cutover', () => {
     expect(source).not.toContain(SQL);
     expect(source).toContain(`leave:await nativeOrgAll<{level_id:string;version:number;policy_version_id:string}>(db,companyId,'${KIND}',[companyId]),`);
     expect(source.split(KIND).length - 1).toBe(1);
-    // The FOR UPDATE claim and the advisory-lock read stay excluded.
-    expect(source).toContain('FOR UPDATE');
-    expect(source).toContain('pg_try_advisory_xact_lock');
+    // The claim and advisory-lock reads now use native lock kinds.
+    expect(source).toContain("'org_lock_draft_request'");
+    expect(source).toContain("'org_lock_draft_drain_advisory'");
+    expect(source).not.toContain('FOR UPDATE');
+    expect(source).not.toContain('pg_try_advisory_xact_lock');
   });
 
   it('pins the byte-identical SQL now owned by the Rust registry', () => {
@@ -914,9 +928,13 @@ describe('Organization draft request list native cutover', () => {
     const app = source('application/organization-drafts.ts');
     expect(app).toContain('requests(companyId:string,id:string):Promise<DraftRequest[]>');
     expect(app).toContain('ports.requests(actor.companyId,draft.id)');
-    // The FOR UPDATE claim and advisory-lock read stay excluded.
-    expect(drafts).toContain('FOR UPDATE');
-    expect(drafts).toContain('pg_try_advisory_xact_lock');
+    // The claim and advisory-lock reads now use native lock kinds.
+    expect(drafts).toContain("'org_lock_draft_request'");
+    expect(drafts).toContain("'org_lock_draft_drain_advisory'");
+    expect(app).toContain("claim(companyId:string,id:string):Promise<ClaimedDraftRequest|null>");
+    expect(app).toContain('p.claim(selected.company_id,selected.id)');
+    expect(drafts).not.toContain('FOR UPDATE');
+    expect(drafts).not.toContain('pg_try_advisory_xact_lock');
   });
 
   it('pins the byte-identical SQL now owned by the Rust registry', () => {

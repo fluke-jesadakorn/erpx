@@ -69,7 +69,7 @@ async function post(path: string, headers: Record<string, string>, body: unknown
 }
 
 function command(kind: string, values: unknown[], key: string, now: number, mode?: 'statement') {
-  if (!identifier(kind) || values.length < 1 || values.length > 64 || !identifier(key))
+  if (!identifier(kind) || values.length > 64 || (values.length < 1 && mode !== 'statement') || !identifier(key))
     throw new ApiError(422, 'ORGANIZATION_OWNER_WRITE_INVALID', 'Review the organization write request.');
   return mode === 'statement' ? { kind, values, now, key: undefined, mode } : { kind, values, now };
 }
@@ -193,6 +193,21 @@ export async function nativeOrgSql(
       !data.values.every(v => v === null || typeof v === 'string' || typeof v === 'number'))
     throw new ApiError(503, 'NATIVE_ORGANIZATION_RESPONSE_INVALID', 'The native owner statement was invalid.');
   return { query: data.sql, args: data.values as (string | number | null)[] };
+}
+
+/** Plan one allow-listed caller-unit lock and return the authoritative owner
+ * statement for the caller's already-open unit. The lock SQL and bind order
+ * live in the Rust owner registry; the caller keeps its batch order. */
+export async function nativeOrgLock(
+  db: SqlDatabase,
+  companyId: string,
+  kind: string,
+  values: readonly unknown[] = [],
+): Promise<SqlStatement> {
+  if (!/^org_lock_[a-z0-9_]{1,100}$/.test(kind))
+    throw new ApiError(422, 'ORGANIZATION_LOCK_INVALID', 'Review the organization lock request.');
+  const planned = await nativeOrgSql(companyId, kind, [...values]);
+  return nativeStatement(db, { sql: planned.query, values: planned.args });
 }
 
 /** Plan one allow-listed caller-unit guard and hand it to the unchanged

@@ -56,12 +56,12 @@ describe('Organization read-tail r37 leave-policy version family', () => {
     expect(staff).not.toContain(STAFF_LITERAL);
     expect(worker.split('leavePolicyVersionLookup(').length - 1).toBeGreaterThanOrEqual(1);
     expect(staff.split('leavePolicyVersionLookup(').length - 1).toBeGreaterThanOrEqual(1);
-    // No locks were added to this family; the PMS FOR SHARE variant is a
-    // different statement and stays byte-identical.
+    // No locks were added to this family; the PMS branch lock is a different
+    // statement planned by the native lock registry.
     expect(worker).not.toContain('FOR SHARE');
     expect(staff).not.toContain('FOR SHARE');
     const pms = read('pms-command-facts.ts');
-    expect(pms).toContain('FOR SHARE');
+    expect(pms).toContain("'org_lock_pms_branch_active'");
     const spaced = await import('../../../modules/organization/server/src/adapters/organization-nodes-spaced-projections');
     expect(spaced.ORG_NODES_SPACED_CLAUSE('JOIN', 'c')).toBe(spaced.ORG_NODES_SPACED_C_JOIN);
     expect(spaced.ORG_NODES_SPACED_CLAUSE('JOIN', 'n')).toBe(spaced.ORG_NODES_SPACED_N_JOIN);

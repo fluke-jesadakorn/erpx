@@ -2,6 +2,7 @@ import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { nativeLane24BranchOptions } from './native-lane-24/client';
+import { nativeOrgLock } from './native-organization-owner-write';
 
 /**
  * PMS branch option facts. The axum lane-24 owner owns the SQL, the Company
@@ -15,11 +16,11 @@ export function pmsOrganizationFacts(_db: SqlDatabase) {
             fact1: readonly string[];
             actor: WorkContext;
         }) => nativeLane24BranchOptions(facts.actor, facts.companyId, facts.actor.branchId),
-        // Advisory lock reference read stays owner-local: it participates in a
-        // caller transaction and is outside this native read family.
+        // Fixed branch lock planned by the native owner; the caller unit keeps
+        // the statement inside its existing transaction and batch order.
         readOrganizationNodes2: (facts: {
             branchId: string;
             companyId: string;
-        }) => _db.prepare("SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active' FOR SHARE").bind(facts.branchId, facts.companyId).first()
+        }) => nativeOrgLock(_db, facts.companyId, 'org_lock_pms_branch_active', [facts.branchId, facts.companyId]).then(statement => statement.first())
     };
 }

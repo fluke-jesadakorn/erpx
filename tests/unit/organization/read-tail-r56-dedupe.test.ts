@@ -104,9 +104,9 @@ describe('Organization read-tail r56 dedupe', () => {
     }
 
     // Lock tails and spaced-join projections are unchanged.
-    expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
+    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
     expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
-    expect(read('organization-drafts.ts')).toContain('FOR UPDATE');
+    expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
     expect(read('project-worker-startup-sources.ts')).toContain(
       'LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE',
     );
@@ -135,7 +135,7 @@ describe('Organization read-tail r56 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(3);
-    expect(total).toBe(156);
+    expect(total).toBe(151);
     expect(total).toBeLessThan(216);
   });
 });

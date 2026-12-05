@@ -83,9 +83,9 @@ describe('Organization read-tail r60 dedupe', () => {
 
     expect(read('organization-read-tail-sources-r57.ts')).toContain('export const authoritySeatExistsSql =');
     expect(read('organization-read-tail-sources-r59.ts')).toContain('export const executiveMetricCountSql =');
-    expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
+    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
     expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
-    expect(read('organization-drafts.ts')).toContain('FOR UPDATE');
+    expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
     expect(read('project-worker-startup-sources.ts')).toContain(
       'LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE',
     );
@@ -107,7 +107,7 @@ describe('Organization read-tail r60 dedupe', () => {
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     // (-2 literals, +1 declaration): 208 - 2 + 1 = 207.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(156);
+    expect(total).toBe(151);
     expect(total).toBeLessThan(208);
   });
 });

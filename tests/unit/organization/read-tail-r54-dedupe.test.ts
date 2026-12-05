@@ -95,7 +95,7 @@ describe('Organization read-tail r54 dedupe', () => {
     expect(product).toContain("[companyId]);");
 
     // FOR UPDATE / FOR SHARE lock literals and spaced JOIN projections stay untouched.
-    expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
+    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
     expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
     expect(read('project-worker-startup-sources.ts')).toContain(
       'LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE',
@@ -114,7 +114,7 @@ describe('Organization read-tail r54 dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(space).toBe(156);
+    expect(space).toBe(151);
     expect(space).toBeLessThan(222);
   });
 });

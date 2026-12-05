@@ -695,6 +695,108 @@ pub const KINDS: &[&str] = &[
     LEGACY_COMPANY_BRAND_SCOPE,
 ];
 
+/// One fixed caller-unit lock statement. The SQL and bind order live here;
+/// the caller executes the returned statement on its already-open unit so
+/// lock order and batch semantics stay unchanged.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct OrganizationLockStatement {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+}
+
+// -- caller-unit lock plan -----------------------------------------------------
+pub const ORG_LOCK_ATTACHMENT_READ_SOURCES: &str = "org_lock_attachment_read_sources";
+pub const ORG_LOCK_FOUNDATION_ATTACHMENT_SOURCE: &str = "org_lock_foundation_attachment_source";
+pub const ORG_LOCK_TALENT_SETTLEMENT_PLACEMENTS: &str = "org_lock_talent_settlement_placements";
+pub const ORG_LOCK_LEGACY_AUTHORITY: &str = "org_lock_legacy_authority";
+pub const ORG_LOCK_PROJECT_WORKER_SOURCES: &str = "org_lock_project_worker_sources";
+pub const ORG_LOCK_STAFF_HISTORY_SHARE: &str = "org_lock_staff_history_share";
+pub const ORG_LOCK_STAFF_HISTORY_WRITE: &str = "org_lock_staff_history_write";
+pub const ORG_LOCK_PMS_BRANCH_ACTIVE: &str = "org_lock_pms_branch_active";
+pub const ORG_LOCK_DRAFT_DRAIN_ADVISORY: &str = "org_lock_draft_drain_advisory";
+pub const ORG_LOCK_DRAFT_REQUEST: &str = "org_lock_draft_request";
+pub const ORG_LOCK_POS_COMPANY: &str = "org_lock_pos_company";
+pub const ORG_LOCK_FINANCE_STARTER_COMPANY: &str = "org_lock_finance_starter_company";
+
+const LOCKS: &[OrganizationLockStatement] = &[
+    OrganizationLockStatement {
+        kind: ORG_LOCK_ATTACHMENT_READ_SOURCES,
+        sql: "LOCK TABLE organization_nodes,organization_node_changes,organization_node_change_events IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_FOUNDATION_ATTACHMENT_SOURCE,
+        sql: "LOCK TABLE organization_nodes IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_TALENT_SETTLEMENT_PLACEMENTS,
+        sql: "LOCK TABLE organization_nodes IN SHARE MODE",
+        bind_count: 0,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_LEGACY_AUTHORITY,
+        sql: "LOCK TABLE organization_nodes,authority_seats,organization_positions IN SHARE MODE",
+        bind_count: 0,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_PROJECT_WORKER_SOURCES,
+        sql: "LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE",
+        bind_count: 0,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_STAFF_HISTORY_SHARE,
+        sql: "LOCK TABLE staff_organization_history,staff_level_history IN SHARE MODE",
+        bind_count: 0,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_STAFF_HISTORY_WRITE,
+        sql: "LOCK TABLE staff_organization_history,staff_level_history IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_PMS_BRANCH_ACTIVE,
+        sql: "SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active' FOR SHARE",
+        bind_count: 2,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_DRAFT_DRAIN_ADVISORY,
+        sql: "SELECT pg_try_advisory_xact_lock(821039320) acquired",
+        bind_count: 0,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_DRAFT_REQUEST,
+        sql: "SELECT * FROM organization_draft_requests WHERE id=? AND state IN ('scheduled','waiting_dependency','waiting_approval') FOR UPDATE",
+        bind_count: 1,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_POS_COMPANY,
+        sql: "SELECT id FROM organization_nodes WHERE id=? AND kind='company' FOR UPDATE",
+        bind_count: 1,
+    },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_FINANCE_STARTER_COMPANY,
+        sql: "SELECT id FROM organization_nodes WHERE id=? AND kind='company' AND status='active' FOR UPDATE",
+        bind_count: 1,
+    },
+];
+
+/// Resolve one registered caller-unit lock by typed kind.
+pub fn lock_statement(kind: &str) -> Option<&'static OrganizationLockStatement> {
+    LOCKS.iter().find(|lock| lock.kind == kind)
+}
+
+/// Whether a kind is a caller-unit lock plan.
+pub fn lock_supported(kind: &str) -> bool {
+    lock_statement(kind).is_some()
+}
+
+/// Kinds reachable through the read-only `statement` transport plan.
+pub fn statement_supported(kind: &str) -> bool {
+    supported(kind) || lock_supported(kind)
+}
+
 /// Tables admitted for the generic attachment owner version step. Column is
 /// always `version`; only a table from this list can be interpolated.
 const ATTACHMENT_VERSION_TABLES: &[&str] = &[
@@ -1311,6 +1413,9 @@ fn sql(kind: &str) -> Option<&'static str> {
 }
 
 fn sql_for(kind: &str, values: &[Value]) -> Option<String> {
+    if let Some(lock) = lock_statement(kind) {
+        return Some(lock.sql.to_owned());
+    }
     if kind == ATTACHMENT_OWNER_VERSION_STEP {
         let table = values.first()?.as_str()?;
         if !ATTACHMENT_VERSION_TABLES.contains(&table) {
@@ -1384,9 +1489,11 @@ pub struct OwnerWriteResult {
 }
 
 /// Resolve the authoritative statement without executing it. Used only by the
-/// fail-closed `statement` mode for cross-owner transactional effects.
+/// fail-closed `statement` mode for cross-owner transactional effects and
+/// caller-unit lock plans. Zero-bind kinds are admitted; the placeholder check
+/// below is the fail-closed arity gate.
 pub fn owner_statement(kind: &str, values: &[Value]) -> Result<(String, Vec<Value>), Error> {
-    if !supported(kind) || values.is_empty() || values.len() > 64 {
+    if !statement_supported(kind) || values.len() > 64 {
         return Err(invalid().into());
     }
     let statement = sql_for(kind, values).ok_or_else(invalid)?;
@@ -3340,5 +3447,102 @@ mod tests {
             assert!(owner_statement(kind, &values[..*binds - 1]).is_err(), "{kind}");
             assert!(owner_statement(kind, &[]).is_err(), "{kind}");
         }
+    }
+
+    /// Caller-unit lock plans. Each kind is a fixed LOCK TABLE / FOR
+    /// UPDATE / FOR SHARE / advisory statement with a closed bind count; the
+    /// holder executes it on its own open unit so lock order is unchanged.
+    #[test]
+    fn lock_plan_kinds_are_bounded_caller_unit_statements() {
+        const EXPECTED: &[(&str, &str, usize)] = &[
+            (
+                ORG_LOCK_ATTACHMENT_READ_SOURCES,
+                "LOCK TABLE organization_nodes,organization_node_changes,organization_node_change_events IN SHARE ROW EXCLUSIVE MODE",
+                0,
+            ),
+            (
+                ORG_LOCK_FOUNDATION_ATTACHMENT_SOURCE,
+                "LOCK TABLE organization_nodes IN SHARE ROW EXCLUSIVE MODE",
+                0,
+            ),
+            (
+                ORG_LOCK_TALENT_SETTLEMENT_PLACEMENTS,
+                "LOCK TABLE organization_nodes IN SHARE MODE",
+                0,
+            ),
+            (
+                ORG_LOCK_LEGACY_AUTHORITY,
+                "LOCK TABLE organization_nodes,authority_seats,organization_positions IN SHARE MODE",
+                0,
+            ),
+            (
+                ORG_LOCK_PROJECT_WORKER_SOURCES,
+                "LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE",
+                0,
+            ),
+            (
+                ORG_LOCK_STAFF_HISTORY_SHARE,
+                "LOCK TABLE staff_organization_history,staff_level_history IN SHARE MODE",
+                0,
+            ),
+            (
+                ORG_LOCK_STAFF_HISTORY_WRITE,
+                "LOCK TABLE staff_organization_history,staff_level_history IN SHARE ROW EXCLUSIVE MODE",
+                0,
+            ),
+            (
+                ORG_LOCK_PMS_BRANCH_ACTIVE,
+                "SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active' FOR SHARE",
+                2,
+            ),
+            (
+                ORG_LOCK_DRAFT_DRAIN_ADVISORY,
+                "SELECT pg_try_advisory_xact_lock(821039320) acquired",
+                0,
+            ),
+            (
+                ORG_LOCK_DRAFT_REQUEST,
+                "SELECT * FROM organization_draft_requests WHERE id=? AND state IN ('scheduled','waiting_dependency','waiting_approval') FOR UPDATE",
+                1,
+            ),
+            (
+                ORG_LOCK_POS_COMPANY,
+                "SELECT id FROM organization_nodes WHERE id=? AND kind='company' FOR UPDATE",
+                1,
+            ),
+            (
+                ORG_LOCK_FINANCE_STARTER_COMPANY,
+                "SELECT id FROM organization_nodes WHERE id=? AND kind='company' AND status='active' FOR UPDATE",
+                1,
+            ),
+        ];
+        assert_eq!(LOCKS.len(), EXPECTED.len());
+        for (kind, sql, binds) in EXPECTED {
+            let lock = lock_statement(kind).unwrap_or_else(|| panic!("missing lock kind: {kind}"));
+            assert_eq!(lock.sql, *sql, "lock SQL must stay byte-identical: {kind}");
+            assert_eq!(lock.bind_count, *binds, "lock bind count: {kind}");
+            assert_eq!(lock.sql.matches('?').count(), *binds, "lock placeholders: {kind}");
+            assert!(lock_supported(kind), "lock kind must be registered: {kind}");
+            assert!(statement_supported(kind), "lock kind must be statement reachable: {kind}");
+            assert!(!supported(kind), "lock kind must not be an execute kind: {kind}");
+            let upper = lock.sql.to_ascii_uppercase();
+            assert!(
+                upper.starts_with("LOCK TABLE ")
+                    || upper.contains(" FOR UPDATE")
+                    || upper.contains(" FOR SHARE")
+                    || upper.contains("PG_TRY_ADVISORY_XACT_LOCK"),
+                "lock kind must plan only a lock: {kind}"
+            );
+            for forbidden in ["INSERT", "DELETE", "UPDATE ", "RETURNING", ";"] {
+                assert!(!upper.contains(forbidden), "lock kind must not mutate: {kind}");
+            }
+            let values = vec![Value::from("value"); *binds];
+            assert_eq!(owner_statement(kind, &values).expect("lock plan").0, *sql);
+            if *binds > 0 {
+                assert!(owner_statement(kind, &values[..*binds - 1]).is_err(), "{kind}");
+            }
+            assert!(owner_statement(kind, &[]).is_ok() == (*binds == 0), "{kind}");
+        }
+        assert!(lock_statement("not_a_lock").is_none());
     }
 }

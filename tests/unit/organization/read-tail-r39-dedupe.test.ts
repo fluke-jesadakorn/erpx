@@ -108,11 +108,11 @@ describe('Organization read-tail r39 node and scope guard families', () => {
     expect(collabRead.split('scopeNodeBranchExists(').length - 1).toBeGreaterThanOrEqual(1);
 
     // FOR SHARE/FOR UPDATE locks are separate statements and stay byte-identical.
-    expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
+    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
     expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
-    expect(read('organization-drafts.ts')).toContain('FOR UPDATE');
-    expect(read('pos-core-facts.ts')).toContain('FOR UPDATE');
-    expect(read('finance-starter-sources.ts')).toContain('FOR UPDATE');
+    expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
+    expect(read('pos-core-facts.ts')).toContain("'org_lock_pos_company'");
+    expect(read('finance-starter-sources.ts')).toContain("'org_lock_finance_starter_company'");
     const spaced = await import('../../../modules/organization/server/src/adapters/organization-nodes-spaced-projections');
     expect(spaced.ORG_NODES_SPACED_CLAUSE('JOIN', 'c')).toBe(spaced.ORG_NODES_SPACED_C_JOIN);
     expect(spaced.ORG_NODES_SPACED_CLAUSE('JOIN', 'n')).toBe(spaced.ORG_NODES_SPACED_N_JOIN);
@@ -133,7 +133,7 @@ describe('Organization read-tail r39 node and scope guard families', () => {
     walk(srcRoot);
     // r39 collapses four families (-1, -1, -2, -1 = -5) into shared sources.
     // Pin: BEFORE=262; expected after = 257; no other owner path is touched.
-    expect(space).toBe(156);
+    expect(space).toBe(151);
     expect(space).toBeLessThanOrEqual(257);
     expect(space).toBeLessThan(262);
   });

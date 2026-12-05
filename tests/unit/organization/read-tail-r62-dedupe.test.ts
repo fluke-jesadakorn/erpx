@@ -105,8 +105,8 @@ describe('Organization read-tail r62 dedupe', () => {
     expect(read('org-sources.ts')).toContain('"SELECT display_name FROM organization_nodes WHERE id=?"');
     // Lock and spaced-join fragments remain byte-identical elsewhere.
     expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
-    expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
-    expect(read('organization-drafts.ts')).toContain('FOR UPDATE');
+    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
+    expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
     expect(read('project-worker-startup-sources.ts')).toContain(
       'LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE',
     );
@@ -127,7 +127,7 @@ describe('Organization read-tail r62 dedupe', () => {
     // r62 folds two node kind/display-name projection head literals into one
     // renderer (-2 literals, +1 declaration): 206 - 2 + 1 = 205.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(156);
+    expect(total).toBe(151);
     expect(total).toBeLessThan(206);
   });
 });
