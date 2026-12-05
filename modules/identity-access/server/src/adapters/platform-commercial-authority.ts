@@ -6,7 +6,7 @@ import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { iamRole, loadIamAuthority } from "@erpx/identity-access-server/adapters/iam-store";
 import { sessionLifetime } from "@erpx/identity-access-server/domain/product-sso";
-import { PC_COMMERCIAL_CURRENT_AUTHORITY, PC_COMMERCIAL_PROVIDER_SELECTION, PC_COMMERCIAL_SESSION_BINDING, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_COMMERCIAL_CURRENT_AUTHORITY, PC_COMMERCIAL_PROVIDER_SELECTION, PC_COMMERCIAL_SESSION_BINDING, PC_SESSION_IDS_LOCK_JSON, planIdentityControlRead } from "./native-control-read-plan";
 
 type AuthorityRow = {
   role: string;
@@ -55,10 +55,10 @@ export async function withPlatformCommercialAuthority<T>(db: PostgresDatabase, a
     await client.query(`LOCK TABLE platform_assignments,iam_roles,iam_role_revisions,iam_members,iam_identities,iam_connections,
       iam_revoked_sessions,iam_emergency_sessions,iam_mfa,iam_mfa_sessions,sso_session_bindings IN SHARE MODE`);
     const bindingPlan = await planIdentityControlRead(PC_COMMERCIAL_SESSION_BINDING, [actor.sessionId]);
-    const binding = (await executeNativeQuery<QueryResult<any>>(client, bindingPlan)).rows[0];
+    const binding = (await executeNativeQuery<QueryResult<{ parent_session_id: string | null }>>(client, bindingPlan)).rows[0];
     if (!binding?.parent_session_id) throw new ApiError(401, "PRODUCT_SESSION_REQUIRED", "Sign in to Administration through ERPX Account.");
     // Ordered row locks also serialize family/all-device deletion and expiry edits.
-    await client.query('SELECT id FROM session WHERE id=ANY($1::text[]) ORDER BY id FOR SHARE', [[actor.sessionId, binding.parent_session_id]]);
+    await executeNativeQuery<QueryResult<Record<string, unknown>>>(client, await planIdentityControlRead(PC_SESSION_IDS_LOCK_JSON, [JSON.stringify([actor.sessionId, binding.parent_session_id])]));
     const database = transactionDatabase(client);
     let active = true;
     let canManage = false;
@@ -76,7 +76,7 @@ export async function withPlatformCommercialAuthority<T>(db: PostgresDatabase, a
       if (!row.assignment_active || row.role !== actor.role) throw new ApiError(403, "PLATFORM_AUTHORITY_REQUIRED", "Your selected Platform assignment is unavailable.");
       if (providerContextAvailable) {
         const selection = await planIdentityControlRead(PC_COMMERCIAL_PROVIDER_SELECTION, [actor.sessionId]);
-        const selected = (await executeNativeQuery<QueryResult<any>>(client, selection)).rows[0];
+        const selected = (await executeNativeQuery<QueryResult<{ user_id: string; assignment_id: string }>>(client, selection)).rows[0];
         if (selected && (selected.user_id !== actor.userId || selected.assignment_id !== actor.assignmentId))
           throw new ApiError(409, 'PROVIDER_CONTEXT_CHANGED', 'Your selected Platform context changed. Reload and review before continuing.');
       }

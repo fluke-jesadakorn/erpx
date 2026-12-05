@@ -142,11 +142,11 @@ describe('Identity access read-tail r35 wiring', () => {
   });
 
   test('locks, session authority, native kinds and r1-r34 helpers stay untouched', () => {
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589');
     expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
     expect(hash('adapters/read-tail-family-r34.ts')).toBe('95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('SELECT session_id FROM active_work_contexts WHERE session_id=? AND company_id=? FOR UPDATE');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('SELECT id FROM assignments WHERE id=? FOR SHARE');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_WORKFLOW_ACTIVE_CONTEXT_LOCK');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
     expect(read('adapters/iam-transactions.ts')).toContain('PC_TRANSACTION_ASSIGNMENT_COMPANY');
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
@@ -156,8 +156,8 @@ describe('Identity access read-tail r35 wiring', () => {
       ['adapters/read-tail-family-r35.ts', '8067ca1ffbb2a9076808a97275b1659b592eafbc2b80915e1260ffd5e2f8d442'],
       ['adapters/account-authority-snapshot.ts', '8c6e64f550e59ede7609f9353e5d0fc8227d04ecaf9d404948261f9366c1147f'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
-      ['adapters/executive-report-sources.ts', '2045b6015332c572ae79727ce84fef78ff528781fb11bb07683d85de0780dd79'],
-      ['adapters/workflow-command-authority.ts', 'e5a716fb8c03d059629ce32f86384a217a4400926838fa28de4d4ba45cb23787'],
+      ['adapters/executive-report-sources.ts', '8043dd9b3fe9482699385e1e928905d91cf61cd48134f599ff89c8e9aa6f84dc'],
+      ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
       ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/iam-service.ts', '29ffb47173772462e82f5e217a23cc12742e8bd1372b7c01cdf6d299ea08a4fa'],
@@ -179,6 +179,6 @@ describe('Identity access read-tail r35 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(459);
-    expect(total).toBe(291);
+    expect(total).toBe(276);
   });
 });

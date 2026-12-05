@@ -1,4 +1,6 @@
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
+import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_IAM_AUTH_DIRECTORY_IDENTITY, planIdentityControlRead } from './native-control-read-plan';
 import { userAttributeByIdExtendedSql } from './identity-user-projection-family-r21';
 import { createDirectoryUser, createDirectorySignIn, createDirectoryOidcUserInfo } from '@erpx/identity-access-server/application/directory-auth';
 import { directorySubject } from '@erpx/identity-access-server/domain/auth';
@@ -17,12 +19,9 @@ async function directoryUser(connectionId: string, externalId: string) {
     let routed: Awaited<ReturnType<typeof routedConnection>>;
     return createDirectoryUser({ connection: async (id) => (routed = await routedConnection(id)).connection, synchronize: async () => {},  identity: async (connectionId, externalId, cutoff) => {
             const db = routed!.db;
-            return await db
-                .prepare(`SELECT i.user_id FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.company_id=i.company_id AND m.user_id=i.user_id WHERE i.connection_id=? AND i.external_id=? AND i.enabled=true AND i.observed_at>? AND m.status='active' AND m.login_policy='directory'`)
-                .bind(connectionId, externalId, cutoff)
-                .first<{
+            return await executeNativeFirst<{
                 user_id: string;
-            }>();
+            }>(db, await planIdentityControlRead(PC_IAM_AUTH_DIRECTORY_IDENTITY, [connectionId, externalId, cutoff]));
         }, now: Date.now, error: (code, message) => new APIError(code, { message }) })(connectionId, externalId);
 }
 export function directoryAuthPlugin() {

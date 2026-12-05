@@ -7,6 +7,8 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { type PreviewAssignmentRow } from '@erpx/platform-runtime-server/public/executive/report-contract';
 import {activeWorkContextAssignmentSql} from './read-tail-family-r27';
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON, planIdentityControlRead } from './native-control-read-plan';
 import {iamMemberVersionProbeSql} from './read-tail-family-r34';
 import {scopeBranchExistsSql} from './read-tail-family-r35';
 const targetGuard = `EXISTS(SELECT 1 FROM assignments g ${organizationSources.executive_report_sources_organization_nodes_c_join} ON c.id=g.company_id AND c.kind='company' AND c.status='active'
@@ -42,12 +44,12 @@ export function executiveReportSources(database: SqlDatabase) {
                 revision: number;
                 assignment_version: number;
             }>();
-        }, readOwnershipCandidatesActiveContexts(companyId: string, now: number, value: string[], rows: (PreviewAssignmentRow & {
+        }, async readOwnershipCandidatesActiveContexts(companyId: string, now: number, value: string[], rows: (PreviewAssignmentRow & {
             user_id: string;
             legal_name: string;
         })[]) {
-            return database.prepare(activeWorkContextAssignmentSql(`expires_at>? AND assignment_id IN (${rows.map(() => "?").join(",")})`)).bind(companyId, now, ...value).all<{
+            return (await executeNativeAll<{
                 assignment_id: string;
-            }>();
+            }>(database, await planIdentityControlRead(PC_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON, [companyId, now, JSON.stringify(value)]))).results;
         }, guard33(key: string, value: "transfer-target", id: string, companyId: string, userId: string, role: string, value2: number, assignmentScope: import("@erpx/identity-access-server/public/authorization").AssignmentScopeKind, scopeNodeId: string | null, now: number, now2: number, now3: number, now4: number, value3: number, value4: number, assignmentScope2: import("@erpx/identity-access-server/public/authorization").AssignmentScopeKind) { return assertion(database, key, value, targetGuard, [id, companyId, userId, role, value2, assignmentScope, scopeNodeId, now, now2, now3, now4, value3, value4, assignmentScope2]); } };
 }

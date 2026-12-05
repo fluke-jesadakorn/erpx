@@ -1,6 +1,7 @@
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import { PC_BETA_REVIEWED_ROLE_GUARD, planIdentityGuard } from './native-control-read-plan';
 import {assignmentActiveProbeSql,assignmentUserScopeProbeSql} from './read-tail-family-r29';
 export function betaInvitationSources(db:SqlDatabase){return {async acceptedAssignment(value:string,id:string,now:number){return db
         .prepare(
@@ -39,13 +40,7 @@ guardReviewedParent(key:string,value:"reviewed-parent",parentId:string,now:numbe
         "iam_assignment_active(?,?) AND iam_principal_active(?,?,?)",
         [parentId, now, id, company_id, now2],
       );},
-guardReviewedRole(key:string,value:string,roleId:string,company_id:string,expectedRoleRevision:number){return assertion(
-          db,
-          key,
-          value,
-          "EXISTS(SELECT 1 FROM iam_roles WHERE id=? AND company_id IN ('*',?) AND published_revision=?)",
-          [roleId, company_id, expectedRoleRevision],
-        );},
+guardReviewedRole(key:string,value:string,roleId:string,company_id:string,expectedRoleRevision:number){return planIdentityGuard(db, company_id, key, value, PC_BETA_REVIEWED_ROLE_GUARD, [roleId, company_id, expectedRoleRevision]);},
 prepareItAssignment(value:string,id:string,company_id:string,now:number,validUntil:number,parentId:string){return nativePrepare("w_ca99a9314958")
               .bind(
                 value,

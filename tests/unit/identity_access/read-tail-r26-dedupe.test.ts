@@ -53,8 +53,8 @@ describe('Identity access read-tail r26 PMS recipient projection family', () => 
   test('introduces no write or lock and leaves locks/session authority/native kinds/earlier helpers untouched', () => {
     expect(helperSrc).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     // lock families remain exactly where they were
-    expect(read('adapters/payroll-cancellation-grant.ts')).toContain('SELECT id FROM assignments WHERE id=? FOR SHARE');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('SELECT id FROM assignments WHERE id=? FOR SHARE');
+    expect(read('adapters/payroll-cancellation-grant.ts')).toContain('PC_PAYROLL_CANCELLATION_LOCK');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
     expect(read('adapters/product-sso-store.ts')).not.toContain('SELECT * FROM sso_browser_transactions WHERE id=? FOR UPDATE');
     expect(read('adapters/account_sso_postgres.rs')).toContain('SELECT * FROM sso_browser_transactions WHERE id=$1 FOR UPDATE');
     // session-authority families remain exactly where they were

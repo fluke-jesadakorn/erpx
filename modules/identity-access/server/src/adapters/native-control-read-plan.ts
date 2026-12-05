@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
@@ -154,6 +155,27 @@ export const PC_DIRECTORY_AFFECTED_POSITIONS = 'pc_directory_affected_positions'
 export const PC_DIRECTORY_COMPANY_NAMES = 'pc_directory_company_names';
 export const PC_DIRECTORY_AFFECTED_PEOPLE = 'pc_directory_affected_people';
 export const PC_DIRECTORY_MEMBERSHIP_CLAIMS = 'pc_directory_membership_claims';
+export const PC_USER_ID_NAME_EMAIL_JSON = 'pc_user_id_name_email_json';
+export const PC_USER_ID_NAME_JSON = 'pc_user_id_name_json';
+export const PC_PRINCIPAL_DISPLAY_IDS = 'pc_principal_display_ids';
+export const PC_USER_ID_NAME_EMAIL_NAMES = 'pc_user_id_name_email_names';
+export const PC_ACTIVE_RECIPIENTS_JSON = 'pc_active_recipients_json';
+export const PC_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON = 'pc_exec_active_context_assignments_json';
+export const PC_CAMPAIGN_ITEMS_JSON = 'pc_campaign_items_json';
+export const PC_COMMERCIAL_SEAT_ACCOUNTS_JSON = 'pc_commercial_seat_accounts_json';
+export const PC_SESSION_IDS_LOCK_JSON = 'pc_session_ids_lock_json';
+export const PC_IAM_ROLES_JSON = 'pc_iam_roles_json';
+export const PC_BETA_REVIEWED_ROLE_GUARD = 'pc_beta_reviewed_role_guard';
+export const PC_SESSION_LOCAL_SHARE = 'pc_session_local_share';
+export const PC_PLATFORM_ASSIGNMENT_SHARE = 'pc_platform_assignment_share';
+export const PC_WORKFLOW_ACTIVE_CONTEXT_LOCK = 'pc_workflow_active_context_lock';
+export const PC_ASSIGNMENT_SHARE = 'pc_assignment_share';
+export const PC_WORKFLOW_ACTIVE_GRANT = 'pc_workflow_active_grant';
+export const PC_DIRECTORY_REFRESH_MEMBER = 'pc_directory_refresh_member';
+export const PC_PAYROLL_CANCELLATION_LOCK = 'pc_payroll_cancellation_lock';
+export const PC_PRIVATE_START_SESSION_EMAIL = 'pc_private_start_session_email';
+export const PC_DEVICE_ACTIVE_SESSION = 'pc_device_active_session';
+export const PC_IAM_AUTH_DIRECTORY_IDENTITY = 'pc_iam_auth_directory_identity';
 
 export type ControlReadPlan = Readonly<{
   sql: string;
@@ -314,6 +336,27 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_DIRECTORY_COMPANY_NAMES]: ['json'],
   [PC_DIRECTORY_AFFECTED_PEOPLE]: ['json', 'json'],
   [PC_DIRECTORY_MEMBERSHIP_CLAIMS]: ['text', 'text', 'json'],
+  [PC_USER_ID_NAME_EMAIL_JSON]: ['json'],
+  [PC_USER_ID_NAME_JSON]: ['json'],
+  [PC_PRINCIPAL_DISPLAY_IDS]: ['json'],
+  [PC_USER_ID_NAME_EMAIL_NAMES]: ['json'],
+  [PC_ACTIVE_RECIPIENTS_JSON]: ['text', 'json', 'int', 'int'],
+  [PC_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON]: ['text', 'int', 'json'],
+  [PC_CAMPAIGN_ITEMS_JSON]: ['text', 'json'],
+  [PC_COMMERCIAL_SEAT_ACCOUNTS_JSON]: ['json'],
+  [PC_SESSION_IDS_LOCK_JSON]: ['json'],
+  [PC_IAM_ROLES_JSON]: ['text', 'json'],
+  [PC_BETA_REVIEWED_ROLE_GUARD]: ['text', 'text', 'int'],
+  [PC_SESSION_LOCAL_SHARE]: ['text', 'text'],
+  [PC_PLATFORM_ASSIGNMENT_SHARE]: ['text', 'text', 'text', 'int', 'int'],
+  [PC_WORKFLOW_ACTIVE_CONTEXT_LOCK]: ['text', 'text'],
+  [PC_ASSIGNMENT_SHARE]: ['text'],
+  [PC_WORKFLOW_ACTIVE_GRANT]: ['text', 'text', 'text', 'text', 'text', 'text', 'int', 'int', 'int', 'int'],
+  [PC_DIRECTORY_REFRESH_MEMBER]: ['text', 'text', 'int'],
+  [PC_PAYROLL_CANCELLATION_LOCK]: ['text'],
+  [PC_PRIVATE_START_SESSION_EMAIL]: ['text'],
+  [PC_DEVICE_ACTIVE_SESSION]: ['text'],
+  [PC_IAM_AUTH_DIRECTORY_IDENTITY]: ['text', 'text', 'int'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -457,6 +500,27 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_DIRECTORY_COMPANY_NAMES]: '747ece9f4e6ab8667c884e128b40287f962bd489188ed96f8ddf4f6cdcc9071d',
   [PC_DIRECTORY_AFFECTED_PEOPLE]: '11ab149ef969d309c7fa51aa29a4f32c4ddb835e7b9bae0d138d611f8a0ae83b',
   [PC_DIRECTORY_MEMBERSHIP_CLAIMS]: '61df44280a30f13a640acfe8384f8a9ff53727450fb16046a84e65866a5da44a',
+  [PC_USER_ID_NAME_EMAIL_JSON]: 'a2399ab2ce9f61a2213ccbd57319190eb2efa6fec3e5d3063d7b863467115015',
+  [PC_USER_ID_NAME_JSON]: 'e6b94dc3757282350ebe558c96ab246bdf04e6e03809aa034d7b1bfc21b146f4',
+  [PC_PRINCIPAL_DISPLAY_IDS]: '3f7da67bec016b63e3698c94b2ee2e58f038debbf5de9ca248722bc623c26d7b',
+  [PC_USER_ID_NAME_EMAIL_NAMES]: 'f360b07cfb7ce09af411940f537097f203ed148d7fe03e5207cae62b82217c0e',
+  [PC_ACTIVE_RECIPIENTS_JSON]: 'a91d6322c5b5b7bf7bd53a6d6b0752bfe946583467d6ca0a84e35276b33f93fd',
+  [PC_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON]: 'b5449858f29f15315946597e004f2da6a09f31dde773a0cca3bd253f97bde534',
+  [PC_CAMPAIGN_ITEMS_JSON]: '02c7dc68f8eef52563cd9d66edc6e6000d607c71780094ed51328ae9566293ba',
+  [PC_COMMERCIAL_SEAT_ACCOUNTS_JSON]: '8b57e6d8e50dc5edc4307e3282f698a934ae11ae66652efb19b686f80094e845',
+  [PC_SESSION_IDS_LOCK_JSON]: '1e3cc5d0d18afd9578ffade5e9079f541dd86cdd6f864489c6b0fa621ac8f87e',
+  [PC_IAM_ROLES_JSON]: '7a96a33b66c2320551829863dcb91770199842995dadf04a366925b985163f48',
+  [PC_BETA_REVIEWED_ROLE_GUARD]: '9d4d40b57218ef3a73b7def5c72683ab67e782de1e51cec48e9f37b6ddbf36a7',
+  [PC_SESSION_LOCAL_SHARE]: 'aec825e4ae8111b436adf70f652c762b1a677c6c7f509d0039013af55b05ed5f',
+  [PC_PLATFORM_ASSIGNMENT_SHARE]: '441abd571a11cdf78cb6f44a4d01af79b3afb873da4d35616318a700ba626928',
+  [PC_WORKFLOW_ACTIVE_CONTEXT_LOCK]: '110682d96fa584f98966f96470615146387eb414cddfa136e7579ccf17caed08',
+  [PC_ASSIGNMENT_SHARE]: '4080f2070f9053b79931b0d5aa52e504ab07af4f4eaf5d3052d60e7e3f6e0140',
+  [PC_WORKFLOW_ACTIVE_GRANT]: '1375b17fb64a6bcdd1974a4bd894764c33b6ccbf94a95706a41a639c310ef7ca',
+  [PC_DIRECTORY_REFRESH_MEMBER]: 'dd2aeb8ecfe6edf36c5c692b239f6f0176e498019752fa5de424440234c37280',
+  [PC_PAYROLL_CANCELLATION_LOCK]: '4080f2070f9053b79931b0d5aa52e504ab07af4f4eaf5d3052d60e7e3f6e0140',
+  [PC_PRIVATE_START_SESSION_EMAIL]: '585a6bf9592f8020c28b97116a22af768a206ca917b61994a5a41b99400a17a7',
+  [PC_DEVICE_ACTIVE_SESSION]: '46240ed5f75f0a2c3c49b1ec7904e85b7a43ba44452218ce8704434da3c113a2',
+  [PC_IAM_AUTH_DIRECTORY_IDENTITY]: '17db07d096727167133c17d25ef0576a8619a41fa0d2f1f2fddfc68d13f5c62d',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
@@ -648,6 +712,37 @@ export function planIdentityGuard(
     },
   };
   return statement;
+}
+
+/** Plan one registered lock/read lazily and hand the caller a normal statement
+ * descriptor. The plan and the statement both run on the caller's open unit. */
+export function planIdentityStatement(
+  database: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  const bound = [...values];
+  const statement = async () =>
+    nativeStatement(database, await planIdentityControlRead(kind, bound));
+  const sql: SqlStatement = {
+    bind(...extra: unknown[]) {
+      bound.push(...extra);
+      return sql;
+    },
+    async run<T = Record<string, unknown>>() {
+      return (await statement()).run<T>();
+    },
+    async first<T = Record<string, unknown>>(column?: string) {
+      return (await statement()).first<T>(column);
+    },
+    async all<T = Record<string, unknown>>() {
+      return (await statement()).all<T>();
+    },
+    async raw<T = unknown[]>() {
+      return (await statement()).raw<T>();
+    },
+  };
+  return sql;
 }
 
 /** True when the native Control read transport is configured. */

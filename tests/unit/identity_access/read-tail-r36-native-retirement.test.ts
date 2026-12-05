@@ -313,6 +313,6 @@ describe('Identity access read-tail r36 retained dynamic boundaries', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(291);
+    expect(total).toBe(276);
   });
 });

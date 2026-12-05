@@ -1,12 +1,7 @@
 import {revokedSessionHeadSql} from './read-tail-family-r36';
 import { accountAuthoritySnapshot } from '@erpx/identity-access-server/adapters/account-authority-snapshot';
-import 'server-only';import {iamDb} from '@erpx/identity-access-server/public/iam-db';import {ApiError} from '@erpx/platform-runtime-server/public/http';import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';import type {ConnectionRow} from '@erpx/identity-access-server/public/directory-mapping';import {createRefreshDirectoryMember} from '@erpx/identity-access-server/application/directory-refresh';
-export async function refreshDirectoryMember(db:PostgresDatabase,companyId:string,userId:string){db=iamDb(db);return createRefreshDirectoryMember({stale:async(companyId,userId,cutoff)=>await db
-    .prepare(
-      "SELECT c.* FROM iam_members m JOIN iam_connections c ON c.id=m.connection_id JOIN iam_identities i ON i.id=m.identity_id WHERE m.company_id=? AND m.user_id=? AND m.status='active' AND m.login_policy='directory' AND c.status='active' AND i.observed_at<=?",
-    )
-    .bind(companyId, userId, cutoff)
-    .first<ConnectionRow>(),synchronize:async()=>{},now:Date.now,error:(...args)=>new ApiError(...args)})(companyId,userId);}
+import 'server-only';import {iamDb} from '@erpx/identity-access-server/public/iam-db';import {ApiError} from '@erpx/platform-runtime-server/public/http';import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';import type {ConnectionRow} from '@erpx/identity-access-server/public/directory-mapping';import {createRefreshDirectoryMember} from '@erpx/identity-access-server/application/directory-refresh';import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';import { PC_DIRECTORY_REFRESH_MEMBER, planIdentityControlRead } from './native-control-read-plan';
+export async function refreshDirectoryMember(db:PostgresDatabase,companyId:string,userId:string){db=iamDb(db);return createRefreshDirectoryMember({stale:async(companyId,userId,cutoff)=>{const plan=await planIdentityControlRead(PC_DIRECTORY_REFRESH_MEMBER,[companyId,userId,cutoff]);return executeNativeFirst<ConnectionRow>(db, plan);},synchronize:async()=>{},now:Date.now,error:(...args)=>new ApiError(...args)})(companyId,userId);}
 
 /** Fresh readiness; optional grants remain unusable until directory refresh succeeds. */
 export async function accountDirectoryGate(raw:PostgresDatabase,companyId:string,userId:string,sessionId:string,options:{includeAccountGrants?:boolean;observedNow?:number}={}) {

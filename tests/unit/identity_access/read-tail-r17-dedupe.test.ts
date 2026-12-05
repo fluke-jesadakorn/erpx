@@ -27,8 +27,8 @@ describe('Identity access read-tail r17 active-grant probe family', () => {
     const family = sqlSrc.slice(sqlSrc.indexOf('export const grantProbeSql'));
     expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     // The duplicate FOR SHARE lock family stays inline in both callers.
-    expect(cancelSrc).toContain("'SELECT id FROM assignments WHERE id=? FOR SHARE'");
-    expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
+    expect(cancelSrc).toContain('PC_PAYROLL_CANCELLATION_LOCK');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
     for (const h of [
       'roleAllowsSql', 'samePersonSql', 'samePersonQuerySql', 'assignmentActiveQuerySql',
       'memberForShareSql', 'protectedMigrationIdentitySql', 'activeRecipientsSql',

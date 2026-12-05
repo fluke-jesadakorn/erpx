@@ -35,7 +35,7 @@ describe('Identity access read-tail r18 single-id user attribute family', () => 
     expect(familySrc).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     // The duplicate FOR UPDATE / FOR SHARE lock families stay inline; no lock changed.
     expect(read('adapters/account_profile_http.rs')).toContain('FOR UPDATE');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
     expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
     expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
     // Every earlier-round helper still has exactly one owner declaration.

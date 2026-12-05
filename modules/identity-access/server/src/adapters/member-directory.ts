@@ -1,7 +1,8 @@
 import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
 const organizationSources=organizationSnapshotSources();
 import "server-only";
-import {idNameEmailByUserIdsSql} from './iam-probe-sql';
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_USER_ID_NAME_EMAIL_JSON, planIdentityControlRead } from './native-control-read-plan';
 import {distinctAssigneeSql} from './read-tail-family-r29';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 
@@ -15,5 +16,5 @@ export async function companyDirectoryMemberIds(db: SqlDatabase, input: { compan
 /** A caller must supply only the account identifiers visible in its owner query. */
 export async function directoryAccounts(control: SqlDatabase, ids: string[]): Promise<{ id: string; name: string; email: string }[]> {
   if (!ids.length) return [];
-  return (await control.prepare(idNameEmailByUserIdsSql(ids)).bind(...ids).all<{ id: string; name: string; email: string }>()).results;
+  return (await executeNativeAll<{ id: string; name: string; email: string }>(control, await planIdentityControlRead(PC_USER_ID_NAME_EMAIL_JSON, [JSON.stringify(ids)]))).results;
 }

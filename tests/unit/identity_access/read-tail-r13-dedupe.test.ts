@@ -27,7 +27,7 @@ describe('Identity access read-tail r13 active-recipient family', () => {
       'adapters/calendar-commands-facts.ts',
       'adapters/collaboration-inbox-sources.ts',
     ].map(f => readFileSync(resolve(srcRoot, f), 'utf8'));
-    expect(usages.reduce((n, s) => n + (s.match(/activeRecipientsSql\(/g) ?? []).length, 0)).toBe(3);
+    expect(usages.reduce((n, s) => n + (s.match(/activeRecipientsSql\(/g) ?? []).length, 0)).toBe(2);
     expect((sqlSrc.match(/export const activeRecipientsSql =/g) ?? []).length).toBe(1);
   });
 });

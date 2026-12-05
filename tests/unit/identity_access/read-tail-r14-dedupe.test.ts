@@ -32,20 +32,19 @@ describe('Identity access read-tail r14 byte-identical/parameterized families', 
     // The two pre-dedupe literals differed only in insignificant indentation.
     expect(ws(preAccounts)).toBe(ws(preProjection));
     // The shared statement keeps the platform-identity projection and id binds.
-    expect(seatSrc).toContain('seatAccountsSql = (ids:string[]) => `SELECT u.id user_id,p.status,');
-    expect(seatSrc).toContain('EXISTS(SELECT 1 FROM platform_assignments x WHERE x.user_id=u.id) platform_identity');
-    expect((seatSrc.match(/db\.prepare\(seatAccountsSql\(ids\)\)/g) ?? []).length).toBe(2);
-    expect((seatSrc.match(/EXISTS\(SELECT 1 FROM platform_assignments/g) ?? []).length).toBe(1);
+    expect(seatSrc).toContain('PC_COMMERCIAL_SEAT_ACCOUNTS_JSON');
+    expect((seatSrc.match(/planIdentityControlRead\(PC_COMMERCIAL_SEAT_ACCOUNTS_JSON/g) ?? []).length).toBe(2);
+    expect(seatSrc).not.toContain('seatAccountsSql');
   });
 
   test('each cross-file family is one owner literal with two callers and no write or lock', () => {
     const families = [
-      { name: 'idName', decl: 'idNameByUserIdsSql', uses: 2, callers: [
+      { name: 'idName', decl: 'idNameByUserIdsSql', uses: 0, callers: [
         'adapters/calendar-appointments-facts.ts', 'adapters/executive-main-evidence-sources.ts',
       ] },
       // private-session-preferences.ts retired with its native command: the
       // remaining caller is the private-session read lease.
-      { name: 'verifiedEmail', decl: 'verifiedUserEmailSql', uses: 1, callers: [
+      { name: 'verifiedEmail', decl: 'verifiedUserEmailSql', uses: 0, callers: [
         'adapters/private-session-read.ts',
       ] },
       { name: 'sharedRoleAllows', decl: 'roleAllowsSql', uses: 2, callers: [

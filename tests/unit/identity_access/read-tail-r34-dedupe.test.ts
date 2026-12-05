@@ -149,7 +149,7 @@ describe('Identity access read-tail r34 wiring', () => {
   });
 
   test('locks, session authority, native kinds and r1-r33 helpers stay untouched', () => {
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589');
     expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
     expect(hash('adapters/read-tail-family-r27.ts')).toBe('f921a14d81bfc53158005b4fdc270deaa7580a276bb52d409a36a50995cbce76');
     expect(hash('adapters/read-tail-family-r28.ts')).toBe('6f5f736acb5cc6c796584ec86dfe52dcc40408ad0122be17bccfb8b2c7d1051d');
@@ -158,9 +158,9 @@ describe('Identity access read-tail r34 wiring', () => {
     expect(hash('adapters/read-tail-family-r31.ts')).toBe('83c107b5cd94bcc29a51b14777dfa01675ada8b1d059c43bbfe8bb009e8cb9c4');
     expect(hash('adapters/read-tail-family-r32.ts')).toBe('0b07e2d8c5d151446acd0ff741e14ad242b18c708b194d7e13d7a63aac49bf3d');
     expect(hash('adapters/read-tail-family-r33.ts')).toBe('3b6789a67a614277f39bedad7411a89d048870f41d5438ab88779e94a9b9e52d');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('SELECT session_id FROM active_work_contexts WHERE session_id=? AND company_id=? FOR UPDATE');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('SELECT id FROM assignments WHERE id=? FOR SHARE');
-    expect(read('adapters/payroll-cancellation-grant.ts')).toContain('SELECT id FROM assignments WHERE id=? FOR SHARE');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_WORKFLOW_ACTIVE_CONTEXT_LOCK');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
+    expect(read('adapters/payroll-cancellation-grant.ts')).toContain('PC_PAYROLL_CANCELLATION_LOCK');
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
 
@@ -168,12 +168,12 @@ describe('Identity access read-tail r34 wiring', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r34.ts', '95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be'],
       ['adapters/workflow-role-facts.ts', 'e5a885b0baaf234d8c8904cad00bff1a8487da20e30bca2e4a5e6979ecde7719'],
-      ['adapters/iam-service-reads.ts', 'f9c70a64c90843f248f9170e696dc703666b258f0c3af7def531493581ad45a7'],
-      ['adapters/iam-store.ts', 'e2e3136755f5d0dd9a1df5338edc68336ed0f175af63703925604dce7d3be7a0'],
+      ['adapters/iam-service-reads.ts', 'aaa07ae8dd1045fc48a6639771d96634229d6ae01ccef3d550fce82be7d421cc'],
+      ['adapters/iam-store.ts', '5e9e4b8fadb9d6cc121efa26b4a8bbc6dc79c347338c32718522983ffe57d4f3'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
       ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],
-      ['adapters/executive-report-sources.ts', '2045b6015332c572ae79727ce84fef78ff528781fb11bb07683d85de0780dd79'],
+      ['adapters/executive-report-sources.ts', '8043dd9b3fe9482699385e1e928905d91cf61cd48134f599ff89c8e9aa6f84dc'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
   });
@@ -191,6 +191,6 @@ describe('Identity access read-tail r34 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(468);
-    expect(total).toBe(291);
+    expect(total).toBe(276);
   });
 });

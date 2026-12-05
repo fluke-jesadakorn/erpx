@@ -317,6 +317,15 @@ describe('Identity access lock and transaction-plan retirement', () => {
       'pc_directory_identity_links', 'pc_directory_affected_positions',
       'pc_directory_company_names', 'pc_directory_affected_people',
       'pc_directory_membership_claims',
+      'pc_user_id_name_email_json', 'pc_user_id_name_json', 'pc_principal_display_ids',
+      'pc_user_id_name_email_names', 'pc_active_recipients_json',
+      'pc_exec_active_context_assignments_json', 'pc_campaign_items_json',
+      'pc_commercial_seat_accounts_json', 'pc_session_ids_lock_json', 'pc_iam_roles_json',
+      'pc_beta_reviewed_role_guard', 'pc_session_local_share',
+      'pc_platform_assignment_share', 'pc_workflow_active_context_lock',
+      'pc_assignment_share', 'pc_workflow_active_grant', 'pc_directory_refresh_member',
+      'pc_payroll_cancellation_lock', 'pc_private_start_session_email',
+      'pc_device_active_session', 'pc_iam_auth_directory_identity',
     ]) {
       expect(client, kind).toContain(`export const ${kind.toUpperCase()} = '${kind}';`);
       expect(client, kind).toContain(`[${kind.toUpperCase()}]:`);
@@ -441,8 +450,9 @@ describe('Identity access read-tail r46 plan wiring', () => {
       expect(technology).toContain(kind);
 
     const commercial = read('adapters/platform-commercial-authority.ts');
-    expect((commercial.match(/planIdentityControlRead\(/g) ?? []).length).toBe(3);
+    expect((commercial.match(/planIdentityControlRead\(/g) ?? []).length).toBe(4);
     expect(commercial).toContain('PC_COMMERCIAL_CURRENT_AUTHORITY');
+    expect(commercial).toContain('PC_SESSION_IDS_LOCK_JSON');
     expect(commercial).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
 
     const transactions = read('adapters/iam-transactions.ts');
@@ -451,8 +461,8 @@ describe('Identity access read-tail r46 plan wiring', () => {
       expect(transactions).toContain(kind);
 
     const reads = read('adapters/iam-service-reads.ts');
-    expect((reads.match(/planIdentityControlRead\(/g) ?? []).length).toBe(6);
-    for (const kind of ['PC_IAM_MIGRATIONS_PAGE', 'PC_IAM_RECENT_AUDIT', 'PC_IAM_AUDIT_FEED', 'PC_REVIEW_CAMPAIGN_PAGE'])
+    expect((reads.match(/planIdentityControlRead\(/g) ?? []).length).toBe(8);
+    for (const kind of ['PC_IAM_MIGRATIONS_PAGE', 'PC_IAM_RECENT_AUDIT', 'PC_IAM_AUDIT_FEED', 'PC_REVIEW_CAMPAIGN_PAGE', 'PC_USER_ID_NAME_EMAIL_JSON', 'PC_CAMPAIGN_ITEMS_JSON'])
       expect(reads).toContain(kind);
 
     const lifecycle = read('adapters/people-lifecycle-facts.ts');
@@ -542,6 +552,6 @@ describe('Identity access read-tail r46 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(356);
-    expect(total).toBe(291);
+    expect(total).toBe(276);
   });
 });

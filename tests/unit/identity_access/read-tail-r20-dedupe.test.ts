@@ -92,12 +92,12 @@ describe('Identity access read-tail r20 shared read helpers', () => {
       'grantProbeSql', 'revokedSessionProbeSql',
     ]) expect((sqlSrc.match(new RegExp(`export const ${h} =`, 'g')) ?? []).length, h).toBe(1);
     expect(read('adapters/account_profile_http.rs')).toContain('FOR UPDATE');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
     expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
     expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
     expect(read('adapters/iam-transactions.ts')).toContain('PC_TRANSACTION_ASSIGNMENT_COMPANY');
     expect(read('adapters/iam-migrations.ts')).toContain('PC_MEMBER_FOR_SHARE');
-    expect(read('adapters/work-ui-layout-authority.ts')).toContain('FOR SHARE');
+    expect(read('adapters/work-ui-layout-authority.ts')).toContain('PC_SESSION_LOCAL_SHARE');
     // The session read/adapter files keep their other statements unchanged.
     expect(read('adapters/iam-api.ts')).toContain('PC_SESSION_IDS_BY_USER');
     expect(pushSrc).toContain('FROM active_work_contexts c JOIN assignments a');

@@ -28,7 +28,7 @@ describe('Identity access read-tail r23 project authority probe family', () => {
     const newHelper = helperSrc.slice(helperSrc.indexOf('export const projectAuthorityProbeSql ='));
     expect(newHelper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     expect(read('adapters/account_profile_http.rs')).toContain('FOR UPDATE');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
     expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
     expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
     for (const h of [

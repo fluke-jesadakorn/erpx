@@ -5,7 +5,8 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ActiveAssignmentEvidenceRow, PendingAccessReviewEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
-import { idNameByUserIdsSql } from "./iam-probe-sql";
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_USER_ID_NAME_JSON, planIdentityControlRead } from './native-control-read-plan';
 function identityAccessScope(alias: "a" | "i", actor: WorkContext) {
     if (actor.departmentId)
         return {
@@ -39,10 +40,10 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
     return { async factsIdentityAccessUserNames(ids: string[]): Promise<Map<string, string>> {
             const control = (await runtimeEnv()).CONTROL_DB;
             try {
-                const rows = (await control.prepare(idNameByUserIdsSql(ids)).bind(...ids).all<{
+                const rows = (await executeNativeAll<{
                     id: string;
                     name: string;
-                }>()).results;
+                }>(control, await planIdentityControlRead(PC_USER_ID_NAME_JSON, [JSON.stringify(ids)]))).results;
                 return new Map(rows.map((row) => [row.id, row.name]));
             }
             catch (error) {

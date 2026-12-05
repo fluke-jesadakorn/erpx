@@ -137,13 +137,13 @@ describe('Identity access read-tail r36 wiring', () => {
     expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
     expect(hash('adapters/read-tail-family-r34.ts')).toBe('95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be');
     expect(hash('adapters/read-tail-family-r35.ts')).toBe('8067ca1ffbb2a9076808a97275b1659b592eafbc2b80915e1260ffd5e2f8d442');
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589');
     // The Platform authority image now plans through the native owner; its
     // distinct revoked-session shape is no longer a TypeScript inline tail.
     expect(read('adapters/platform-commercial-authority.ts')).toContain('PC_COMMERCIAL_CURRENT_AUTHORITY');
     expect(read('adapters/platform-commercial-authority.ts')).not.toContain("r.company_id='platform'");
     expect(read('adapters/iam-probe-sql.ts')).toContain('SELECT 1 FROM iam_revoked_sessions WHERE session_id=${sessionParam}');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('SELECT id FROM assignments WHERE id=? FOR SHARE');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
     expect(read('adapters/account-preference-session.ts')).toContain('PC_PREF_SESSION_SHARE');
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
@@ -151,9 +151,9 @@ describe('Identity access read-tail r36 wiring', () => {
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r36.ts', 'c2d4f046bff69a0fc400d1bc07e5361f69d2fbe9a45c98c6ec8aa8b70485d9aa'],
-      ['adapters/iam-store.ts', 'e2e3136755f5d0dd9a1df5338edc68336ed0f175af63703925604dce7d3be7a0'],
+      ['adapters/iam-store.ts', '5e9e4b8fadb9d6cc121efa26b4a8bbc6dc79c347338c32718522983ffe57d4f3'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
-      ['adapters/iam-directory-refresh.ts', 'a2c9f46cea58bf5772cff2604b659a7b110b257dae14621158289b39efa6191b'],
+      ['adapters/iam-directory-refresh.ts', 'd4502e223555c00a307db68bd69b59da11ce5935dd23cc77a9cbf338b83b942f'],
       ['adapters/project-worker-startup-subject.ts', 'd0b598dae7a03fd2e66d5e82d7d58edbf091007a8779afd273efa41acb9b89dd'],
       ['adapters/queued-command-authority.ts', '97fe93b2547d30ba739b4e2ca8dc9b3e8613ec7df29eac3f52be448eda705146'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
@@ -480,6 +480,6 @@ describe('Identity access read-tail r36 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(454);
-    expect(total).toBe(291);
+    expect(total).toBe(276);
   });
 });

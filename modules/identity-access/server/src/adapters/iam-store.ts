@@ -6,6 +6,8 @@ const peoplepayrollSources=peoplepayrollSnapshotSources();
 import { createIamAuthority, type IamAuthorityMember } from "@erpx/identity-access-server/application/authority";
 import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import { publishedRoleSql } from "./iam-probe-sql";
+import { executeNativeAll } from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_IAM_ROLES_JSON, planIdentityControlRead } from "./native-control-read-plan";
 import { iamMemberVersionProbeSql } from "./read-tail-family-r34";
 import { revokedSessionHeadSql } from "./read-tail-family-r36";
 import "server-only";
@@ -47,11 +49,7 @@ export async function iamRoles(db: SqlDatabase, companyId: string, ids: readonly
     const unique = [...new Set(ids)];
     if (!unique.length)
         return new Map();
-    const rows = (await iamDb(db).prepare(`SELECT r.id,r.name,r.company_id,r.published_revision,r.built_in,r.status,
-    v.permissions_json,v.grantable_json,v.scopes_json FROM iam_roles r
-    JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision
-    WHERE r.company_id IN ('*',?) AND r.id IN (${unique.map(() => "?").join(",")}) AND r.status='active'`)
-        .bind(companyId, ...unique).all<{
+    const rows = (await executeNativeAll<{
         id: string;
         name: string;
         company_id: string;
@@ -61,7 +59,7 @@ export async function iamRoles(db: SqlDatabase, companyId: string, ids: readonly
         permissions_json: string[];
         grantable_json: string[];
         scopes_json: string[];
-    }>()).results;
+    }>(iamDb(db), await planIdentityControlRead(PC_IAM_ROLES_JSON, [companyId, JSON.stringify(unique)]))).results;
     const roles = new Map<string, RoleRevision>();
     for (const r of rows)
         if (!roles.has(r.id))

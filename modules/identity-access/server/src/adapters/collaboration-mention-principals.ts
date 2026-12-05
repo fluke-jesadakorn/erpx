@@ -1,6 +1,7 @@
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import {principalDisplaySql} from './read-tail-family-r27';
-export async function collaborationMentionPrincipals(control: SqlDatabase, ids: string[]) { return (await control.prepare(`${principalDisplaySql(`user_id IN (${ids.map(() => '?').join(',')})`)} ORDER BY display_name,user_id`).bind(...ids).all<{
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_PRINCIPAL_DISPLAY_IDS, planIdentityControlRead } from './native-control-read-plan';
+export async function collaborationMentionPrincipals(control: SqlDatabase, ids: string[]) { return (await executeNativeAll<{
     user_id: string;
     display_name: string;
-}>()).results; }
+}>(control, await planIdentityControlRead(PC_PRINCIPAL_DISPLAY_IDS, [JSON.stringify(ids)]))).results; }

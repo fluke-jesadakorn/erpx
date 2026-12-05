@@ -153,6 +153,27 @@ pub const PC_DIRECTORY_AFFECTED_POSITIONS: &str = "pc_directory_affected_positio
 pub const PC_DIRECTORY_COMPANY_NAMES: &str = "pc_directory_company_names";
 pub const PC_DIRECTORY_AFFECTED_PEOPLE: &str = "pc_directory_affected_people";
 pub const PC_DIRECTORY_MEMBERSHIP_CLAIMS: &str = "pc_directory_membership_claims";
+pub const PC_USER_ID_NAME_EMAIL_JSON: &str = "pc_user_id_name_email_json";
+pub const PC_USER_ID_NAME_JSON: &str = "pc_user_id_name_json";
+pub const PC_PRINCIPAL_DISPLAY_IDS: &str = "pc_principal_display_ids";
+pub const PC_USER_ID_NAME_EMAIL_NAMES: &str = "pc_user_id_name_email_names";
+pub const PC_ACTIVE_RECIPIENTS_JSON: &str = "pc_active_recipients_json";
+pub const PC_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON: &str = "pc_exec_active_context_assignments_json";
+pub const PC_CAMPAIGN_ITEMS_JSON: &str = "pc_campaign_items_json";
+pub const PC_COMMERCIAL_SEAT_ACCOUNTS_JSON: &str = "pc_commercial_seat_accounts_json";
+pub const PC_SESSION_IDS_LOCK_JSON: &str = "pc_session_ids_lock_json";
+pub const PC_IAM_ROLES_JSON: &str = "pc_iam_roles_json";
+pub const PC_BETA_REVIEWED_ROLE_GUARD: &str = "pc_beta_reviewed_role_guard";
+pub const PC_SESSION_LOCAL_SHARE: &str = "pc_session_local_share";
+pub const PC_PLATFORM_ASSIGNMENT_SHARE: &str = "pc_platform_assignment_share";
+pub const PC_WORKFLOW_ACTIVE_CONTEXT_LOCK: &str = "pc_workflow_active_context_lock";
+pub const PC_ASSIGNMENT_SHARE: &str = "pc_assignment_share";
+pub const PC_WORKFLOW_ACTIVE_GRANT: &str = "pc_workflow_active_grant";
+pub const PC_DIRECTORY_REFRESH_MEMBER: &str = "pc_directory_refresh_member";
+pub const PC_PAYROLL_CANCELLATION_LOCK: &str = "pc_payroll_cancellation_lock";
+pub const PC_PRIVATE_START_SESSION_EMAIL: &str = "pc_private_start_session_email";
+pub const PC_DEVICE_ACTIVE_SESSION: &str = "pc_device_active_session";
+pub const PC_IAM_AUTH_DIRECTORY_IDENTITY: &str = "pc_iam_auth_directory_identity";
 
 /// Byte-identical successors of the TypeScript statements pinned in the
 /// identity_access read-tail oracles. `?` markers are preserved for the
@@ -467,6 +488,51 @@ pub const SQL_DIRECTORY_AFFECTED_PEOPLE: &str =
     "SELECT DISTINCT p.legal_name FROM hr_people p LEFT JOIN iam_members m ON m.person_id=p.id AND m.company_id=p.company_id WHERE p.user_id IN (SELECT jsonb_array_elements_text($1::jsonb)) OR m.user_id IN (SELECT jsonb_array_elements_text($1::jsonb)) OR EXISTS(SELECT 1 FROM hr_engagements e WHERE e.person_id=p.id AND e.company_id=p.company_id AND e.position_id IN (SELECT jsonb_array_elements_text($2::jsonb)) AND e.status='active') ORDER BY p.legal_name";
 pub const SQL_DIRECTORY_MEMBERSHIP_CLAIMS: &str =
     "SELECT s.member_id,s.source_id FROM people_directory_membership_sources s LEFT JOIN people_applied_packages ap ON ap.id=s.application_id WHERE s.connection_id=$1 AND s.group_id=$2 AND s.member_id IN (SELECT jsonb_array_elements_text($3::jsonb)) AND s.application_id IS NOT NULL AND ap.ended_at IS NULL";
+/// JSON-list read families and remaining fixed IAM/session locks. The caller
+/// binds a JSON string for each `json` slot; locks keep their original caller
+/// unit and ordering.
+pub const SQL_USER_ID_NAME_EMAIL_JSON: &str =
+    "SELECT id,name,email FROM \"user\" WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb))";
+pub const SQL_USER_ID_NAME_JSON: &str =
+    "SELECT id,name FROM \"user\" WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb))";
+pub const SQL_PRINCIPAL_DISPLAY_IDS: &str =
+    "SELECT user_id,display_name FROM principals WHERE status='active' AND user_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY display_name,user_id";
+pub const SQL_USER_ID_NAME_EMAIL_NAMES: &str =
+    "SELECT id,name,email FROM \"user\" WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY name,id";
+pub const SQL_ACTIVE_RECIPIENTS_JSON: &str =
+    "SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND user_id IN (SELECT jsonb_array_elements_text(?::jsonb))\n      AND revoked_at IS NULL AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?)";
+pub const SQL_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON: &str =
+    "SELECT assignment_id FROM active_work_contexts WHERE company_id=? AND expires_at>? AND assignment_id IN (SELECT jsonb_array_elements_text(?::jsonb))";
+pub const SQL_CAMPAIGN_ITEMS_JSON: &str =
+    "SELECT i.* FROM iam_access_review_items i JOIN iam_access_review_campaigns c ON c.id=i.campaign_id WHERE c.company_id=? AND c.id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY c.created_at DESC,i.user_id,i.role";
+pub const SQL_COMMERCIAL_SEAT_ACCOUNTS_JSON: &str =
+    "SELECT u.id user_id,p.status,\n      EXISTS(SELECT 1 FROM platform_assignments x WHERE x.user_id=u.id) platform_identity\n      FROM \"user\" u LEFT JOIN principals p ON p.user_id=u.id\n      WHERE u.id IN (SELECT jsonb_array_elements_text(?::jsonb))";
+pub const SQL_SESSION_IDS_LOCK_JSON: &str =
+    "SELECT id FROM session WHERE id IN (SELECT jsonb_array_elements_text($1::jsonb)) ORDER BY id FOR SHARE";
+pub const SQL_IAM_ROLES_JSON: &str =
+    "SELECT r.id,r.name,r.company_id,r.published_revision,r.built_in,r.status,\n    v.permissions_json,v.grantable_json,v.scopes_json FROM iam_roles r\n    JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision\n    WHERE r.company_id IN ('*',?) AND r.id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND r.status='active'";
+pub const SQL_BETA_REVIEWED_ROLE_GUARD: &str =
+    "EXISTS(SELECT 1 FROM iam_roles WHERE id=? AND company_id IN ('*',?) AND published_revision=?)";
+pub const SQL_SESSION_LOCAL_SHARE: &str =
+    "SELECT id FROM session WHERE id=? AND \"userId\"=? AND \"expiresAt\"::timestamptz>now() FOR SHARE";
+pub const SQL_PLATFORM_ASSIGNMENT_SHARE: &str =
+    "SELECT id FROM platform_assignments WHERE id=? AND user_id=? AND role=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? FOR SHARE";
+pub const SQL_WORKFLOW_ACTIVE_CONTEXT_LOCK: &str =
+    "SELECT session_id FROM active_work_contexts WHERE session_id=? AND company_id=? FOR UPDATE";
+pub const SQL_ASSIGNMENT_SHARE: &str =
+    "SELECT id FROM assignments WHERE id=? FOR SHARE";
+pub const SQL_WORKFLOW_ACTIVE_GRANT: &str =
+    "SELECT 1 FROM assignments a JOIN active_work_contexts c ON c.assignment_id=a.id WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND a.id=? AND a.user_id=? AND a.role=? AND a.version=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND c.expires_at>?";
+pub const SQL_DIRECTORY_REFRESH_MEMBER: &str =
+    "SELECT c.* FROM iam_members m JOIN iam_connections c ON c.id=m.connection_id JOIN iam_identities i ON i.id=m.identity_id WHERE m.company_id=? AND m.user_id=? AND m.status='active' AND m.login_policy='directory' AND c.status='active' AND i.observed_at<=?";
+pub const SQL_PAYROLL_CANCELLATION_LOCK: &str =
+    "SELECT id FROM assignments WHERE id=? FOR SHARE";
+pub const SQL_PRIVATE_START_SESSION_EMAIL: &str =
+    "SELECT email,\"emailVerified\" verified FROM \"user\" WHERE id=?";
+pub const SQL_DEVICE_ACTIVE_SESSION: &str =
+    "SELECT b.active_session_id FROM account_device_accounts a\n    JOIN account_device_browsers b ON b.id=a.browser_id WHERE a.session_id=?";
+pub const SQL_IAM_AUTH_DIRECTORY_IDENTITY: &str =
+    "SELECT i.user_id FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.company_id=i.company_id AND m.user_id=i.user_id WHERE i.connection_id=? AND i.external_id=? AND i.enabled=true AND i.observed_at>? AND m.status='active' AND m.login_policy='directory'";
 
 const BODY_LIMIT: usize = 8 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
@@ -939,6 +1005,75 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_DIRECTORY_MEMBERSHIP_CLAIMS => (
             SQL_DIRECTORY_MEMBERSHIP_CLAIMS,
             &[Bind::Text, Bind::Text, Bind::Json],
+        ),
+        PC_USER_ID_NAME_EMAIL_JSON => (SQL_USER_ID_NAME_EMAIL_JSON, &[Bind::Json]),
+        PC_USER_ID_NAME_JSON => (SQL_USER_ID_NAME_JSON, &[Bind::Json]),
+        PC_PRINCIPAL_DISPLAY_IDS => (SQL_PRINCIPAL_DISPLAY_IDS, &[Bind::Json]),
+        PC_USER_ID_NAME_EMAIL_NAMES => (SQL_USER_ID_NAME_EMAIL_NAMES, &[Bind::Json]),
+        PC_ACTIVE_RECIPIENTS_JSON => (
+            SQL_ACTIVE_RECIPIENTS_JSON,
+            &[Bind::Text, Bind::Json, Bind::Int, Bind::Int],
+        ),
+        PC_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON => (
+            SQL_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON,
+            &[Bind::Text, Bind::Int, Bind::Json],
+        ),
+        PC_CAMPAIGN_ITEMS_JSON => (
+            SQL_CAMPAIGN_ITEMS_JSON,
+            &[Bind::Text, Bind::Json],
+        ),
+        PC_COMMERCIAL_SEAT_ACCOUNTS_JSON => {
+            (SQL_COMMERCIAL_SEAT_ACCOUNTS_JSON, &[Bind::Json])
+        }
+        PC_SESSION_IDS_LOCK_JSON => (SQL_SESSION_IDS_LOCK_JSON, &[Bind::Json]),
+        PC_IAM_ROLES_JSON => (
+            SQL_IAM_ROLES_JSON,
+            &[Bind::Text, Bind::Json],
+        ),
+        PC_BETA_REVIEWED_ROLE_GUARD => (
+            SQL_BETA_REVIEWED_ROLE_GUARD,
+            &[Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_SESSION_LOCAL_SHARE => {
+            (SQL_SESSION_LOCAL_SHARE, &[Bind::Text, Bind::Text])
+        }
+        PC_PLATFORM_ASSIGNMENT_SHARE => (
+            SQL_PLATFORM_ASSIGNMENT_SHARE,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int],
+        ),
+        PC_WORKFLOW_ACTIVE_CONTEXT_LOCK => {
+            (SQL_WORKFLOW_ACTIVE_CONTEXT_LOCK, &[Bind::Text, Bind::Text])
+        }
+        PC_ASSIGNMENT_SHARE => (SQL_ASSIGNMENT_SHARE, &[Bind::Text]),
+        PC_WORKFLOW_ACTIVE_GRANT => (
+            SQL_WORKFLOW_ACTIVE_GRANT,
+            &[
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Int,
+                Bind::Int,
+                Bind::Int,
+                Bind::Int,
+            ],
+        ),
+        PC_DIRECTORY_REFRESH_MEMBER => (
+            SQL_DIRECTORY_REFRESH_MEMBER,
+            &[Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_PAYROLL_CANCELLATION_LOCK => {
+            (SQL_PAYROLL_CANCELLATION_LOCK, &[Bind::Text])
+        }
+        PC_PRIVATE_START_SESSION_EMAIL => {
+            (SQL_PRIVATE_START_SESSION_EMAIL, &[Bind::Text])
+        }
+        PC_DEVICE_ACTIVE_SESSION => (SQL_DEVICE_ACTIVE_SESSION, &[Bind::Text]),
+        PC_IAM_AUTH_DIRECTORY_IDENTITY => (
+            SQL_IAM_AUTH_DIRECTORY_IDENTITY,
+            &[Bind::Text, Bind::Text, Bind::Int],
         ),
         _ => return Err(invalid()),
     };
@@ -2127,6 +2262,42 @@ mod tests {
         assert!(plan(PC_IAM_AUDIT_FEED, &[Value::from("c1")]).is_err());
         assert!(plan(PC_DIRECTORY_IDENTITY_LINKS, &[Value::from("a1"), Value::from(7_i64)]).is_err());
         assert!(plan(PC_DIRECTORY_COMPANY_NAMES, &[Value::from("not-json")]).is_ok());
+    }
+
+    #[test]
+    fn json_list_and_remaining_lock_plans_pin_closed_statements() {
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 21] = [
+            (PC_USER_ID_NAME_EMAIL_JSON, SQL_USER_ID_NAME_EMAIL_JSON, "a2399ab2ce9f61a2213ccbd57319190eb2efa6fec3e5d3063d7b863467115015", 89, vec![Value::from("[\"u1\"]")]),
+            (PC_USER_ID_NAME_JSON, SQL_USER_ID_NAME_JSON, "e6b94dc3757282350ebe558c96ab246bdf04e6e03809aa034d7b1bfc21b146f4", 83, vec![Value::from("[\"u1\"]")]),
+            (PC_PRINCIPAL_DISPLAY_IDS, SQL_PRINCIPAL_DISPLAY_IDS, "3f7da67bec016b63e3698c94b2ee2e58f038debbf5de9ca248722bc623c26d7b", 155, vec![Value::from("[\"u1\"]")]),
+            (PC_USER_ID_NAME_EMAIL_NAMES, SQL_USER_ID_NAME_EMAIL_NAMES, "f360b07cfb7ce09af411940f537097f203ed148d7fe03e5207cae62b82217c0e", 106, vec![Value::from("[\"u1\"]")]),
+            (PC_ACTIVE_RECIPIENTS_JSON, SQL_ACTIVE_RECIPIENTS_JSON, "a91d6322c5b5b7bf7bd53a6d6b0752bfe946583467d6ca0a84e35276b33f93fd", 227, vec![Value::from("c1"), Value::from("[\"u1\"]"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON, SQL_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON, "b5449858f29f15315946597e004f2da6a09f31dde773a0cca3bd253f97bde534", 148, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from("[\"a1\"]")]),
+            (PC_CAMPAIGN_ITEMS_JSON, SQL_CAMPAIGN_ITEMS_JSON, "02c7dc68f8eef52563cd9d66edc6e6000d607c71780094ed51328ae9566293ba", 220, vec![Value::from("c1"), Value::from("[\"camp1\"]")]),
+            (PC_COMMERCIAL_SEAT_ACCOUNTS_JSON, SQL_COMMERCIAL_SEAT_ACCOUNTS_JSON, "8b57e6d8e50dc5edc4307e3282f698a934ae11ae66652efb19b686f80094e845", 245, vec![Value::from("[\"u1\"]")]),
+            (PC_SESSION_IDS_LOCK_JSON, SQL_SESSION_IDS_LOCK_JSON, "1e3cc5d0d18afd9578ffade5e9079f541dd86cdd6f864489c6b0fa621ac8f87e", 102, vec![Value::from("[\"s1\"]")]),
+            (PC_IAM_ROLES_JSON, SQL_IAM_ROLES_JSON, "7a96a33b66c2320551829863dcb91770199842995dadf04a366925b985163f48", 371, vec![Value::from("c1"), Value::from("[\"r1\"]")]),
+            (PC_BETA_REVIEWED_ROLE_GUARD, SQL_BETA_REVIEWED_ROLE_GUARD, "9d4d40b57218ef3a73b7def5c72683ab67e782de1e51cec48e9f37b6ddbf36a7", 93, vec![Value::from("r1"), Value::from("c1"), Value::from(3_i64)]),
+            (PC_SESSION_LOCAL_SHARE, SQL_SESSION_LOCAL_SHARE, "aec825e4ae8111b436adf70f652c762b1a677c6c7f509d0039013af55b05ed5f", 93, vec![Value::from("s1"), Value::from("u1")]),
+            (PC_PLATFORM_ASSIGNMENT_SHARE, SQL_PLATFORM_ASSIGNMENT_SHARE, "441abd571a11cdf78cb6f44a4d01af79b3afb873da4d35616318a700ba626928", 140, vec![Value::from("a1"), Value::from("u1"), Value::from("r1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_WORKFLOW_ACTIVE_CONTEXT_LOCK, SQL_WORKFLOW_ACTIVE_CONTEXT_LOCK, "110682d96fa584f98966f96470615146387eb414cddfa136e7579ccf17caed08", 90, vec![Value::from("s1"), Value::from("c1")]),
+            (PC_ASSIGNMENT_SHARE, SQL_ASSIGNMENT_SHARE, "4080f2070f9053b79931b0d5aa52e504ab07af4f4eaf5d3052d60e7e3f6e0140", 47, vec![Value::from("a1")]),
+            (PC_WORKFLOW_ACTIVE_GRANT, SQL_WORKFLOW_ACTIVE_GRANT, "1375b17fb64a6bcdd1974a4bd894764c33b6ccbf94a95706a41a639c310ef7ca", 275, vec![Value::from("s1"), Value::from("c1"), Value::from("u1"), Value::from("a1"), Value::from("u1"), Value::from("r1"), Value::from(3_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_DIRECTORY_REFRESH_MEMBER, SQL_DIRECTORY_REFRESH_MEMBER, "dd2aeb8ecfe6edf36c5c692b239f6f0176e498019752fa5de424440234c37280", 253, vec![Value::from("c1"), Value::from("u1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_PAYROLL_CANCELLATION_LOCK, SQL_PAYROLL_CANCELLATION_LOCK, "4080f2070f9053b79931b0d5aa52e504ab07af4f4eaf5d3052d60e7e3f6e0140", 47, vec![Value::from("a1")]),
+            (PC_PRIVATE_START_SESSION_EMAIL, SQL_PRIVATE_START_SESSION_EMAIL, "585a6bf9592f8020c28b97116a22af768a206ca917b61994a5a41b99400a17a7", 60, vec![Value::from("u1")]),
+            (PC_DEVICE_ACTIVE_SESSION, SQL_DEVICE_ACTIVE_SESSION, "46240ed5f75f0a2c3c49b1ec7904e85b7a43ba44452218ce8704434da3c113a2", 134, vec![Value::from("s1")]),
+            (PC_IAM_AUTH_DIRECTORY_IDENTITY, SQL_IAM_AUTH_DIRECTORY_IDENTITY, "17db07d096727167133c17d25ef0576a8619a41fa0d2f1f2fddfc68d13f5c62d", 269, vec![Value::from("conn1"), Value::from("ext1"), Value::from(1_700_000_000_000_i64)]),
+        ];
+        for (kind, sql, sha, bytes, values) in &cases {
+            let planned = plan(kind, values).unwrap();
+            assert_eq!(planned.sql, *sql, "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+            assert_eq!(planned.sql.len(), *bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), *sha, "{kind}");
+        }
+        assert!(plan(PC_USER_ID_NAME_EMAIL_JSON, &[Value::from("not-json")]).is_ok());
+        assert!(plan(PC_ACTIVE_RECIPIENTS_JSON, &[Value::from("c1"), Value::from("[\"u1\"]")]).is_err());
     }
 
     fn post(path: &str, host: &str, origin: Option<&str>, body: &str) -> String {

@@ -1,6 +1,5 @@
 import 'server-only';
 import {headers} from 'next/headers';
-import {idNameEmailByUserIdsSql} from './iam-probe-sql';
 import {iamServiceNodeSubquerySql} from './read-tail-family-r34';
 import {createIamServiceReads} from '@erpx/identity-access-server/application/iam-service-reads';
 import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
@@ -11,7 +10,7 @@ import {runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,PC_ASSIGNMENT_ACTIVE_PROBE,PC_IAM_AUDIT_FEED,PC_IAM_MIGRATIONS_PAGE,PC_IAM_RECENT_AUDIT,PC_MFA_ENABLED,PC_REVIEW_CAMPAIGN_PAGE} from './native-control-read-plan';
+import {planIdentityControlRead,PC_ASSIGNMENT_ACTIVE_PROBE,PC_CAMPAIGN_ITEMS_JSON,PC_IAM_AUDIT_FEED,PC_IAM_MIGRATIONS_PAGE,PC_IAM_RECENT_AUDIT,PC_MFA_ENABLED,PC_REVIEW_CAMPAIGN_PAGE,PC_USER_ID_NAME_EMAIL_JSON} from './native-control-read-plan';
 import type {RoleRevision} from '@erpx/identity-access-ui/lib/iam';
 import {type IamActor,iamPermission} from '@erpx/identity-access-server/domain/iam-actor';
 import {createAssertCompanyScope} from '@erpx/identity-access-server/application/iam-context';
@@ -60,13 +59,11 @@ function readService(database: PostgresDatabase) {
         },
         users: async (ids) => {
             const env = await control();
-            return (await env.CONTROL_DB.prepare(idNameEmailByUserIdsSql(ids))
-                .bind(...ids)
-                .all<{
+            return (await executeNativeAll<{
                 id: string;
                 name: string;
                 email: string;
-            }>()).results;
+            }>(env.CONTROL_DB, await planIdentityControlRead(PC_USER_ID_NAME_EMAIL_JSON, [JSON.stringify(ids)]))).results;
         },
         mfaStatus: async (actor) => {
             const env = await control();
@@ -76,7 +73,7 @@ function readService(database: PostgresDatabase) {
             }>(env.CONTROL_DB, plan);
         },
         campaigns: async (actor) => { return (await executeNativeAll<Record<string, unknown>>(db, await planIdentityControlRead(PC_REVIEW_CAMPAIGN_PAGE, [actor.companyId]))).results; },
-        campaignItems: async (actor, accessReviewCampaigns) => { return (await db.prepare(`SELECT i.* FROM iam_access_review_items i JOIN iam_access_review_campaigns c ON c.id=i.campaign_id WHERE c.company_id=? AND c.id IN (${accessReviewCampaigns.map(() => "?").join(",")}) ORDER BY c.created_at DESC,i.user_id,i.role`).bind(actor.companyId, ...accessReviewCampaigns.map(c => String(c.id))).all<Record<string, unknown>>()).results; },
+        campaignItems: async (actor, accessReviewCampaigns) => { return (await executeNativeAll<Record<string, unknown>>(db, await planIdentityControlRead(PC_CAMPAIGN_ITEMS_JSON, [actor.companyId, JSON.stringify(accessReviewCampaigns.map(c => String(c.id)))]))).results; },
         // Owned by the native lane 45 axum service. Strict transport only:
         // no SQL, no TypeScript fallback; a missing or failed native read throws.
         sessions: async (actor) => {

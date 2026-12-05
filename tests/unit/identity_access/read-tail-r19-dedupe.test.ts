@@ -37,7 +37,7 @@ describe('Identity access read-tail r19 revoked-session probe family', () => {
     expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     // Lock and control-plane read statements stay inline; no lock changed.
     expect(read('adapters/account_profile_http.rs')).toContain('FOR UPDATE');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
+    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
     expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
     expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
     expect(txSrc).toContain('PC_TRANSACTION_ASSIGNMENT_COMPANY');

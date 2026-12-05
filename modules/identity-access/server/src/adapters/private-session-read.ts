@@ -3,7 +3,8 @@ import {runtimeEnv} from "../../../../../platform/runtime/server/src/public/runt
 import {transactionDatabase,type PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assertAccountPreferenceSession} from "@erpx/identity-access-server/adapters/account-preference-session";
-import {verifiedUserEmailSql} from "./iam-probe-sql";
+import {executeNativeFirst} from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_PRIVATE_START_SESSION_EMAIL, planIdentityControlRead } from "./native-control-read-plan";
 
 type PrivateSessionActor={userId:string;sessionId:string;email:string;audience:string|null};
 /** Normal authentication must precede this lease. Control is read-only and is
@@ -25,7 +26,7 @@ async function currentSessionLease<Result>(actor:PrivateSessionActor,run:(assert
   const assertCurrent=async()=>{
    if(!active)throw new Error("PRIVATE_SESSION_READ_CLOSED");
    try{await assertAccountPreferenceSession(database,actor);}catch(error){if(error instanceof ApiError&&error.code==="SESSION_REVOKED")throw new ApiError(401,"SESSION_REVOKED","Sign in again to open this private document.");throw error;}
-   const user=await database.prepare(verifiedUserEmailSql).bind(actor.userId).first<{email:string;verified:number}>();
+   const user=await executeNativeFirst<{email:string;verified:number}>(database, await planIdentityControlRead(PC_PRIVATE_START_SESSION_EMAIL,[actor.userId]));
    if(!user||verified&&!Number(user.verified)||user.email.toLowerCase()!==actor.email.toLowerCase())throw new ApiError(401,"SESSION_REVOKED","Sign in again to open this private document.");
   };
   await assertCurrent();const result=await run(assertCurrent);await client.query("COMMIT");return result;

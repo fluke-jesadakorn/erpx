@@ -25,7 +25,7 @@ describe('Identity access read-tail r15 id/name/email family', () => {
       uses += (s.match(/\bidNameEmailByUserIdsSql\(/g) ?? []).length;
       expect(s).not.toContain('SELECT id,name,email FROM "user" WHERE id IN (');
     }
-    expect(uses).toBe(2);
+    expect(uses).toBe(0);
   });
 
   test('introduces no write or lock and leaves r13/r14 helpers untouched', () => {
