@@ -9,8 +9,9 @@
 //!
 //! Every TypeScript call site still prepares and executes its own statement in
 //! its own transaction with its own alias, column/WHERE tail and binds. Row
-//! locks, advisory locks, `LOCK TABLE`, the engineering identity fence and the
-//! native routes are unchanged.
+//! locks and `LOCK TABLE` now live in the native lock-plan registry
+//! (`native_lock_plan.rs`); the engineering identity fence and the native
+//! routes are unchanged.
 
 /// Native-owned static read/probe head contract.
 pub const PLATFORM_READ_HEAD_SOURCES_JSON: &str =

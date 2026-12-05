@@ -104,9 +104,9 @@ describe('Platform Administration native read-head contract family (r22)', () =>
   });
 
   test('locks, the pg_catalog fence, native-write placeholders and native routes are untouched', () => {
-    expect(source('adapters/release-acceptance.ts')).toContain("export const RELEASE_ROW_LOCK_SQL = 'SELECT id FROM company_release_acceptances WHERE company_id=? AND id=? FOR UPDATE'");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('SELECT id FROM company_release_acceptances WHERE id=? FOR SHARE');
-    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("releaseAcceptanceRowSql('company_id','company_id=?',' FOR SHARE','engineering_verification_contexts')");
+    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
+    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,PL_LOCK_ENGINEERING_REPLY,[company])");
     expect(source('adapters/engineering-verification.ts')).toContain('/*erpx-native-engineering-fence*/');
     expect(source('adapters/engineering-verification.ts')).toContain('pg_catalog.pg_database');
     expect(source('adapters/native-owner-write.ts')).toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
@@ -124,7 +124,7 @@ describe('Platform Administration native read-head contract family (r22)', () =>
       }
     };
     walk(srcRoot);
-    expect(total).toBe(10);
+    expect(total).toBe(8);
     expect(total).toBeLessThan(18);
   });
 });

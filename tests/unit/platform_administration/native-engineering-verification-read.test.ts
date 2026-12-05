@@ -95,7 +95,7 @@ describe('Platform Administration native engineering read binding', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(10);
+    expect(total).toBe(8);
     expect(total).toBeLessThan(21);
   });
 
@@ -113,7 +113,7 @@ describe('Platform Administration native engineering read binding', () => {
     // SqlStatement callers in server-pms and server-collaboration unchanged.
     expect(engineering).toContain("releaseTableExistsSql('engineering_verification_contexts engineering'");
     expect(engineering).not.toContain('EXISTS(SELECT 1 FROM engineering_verification_contexts engineering');
-    expect(reply).toContain("releaseAcceptanceRowSql('company_id','company_id=?',' FOR SHARE','engineering_verification_contexts')");
+    expect(reply).toContain("nativePlatformLock(db,PL_LOCK_ENGINEERING_REPLY,[company])");
     expect(reply).not.toContain('SELECT company_id FROM engineering_verification_contexts');
 
     // Native reads and routes exist; the lead extends the mounted backend.

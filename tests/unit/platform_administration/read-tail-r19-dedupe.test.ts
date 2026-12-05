@@ -70,7 +70,7 @@ describe('Platform Administration r19 native release child-image cutover', () =>
 
   test('locks and cross-owner reads are untouched', () => {
     const text = source('adapters/company-release-attachment-read-sources.ts');
-    expect(text).toContain('LOCK TABLE company_release_acceptances,company_release_gate_reviews,company_release_events,company_release_revisions IN SHARE ROW EXCLUSIVE MODE');
+    expect(text).toContain('nativePlatformLock(database,PL_LOCK_RELEASE_ATTACHMENT_SOURCES)');
     expect(text).toContain('foundationAttachmentOrganizationSourceLocks(database)');
     expect(text).toContain('foundationAttachmentOrganizationSourceImage(database,actor.companyId)');
   });
@@ -87,7 +87,7 @@ describe('Platform Administration r19 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(10);
+    expect(total).toBe(8);
     expect(total).toBeLessThan(26);
   });
 });

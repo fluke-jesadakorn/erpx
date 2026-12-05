@@ -1,5 +1,6 @@
 import "server-only";
 import { memoizeSyncInRequest } from "@erpx/platform-runtime-server/public/runtime/request-memo";
+import { executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
 import { engineeringCompanySource } from "@erpx/organization-server/public/engineering-company-source";
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
@@ -75,7 +76,7 @@ function readAttestation(input: string, run: string, child?:Record<string,string
   } catch { return null; }
 }
 function application(db?: SqlDatabase): ReturnType<typeof createEngineeringVerificationApplication> { return createEngineeringVerificationApplication({ artifactVersion: artifact.softwareVersion, clock: { now: () => Date.now() }, readAttestation, nativeEnrollmentContext:()=>application().engineeringVerificationContext(process.env), repository: db ? {
-  identity: roster => db.prepare(`${platformReadHeads.databaseIdentityRead}${roster?nativeEngineeringIdentityPredicate(roster):"false"} native_match`).first<{ name: string; owner: string; native_match:boolean }>(),
+  identity: roster => executeNativeFirst<{ name: string; owner: string; native_match:boolean }>(db,{sql:`${platformReadHeads.databaseIdentityRead}${roster?nativeEngineeringIdentityPredicate(roster):"false"} native_match`,values:[]}),
   companyExists: id => engineeringCompanySource(db, id),
   // Owner-local native axum read; no TypeScript SQL remains for this family.
   prior: (companyId, run) => nativeEngineeringPriorRead(companyId, run),
@@ -117,7 +118,7 @@ export function engineeringVerificationPredicate(companyExpression: string) {
   // head; the database-identity fence above stays in this caller's own SQL.
   return `(${identity} AND ${releaseTableExistsSql('engineering_verification_contexts engineering', `engineering.company_id=${companyExpression} AND engineering.run_id='${context.run}' AND engineering.source_fingerprint='${context.sourceFingerprint}' AND engineering.software_version='${context.softwareVersion}' AND engineering.release_manifest_sha256='${context.fileManifestSha256}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint`)})`;
 }
-export async function isolatedEngineeringVerification(db: SqlDatabase, companyId: string) { const predicate = engineeringVerificationPredicate("?"); return predicate !== "FALSE" && !!await db.prepare(selectOneSql(` WHERE ${predicate}`)).bind(companyId).first(); }
+export async function isolatedEngineeringVerification(db: SqlDatabase, companyId: string) { const predicate = engineeringVerificationPredicate("?"); return predicate !== "FALSE" && !!await executeNativeFirst(db,{sql:selectOneSql(` WHERE ${predicate}`),values:[companyId]}); }
 export function enrollEngineeringVerification(db: SqlDatabase, raw: unknown) {
   if(engineeringVerificationContext()?.nativeRoster){const fenced=db as SqlDatabase & {hasNativeEngineeringFence?:()=>boolean;transaction?:<T>(action:(tx:SqlDatabase)=>Promise<T>)=>Promise<T>};if(typeof fenced.hasNativeEngineeringFence!=='function'||!fenced.hasNativeEngineeringFence()||typeof fenced.transaction!=='function')throw new Error('NATIVE_ENGINEERING_FENCE_REQUIRED');return fenced.transaction(tx=>application(tx).enrollEngineeringVerification(raw));}
   return application(db).enrollEngineeringVerification(raw);

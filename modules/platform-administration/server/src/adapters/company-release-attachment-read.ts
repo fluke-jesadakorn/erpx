@@ -7,6 +7,7 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {companyPurchaseReadLocks} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
+import {executeNativeFirst} from '@erpx/platform-runtime-server/public/native-plan';
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-denied-read-audits';
@@ -28,7 +29,7 @@ export async function withCompanyReleaseAttachmentContentRead<Result extends {ob
   await database.batch([...companyReleaseAttachmentReadSourceLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
-  const before=await companyReleaseAttachmentReadSourceImage(database,actor,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(`${platformReadHeads.workforceScopeProbe}${currentScope.where}`).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();
+  const before=await companyReleaseAttachmentReadSourceImage(database,actor,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await executeNativeFirst(database,{sql:`${platformReadHeads.workforceScopeProbe}${currentScope.where}`,values:[actor.companyId,actor.branchId,actor.departmentId,...currentScope.args]});
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{
    if(identity(actor)!==context)throw changed();

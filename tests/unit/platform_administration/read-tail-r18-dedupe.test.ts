@@ -84,7 +84,7 @@ describe('Platform Administration read-tail r18 row-head fold', () => {
     expect(predicate.split('`SELECT revision FROM ${releaseRevisionTable(scope)} WHERE company_id=?${suffix}`').length - 1).toBe(0);
     expect(predicate).toContain("return releaseAcceptanceRowSql('revision', 'company_id=?', suffix, releaseRevisionTable(scope));");
     expect(predicate).toContain("export function releaseAcceptanceRowSql(columns: string, predicate: string, suffix = '', table = 'company_release_acceptances')");
-    expect(predicate).toContain("releaseRevisionReadSql(scope, ' FOR SHARE')");
+    expect(predicate).toContain('lockPlanSql(scope === legalProductionScope.version ? PL_LOCK_LEGAL_RELEASE_REVISION_SHARE : PL_LOCK_RELEASE_REVISION_SHARE)');
     expect(predicate).not.toMatch(/SELECT revision FROM \$\{releaseRevisionTable\(scope\)\}/);
     expect(predicate.split('SELECT ').length - 1).toBe(4);
   });
@@ -98,14 +98,14 @@ describe('Platform Administration read-tail r18 row-head fold', () => {
     expect(finance).toContain("releaseAcceptanceRowSql('company_id,NULL::text branch_id,NULL::text department_id,version','id=? AND company_id=?')");
     expect(acceptance.match(/\[actor\.companyId,\s*id,\s*input\.expectedVersion\]/g)).toHaveLength(3);
     expect(acceptance).toContain('[actor.companyId,id,actor.companyId,scope]');
-    expect(finance).toContain('.bind(facts.targetId,facts.companyId)');
+    expect(finance).toContain('values:[facts.targetId,facts.companyId]');
   });
 
   test('locks, authority, native reads, pg_catalog fence and cross-owner sources are untouched', () => {
-    expect(source('adapters/release-acceptance.ts')).toContain("export const RELEASE_ROW_LOCK_SQL = 'SELECT id FROM company_release_acceptances WHERE company_id=? AND id=? FOR UPDATE'");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('SELECT id FROM company_release_acceptances WHERE id=? FOR SHARE');
-    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("releaseAcceptanceRowSql('company_id','company_id=?',' FOR SHARE','engineering_verification_contexts')");
-    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain('LOCK TABLE company_release_acceptances,company_release_gate_reviews,company_release_events,company_release_revisions IN SHARE ROW EXCLUSIVE MODE');
+    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
+    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,PL_LOCK_ENGINEERING_REPLY,[company])");
+    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain('nativePlatformLock(database,PL_LOCK_RELEASE_ATTACHMENT_SOURCES)');
     expect(source('adapters/engineering-verification.ts')).toContain('/*erpx-native-engineering-fence*/');
     expect(source('adapters/engineering-verification.ts')).toContain('pg_catalog.pg_database');
     expect(source('adapters/native-owner-write.ts')).toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
@@ -126,7 +126,7 @@ describe('Platform Administration r18 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(10);
+    expect(total).toBe(8);
     expect(total).toBeLessThan(28);
   });
 });

@@ -43,8 +43,8 @@ describe('Platform Administration release-acceptance existence-guard parameteriz
   });
 
   test('locks and the r10 currency-probe helper are untouched', () => {
-    expect(source('adapters/release-acceptance.ts')).toContain("export const RELEASE_ROW_LOCK_SQL = 'SELECT id FROM company_release_acceptances WHERE company_id=? AND id=? FOR UPDATE'");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('SELECT id FROM company_release_acceptances WHERE id=? FOR SHARE');
+    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
     expect(source('adapters/release-predicate.ts')).toContain('export function thbCurrencyProbeSql');
     expect(thbCurrencyProbeSql('SRC', 'c.x=1')).toBe('SELECT 1 FROM (SRC) c WHERE c.company_id=scope_company.id AND c.x=1');
   });

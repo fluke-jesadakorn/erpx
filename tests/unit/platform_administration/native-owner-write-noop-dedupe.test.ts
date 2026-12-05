@@ -8,6 +8,9 @@ import { platformOwnerProjectionSources as organizationPlatformSources } from '.
 
 const source = (relative: string) =>
   readFileSync(new URL(`../../../modules/platform-administration/server/src/${relative}`, import.meta.url), 'utf8');
+const lockContract = JSON.parse(
+  source('adapters/lock-plan-sources.json'),
+) as Record<string, string>;
 
 describe('platform administration native owner-write no-op dedupe', () => {
   it('keeps exactly one canonical inert no-op SELECT', () => {
@@ -26,24 +29,35 @@ describe('platform administration native owner-write no-op dedupe', () => {
     expect(engineering).not.toContain('`SELECT 1 WHERE ${predicate}`');
   });
 
-  it('reuses the canonical no-op in every native owner-write caller', () => {
+  it('delegates the inert no-op to the native owner-write helper in every caller', () => {
     for (const file of ['adapters/release-acceptance.ts', 'adapters/attachments-finance-facts.ts']) {
       const text = source(file);
-      expect(text).toContain('NATIVE_OWNER_WRITE_NOOP_SQL');
+      expect(text).toContain('nativeOwnerWrite(db,');
+      expect(text).not.toContain('NATIVE_OWNER_WRITE_NOOP_SQL');
       expect(text).not.toContain('db.prepare("SELECT 1")');
     }
   });
 
-  it('keeps one canonical release-version guard and one canonical row lock', () => {
+  it('pins every retired lock in the native lock-plan contract', () => {
+    expect(lockContract).toEqual({
+      pl_lock_scheduled_release_sources: 'LOCK TABLE company_release_acceptances,company_release_gate_reviews,company_release_revisions,company_legal_release_revisions,engineering_verification_contexts IN SHARE MODE',
+      pl_lock_release_attachment_sources: 'LOCK TABLE company_release_acceptances,company_release_gate_reviews,company_release_events,company_release_revisions IN SHARE ROW EXCLUSIVE MODE',
+      pl_lock_release_row: 'SELECT id FROM company_release_acceptances WHERE company_id=? AND id=? FOR UPDATE',
+      pl_lock_release_revision_share: 'SELECT revision FROM company_release_revisions WHERE company_id=? FOR SHARE',
+      pl_lock_legal_release_revision_share: 'SELECT revision FROM company_legal_release_revisions WHERE company_id=? FOR SHARE',
+      pl_lock_release_acceptance_share: 'SELECT id FROM company_release_acceptances WHERE id=? FOR SHARE',
+      pl_lock_engineering_reply: 'SELECT company_id FROM engineering_verification_contexts WHERE company_id=? FOR SHARE',
+    });
+  });
+
+  it('keeps one canonical release-version guard and selects the row lock from the native contract', () => {
     const text = source('adapters/release-acceptance.ts');
     const versionGuardWhere = "company_id=? AND id=? AND version=? AND revoked_at IS NULL";
-    const rowLock = 'SELECT id FROM company_release_acceptances WHERE company_id=? AND id=? FOR UPDATE';
     expect(text).toContain(`export const RELEASE_VERSION_GUARD_SQL = releaseAcceptanceExistsSql('${versionGuardWhere}')`);
-    expect(text).toContain(`export const RELEASE_ROW_LOCK_SQL = '${rowLock}'`);
     expect(text.match(/RELEASE_VERSION_GUARD_SQL/g)).toHaveLength(4); // declaration + review, revoke, evidence guards
-    expect(text.match(/RELEASE_ROW_LOCK_SQL/g)).toHaveLength(3); // declaration + review, revoke locks
+    expect(text.match(/nativePlatformLock\(db,PL_LOCK_RELEASE_ROW/g)).toHaveLength(2); // review and revoke
+    expect(text).not.toContain('FOR UPDATE');
     expect(text.match(new RegExp(versionGuardWhere.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))).toHaveLength(1);
-    expect(text.match(new RegExp(rowLock.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))).toHaveLength(1);
   });
 
   it('keeps one canonical revision read and reuses it in the share-lock, PMS and release acceptance', () => {
@@ -55,12 +69,13 @@ describe('platform administration native owner-write no-op dedupe', () => {
     ].map(source).join('\n');
     expect(all.split(revisionRead).length - 1).toBe(0);
     expect(source('adapters/release-predicate.ts')).toContain("return releaseAcceptanceRowSql('revision', 'company_id=?', suffix, releaseRevisionTable(scope));");
-    expect(source('adapters/release-predicate.ts')).toContain("releaseRevisionReadSql(scope, ' FOR SHARE')");
+    expect(source('adapters/release-predicate.ts')).toContain('lockPlanSql(');
     expect(source('adapters/release-acceptance.ts')).toContain('releaseRevisionReadSql(scope)');
     for (const file of ['adapters/pms-rollout-guards.ts', 'adapters/release-acceptance.ts']) {
       const text = source(file);
-      expect(text).toContain('releaseRevisionShareLockSql(scope)');
+      expect(text).toContain('PL_LOCK_RELEASE_REVISION_SHARE');
       expect(text).not.toContain('WHERE company_id=? FOR SHARE');
+      expect(text).not.toContain('FOR SHARE');
     }
     expect(source('public/release-predicate.ts')).toContain('releaseRevisionShareLockSql');
   });

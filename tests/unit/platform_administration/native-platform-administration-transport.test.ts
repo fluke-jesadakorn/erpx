@@ -853,6 +853,10 @@ describe('native Admin API route retirement', () => {
       'erpx-internal.jesadakorn.com|POST|/api/v1/onboarding',
       'admin.jesadakorn.com|GET|/api/v1/platform/billing/target',
       'erpx-internal.jesadakorn.com|GET|/api/v1/platform/billing/target',
+      'admin.jesadakorn.com|GET|/api/v1/platform/context',
+      'admin.jesadakorn.com|POST|/api/v1/platform/context',
+      'account-dev-erpx.jesadakorn.com|GET|/api/v1/account/profile',
+      'account-dev-erpx.jesadakorn.com|PATCH|/api/v1/account/profile',
       'admin.jesadakorn.com|/api/v1/platform/billing/ai-gateway',
       'erpx-internal.jesadakorn.com|/api/v1/platform/billing/ai-gateway',
     ]);

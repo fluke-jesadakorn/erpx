@@ -2,8 +2,9 @@
  * TypeScript reads. The statement bytes live in the Rust-owned contract
  * `platform-read-head-sources.json`; every call site still prepares and
  * executes its own statement in its supplied transaction with its own alias,
- * column/WHERE tail and binds. Row locks, advisory locks, the pg_catalog
- * identity fence and the native routes are left untouched. */
+ * column/WHERE tail and binds. Row locks and `LOCK TABLE` now live in the
+ * native lock-plan registry; the pg_catalog identity fence and the native
+ * routes are untouched. */
 import contract from "./platform-read-head-sources.json" with { type: "json" };
 
 const heads = contract as {

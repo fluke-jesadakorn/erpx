@@ -1,7 +1,8 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
 import { Readable } from 'node:stream';
-import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
+import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import {platformReadHeads} from './platform-read-heads';
 
 /** The single one-row probe base shared by inert owner-write placeholders and
@@ -140,11 +141,11 @@ export function nativeOwnerWriteAvailable(): boolean {
  * caller's committed timestamp. Returns a no-op statement so existing caller
  * batches keep their shape without carrying any write SQL. */
 export async function nativeOwnerWrite(
+  db: SqlDatabase,
   kind: string,
   values: readonly unknown[],
   key: string,
   options: OwnerWriteOptions,
-  noop: () => SqlStatement,
 ): Promise<SqlStatement> {
   const config = configuration(process.env.ERPX_NATIVE_PLATFORM_OWNER_WRITE_CONFIG);
   if (
@@ -185,7 +186,7 @@ export async function nativeOwnerWrite(
     const payload = JSON.parse(text) as { data?: unknown };
     if (!record(payload) || !record(payload.data) || payload.data.ok !== true || payload.data.kind !== kind)
       return fail();
-    return noop();
+    return nativeStatement(db, { sql: NATIVE_OWNER_WRITE_NOOP_SQL, values: [] });
   } catch (error) {
     if (error instanceof NativeOwnerWriteError) throw error;
     return fail();

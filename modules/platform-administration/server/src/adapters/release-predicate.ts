@@ -9,6 +9,7 @@ import "server-only";
 import artifact from "@erpx/platform-catalogue/release-artifact.json";
 import {productionScope,legalProductionScope,criteriaForScope,type ReleaseScopeVersion} from "@erpx/platform-catalogue/production-scope";
 import {fillReadHead,platformReadHeads} from "./platform-read-heads";
+import {lockPlanSql,PL_LOCK_LEGAL_RELEASE_REVISION_SHARE,PL_LOCK_RELEASE_REVISION_SHARE} from "./native-platform-lock";
 
 export function releaseRevisionTable(scope: ReleaseScopeVersion) {
   return scope === legalProductionScope.version ? 'company_legal_release_revisions' : 'company_release_revisions';
@@ -47,17 +48,18 @@ export function derivedSourceExistsSql(source: string, alias: string, predicate:
 
 /** The revision read is the same parameterized row-head as the acceptance read;
  * the scope table is the only difference. It now composes the shared renderer,
- * so callers still supply just a suffix (e.g. ' FOR SHARE') and every rendering
- * stays byte-identical. */
+ * so callers still supply just a suffix and every rendering stays
+ * byte-identical. Row locks select their statement from the native lock-plan
+ * registry instead of appending a suffix here. */
 export function releaseRevisionReadSql(scope: ReleaseScopeVersion, suffix = '') {
   return releaseAcceptanceRowSql('revision', 'company_id=?', suffix, releaseRevisionTable(scope));
 }
 
-/** The single revision share-lock statement shared by release acceptance and
- * PMS rollout guards. Kept here once so owner guards never repeat the same
- * fixed lock SQL in every call site. */
+/** The single revision share-lock statement selected from the native owner
+ * lock-plan contract. Kept here once so owner guards never repeat the kind
+ * mapping in every call site. */
 export function releaseRevisionShareLockSql(scope: ReleaseScopeVersion) {
-  return releaseRevisionReadSql(scope, ' FOR SHARE');
+  return lockPlanSql(scope === legalProductionScope.version ? PL_LOCK_LEGAL_RELEASE_REVISION_SHARE : PL_LOCK_RELEASE_REVISION_SHARE);
 }
 
 /** The single closed head shared by every owner-projection source read. Kept
