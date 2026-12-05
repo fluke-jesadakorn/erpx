@@ -1,12 +1,11 @@
 //! Same-connection live-vs-native parity harness for the runtime control-plane
 //! read port (`G4 / migrate.runtime.control-plane-read-port`).
 //!
-//! For every read family the retained TypeScript statement (copied verbatim
-//! from `platform/runtime/server/src/adapters/runtime/{postgres,migrations}.ts`)
-//! and the owner's native port run against the same leased PostgreSQL database.
-//! SQL text and projected results must agree, and native lock/unlock wrappers
-//! must be mutually visible with the retained TypeScript statements. Nothing
-//! switches a caller and no TypeScript authority is deleted by this test.
+//! For every read family the owner's native port runs against the same leased
+//! PostgreSQL database as the exact statement it plans. SQL text and projected
+//! results must agree, and native lock/unlock wrappers must be mutually visible.
+//! The retained TypeScript callers own only the kind id: every literal below is
+//! planned by the axum port and executed on the caller's connection.
 
 #![allow(dead_code)]
 #[path = "../../support/rust-postgres.rs"]
@@ -36,27 +35,69 @@ const MIGRATIONS_TS: &str =
 const POSTGRES_TS: &str =
     include_str!("../../../platform/runtime/server/src/adapters/runtime/postgres.ts");
 
-/// The port constants must remain verbatim in the retained TypeScript
-/// authority. This check needs no database and catches SQL drift immediately.
+/// The retained TypeScript callers must select the native kind and must not
+/// author SQL. Every native constant equals the exact live statement. This
+/// check needs no database and catches both SQL drift and a TS fallback.
 #[test]
-fn port_sql_is_verbatim_retained_ts_authority() {
-    for (port_sql, ts) in [
-        (port::sql::MIGRATION_RECEIPTS, MIGRATIONS_TS),
-        (port::sql::RECEIPT_TABLE_PRESENT, MIGRATIONS_TS),
-        (port::sql::RECEIPT_CHECKSUM, MIGRATIONS_TS),
-        (port::sql::COVERAGE_PROCEDURE_PRESENT, MIGRATIONS_TS),
-        (port::sql::MIGRATION_LOCK, MIGRATIONS_TS),
-        (port::sql::MIGRATION_UNLOCK, MIGRATIONS_TS),
-        (port::sql::RUNTIME_HEALTH, POSTGRES_TS),
-        (port::sql::OBJECT_LOCK, POSTGRES_TS),
-        (port::sql::OBJECT_UNLOCK, POSTGRES_TS),
-        (port::sql::OBJECT_XACT_LOCK, POSTGRES_TS),
-        (port::sql::PAIR_LOCK, POSTGRES_TS),
-        (port::sql::PAIR_UNLOCK, POSTGRES_TS),
+fn port_sql_is_owned_by_the_native_planner() {
+    for (kind, ts) in [
+        ("RD_MIGRATION_RECEIPTS", MIGRATIONS_TS),
+        ("RD_RECEIPT_TABLE_PRESENT", MIGRATIONS_TS),
+        ("RD_MIGRATION_CHECKSUM", MIGRATIONS_TS),
+        ("RD_COVERAGE_PROCEDURE_PRESENT", MIGRATIONS_TS),
+        ("RD_MIGRATION_LOCK", MIGRATIONS_TS),
+        ("RD_MIGRATION_UNLOCK", MIGRATIONS_TS),
+        ("RD_RUNTIME_HEALTH", POSTGRES_TS),
+        ("RD_OBJECT_LOCK", POSTGRES_TS),
+        ("RD_OBJECT_UNLOCK", POSTGRES_TS),
+        ("RD_OBJECT_XACT_LOCK", POSTGRES_TS),
+        ("RD_PAIR_LOCK", POSTGRES_TS),
+        ("RD_PAIR_UNLOCK", POSTGRES_TS),
     ] {
         assert!(
-            ts.contains(port_sql),
-            "retained TS no longer contains: {port_sql}"
+            ts.contains(&format!("planRuntimeControlPlane({kind})"))
+                || ts.contains(&format!("planRuntimeControlPlane({kind},")),
+            "retained TS does not plan {kind}"
+        );
+    }
+    for (port_sql, live_sql, ts) in [
+        (port::sql::MIGRATION_RECEIPTS, LIVE_RECEIPTS, MIGRATIONS_TS),
+        (
+            port::sql::RECEIPT_TABLE_PRESENT,
+            LIVE_TABLE_PRESENT,
+            MIGRATIONS_TS,
+        ),
+        (port::sql::RECEIPT_CHECKSUM, LIVE_CHECKSUM, MIGRATIONS_TS),
+        (
+            port::sql::COVERAGE_PROCEDURE_PRESENT,
+            LIVE_COVERAGE_PRESENT,
+            MIGRATIONS_TS,
+        ),
+        (
+            port::sql::MIGRATION_LOCK,
+            LIVE_MIGRATION_LOCK,
+            MIGRATIONS_TS,
+        ),
+        (
+            port::sql::MIGRATION_UNLOCK,
+            LIVE_MIGRATION_UNLOCK,
+            MIGRATIONS_TS,
+        ),
+        (port::sql::RUNTIME_HEALTH, LIVE_RUNTIME_HEALTH, POSTGRES_TS),
+        (port::sql::OBJECT_LOCK, LIVE_OBJECT_LOCK, POSTGRES_TS),
+        (port::sql::OBJECT_UNLOCK, LIVE_OBJECT_UNLOCK, POSTGRES_TS),
+        (
+            port::sql::OBJECT_XACT_LOCK,
+            LIVE_OBJECT_XACT_LOCK,
+            POSTGRES_TS,
+        ),
+        (port::sql::PAIR_LOCK, LIVE_PAIR_LOCK, POSTGRES_TS),
+        (port::sql::PAIR_UNLOCK, LIVE_PAIR_UNLOCK, POSTGRES_TS),
+    ] {
+        assert_eq!(port_sql, live_sql, "native planner drifted: {port_sql}");
+        assert!(
+            !ts.contains(port_sql),
+            "retained TS still authors: {port_sql}"
         );
     }
 }
