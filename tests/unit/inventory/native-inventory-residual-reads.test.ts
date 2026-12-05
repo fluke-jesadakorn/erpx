@@ -2,9 +2,14 @@ import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 vi.mock('server-only',()=>({}));
-import {schemaReady,inventoryRecordExists} from '../../../modules/inventory/server/src/adapters/native-scoped-field';
-import {inventoryAttachmentImage} from '../../../modules/inventory/server/src/adapters/attachment-read-sources';
-import {transferPurchaseSource} from '../../../modules/inventory/server/src/adapters/transfer-purchases';
+vi.mock('@erpx/quality-server/public/purchase-sources',()=>({qualityPurchaseSourceReadLocks:()=>[]}));
+import { schemaReady,inventoryRecordExists } from '../../../modules/inventory/server/src/adapters/native-scoped-field';
+import { inventoryAttachmentImage,inventoryAttachmentReadSourceLocks } from '../../../modules/inventory/server/src/adapters/attachment-read-sources';
+import { initialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/initial-physical-stock-count-source';
+import { posInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/pos-initial-physical-stock-count-source';
+import { manufacturingInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source';
+import { serviceInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/service-initial-physical-stock-count-source';
+import { transferPurchaseSource } from '../../../modules/inventory/server/src/adapters/transfer-purchases';
 import {commerceEntrypointInventoryFacts} from '../../../modules/inventory/server/src/adapters/commerce-entrypoint-facts';
 import {attachmentServiceInventoryFacts} from '../../../modules/inventory/server/src/adapters/attachments-service-facts';
 import {
@@ -14,6 +19,8 @@ import {
   INVENTORY_RD_ATTACHMENT_IMAGE_TRANSIT,INVENTORY_RD_ATTACHMENT_IMAGE_TRANSFER,
   INVENTORY_RD_TRANSFER_PURCHASE_SOURCE,INVENTORY_RD_TRANSIT_PURCHASE_SOURCE,INVENTORY_RD_COMMERCE_LOT_RECORDS,
   INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS,
+  INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,
+  INVENTORY_LOCK_ATTACHMENT_READ_SOURCES,
 } from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 const root=resolve(new URL('.',import.meta.url).pathname,'../../..');
@@ -122,6 +129,78 @@ describe('native Inventory fixed residual reads',()=>{
       'inventory_rd_record_exists_landed_cost','inventory_rd_commerce_lot_records','inventory_guard_attachment_owner_counts',
       'inventory_guard_attachment_owner_transfers','inventory_guard_attachment_owner_transit',
       'inventory_guard_attachment_owner_lots','inventory_guard_attachment_owner_landed_costs',
+    ]) expect(rust).toContain(kind);
+  });
+});
+
+describe('native Inventory caller-unit source locks',()=>{
+  const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
+  const original=process.env[envKey];
+  beforeEach(()=>{
+    process.env[envKey]=JSON.stringify({privateBaseUrl:'http://127.0.0.1:44991',timeoutMs:1000,
+      holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001',companyId:'company'}]});
+  });
+  afterEach(()=>{
+    if(original===undefined)delete process.env[envKey]; else process.env[envKey]=original;
+    vi.unstubAllGlobals();
+  });
+  const fakeDb=()=>{
+    const db={
+      prepare(_sql:string){return {bind(..._values:unknown[]){return this;},async run(){return {results:[],success:true,meta:{changes:0,duration:0}};},async all(){return {results:[],success:true,meta:{changes:0,duration:0}};},async first(){return null;}};},
+      async batch(){return [];},
+      async exec(){return {count:0,duration:0};},
+    };
+    return db;
+  };
+  const stub=()=>{
+    const bodies:{kind:string;values:unknown[]}[]=[];
+    vi.stubGlobal('fetch',vi.fn(async (_url:URL,init:RequestInit)=>{
+      const body=JSON.parse(String(init.body)) as {kind:string;values:unknown[]};
+      bodies.push(body);
+      return new Response(JSON.stringify({data:{statements:[{sql:'LOCK TABLE inventory_lots IN SHARE MODE',values:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
+    }));
+    return bodies;
+  };
+
+  it('plans the four initial-count source leases with the exact owner kinds',async()=>{
+    const bodies=stub(),db=fakeDb();
+    await initialPhysicalStockSourceLeases(db as never);
+    await posInitialPhysicalStockSourceLeases(db as never);
+    await manufacturingInitialPhysicalStockSourceLeases(db as never);
+    await serviceInitialPhysicalStockSourceLeases(db as never);
+    expect(bodies.map(body=>body.kind)).toEqual([
+      INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,
+      INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,
+      INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,
+      INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,
+    ]);
+    expect(bodies.every(body=>body.values.length===0)).toBe(true);
+  });
+
+  it('plans the attachment source leases as fixed native locks',async()=>{
+    const bodies=stub(),db=fakeDb();
+    await inventoryAttachmentReadSourceLocks(db as never);
+    expect(bodies.map(body=>body.kind)).toEqual([
+      INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_ATTACHMENT_READ_SOURCES,
+    ]);
+  });
+
+  it('deleted the moved table-lock SQL and registered the owner lock kinds',()=>{
+    for(const file of ['attachment-read-sources','initial-physical-stock-count-source','pos-initial-physical-stock-count-source',
+      'manufacturing-initial-physical-stock-count-source','service-initial-physical-stock-count-source',
+      'manufacturing-package-obligations','pos-package-obligations','sales-package-obligations',
+      'supply-package-obligations','pms-package-obligations','hospitality-addon-package-obligations']){
+      const text=readFileSync(`${root}/modules/inventory/server/src/adapters/${file}.ts`,'utf8');
+      expect(text,file).not.toContain('LOCK TABLE');
+      expect(text,file).toContain('nativeInventoryLock');
+    }
+    const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
+    for(const kind of [
+      'inventory_lock_count_source_receipts','inventory_lock_count_source_inventory',
+      'inventory_lock_count_source_inventory_ledger','inventory_lock_attachment_read_sources',
+      'inventory_lock_manufacturing_package_obligations','inventory_lock_pos_package_obligations',
+      'inventory_lock_sales_package_obligations','inventory_lock_supply_package_obligations',
+      'inventory_lock_pms_package_obligations','inventory_lock_hospitality_stock',
     ]) expect(rust).toContain(kind);
   });
 });

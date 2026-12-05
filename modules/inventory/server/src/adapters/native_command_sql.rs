@@ -1364,12 +1364,78 @@ pub struct NativeLockStatement {
 }
 
 pub const LOCK_COMPANY_PACKAGE_GRANTS: &str = "inventory_lock_company_package_grants";
+pub const LOCK_COUNT_SOURCE_RECEIPTS: &str = "inventory_lock_count_source_receipts";
+pub const LOCK_COUNT_SOURCE_INVENTORY: &str = "inventory_lock_count_source_inventory";
+pub const LOCK_COUNT_SOURCE_INVENTORY_LEDGER: &str = "inventory_lock_count_source_inventory_ledger";
+pub const LOCK_ATTACHMENT_READ_SOURCES: &str = "inventory_lock_attachment_read_sources";
+pub const LOCK_MANUFACTURING_PACKAGE_OBLIGATIONS: &str = "inventory_lock_manufacturing_package_obligations";
+pub const LOCK_POS_PACKAGE_OBLIGATIONS: &str = "inventory_lock_pos_package_obligations";
+pub const LOCK_SALES_PACKAGE_OBLIGATIONS: &str = "inventory_lock_sales_package_obligations";
+pub const LOCK_SUPPLY_PACKAGE_OBLIGATIONS: &str = "inventory_lock_supply_package_obligations";
+pub const LOCK_PMS_PACKAGE_OBLIGATIONS: &str = "inventory_lock_pms_package_obligations";
+pub const LOCK_HOSPITALITY_STOCK: &str = "inventory_lock_hospitality_stock";
 
-const LOCKS: &[NativeLockStatement] = &[NativeLockStatement {
-    kind: LOCK_COMPANY_PACKAGE_GRANTS,
-    sql: "LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE",
-    bind_count: 0,
-}];
+const LOCKS: &[NativeLockStatement] = &[
+    NativeLockStatement {
+        kind: LOCK_COMPANY_PACKAGE_GRANTS,
+        sql: "LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_COUNT_SOURCE_RECEIPTS,
+        sql: "LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_COUNT_SOURCE_INVENTORY,
+        sql: "LOCK TABLE inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_order_reservations,inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_COUNT_SOURCE_INVENTORY_LEDGER,
+        sql: "LOCK TABLE inventory_ledger,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_order_reservations,inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_ATTACHMENT_READ_SOURCES,
+        sql: "LOCK TABLE inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_transfers,inventory_transfer_lines,inventory_transfer_lot_allocations,inventory_transfer_decisions,inventory_transfer_moves,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_transit_lots,inventory_transit_lot_events,inventory_landed_costs,inventory_landed_cost_lines,inventory_landed_cost_lots,inventory_landed_cost_events,inventory_landed_cost_moves,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_fulfillment_lot_allocations IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_MANUFACTURING_PACKAGE_OBLIGATIONS,
+        sql: "LOCK TABLE command_receipts,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,commerce_stock,inventory_lots,inventory_lot_balances,inventory_counts,inventory_count_lines,inventory_transfers,inventory_transfer_lines,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_landed_costs,inventory_landed_cost_lines IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_POS_PACKAGE_OBLIGATIONS,
+        sql: "LOCK TABLE command_receipts,pos_receipts,pos_audit,commerce_stock,inventory_counts,inventory_count_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_transfers,inventory_transfer_lines,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_landed_costs,inventory_landed_cost_lines IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_SALES_PACKAGE_OBLIGATIONS,
+        sql: "LOCK TABLE inventory_order_reservations,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_fulfillment_lot_allocations,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,command_receipts IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_SUPPLY_PACKAGE_OBLIGATIONS,
+        sql: "LOCK TABLE commerce_stock,commerce_warehouses,inventory_lots,inventory_lot_balances,
+ inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,
+ inventory_transfers,inventory_transfer_lines,inventory_transfer_decisions,inventory_transfer_moves,inventory_transfer_lot_allocations,
+ inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_transit_lots,inventory_transit_lot_events,
+ inventory_landed_costs,inventory_landed_cost_lines,inventory_landed_cost_lots,inventory_landed_cost_events,inventory_landed_cost_moves,command_receipts IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_PMS_PACKAGE_OBLIGATIONS,
+        sql: "LOCK TABLE commerce_stock,inventory_counts,inventory_count_lines,inventory_transfers,inventory_transfer_lines,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_landed_costs,inventory_landed_cost_lines IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_HOSPITALITY_STOCK,
+        sql: "LOCK TABLE commerce_stock IN SHARE MODE",
+        bind_count: 0,
+    },
+];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
     LOCKS.iter().find(|lock| lock.kind == kind)
@@ -2360,19 +2426,34 @@ mod tests {
         }
     }
 
-    /// The caller-unit lock registry keeps the exact shared table lock.
+    /// The caller-unit lock registry keeps the exact shared table locks.
     #[test]
     fn count_attachment_lock_statements_are_fixed() {
-        assert_eq!(LOCKS.len(), 1);
+        use sha2::{Digest, Sha256};
+        assert_eq!(LOCKS.len(), 11);
         for lock in LOCKS {
             assert!(lock.sql.starts_with("LOCK TABLE "), "{}", lock.kind);
             assert_eq!(lock.sql.matches('?').count(), lock.bind_count, "{}", lock.kind);
             assert_eq!(lock_statement(lock.kind).map(|item| item.kind), Some(lock.kind));
         }
-        assert_eq!(
-            lock_statement(LOCK_COMPANY_PACKAGE_GRANTS).map(|item| item.sql),
-            Some("LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE"),
-        );
+        let cases = [
+            (LOCK_COMPANY_PACKAGE_GRANTS, "LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE", "9d7685f95c72197e69c77248f8e37c174ddb3470c044c0380936934cf2d122bb"),
+            (LOCK_COUNT_SOURCE_RECEIPTS, "LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE", "b7fbc2728fbf3b494eea3420e82c1dfd63a86afa59a258418c55834e08432d02"),
+            (LOCK_COUNT_SOURCE_INVENTORY, "LOCK TABLE inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_order_reservations,inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE", "fc8ca93928163d9a7ebaca2c7021d5f97988d927c3470161b3d74e72c4cc2aa9"),
+            (LOCK_COUNT_SOURCE_INVENTORY_LEDGER, "LOCK TABLE inventory_ledger,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_order_reservations,inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE", "82fdf0c544ada52e168351d73fd81677ea8685f4e69b3b0165f56446e52e7634"),
+            (LOCK_ATTACHMENT_READ_SOURCES, "LOCK TABLE inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_transfers,inventory_transfer_lines,inventory_transfer_lot_allocations,inventory_transfer_decisions,inventory_transfer_moves,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_transit_lots,inventory_transit_lot_events,inventory_landed_costs,inventory_landed_cost_lines,inventory_landed_cost_lots,inventory_landed_cost_events,inventory_landed_cost_moves,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_fulfillment_lot_allocations IN SHARE ROW EXCLUSIVE MODE", "9c045568781b12ced037b61b1b7f1f2916ed9263bd39d7d940735254a82d4eb2"),
+            (LOCK_MANUFACTURING_PACKAGE_OBLIGATIONS, "LOCK TABLE command_receipts,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,commerce_stock,inventory_lots,inventory_lot_balances,inventory_counts,inventory_count_lines,inventory_transfers,inventory_transfer_lines,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_landed_costs,inventory_landed_cost_lines IN SHARE MODE", "7d7af636d5dea5e4b2cb87ae13a6ea69a3c391489ef95aab980f285a61cc6ba8"),
+            (LOCK_POS_PACKAGE_OBLIGATIONS, "LOCK TABLE command_receipts,pos_receipts,pos_audit,commerce_stock,inventory_counts,inventory_count_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_transfers,inventory_transfer_lines,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_landed_costs,inventory_landed_cost_lines IN SHARE MODE", "091c3b9b613ca0ceaa7a62e6e164aee2399280c5aa25eb77a92e930aa7863686"),
+            (LOCK_SALES_PACKAGE_OBLIGATIONS, "LOCK TABLE inventory_order_reservations,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_fulfillment_lot_allocations,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,command_receipts IN SHARE MODE", "96cda5b12fa1e1ee93d572d773f13102c3bcc6533b6cde483feb993af3e053ed"),
+            (LOCK_SUPPLY_PACKAGE_OBLIGATIONS, "LOCK TABLE commerce_stock,commerce_warehouses,inventory_lots,inventory_lot_balances,\n inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,\n inventory_transfers,inventory_transfer_lines,inventory_transfer_decisions,inventory_transfer_moves,inventory_transfer_lot_allocations,\n inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_transit_lots,inventory_transit_lot_events,\n inventory_landed_costs,inventory_landed_cost_lines,inventory_landed_cost_lots,inventory_landed_cost_events,inventory_landed_cost_moves,command_receipts IN SHARE MODE", "270149d09ccfe3b2a02314dd8a8a661b3eb6c6aa6b7c5abda7172c9db5c482e0"),
+            (LOCK_PMS_PACKAGE_OBLIGATIONS, "LOCK TABLE commerce_stock,inventory_counts,inventory_count_lines,inventory_transfers,inventory_transfer_lines,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_landed_costs,inventory_landed_cost_lines IN SHARE MODE", "5cb0bcdf1d03fbc444e9d76317b2ad3ded36064e06c53a55fc436dc7d02f029a"),
+            (LOCK_HOSPITALITY_STOCK, "LOCK TABLE commerce_stock IN SHARE MODE", "a13535644c68fccb07a95a14b2b3a3979a6f8bfdb09418ebe0eea211f9d1522b"),
+        ];
+        for (kind, sql, hash) in cases {
+            let lock = lock_statement(kind).expect("lock kind");
+            assert_eq!(lock.sql, sql, "{kind}");
+            assert_eq!(format!("{:x}", Sha256::digest(lock.sql.as_bytes())), hash, "{kind}");
+        }
         assert!(lock_statement("inventory_lock_unknown").is_none());
     }
 }

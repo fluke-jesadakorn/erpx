@@ -85,8 +85,8 @@ describe('Inventory read-tail r57 count-line product guard dedupe', () => {
     ]) expect(shared, helper).toContain(`export const ${helper}`);
     expect(adapter('count-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
     expect(adapter('transfer-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
-    expect(adapter('sales-package-obligations.ts')).toContain('LOCK TABLE');
-    expect(adapter('supply-package-obligations.ts')).toContain('LOCK TABLE');
+    expect(adapter('sales-package-obligations.ts')).toContain('INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS');
+    expect(adapter('supply-package-obligations.ts')).toContain('INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS');
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
     expect(src('adapters/native_command_sql.rs').length).toBeGreaterThan(0);
     expect(src('public/quality-count-purchases.ts')).toContain('qualityDisposalCountRows,qualityDisposalCountSource');

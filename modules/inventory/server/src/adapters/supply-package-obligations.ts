@@ -11,6 +11,7 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/commercial-server/public/package-settlement-sources";
 import {qualityPurchaseSourceRows,qualityPurchaseSourceReadLocks} from "@erpx/quality-server/public/purchase-sources";
 import {allInitialPhysicalStockMarkedRowsSql,childJsonAggSql,childJoinJsonAggSql,commandReceiptRecordIdGuardSql,packageObligationStockHeadSql,scopeExistsSql,terminalReceiptMatchSql,transitEventQuantitySumSql,transitLossDecisionPendingSql} from './read-tail-sql';
+import {INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS,nativeInventoryLock} from './native-inventory-read';
 
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
@@ -18,11 +19,7 @@ export async function lockSupplyInventoryPackageObligationSources(owner:Postgres
  const {database,companyId}=packageSettlementSource(owner,lock);
  await database.batch(qualityPurchaseSourceReadLocks(database));
  await database.batch(recordAttachmentVersionSourceReadLocks(database));
- await database.prepare(`LOCK TABLE commerce_stock,commerce_warehouses,inventory_lots,inventory_lot_balances,
- inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,
- inventory_transfers,inventory_transfer_lines,inventory_transfer_decisions,inventory_transfer_moves,inventory_transfer_lot_allocations,
- inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_transit_lots,inventory_transit_lot_events,
- inventory_landed_costs,inventory_landed_cost_lines,inventory_landed_cost_lots,inventory_landed_cost_events,inventory_landed_cost_moves,command_receipts IN SHARE MODE`).run();
+ await database.batch(await nativeInventoryLock(INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS,[],database));
  sources.set(database,companyId);
 }
 export function assertSupplyInventoryPackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){

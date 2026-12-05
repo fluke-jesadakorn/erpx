@@ -6,13 +6,14 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { packageSettlementSource,type PackageSettlementSourceLock } from "@erpx/commercial-server/public/package-settlement-sources";
 import { assertPosAddonPackageObligationSources,posAddonPackageSettlementSources } from "@erpx/pos-server/public/addon-package-obligations";
 import { assertPmsAddonPackageObligationSources,pmsAddonPackageSettlementSources } from "@erpx/pms-server/public/addon-package-obligations";
+import {INVENTORY_LOCK_HOSPITALITY_STOCK,nativeInventoryLock} from './native-inventory-read';
 
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockHospitalityAddonInventoryPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
   const {database,companyId}=packageSettlementSource(owner,lock);
   await database.batch(hospitalitySettlementReferenceReadLocks(database));
-  await database.prepare('LOCK TABLE commerce_stock IN SHARE MODE').run();
+  await database.batch(await nativeInventoryLock(INVENTORY_LOCK_HOSPITALITY_STOCK,[],database));
   sources.set(database,companyId);
 }
 export async function hospitalityAddonInventoryPackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){

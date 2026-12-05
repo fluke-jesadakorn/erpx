@@ -54,7 +54,7 @@ describe('Inventory read-tail r45 parameterized transit-event sum dedupe', () =>
     expect(site).toContain("OR(t.status='completed' AND EXISTS(SELECT 1 FROM inventory_transit_lines line WHERE line.transit_id=t.id)");
     expect(site).toContain('AND NOT EXISTS(SELECT 1 FROM inventory_transit_events proposal WHERE proposal.transit_id=t.id AND proposal.kind=\'loss_requested\'');
     expect(site).toContain('${transitLossDecisionPendingSql(\'decision\',\'proposal.id\')}');
-    expect(site).toContain('LOCK TABLE commerce_stock,commerce_warehouses,inventory_lots,inventory_lot_balances,');
+    expect(site).toContain('INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS');
   });
 
   test('f4: locks, count sources/adapters, native registry and r11-r44 helpers stay untouched', () => {

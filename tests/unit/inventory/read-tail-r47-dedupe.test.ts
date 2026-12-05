@@ -134,8 +134,8 @@ describe('Inventory read-tail r47 dedupe', () => {
     for (const helper of ['reservationsCteHeadSql', 'markedCountExistsSql'])
       expect(shared.split(`export const ${helper}`).length - 1).toBe(1);
     expect(shared).not.toMatch(lockRe);
-    expect(src('adapters/manufacturing-package-obligations.ts')).toContain('LOCK TABLE command_receipts,inventory_count_lot_lines');
-    expect(src('adapters/pos-package-obligations.ts')).toContain('LOCK TABLE command_receipts,pos_receipts');
+    expect(src('adapters/manufacturing-package-obligations.ts')).toContain('INVENTORY_LOCK_MANUFACTURING_PACKAGE_OBLIGATIONS');
+    expect(src('adapters/pos-package-obligations.ts')).toContain('INVENTORY_LOCK_POS_PACKAGE_OBLIGATIONS');
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts', 'manufacturing-initial-physical-stock-count-source-sql.ts',

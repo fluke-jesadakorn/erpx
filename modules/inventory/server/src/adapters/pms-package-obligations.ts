@@ -5,11 +5,12 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { packageSettlementSource, type PackageSettlementSourceLock } from "@erpx/commercial-server/public/package-settlement-sources";
 import { assertPmsPackageObligationSources, pmsPackageSettlementSources as pms } from "@erpx/pms-server/public/package-obligations";
 import { packageObligationDocumentRowsSql, packageObligationCountHeadSql, stockObligationHeadSql } from './read-tail-sql';
+import {INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS,nativeInventoryLock} from './native-inventory-read';
 type Input = { companyId: string; packageId: string; packageVersion: number; moduleId: string; now: number };
 const sources = new WeakMap<SqlDatabase, string>();
 export async function lockPmsInventoryPackageObligationSources(owner: PostgresDatabase, lock: PackageSettlementSourceLock) {
   const { database, companyId } = packageSettlementSource(owner, lock);
-  await database.prepare("LOCK TABLE commerce_stock,inventory_counts,inventory_count_lines,inventory_transfers,inventory_transfer_lines,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_landed_costs,inventory_landed_cost_lines IN SHARE MODE").run();
+  await database.batch(await nativeInventoryLock(INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS,[],database));
   sources.set(database, companyId);
 }
 export async function pmsInventoryPackageObligations(owner: PostgresDatabase, database: SqlDatabase, input: Input) {

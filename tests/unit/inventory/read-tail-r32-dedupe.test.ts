@@ -65,8 +65,8 @@ describe('Inventory read-tail r32 parameterized disposal-count dedupe', () => {
       'service-initial-physical-stock-count-source-sql.ts',
     ]) expect(src(f).length).toBeGreaterThan(0);
     expect(readFileSync(resolve(srcRoot, 'adapters', 'native-inventory-read.ts'), 'utf8').length).toBeGreaterThan(0);
-    // Lock guards remain in their owning gates; the dedupe only touches the source literal.
-    expect(src('sales-package-obligations.ts')).toContain('LOCK TABLE inventory_order_reservations');
+    // The package-obligation gate now delegates its table lock to the owner lock plan.
+    expect(src('sales-package-obligations.ts')).toContain('INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS');
     expect(shared).not.toMatch(lockRe);
   });
 

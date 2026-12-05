@@ -18,12 +18,12 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtim
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {initialPhysicalStockCapabilities,initialPhysicalStockMarker} from '@erpx/inventory-server/adapters/initial-physical-stock-count-source-sql';
-import {INVENTORY_RD_COUNT_MARKED_EXISTS,INVENTORY_RD_INITIAL_COUNT_SOURCE_PROOF,nativeInventoryReadFirst} from './native-inventory-read';
+import {INVENTORY_RD_COUNT_MARKED_EXISTS,INVENTORY_RD_INITIAL_COUNT_SOURCE_PROOF,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,nativeInventoryLock,nativeInventoryReadFirst} from './native-inventory-read';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 export {initialPhysicalStockCapabilities,initialPhysicalStockMarker,initialPhysicalStockCountSourceRows,initialPhysicalStockMarkedRows,type InitialPhysicalStockProof} from '@erpx/inventory-server/adapters/initial-physical-stock-count-source-sql';
 export async function initialPhysicalStockCountMarked(database:SqlDatabase,id:string){return !!(await nativeInventoryReadFirst(INVENTORY_RD_COUNT_MARKED_EXISTS,[initialPhysicalStockMarker,id],database));}
 export async function initialPhysicalStockCountSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){const row=await nativeInventoryReadFirst<{proof:string}>(INVENTORY_RD_INITIAL_COUNT_SOURCE_PROOF,[id,scope.companyId,scope.branchId,scope.branchId],database);return row?.proof??null;}
-export function initialPhysicalStockSourceLeases(database:SqlDatabase){return [database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE'),database.prepare('LOCK TABLE inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_order_reservations,inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE'),...initialPhysicalStockCommerceSourceLocks(database),...initialPhysicalStockCountFinanceLeases(database)];}
+export async function initialPhysicalStockSourceLeases(database:SqlDatabase){const receipts=await nativeInventoryLock(INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,[],database),inventory=await nativeInventoryLock(INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,[],database);return [...receipts,...inventory,...initialPhysicalStockCommerceSourceLocks(database),...initialPhysicalStockCountFinanceLeases(database)];}
 export async function requireInitialPhysicalStockAuthority(database:SqlDatabase,actor:WorkContext,permission='inventory.read'){
  if(actor.departmentId)throw new ApiError(403,'INVENTORY_SCOPE_REQUIRED','Use a current Company or Branch Stock assignment.');
  requirePermission(actor,'inventory.read');requirePermission(actor,permission);
@@ -44,7 +44,7 @@ export async function withInitialPhysicalStockCountUnit<Result>(owner:SqlDatabas
  if(borrowed){if(borrowed.binding!==binding(actor,command))throw new ApiError(503,'INITIAL_PHYSICAL_STOCK_UNIT_MISMATCH','A different command cannot borrow the Initial Physical Stock Count transaction.');return run(owner,borrowed.source,borrowed.replay,borrowed.current,borrowed.register);}
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Initial Physical Stock Counts require their owned Holding transaction.');
  try{return await owner.transaction(async database=>{
-  const purchase=companyPurchaseReadLocks(database,actor.companyId);await lockPackageSettlementSources(database);await database.batch(initialPhysicalStockSourceLeases(database));
+  const purchase=companyPurchaseReadLocks(database,actor.companyId);await lockPackageSettlementSources(database);await database.batch(await initialPhysicalStockSourceLeases(database));
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const current=await requireInitialPhysicalStockAuthority(database,actor,command.permission);
   const replay=!command.readOnly&&await commandReplayExists(database,command.key,command.operation,actor.userId,actor.companyId);

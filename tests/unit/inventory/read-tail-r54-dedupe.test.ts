@@ -110,8 +110,8 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
     expect(adapter('transfer-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
     expect(src('adapters/native_command_sql.rs').length).toBeGreaterThan(0);
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
-    expect(adapter('sales-package-obligations.ts')).toContain('LOCK TABLE');
-    expect(adapter('supply-package-obligations.ts')).toContain('LOCK TABLE');
+    expect(adapter('sales-package-obligations.ts')).toContain('INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS');
+    expect(adapter('supply-package-obligations.ts')).toContain('INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS');
   });
 
   test('retirement:ts-statements KPI is 298 after the r54 stock-head fold (strictly below r53 300)', () => {

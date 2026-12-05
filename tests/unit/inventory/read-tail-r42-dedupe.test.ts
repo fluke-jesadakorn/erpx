@@ -75,9 +75,9 @@ describe('Inventory read-tail r42 package-obligation dedupe', () => {
     expect(src('manufacturing-package-obligations.ts')).toContain(
       '.bind(input.companyId,input.packageId==="manufacturing").all<{kind:string;id:string;fact:string;pending:boolean}>()).results',
     );
-    expect(src('pos-package-obligations.ts')).toMatch(/LOCK TABLE command_receipts,pos_receipts,pos_audit,commerce_stock/);
-    expect(src('pms-package-obligations.ts')).toMatch(/LOCK TABLE commerce_stock,inventory_counts,inventory_count_lines/);
-    expect(src('manufacturing-package-obligations.ts')).toMatch(/LOCK TABLE command_receipts,inventory_count_lot_lines/);
+    expect(src('pos-package-obligations.ts')).toContain('INVENTORY_LOCK_POS_PACKAGE_OBLIGATIONS');
+    expect(src('pms-package-obligations.ts')).toContain('INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS');
+    expect(src('manufacturing-package-obligations.ts')).toContain('INVENTORY_LOCK_MANUFACTURING_PACKAGE_OBLIGATIONS');
   });
 
   test('r11-r41 helpers, count sources/adapters and native registry stay untouched', () => {

@@ -21,11 +21,11 @@ import {posInitialPhysicalStockCapabilities,posInitialPhysicalStockSourceImages,
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 export {posInitialPhysicalStockCapabilities,posInitialPhysicalStockMarker,posInitialPhysicalStockCountSourceRows,posInitialPhysicalStockMarkedRows,type PosInitialPhysicalStockProof} from '@erpx/inventory-server/adapters/pos-initial-physical-stock-count-source-sql';
 import {initialPhysicalCountImageSql} from './read-tail-sql';
-import {INVENTORY_RD_COUNT_MARKED_EXISTS,INVENTORY_RD_POS_COUNT_SOURCE_PROOF,nativeInventoryReadFirst} from './native-inventory-read';
+import {INVENTORY_RD_COUNT_MARKED_EXISTS,INVENTORY_RD_POS_COUNT_SOURCE_PROOF,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,nativeInventoryLock,nativeInventoryReadFirst} from './native-inventory-read';
 export async function posInitialPhysicalStockCountMarked(database:SqlDatabase,id:string){return !!(await nativeInventoryReadFirst(INVENTORY_RD_COUNT_MARKED_EXISTS,[posInitialPhysicalStockMarker,id],database));}
 export async function posInitialPhysicalStockCountSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){const row=await nativeInventoryReadFirst<{proof:string}>(INVENTORY_RD_POS_COUNT_SOURCE_PROOF,[id,scope.companyId,scope.branchId,scope.branchId],database);return row?.proof??null;}
 export async function posInitialPhysicalStockCountImage(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){return database.prepare(initialPhysicalCountImageSql(posInitialPhysicalStockSourceImages)).bind(id,scope.companyId,scope.branchId,scope.branchId).first<string>('image');}
-export function posInitialPhysicalStockSourceLeases(database:SqlDatabase){return [database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE'),database.prepare('LOCK TABLE inventory_ledger,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_order_reservations,inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE'),...posInitialPhysicalStockCommerceLocks(database),...initialPhysicalStockCountFinanceLeases(database)];}
+export async function posInitialPhysicalStockSourceLeases(database:SqlDatabase){const receipts=await nativeInventoryLock(INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,[],database),inventory=await nativeInventoryLock(INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,[],database);return [...receipts,...inventory,...posInitialPhysicalStockCommerceLocks(database),...initialPhysicalStockCountFinanceLeases(database)];}
 export async function requirePosInitialPhysicalStockAuthority(database:SqlDatabase,actor:WorkContext,permission='inventory.read'){
  if(actor.departmentId)throw new ApiError(403,'INVENTORY_SCOPE_REQUIRED','Use a current Company or Branch Stock assignment.');
  requirePermission(actor,'inventory.read');requirePermission(actor,permission);
@@ -46,7 +46,7 @@ export async function withPosInitialPhysicalStockCountUnit<Result>(owner:SqlData
  if(borrowed){if(borrowed.binding!==binding(actor,command))throw new ApiError(503,'POS_INITIAL_PHYSICAL_STOCK_UNIT_MISMATCH','A different command cannot borrow the Initial Physical Stock Count transaction.');return run(owner,borrowed.source,borrowed.replay,borrowed.current,borrowed.register);}
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Initial Physical Stock Counts require their owned Holding transaction.');
  try{return await owner.transaction(async database=>{
-  const purchase=companyPurchaseReadLocks(database,actor.companyId);await lockPackageSettlementSources(database);await database.batch(posInitialPhysicalStockSourceLeases(database));
+  const purchase=companyPurchaseReadLocks(database,actor.companyId);await lockPackageSettlementSources(database);await database.batch(await posInitialPhysicalStockSourceLeases(database));
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const current=await requirePosInitialPhysicalStockAuthority(database,actor,command.permission);
   const replay=!command.readOnly&&await commandReplayExists(database,command.key,command.operation,actor.userId,actor.companyId);

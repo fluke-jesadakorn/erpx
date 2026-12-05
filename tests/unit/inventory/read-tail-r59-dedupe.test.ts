@@ -97,12 +97,12 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
       'countSelectHeadSql', 'packageObligationStockHeadSql',
       'commandReceiptRecordIdGuardSql', 'countLineProductGuardSql',
           ]) expect(shared, helper).toContain(`export const ${helper}`);
-    // The enclosing package-obligation statements keep their locks verbatim.
-    expect(adapter('manufacturing-package-obligations.ts')).toMatch(
-      /LOCK TABLE command_receipts,inventory_count_lot_lines/,
+    // The enclosing package-obligation gates now delegate their locks to the owner lock plan.
+    expect(adapter('manufacturing-package-obligations.ts')).toContain(
+      'INVENTORY_LOCK_MANUFACTURING_PACKAGE_OBLIGATIONS',
     );
-    expect(adapter('pms-package-obligations.ts')).toMatch(
-      /LOCK TABLE commerce_stock,inventory_counts,inventory_count_lines/,
+    expect(adapter('pms-package-obligations.ts')).toContain(
+      'INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS',
     );
     expect(adapter('count-attachment-purchases.ts')).toContain(
       'SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE',

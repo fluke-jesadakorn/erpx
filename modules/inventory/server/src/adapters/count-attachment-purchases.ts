@@ -48,7 +48,10 @@ export async function authorizeCountAttachmentPurchase(database:SqlDatabase,acto
 export async function countAttachmentSourceReadLocks(database:SqlDatabase,scopes:readonly CountAttachmentPurchase[]){
  if(!scopes.length||await commercePackageEnforcementMode()==="disabled"&&!scopes.some(scope=>scope.initialWitness||scope.manufacturingWitness||scope.posWitness||scope.serviceWitness))return [];
  const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(id=>companyPurchaseReadLocks(database,id)),packageGrants=scopes.some(scope=>scope.serviceWitness||scope.posWitness||scope.manufacturingWitness)?await nativeInventoryLock(INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,[],database):[];
- return [...(scopes.some(scope=>scope.serviceWitness)?[...packageGrants,...serviceInitialPhysicalStockSourceLeases(database)]:[]),...(scopes.some(scope=>scope.posWitness)?[...packageGrants,...posInitialPhysicalStockSourceLeases(database)]:[]),...(scopes.some(scope=>scope.manufacturingWitness)?[...packageGrants,...manufacturingInitialPhysicalStockSourceLeases(database)]:[]),...locks.map(items=>items[0]),...qualityPurchaseSourceReadLocks(database),...locks.flatMap(items=>items.slice(1))];
+ const service=scopes.some(scope=>scope.serviceWitness)?await serviceInitialPhysicalStockSourceLeases(database):[];
+ const pos=scopes.some(scope=>scope.posWitness)?await posInitialPhysicalStockSourceLeases(database):[];
+ const manufacturing=scopes.some(scope=>scope.manufacturingWitness)?await manufacturingInitialPhysicalStockSourceLeases(database):[];
+ return [...(scopes.some(scope=>scope.serviceWitness)?[...packageGrants,...service]:[]),...(scopes.some(scope=>scope.posWitness)?[...packageGrants,...pos]:[]),...(scopes.some(scope=>scope.manufacturingWitness)?[...packageGrants,...manufacturing]:[]),...locks.map(items=>items[0]),...qualityPurchaseSourceReadLocks(database),...locks.flatMap(items=>items.slice(1))];
 }
 export async function countAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly CountAttachmentPurchase[]){
  const mode=await commercePackageEnforcementMode();if(!scopes.length||mode==="disabled"&&!scopes.some(scope=>scope.initialWitness||scope.manufacturingWitness||scope.posWitness||scope.serviceWitness))return undefined;

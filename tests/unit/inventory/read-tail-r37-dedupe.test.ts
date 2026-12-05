@@ -66,7 +66,7 @@ describe('Inventory read-tail r37 attachment-owner version guards', () => {
       'service-initial-physical-stock-count-source-sql.ts',
     ]) expect(src(f).length).toBeGreaterThan(0);
     expect(src('count-record-purchases.ts')).toContain("clockCteSql('count_source_clock')");
-    expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('attachment-read-sources.ts')).toContain('INVENTORY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(src('maintenance-settlement-sources.ts')).toContain(
       'LOCK TABLE operational_inventory_consumptions,operational_inventory_consumption_lots,inventory_lots,inventory_lot_moves,commerce_products,commerce_warehouses IN SHARE MODE',
     );

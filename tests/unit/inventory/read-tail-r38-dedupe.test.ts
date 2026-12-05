@@ -32,7 +32,7 @@ describe('Inventory read-tail r38 child-lot projection', () => {
     expect(shared).not.toContain('attachmentLotIdsSql');
     const text = src('attachment-read-sources.ts');
     for (const [lots, lines, lineFk, parentFk] of sites) expect(text).not.toContain(headLotIds(lots, lines, lineFk, parentFk));
-    expect(text).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(text).toContain('INVENTORY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(text).not.toContain('attachmentLotIdsSql(');
     expect(text).not.toContain('SELECT jsonb_build_object');
   });
@@ -58,7 +58,7 @@ describe('Inventory read-tail r38 child-lot projection', () => {
     ]) expect(src(f).length).toBeGreaterThan(0);
     expect(src('inventory-read-projections.ts')).not.toContain('SELECT status FROM inventory_counts');
     expect(readFileSync(resolve(srcRoot, 'adapters', 'native-inventory-read.ts'), 'utf8').length).toBeGreaterThan(0);
-    expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('attachment-read-sources.ts')).toContain('INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS');
     expect(src('maintenance-settlement-sources.ts')).toContain(
       'LOCK TABLE operational_inventory_consumptions,operational_inventory_consumption_lots,inventory_lots,inventory_lot_moves,commerce_products,commerce_warehouses IN SHARE MODE',
     );

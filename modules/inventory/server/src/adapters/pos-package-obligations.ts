@@ -3,6 +3,7 @@ import {posInitialPhysicalStockCountSourceRows,posInitialPhysicalStockMarkedRows
 import {supplyInventoryTerminalReceipts} from '@erpx/inventory-server/adapters/supply-terminal-receipts';
 import {postedInitialPhysicalStockSourceSql,terminalReceiptMatchSql,sourceExistsSql,packageObligationDocumentRowsSql,packageObligationCountHeadSql,countScopeRowsSql,markedCountExistsSql} from './read-tail-sql';
 import {recordAttachmentVersionSourceReadLocks} from '@erpx/files-server/public/record-version-receipts';
+import {INVENTORY_LOCK_POS_PACKAGE_OBLIGATIONS,nativeInventoryLock} from './native-inventory-read';
 import "server-only";
 import { createHash } from "node:crypto";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
@@ -14,7 +15,7 @@ const sources = new WeakMap<SqlDatabase, string>();
 export async function lockPosInventoryPackageObligationSources(owner: PostgresDatabase, lock: PackageSettlementSourceLock) {
   const { database, companyId } = packageSettlementSource(owner, lock);
   await database.batch(recordAttachmentVersionSourceReadLocks(database));
-  await database.prepare("LOCK TABLE command_receipts,pos_receipts,pos_audit,commerce_stock,inventory_counts,inventory_count_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_transfers,inventory_transfer_lines,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_landed_costs,inventory_landed_cost_lines IN SHARE MODE").run();
+  await database.batch(await nativeInventoryLock(INVENTORY_LOCK_POS_PACKAGE_OBLIGATIONS,[],database));
   sources.set(database, companyId);
 }
 export async function posInventoryPackageObligations(owner: PostgresDatabase, database: SqlDatabase, input: Input) {
