@@ -8,7 +8,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {commercePackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {packageClockSql,purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
+import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {initialPhysicalStockCountSourceRows,initialPhysicalStockMarkedRows} from '@erpx/inventory-server/adapters/initial-physical-stock-count-source-sql';
 import {requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
@@ -17,6 +17,7 @@ import {qualityDisposalCountRows} from "@erpx/inventory-server/adapters/quality-
 import {requireCountPurchasedRead} from "@erpx/inventory-server/adapters/count-purchases";
 import {allInitialPhysicalStockMarkedRowsSql,clockCteSql,countInitialMarkedExistsSql,sourceRowsExistsSql,nativeRecordExistsSql,branchScopeTupleSql,countAuthorityScopeSql} from './read-tail-sql';
 import {countRecordExists} from './native-scoped-field';
+import {INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,nativeInventoryReadAll} from './native-inventory-read';
 
 /** Filter actual physical-count identities before the consumer limit. Other
  * Inventory records, shared Stock facts and durable deliveries retain owners. */
@@ -53,6 +54,6 @@ export async function initialPhysicalStockCountDestinations(database:SqlDatabase
  const selected=[...new Set(ids)].slice(0,500);if(!selected.length)return {} as Record<string,string>;
  if(actor.departmentId||!hasPermission(actor,'inventory.read'))return {};
  try{await requireQueuedCommandAuthority(database,actor,'inventory.read');}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))return {};throw error;}
- const rows=await database.prepare(`WITH initial_destination_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms) SELECT source.id,source.kind FROM (SELECT sales.*, 'sales'::text kind FROM (${initialPhysicalStockCountSourceRows}) sales UNION ALL SELECT manufacturing.*, 'manufacturing'::text kind FROM (${manufacturingInitialPhysicalStockCountSourceRows}) manufacturing UNION ALL SELECT pos.*, 'pos'::text kind FROM (${posInitialPhysicalStockCountSourceRows}) pos UNION ALL SELECT service.*, 'service'::text kind FROM (${serviceInitialPhysicalStockCountSourceRows}) service) source CROSS JOIN initial_destination_clock WHERE source.company_id=? AND source.id IN (${selected.map(()=>'?').join(',')}) AND ${branchScopeTupleSql('source')} AND ${countSourcePurchasePredicate('source.id','source.company_id','history','initial_destination_clock.now_ms')}`).bind(actor.companyId,...selected,actor.branchId,actor.branchId).all<{id:string;kind:'sales'|'manufacturing'|'pos'|'service'}>();
+ const rows=await nativeInventoryReadAll<{id:string;kind:'sales'|'manufacturing'|'pos'|'service'}>(INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,[actor.companyId,JSON.stringify(selected),actor.branchId,actor.branchId],database);
  return Object.fromEntries(rows.results.map(row=>[row.id,row.kind==='service'?`/services/field-service/settings/initial-stock/${encodeURIComponent(row.id)}`:row.kind==='pos'?`/pos/settings/initial-stock/${encodeURIComponent(row.id)}`:row.kind==='manufacturing'?`/${manufacturingInitialPhysicalStockCountLanding}/${encodeURIComponent(row.id)}`:`/customers-sales/sales/settings/initial-stock/${encodeURIComponent(row.id)}`]));
 }

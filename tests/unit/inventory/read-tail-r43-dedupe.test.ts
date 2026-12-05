@@ -63,9 +63,11 @@ describe('Inventory read-tail r43 dedupe', () => {
     expect(source).not.toContain('.bind(id,id).first<{marked:boolean}>()');
     expect(source).toContain('INVENTORY_RD_SERVICE_COUNT_SOURCE_PROOF');
     expect(source).toContain('[id,scope.companyId,scope.branchId,scope.branchId]');
+    expect(adapter('quality-count-purchases.ts')).toContain('INVENTORY_RD_QUALITY_COUNT_SOURCE');
     expect(adapter('quality-count-purchases.ts')).toContain(
-      '.bind(id,scope.companyId,scope.branchId,scope.branchId).first<{id:string;quality_hold_id:string',
+      '[id,scope.companyId,scope.branchId,scope.branchId]',
     );
+    expect(adapter('count-record-purchases.ts')).toContain('INVENTORY_RD_COUNT_INITIAL_DESTINATIONS');
     expect(adapter('count-record-purchases.ts')).toContain('initialPhysicalStockCountDestinations');
   });
 

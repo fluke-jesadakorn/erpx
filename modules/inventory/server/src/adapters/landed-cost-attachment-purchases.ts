@@ -14,10 +14,10 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {landedCostPurchaseSourceRows,landedCostSourceReadLocks} from "@erpx/inventory-server/adapters/landed-cost-purchases";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {sourceScopeRowsSql} from './read-tail-sql';
+import {INVENTORY_RD_LANDED_ATTACHMENT_IMAGE,nativeInventoryReadFirst} from './native-inventory-read';
 export type LandedCostAttachmentPurchase={companyId:string;capability:"supply.advanced-inventory";purpose:CapabilityPurpose;actor:WorkContext;targetId:string;witness:string};
-const image=`SELECT witness::text image FROM (${landedCostPurchaseSourceRows}) actual_landed_file WHERE id=? AND company_id=?`;
 export async function landedCostAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,type:string,id:string,purpose:CapabilityPurpose="settle-existing"):Promise<LandedCostAttachmentPurchase|null>{
- if(type!=="landed_cost"||await commercePackageEnforcementMode()==="disabled")return null;const witness=await database.prepare(image).bind(id,actor.companyId).first<string>("image");if(!witness)throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original landed-cost receipt is unavailable.");return {companyId:actor.companyId,capability:"supply.advanced-inventory",purpose,actor,targetId:id,witness};
+ if(type!=="landed_cost"||await commercePackageEnforcementMode()==="disabled")return null;const witness=(await nativeInventoryReadFirst<{image:string}>(INVENTORY_RD_LANDED_ATTACHMENT_IMAGE,[id,actor.companyId],database))?.image;if(!witness)throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original landed-cost receipt is unavailable.");return {companyId:actor.companyId,capability:"supply.advanced-inventory",purpose,actor,targetId:id,witness};
 }
 export async function authorizeLandedCostAttachmentPurchase(database:SqlDatabase,actor:WorkContext,type:string,id:string,operation:AttachmentOperation){
  const scope=await landedCostAttachmentPurchaseScope(database,actor,type,id,operation==="read"?"history":"settle-existing");if(!scope)return;

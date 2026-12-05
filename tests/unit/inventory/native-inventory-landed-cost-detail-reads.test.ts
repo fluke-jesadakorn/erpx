@@ -7,6 +7,9 @@ import {
   INVENTORY_RD_LANDED_COST_DETAIL_LINES,
   INVENTORY_RD_LANDED_COST_DETAIL_LOTS,
   INVENTORY_RD_LANDED_COST_DETAIL_EVENTS,
+  INVENTORY_RD_LANDED_ATTACHMENT_IMAGE,
+  INVENTORY_RD_LANDED_SOURCE,
+  nativeInventoryReadFirst,
 } from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
@@ -75,6 +78,22 @@ describe('native Inventory landed-cost detail child reads', () => {
     }
   });
 
+  it('plans the landed-cost attachment image and source reads with the original binds', async () => {
+    const cases = [
+      [INVENTORY_RD_LANDED_ATTACHMENT_IMAGE, ['cost1', 'company']],
+      [INVENTORY_RD_LANDED_SOURCE, ['cost1', 'company', 'b1', 'b2']],
+    ] as const;
+    for (const [kind, values] of cases) {
+      const bodies: { kind: string; values: unknown[] }[] = [];
+      planFetch(bodies);
+      const { db, bound, rows } = fakeDb();
+      expect(await nativeInventoryReadFirst(kind, values, db as never)).toEqual(rows[0]);
+      expect(bodies.map((x) => x.kind)).toEqual([kind]);
+      expect(bodies.map((x) => x.values)).toEqual([[...values]]);
+      expect(bound).toEqual([[...values]]);
+    }
+  });
+
   it('fails closed for a landed-cost detail child read when the native read service is unavailable', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })));
     const { db } = fakeDb();
@@ -90,6 +109,16 @@ describe('native Inventory landed-cost detail child reads', () => {
     expect(detail).toContain('Promise.all([nativeInventoryReadAll<LandedCostRow>(INVENTORY_RD_LANDED_COST_DETAIL_LINES');
     expect(detail).toContain('lines:lines.results,lots:lots.results,events:events.results');
     expect(detail).toContain('requireLandedCostPurchasedRead(write,actor,id)');
+    const attachment = src('adapters/landed-cost-attachment-purchases.ts');
+    const purchases = src('adapters/landed-cost-purchases.ts');
+    expect(attachment).toContain('INVENTORY_RD_LANDED_ATTACHMENT_IMAGE');
+    expect(attachment).toContain('[id,actor.companyId]');
+    expect(attachment).not.toContain('actual_landed_file WHERE id=? AND company_id=?');
+    expect(purchases).toContain('INVENTORY_RD_LANDED_SOURCE');
+    expect(purchases).toContain('[id,actor.companyId,actor.branchId,actor.branchId]');
+    expect(purchases).not.toContain('actual_cost WHERE id=? AND company_id=?');
+    const rust = src('adapters/native_command_sql.rs');
+    for (const kind of [INVENTORY_RD_LANDED_ATTACHMENT_IMAGE, INVENTORY_RD_LANDED_SOURCE]) expect(rust).toContain(kind);
     // Bridge emits no SQL of its own.
     const bridge = src('adapters/native-inventory-read.ts');
     for (const lit of Object.values(RETIRED)) expect(bridge).not.toContain(lit);
@@ -132,7 +161,7 @@ describe('native Inventory landed-cost detail child reads', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(220);
+    expect(total).toBe(202);
     expect(total).toBeLessThan(299);
   });
 });

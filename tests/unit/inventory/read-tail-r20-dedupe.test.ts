@@ -38,7 +38,8 @@ describe('Inventory read-tail r20 parameterized EXISTS-family dedupe', () => {
   test('initial-physical source markers are composed, never inlined, in inventory-counts', () => {
     const text = src('inventory-counts.ts');
     expect(text).not.toContain('actual_initial WHERE actual_initial.id=c.id');
-    expect(text.match(/countInitialPhysicalSourceMarkersSql\(/g) ?? []).toHaveLength(2);
+    expect(text.match(/countInitialPhysicalSourceMarkersSql\(/g) ?? []).toHaveLength(1);
+    expect(text).toContain('INVENTORY_RD_COUNT_HISTORY_LIST_');
   });
 
   test('posted source probe is composed, never inlined, in sales/mfg/pos obligations', () => {

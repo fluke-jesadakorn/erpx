@@ -50,25 +50,19 @@ describe('Inventory read-tail r53 dedupe', () => {
     expect(shared.split('export const countSelectHeadSql').length - 1).toBe(1);
   });
 
-  test('f2: two count reads share the head with byte-identical SQL and untouched tails', () => {
+  test('f2: the page read keeps the shared head while the count list uses closed native variants', () => {
     const ic = adapter('inventory-counts.ts');
-    expect(ic.split('${countSelectHeadSql}').length - 1).toBe(2);
+    expect(ic.split('${countSelectHeadSql}').length - 1).toBe(1);
     expect(ic).not.toContain('`SELECT c.*,w.name warehouse_name,');
     expect(ic).toContain("countInitialPhysicalSourceMarkersSql,countSelectHeadSql");
-
-    // Restoring the head into each call site reproduces the exact pre-r53 body.
-    const tails = tailsAfter(ic, '${countSelectHeadSql}');
-    expect(tails.map((tail) => HEAD + tail)).toHaveLength(2);
-    // Line numbers are labels only; the call sites are not consecutive lines,
-    // so pair each keyed oracle with the tail at its sequential position.
-    Object.entries(BODY_SHAS).forEach(([line, bodySha], idx) => {
-      const tail = tails[idx];
-      expect(sha(tail), `tail@${line}`).toBe(TAIL_SHAS[Number(line)]);
-      expect(sha(HEAD + tail), `body@${line}`).toBe(bodySha);
-    });
-    // Binds and ORDER/GROUP tails stay in their original callers, in order.
-    expect(ic).toContain('.bind(companyId,branchId,branchId2).all<CountRow>()');
-    expect(ic).toContain('ORDER BY c.updated_at DESC LIMIT 250');
+    expect(ic).toContain('INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS');
+    for (const kind of [
+      'INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT',
+      'INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT',
+      'INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE',
+      'INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE',
+    ]) expect(ic).toContain(kind);
+    // The page read keeps its original filter and cursor binds.
     expect(ic).toContain('args:[actor.companyId,actor.branchId,actor.branchId,query.status??\'\',query.status??\'\',query.q??\'\',query.q??\'\']');
   });
 
@@ -108,7 +102,7 @@ describe('Inventory read-tail r53 dedupe', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(220);
+    expect(total).toBe(202);
     expect(total).toBeLessThan(299);
   });
 });

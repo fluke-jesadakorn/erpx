@@ -2,7 +2,7 @@ import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 vi.mock('server-only',()=>({}));
-vi.mock('@erpx/quality-server/public/purchase-sources',()=>({qualityPurchaseSourceReadLocks:()=>[]}));
+vi.mock('@erpx/quality-server/public/purchase-sources',()=>({qualityPurchaseSourceReadLocks:()=>[],qualityPurchaseSourceRows:'SELECT NULL::text id WHERE FALSE'}));
 import { schemaReady,inventoryRecordExists } from '../../../modules/inventory/server/src/adapters/native-scoped-field';
 import { inventoryAttachmentImage,inventoryAttachmentReadSourceLocks } from '../../../modules/inventory/server/src/adapters/attachment-read-sources';
 import { initialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/initial-physical-stock-count-source';
@@ -12,6 +12,8 @@ import { serviceInitialPhysicalStockSourceLeases } from '../../../modules/invent
 import { transferPurchaseSource } from '../../../modules/inventory/server/src/adapters/transfer-purchases';
 import {commerceEntrypointInventoryFacts} from '../../../modules/inventory/server/src/adapters/commerce-entrypoint-facts';
 import {attachmentServiceInventoryFacts} from '../../../modules/inventory/server/src/adapters/attachments-service-facts';
+import {qualityDisposalCountSource} from '../../../modules/inventory/server/src/adapters/quality-count-purchases';
+import {salesQualityCountProductEntry} from '../../../modules/inventory/server/src/adapters/quality-product-entry';
 import {
   INVENTORY_LOCK_COMMERCE_ATTACHMENT_STOCK_SOURCES,INVENTORY_LOCK_COMMERCE_OWNER_MOVEMENT_SOURCES,
   INVENTORY_LOCK_COMMERCE_OWNER_STOCK_SOURCES,INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES,
@@ -29,6 +31,7 @@ import {
   INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS,
   INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,
   INVENTORY_LOCK_ATTACHMENT_READ_SOURCES,
+  INVENTORY_RD_QUALITY_COUNT_SOURCE,INVENTORY_RD_QUALITY_PRODUCT_ENTRY,
 } from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 const root=resolve(new URL('.',import.meta.url).pathname,'../../..');
@@ -135,6 +138,24 @@ describe('native Inventory fixed residual reads',()=>{
     expect(bodies.map(x=>x.values)).toEqual([['company','branch','branch']]);
   });
 
+  it('plans the quality disposal count source with the four original binds',async()=>{
+    const row={id:'count-1',quality_hold_id:'hold-1',stock_capability:'inventory.stock-core',finance_capability:'finance.sales-posting',source_witness:'{"id":"count-1"}',source_command_id:'command-1'};
+    const bodies=stub([]),{db}=fakeDb([row]);
+    const source=await qualityDisposalCountSource(db as never,{companyId:'company',branchId:'branch'},'count-1');
+    expect(source?.capabilities).toEqual(['sales.orders','inventory.stock-core']);
+    expect(source?.witness).toBe(JSON.stringify(row));
+    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_QUALITY_COUNT_SOURCE]);
+    expect(bodies.map(x=>x.values)).toEqual([['count-1','company','branch','branch']]);
+  });
+
+  it('plans the sales quality product entry with the nine original binds',async()=>{
+    const bodies=stub([]),{db}=fakeDb([{exists:true}]);
+    const scope={companyId:'company',branchId:'branch',departmentId:null,assignmentId:'assignment',userId:'user',role:'role',assignmentVersion:3};
+    expect(await salesQualityCountProductEntry(db as never,scope as never,'count-1')).toEqual({capability:'sales.orders',purchasePurpose:'history'});
+    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_QUALITY_PRODUCT_ENTRY]);
+    expect(bodies.map(x=>x.values)).toEqual([['count-1','company','branch','branch','assignment','user','role','assignment',3]]);
+  });
+
   it('executes the attachment owner guard through the native guard plan',async()=>{
     const urls:string[]=[],bodies=stub(urls),{db}=fakeDb([]);
     const guard=attachmentServiceInventoryFacts(db as never).versionGuard('command-key-1','stock_count','count-1',actor,7,2);
@@ -152,6 +173,12 @@ describe('native Inventory fixed residual reads',()=>{
       expect(tails,retired).not.toContain(retired);
     const attachment=readFileSync(`${root}/modules/inventory/server/src/adapters/attachment-read-sources.ts`,'utf8');
     expect(attachment).not.toContain('SELECT jsonb_build_object');
+    const quality=readFileSync(`${root}/modules/inventory/server/src/adapters/quality-count-purchases.ts`,'utf8');
+    expect(quality).toContain('INVENTORY_RD_QUALITY_COUNT_SOURCE');
+    expect(quality).not.toContain('qualityDisposalCountRows}) source WHERE id=?');
+    const entry=readFileSync(`${root}/modules/inventory/server/src/adapters/quality-product-entry.ts`,'utf8');
+    expect(entry).toContain('INVENTORY_RD_QUALITY_PRODUCT_ENTRY');
+    expect(entry).not.toContain('purchasedCapabilityPredicate');
     expect(attachment).not.toContain('database.prepare(statement(target))');
     expect(attachment).not.toContain('manufacturingInitialPhysicalStockSourceImages');
     expect(attachment).toContain('INVENTORY_RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE');
@@ -174,6 +201,7 @@ describe('native Inventory fixed residual reads',()=>{
       'inventory_rd_record_exists_landed_cost','inventory_rd_commerce_lot_records','inventory_guard_attachment_owner_counts',
       'inventory_guard_attachment_owner_transfers','inventory_guard_attachment_owner_transit',
       'inventory_guard_attachment_owner_lots','inventory_guard_attachment_owner_landed_costs',
+      'inventory_rd_quality_count_source','inventory_rd_quality_product_entry',
     ]) expect(rust).toContain(kind);
   });
 });

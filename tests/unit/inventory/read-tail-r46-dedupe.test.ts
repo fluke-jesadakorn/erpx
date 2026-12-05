@@ -137,7 +137,7 @@ describe('Inventory read-tail r46 dedupe', () => {
     // readiness builder, the record id-existence builder, the transfer/transit
     // purchase source branch, the commerce entrypoint lot read, the attachment
     // owner guard builder and the now-unused child-line/lot-id image helpers.
-    expect(total).toBe(220);
+    expect(total).toBe(202);
     expect(total).toBeLessThan(299);
   });
 });

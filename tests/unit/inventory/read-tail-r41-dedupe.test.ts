@@ -15,7 +15,6 @@ const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SH
 // every consumer keeps its own statement, binds and capability/scope tail.
 const head = (alias: string) => `${alias} AS MATERIALIZED (SELECT ${packageClockSql} now_ms)`;
 const sites: [file: string, alias: string][] = [
-  ['quality-product-entry.ts', 'count_entry_clock'],
   ['count-record-purchases.ts', 'count_source_clock'],
   ['inventory-counts.ts', 'count_list_clock'],
   ['finance-record-sources.ts', 'landed_finance_clock'],
@@ -23,7 +22,7 @@ const sites: [file: string, alias: string][] = [
 ];
 
 describe('Inventory read-tail r41 clock-CTE dedupe', () => {
-  test('f1: clockCteSql reproduces all five pre-dedupe literals byte-identically', () => {
+  test('f1: clockCteSql reproduces all four pre-dedupe literals byte-identically', () => {
     for (const [, alias] of sites) {
       const sql = clockCteSql(alias);
       expect(sql).toBe(head(alias));
@@ -32,7 +31,7 @@ describe('Inventory read-tail r41 clock-CTE dedupe', () => {
     }
   });
 
-  test('all five envelopes share one skeleton after alias masking', () => {
+  test('all four envelopes share one skeleton after alias masking', () => {
     const masked = sites.map(([, alias]) => clockCteSql(alias).split(alias).join('<ALIAS>'));
     for (const skeleton of masked) expect(skeleton).toBe(masked[0]);
   });
@@ -48,29 +47,30 @@ describe('Inventory read-tail r41 clock-CTE dedupe', () => {
     expect(block).not.toMatch(lockRe);
   });
 
-  test('former inline literals are gone and all five call sites compose the helper with unchanged alias', () => {
+  test('former inline literals are gone and the remaining call sites compose the helper with unchanged alias', () => {
     for (const [file, alias] of sites) {
       const text = src(file);
       expect(text).not.toContain(head(alias));
       expect(text).toContain(`clockCteSql('${alias}')`);
     }
-    // The four sites whose only packageClockSql use was the folded clock CTE
-    // drop the now-unused import; count-record-purchases keeps its second CTE.
-    for (const file of ['quality-product-entry.ts', 'inventory-counts.ts', 'finance-record-sources.ts', 'calendar-transit-facts.ts']) {
+    // The three sites whose only packageClockSql use was the folded clock CTE
+    // drop the now-unused import; count-record-purchases and the native
+    // quality-entry read no longer compose the clock.
+    for (const file of ['quality-product-entry.ts', 'inventory-counts.ts', 'finance-record-sources.ts', 'calendar-transit-facts.ts', 'count-record-purchases.ts']) {
       expect(src(file)).not.toContain('packageClockSql');
     }
-    expect(src('count-record-purchases.ts')).toContain('packageClockSql');
-    expect(src('count-record-purchases.ts')).toContain('WITH initial_destination_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms)');
+    expect(src('quality-product-entry.ts')).toContain('INVENTORY_RD_QUALITY_PRODUCT_ENTRY');
+    expect(src('count-record-purchases.ts')).toContain('INVENTORY_RD_COUNT_INITIAL_DESTINATIONS');
   });
 
   test('binds and statement tails at each site are unchanged', () => {
     expect(src('quality-product-entry.ts')).toContain(
-      '.bind(id,scope.companyId,scope.branchId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion)',
+      '[id,scope.companyId,scope.branchId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion]',
     );
     expect(src('count-record-purchases.ts')).toContain(
       'args:[actor.branchId,actor.branchId,actor.assignmentId,actor.userId,actor.role]',
     );
-    expect(src('inventory-counts.ts')).toContain('.bind(actor.companyId,actor.branchId,actor.branchId)');
+    expect(src('inventory-counts.ts')).toContain('args:[actor.companyId,actor.branchId,actor.branchId,query.status??\'\',query.status??\'\',query.q??\'\',query.q??\'\']');
     expect(src('finance-record-sources.ts')).toContain(
       'journal:`${countJournal} UNION ${transitLossJournal} UNION (${landedCostJournal})`',
     );

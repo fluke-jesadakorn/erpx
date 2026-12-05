@@ -44,10 +44,11 @@ describe('Inventory read-tail r26 source-row scope projection dedupe', () => {
       expect(file).toContain("sourceScopeRowsSql(landedCostPurchaseSourceRows,'s')");
     }
     expect(quality).not.toContain(qualityInline);
-    expect(quality).toContain("sourceScopeRowsSql(qualityDisposalCountRows,'source')");
+    expect(quality).not.toContain('sourceScopeRowsSql');
+    expect(quality).toContain('INVENTORY_RD_QUALITY_PRODUCT_ENTRY');
     expect(landedRecord.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(1);
     expect(landedAttachment.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(2);
-    expect(quality.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(1);
+    expect(quality.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(0);
   });
 
   test('retirement:ts-statements stays strictly below the r26 BEFORE=369 baseline', () => {

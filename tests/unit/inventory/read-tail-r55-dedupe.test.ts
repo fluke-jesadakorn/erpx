@@ -107,7 +107,7 @@ describe('Inventory read-tail r55 command-receipt guard dedupe', () => {
     // -> 1, i.e. 298 -> 297.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(220);
+    expect(total).toBe(202);
     expect(total).toBeLessThan(297);
   });
 });

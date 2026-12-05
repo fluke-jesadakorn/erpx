@@ -1252,6 +1252,189 @@ const READ_INVENTORY_RD_TRANSFER_SCOPE_ALLOWED: NativeStatement = NativeStatemen
     scope: "holding",
 };
 
+/// Byte-identical closed variants of the count-history visibility gate. The
+/// predicate is stored once; each variant combines the same predicate with the
+/// original current-assignment and package-enforcement outcome.
+macro_rules! inventory_counts_predicate {
+    () => {
+        include_str!("native-inventory-counts-predicate.sql")
+    };
+}
+macro_rules! inventory_counts_where {
+    ($current:literal, enforced) => {
+        concat!(
+            include_str!("native-inventory-counts-where-prefix.sql"),
+            $current,
+            " AND ",
+            inventory_counts_predicate!(),
+            " ELSE ",
+            inventory_counts_predicate!(),
+            " END)"
+        )
+    };
+    ($current:literal, plain) => {
+        concat!(
+            include_str!("native-inventory-counts-where-prefix.sql"),
+            $current,
+            " AND ",
+            inventory_counts_predicate!(),
+            " ELSE TRUE END)"
+        )
+    };
+}
+const SQL_INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT: &str = concat!("SELECT 1 FROM inventory_counts c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND ", inventory_counts_where!("TRUE", enforced), " LIMIT 1");
+const SQL_INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT: &str = concat!(include_str!("native-inventory-counts-head.sql"), inventory_counts_where!("TRUE", enforced), " ORDER BY c.updated_at DESC LIMIT 250");
+const SQL_INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT: &str = concat!("SELECT 1 FROM inventory_counts c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND ", inventory_counts_where!("TRUE", plain), " LIMIT 1");
+const SQL_INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT: &str = concat!(include_str!("native-inventory-counts-head.sql"), inventory_counts_where!("TRUE", plain), " ORDER BY c.updated_at DESC LIMIT 250");
+const SQL_INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE: &str = concat!("SELECT 1 FROM inventory_counts c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND ", inventory_counts_where!("FALSE", enforced), " LIMIT 1");
+const SQL_INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE: &str = concat!(include_str!("native-inventory-counts-head.sql"), inventory_counts_where!("FALSE", enforced), " ORDER BY c.updated_at DESC LIMIT 250");
+const SQL_INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE: &str = concat!("SELECT 1 FROM inventory_counts c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND ", inventory_counts_where!("FALSE", plain), " LIMIT 1");
+const SQL_INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE: &str = concat!(include_str!("native-inventory-counts-head.sql"), inventory_counts_where!("FALSE", plain), " ORDER BY c.updated_at DESC LIMIT 250");
+const SQL_INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS: &str = concat!(include_str!("native-inventory-counts-head.sql"), "TRUE ORDER BY c.updated_at DESC LIMIT 250");
+pub const INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT: &str = "inventory_rd_count_history_probe_enforced_current";
+const READ_INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT: &str = "inventory_rd_count_history_list_enforced_current";
+const READ_INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT: &str = "inventory_rd_count_history_probe_plain_current";
+const READ_INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT: &str = "inventory_rd_count_history_list_plain_current";
+const READ_INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE: &str = "inventory_rd_count_history_probe_enforced_stale";
+const READ_INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE: &str = "inventory_rd_count_history_list_enforced_stale";
+const READ_INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE: &str = "inventory_rd_count_history_probe_plain_stale";
+const READ_INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE: &str = "inventory_rd_count_history_list_plain_stale";
+const READ_INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS: &str = "inventory_rd_count_history_list_contextless";
+const READ_INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_INITIAL_DESTINATIONS: &str = "inventory_rd_count_initial_destinations";
+const SQL_INVENTORY_RD_COUNT_INITIAL_DESTINATIONS: &str = include_str!("native-inventory-count-record-destinations.sql");
+const READ_INVENTORY_RD_COUNT_INITIAL_DESTINATIONS: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,
+    sql: SQL_INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_TRANSIT_SCOPED: &str = "inventory_rd_transit_scoped";
+const SQL_INVENTORY_RD_TRANSIT_SCOPED: &str = include_str!("native-inventory-transit-scoped.sql");
+const READ_INVENTORY_RD_TRANSIT_SCOPED: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_TRANSIT_SCOPED,
+    sql: SQL_INVENTORY_RD_TRANSIT_SCOPED,
+    bind_count: 5,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_TRANSIT_LIST: &str = "inventory_rd_transit_list";
+const SQL_INVENTORY_RD_TRANSIT_LIST: &str = include_str!("native-inventory-transit-list.sql");
+const READ_INVENTORY_RD_TRANSIT_LIST: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_TRANSIT_LIST,
+    sql: SQL_INVENTORY_RD_TRANSIT_LIST,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_TRANSIT_LINES: &str = "inventory_rd_transit_lines";
+const SQL_INVENTORY_RD_TRANSIT_LINES: &str = include_str!("native-inventory-transit-lines.sql");
+const READ_INVENTORY_RD_TRANSIT_LINES: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_TRANSIT_LINES,
+    sql: SQL_INVENTORY_RD_TRANSIT_LINES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_LANDED_ATTACHMENT_IMAGE: &str = "inventory_rd_landed_attachment_image";
+const SQL_INVENTORY_RD_LANDED_ATTACHMENT_IMAGE: &str = include_str!("native-inventory-landed-attachment-image.sql");
+const READ_INVENTORY_RD_LANDED_ATTACHMENT_IMAGE: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_LANDED_ATTACHMENT_IMAGE,
+    sql: SQL_INVENTORY_RD_LANDED_ATTACHMENT_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_LANDED_SOURCE: &str = "inventory_rd_landed_source";
+const SQL_INVENTORY_RD_LANDED_SOURCE: &str = include_str!("native-inventory-landed-source.sql");
+const READ_INVENTORY_RD_LANDED_SOURCE: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_LANDED_SOURCE,
+    sql: SQL_INVENTORY_RD_LANDED_SOURCE,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_QUALITY_COUNT_SOURCE: &str = "inventory_rd_quality_count_source";
+const SQL_INVENTORY_RD_QUALITY_COUNT_SOURCE: &str = include_str!("native-inventory-quality-count-source.sql");
+const READ_INVENTORY_RD_QUALITY_COUNT_SOURCE: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_QUALITY_COUNT_SOURCE,
+    sql: SQL_INVENTORY_RD_QUALITY_COUNT_SOURCE,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_QUALITY_PRODUCT_ENTRY: &str = "inventory_rd_quality_product_entry";
+const SQL_INVENTORY_RD_QUALITY_PRODUCT_ENTRY: &str = include_str!("native-inventory-quality-product-entry.sql");
+const READ_INVENTORY_RD_QUALITY_PRODUCT_ENTRY: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_QUALITY_PRODUCT_ENTRY,
+    sql: SQL_INVENTORY_RD_QUALITY_PRODUCT_ENTRY,
+    bind_count: 9,
+    scope: "holding",
+};
+
 pub const RD_COUNT_SCOPED: &str = "inventory_rd_count_scoped";
 const SQL_RD_COUNT_SCOPED: &str = r#"SELECT c.*,w.name warehouse_name,chart.base_currency currency FROM inventory_counts c JOIN commerce_warehouses w ON w.id=c.warehouse_id JOIN commerce_settings s ON s.company_id=c.company_id JOIN finance_charts chart ON chart.id=s.chart_id AND chart.company_id=s.company_id WHERE c.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?)"#;
 const READ_COUNT_SCOPED: NativeStatement = NativeStatement {
@@ -2133,6 +2316,23 @@ pub fn is_read(kind: &str) -> bool {
             | RD_POS_COUNT_SOURCE_PROOF
             | RD_MANUFACTURING_COUNT_SOURCE_IMAGE
             | RD_MANUFACTURING_COUNT_SOURCE_PROOF
+            | INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT
+            | INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT
+            | INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT
+            | INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT
+            | INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE
+            | INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE
+            | INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE
+            | INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE
+            | INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS
+            | INVENTORY_RD_COUNT_INITIAL_DESTINATIONS
+            | INVENTORY_RD_TRANSIT_SCOPED
+            | INVENTORY_RD_TRANSIT_LIST
+            | INVENTORY_RD_TRANSIT_LINES
+            | INVENTORY_RD_LANDED_ATTACHMENT_IMAGE
+            | INVENTORY_RD_LANDED_SOURCE
+            | INVENTORY_RD_QUALITY_COUNT_SOURCE
+            | INVENTORY_RD_QUALITY_PRODUCT_ENTRY
             | INVENTORY_RD_POS_COUNT_SOURCE_IMAGE
             | INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY
             | INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW
@@ -2243,6 +2443,23 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         RD_POS_COUNT_SOURCE_PROOF => Some(&READ_POS_COUNT_SOURCE_PROOF),
         RD_MANUFACTURING_COUNT_SOURCE_IMAGE => Some(&READ_MANUFACTURING_COUNT_SOURCE_IMAGE),
         RD_MANUFACTURING_COUNT_SOURCE_PROOF => Some(&READ_MANUFACTURING_COUNT_SOURCE_PROOF),
+        INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT => Some(&READ_INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT),
+        INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT => Some(&READ_INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT),
+        INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT => Some(&READ_INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT),
+        INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT => Some(&READ_INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT),
+        INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE => Some(&READ_INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE),
+        INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE => Some(&READ_INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE),
+        INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE => Some(&READ_INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE),
+        INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE => Some(&READ_INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE),
+        INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS => Some(&READ_INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS),
+        INVENTORY_RD_COUNT_INITIAL_DESTINATIONS => Some(&READ_INVENTORY_RD_COUNT_INITIAL_DESTINATIONS),
+        INVENTORY_RD_TRANSIT_SCOPED => Some(&READ_INVENTORY_RD_TRANSIT_SCOPED),
+        INVENTORY_RD_TRANSIT_LIST => Some(&READ_INVENTORY_RD_TRANSIT_LIST),
+        INVENTORY_RD_TRANSIT_LINES => Some(&READ_INVENTORY_RD_TRANSIT_LINES),
+        INVENTORY_RD_LANDED_ATTACHMENT_IMAGE => Some(&READ_INVENTORY_RD_LANDED_ATTACHMENT_IMAGE),
+        INVENTORY_RD_LANDED_SOURCE => Some(&READ_INVENTORY_RD_LANDED_SOURCE),
+        INVENTORY_RD_QUALITY_COUNT_SOURCE => Some(&READ_INVENTORY_RD_QUALITY_COUNT_SOURCE),
+        INVENTORY_RD_QUALITY_PRODUCT_ENTRY => Some(&READ_INVENTORY_RD_QUALITY_PRODUCT_ENTRY),
         INVENTORY_RD_POS_COUNT_SOURCE_IMAGE => Some(&READ_INVENTORY_RD_POS_COUNT_SOURCE_IMAGE),
         INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY => Some(&READ_INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY),
         INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW => Some(&READ_INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW),
@@ -2389,6 +2606,23 @@ mod tests {
             RD_POS_COUNT_SOURCE_PROOF,
             RD_MANUFACTURING_COUNT_SOURCE_IMAGE,
             RD_MANUFACTURING_COUNT_SOURCE_PROOF,
+            INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,
+            INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,
+            INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT,
+            INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT,
+            INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE,
+            INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE,
+            INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,
+            INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE,
+            INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,
+            INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,
+            INVENTORY_RD_TRANSIT_SCOPED,
+            INVENTORY_RD_TRANSIT_LIST,
+            INVENTORY_RD_TRANSIT_LINES,
+            INVENTORY_RD_LANDED_ATTACHMENT_IMAGE,
+            INVENTORY_RD_LANDED_SOURCE,
+            INVENTORY_RD_QUALITY_COUNT_SOURCE,
+            INVENTORY_RD_QUALITY_PRODUCT_ENTRY,
             INVENTORY_RD_POS_COUNT_SOURCE_IMAGE,
             INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY,
             INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW,
@@ -2982,6 +3216,23 @@ mod tests {
             (RD_INITIAL_COUNT_SOURCE_PROOF, 4, "a827d6f9411094fe5ca64b0e9928b8f246da5305b205352aa2966a74f5c40f67"),
             (RD_POS_COUNT_SOURCE_PROOF, 4, "e87ffb50566c32447641abf8aa408b8b2d957f2e41a21191bc5b8641502dc8a0"),
             (RD_MANUFACTURING_COUNT_SOURCE_IMAGE, 4, "f00766ea04b1238185293a3f96ebff17e52efefb7ab0fa7ac45423d4f6f030c6"),
+            (INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT, 3, "e521ec2cf92fe0eab161be712601112188d7468415f42cceb53405ebb0f233dd"),
+            (INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT, 3, "1c2dbd5e4e0d95b1032a2e5b43255b971f978d11481151c4d7b4102a5bfccf5b"),
+            (INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT, 3, "045ad675a13dc89250686c48cda5b596a8d28ce5d6faa3a3955f26c6fa7b54f5"),
+            (INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT, 3, "d6bd121edd3dc7865554ce73b99e3b28b35e2205d6bb1f61f41c4a4f050c2d46"),
+            (INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE, 3, "599a45d8b2e3f8a9150c130bc08d944702ae0edd9dbb77c998e14dfa67601a0a"),
+            (INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE, 3, "04f124cf4578edd0eb1fc1b383aebaa9d6833209a305655e5d7ece44412fc72b"),
+            (INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE, 3, "96f68f8b1b9d200e7b33ecdd6a23f7475b2908d93336ebee8730d37381c99b3e"),
+            (INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE, 3, "5a8a52949379ffc674048bb8e52990d613b57b97c9250d2f55668de81dde295b"),
+            (INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS, 3, "def452257f0a4422099b3856362e7f45b220a4c1963d69a82d4fc36c34a5c54e"),
+            (INVENTORY_RD_COUNT_INITIAL_DESTINATIONS, 4, "c296ea59d15e2fc60ca25da0736a0872ec027c14fb677a627ea7d1889b6f36bc"),
+            (INVENTORY_RD_TRANSIT_SCOPED, 5, "2055af71a8420e49ef85356e6d444810d012e7b4dc7e66558b0529518f501c00"),
+            (INVENTORY_RD_TRANSIT_LIST, 4, "ee513271ce234e197b95fcdfbff088f5796aeb87c9ee82ceb6687aac984de0d9"),
+            (INVENTORY_RD_TRANSIT_LINES, 1, "211b207a57d3025513e10b246e7d48d222357df450819a3e046295ea114ecbe5"),
+            (INVENTORY_RD_LANDED_ATTACHMENT_IMAGE, 2, "a943b343f59de9af98db257e1f28184bd2f82615fca607cb22f498173de662c8"),
+            (INVENTORY_RD_LANDED_SOURCE, 4, "2a402ce5bdae7464e5f5c9fb225d33805845b5e7ceeea4f94abe03cd578e4b4c"),
+            (INVENTORY_RD_QUALITY_COUNT_SOURCE, 4, "1917cc45bac5b7d133e407308073a9726a69394c8189c32c35269d0a47559d90"),
+            (INVENTORY_RD_QUALITY_PRODUCT_ENTRY, 9, "da3b393e0d8163330e05c5908f3fdaf62ccc0f2a780e49209b59a8d8bddd4797"),
             (INVENTORY_RD_POS_COUNT_SOURCE_IMAGE, 4, "358cb80ec4ec42d15128b1c42e590c229164e64460364d00fd1374624d78abc1"),
             (INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY, 9, "cbfcfeb0ccd099128a1c7b2188a42f5c1a7f4abf9bc238b44e7399d083c6a297"),
             (INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW, 12, "d6e3d60799e4daf68c474227e914cf2e9f2b9c8378383aef646929255db46ba9"),

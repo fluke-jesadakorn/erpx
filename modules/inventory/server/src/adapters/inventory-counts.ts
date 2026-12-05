@@ -18,7 +18,7 @@ import {inventoryReadProjection as inventorycommerceProjection} from '@erpx/comm
 import {inventoryReadProjection as inventoryfinanceProjection} from '@erpx/finance-server/public/inventory-read-projections';
 import {readListPage} from "@erpx/work-projection-server/public/list-page";
 import {allInitialPhysicalStockMarkedRowsSql,clockCteSql,countInitialPhysicalSourceMarkersSql,countSelectHeadSql} from './read-tail-sql';
-import {INVENTORY_RD_COUNT_SCOPED,INVENTORY_RD_COUNT_LINES,INVENTORY_RD_COUNT_DECISIONS,nativeInventoryReadAll,nativeInventoryReadFirst} from './native-inventory-read';
+import {INVENTORY_RD_COUNT_DECISIONS,INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE,INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,INVENTORY_RD_COUNT_LINES,INVENTORY_RD_COUNT_SCOPED,nativeInventoryReadAll,nativeInventoryReadFirst} from './native-inventory-read';
 import {readLane17CountRows,LANE17_RD_COUNT_LOT_LINES} from './native-lane-17/client';
 
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -36,23 +36,27 @@ import {inventoryCountSources as owner1} from '@erpx/commerce-server/public/inve
 import {inventoryCountSources as owner2} from '@erpx/finance-server/public/inventory-counts-sources';
 import {requireCountPurchasedRead} from '@erpx/inventory-server/adapters/count-purchases';
 async function exposed<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
-async function countListScope(db:SqlDatabase,actor:WorkContext){
+type CountListScope={where:string;probe:string;list:string};
+async function countListScope(db:SqlDatabase,actor:WorkContext):Promise<CountListScope>{
  const mode=await commercePackageEnforcementMode();await countSourceAccess(db,actor);
  let current=true;try{await requireQueuedCommandAuthority(db,actor,'inventory.read');}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))current=false;else throw error;}
  const marked=`EXISTS(${allInitialPhysicalStockMarkedRowsSql(initialPhysicalStockMarkedRows,manufacturingInitialPhysicalStockMarkedRows,posInitialPhysicalStockMarkedRows,serviceInitialPhysicalStockMarkedRows)} initial_marker WHERE initial_marker.id=c.id)`;
  const predicate=countSourcePurchasePredicate('c.id','c.company_id','history','count_list_clock.now_ms');
- return `EXISTS(WITH ${clockCteSql('count_list_clock')} SELECT 1 FROM count_list_clock WHERE CASE WHEN ${marked} THEN ${current?'TRUE':'FALSE'} AND ${predicate} ELSE ${mode==='enforced'?predicate:'TRUE'} END)`;
+ const variants=current
+  ?mode==='enforced'?[INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT]:[INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT]
+  :mode==='enforced'?[INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE]:[INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE];
+ return {where:`EXISTS(WITH ${clockCteSql('count_list_clock')} SELECT 1 FROM count_list_clock WHERE CASE WHEN ${marked} THEN ${current?'TRUE':'FALSE'} AND ${predicate} ELSE ${mode==='enforced'?predicate:'TRUE'} END)`,probe:variants[0]!,list:variants[1]!};
 }
 async function requireCountListHistory(db:SqlDatabase,actor:WorkContext){
  const access=await countSourceAccess(db,actor);if(!access||access.history)return;
- const where=await countListScope(db,actor);
- const included=await db.prepare(`SELECT 1 FROM inventory_counts c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND ${where} LIMIT 1`).bind(actor.companyId,actor.branchId,actor.branchId).first();
+ const scope=await countListScope(db,actor);
+ const included=await nativeInventoryReadFirst<{exists:boolean}>(scope.probe,[actor.companyId,actor.branchId,actor.branchId],db);
  if(!included)await requireCountPurchasedRead(db,actor);
 }
 function repository(db:SqlDatabase,context?:WorkContext){
  return {
- async counts(companyId:string,branchId:string | null,branchId2:string | null){const purchase=context?await countListScope(db,context):"TRUE";return db.prepare(`${countSelectHeadSql}${countInitialPhysicalSourceMarkersSql(initialPhysicalStockCountSourceRows,manufacturingInitialPhysicalStockCountSourceRows,posInitialPhysicalStockCountSourceRows,serviceInitialPhysicalStockCountSourceRows)} FROM inventory_counts c ${inventorycommerceProjection.countWarehouse} WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND ${purchase} ORDER BY c.updated_at DESC LIMIT 250`).bind(companyId,branchId,branchId2).all<CountRow>();},
- async readPage(actor:WorkContext,query:{q?:string;status?:string;cursor?:string}){const purchase=await countListScope(db,actor);return readListPage<CountRow & {id:string;page_key:string}>(db,{
+ async counts(companyId:string,branchId:string | null,branchId2:string | null){const kind=context?(await countListScope(db,context)).list:INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS;return nativeInventoryReadAll<CountRow>(kind,[companyId,branchId,branchId2],db);},
+ async readPage(actor:WorkContext,query:{q?:string;status?:string;cursor?:string}){const purchase=(await countListScope(db,actor)).where;return readListPage<CountRow & {id:string;page_key:string}>(db,{
    sql:`${countSelectHeadSql}chart.base_currency currency,c.updated_at::text AS page_key,${countInitialPhysicalSourceMarkersSql(initialPhysicalStockCountSourceRows,manufacturingInitialPhysicalStockCountSourceRows,posInitialPhysicalStockCountSourceRows,serviceInitialPhysicalStockCountSourceRows)} FROM inventory_counts c
     ${inventorycommerceProjection.countWarehouse} ${inventorycommerceProjection.countSettings} ${inventoryfinanceProjection.countCurrency}
     WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?='' OR c.status=?)

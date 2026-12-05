@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 vi.mock('server-only',()=>({}));
 import {readScopedCount} from '../../../modules/inventory/server/src/adapters/inventory-counts';
-import {INVENTORY_RD_COUNT_SCOPED,INVENTORY_RD_COUNT_LINES,INVENTORY_RD_COUNT_DECISIONS} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
+import {INVENTORY_RD_COUNT_DECISIONS,INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE,INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,INVENTORY_RD_COUNT_LINES,INVENTORY_RD_COUNT_SCOPED,nativeInventoryReadAll,nativeInventoryReadFirst} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 const root=resolve(new URL('.',import.meta.url).pathname,'../../..');
 const actor={companyId:'company',branchId:'b1'} as never;
@@ -28,6 +28,15 @@ describe('native Inventory count repository reads',()=>{
     };
     return {db,bound};
   };
+  const stub=()=>{
+    const bodies:{kind:string;values:unknown[]}[]=[];
+    vi.stubGlobal('fetch',vi.fn(async (_url:URL,init:RequestInit)=>{
+      const body=JSON.parse(String(init.body)) as {kind:string;values:unknown[]};
+      bodies.push(body);
+      return new Response(JSON.stringify({data:{statements:[{sql:'SELECT 1',values:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
+    }));
+    return bodies;
+  };
 
   it('reads the scoped count through the owner kind and caller-unit binds',async()=>{
     const bodies:{kind:string;values:unknown[]}[]=[];
@@ -49,6 +58,33 @@ describe('native Inventory count repository reads',()=>{
     await expect(readScopedCount(db as never,actor,'count-1')).rejects.toMatchObject({status:503});
   });
 
+  it('plans every closed count-history list and probe variant with the three original binds',async()=>{
+    const lists=[INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE];
+    for(const kind of lists){
+      const bodies=stub(),{db,bound}=fakeDb([{id:'count-1'}]);
+      expect((await nativeInventoryReadAll(kind,['company','b1','b2'],db as never)).results).toEqual([{id:'count-1'}]);
+      expect(bodies.map(x=>x.kind)).toEqual([kind]);
+      expect(bodies.map(x=>x.values)).toEqual([['company','b1','b2']]);
+      expect(bound).toEqual([['company','b1','b2']]);
+    }
+    const probes=[INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE];
+    for(const kind of probes){
+      const bodies=stub(),{db,bound}=fakeDb([{exists:true}]);
+      expect(await nativeInventoryReadFirst(kind,['company','b1','b2'],db as never)).toEqual({exists:true});
+      expect(bodies.map(x=>x.kind)).toEqual([kind]);
+      expect(bodies.map(x=>x.values)).toEqual([['company','b1','b2']]);
+      expect(bound).toEqual([['company','b1','b2']]);
+    }
+  });
+
+  it('plans the closed count-record destination array with one JSON bind',async()=>{
+    const bodies=stub(),{db,bound}=fakeDb([{id:'count-1',kind:'pos'}]);
+    expect((await nativeInventoryReadAll(INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,['company','["count-1"]','b1','b2'],db as never)).results).toEqual([{id:'count-1',kind:'pos'}]);
+    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_COUNT_INITIAL_DESTINATIONS]);
+    expect(bodies.map(x=>x.values)).toEqual([['company','["count-1"]','b1','b2']]);
+    expect(bound).toEqual([['company','["count-1"]','b1','b2']]);
+  });
+
   it('deleted the replaced count-line and decision SQL and kept the dynamic list read',()=>{
     const source=readFileSync(`${root}/modules/inventory/server/src/adapters/inventory-counts.ts`,'utf8');
     expect(source).not.toContain('decisionActorRowsSql');
@@ -56,8 +92,12 @@ describe('native Inventory count repository reads',()=>{
     expect(source).toContain('INVENTORY_RD_COUNT_SCOPED');
     expect(source).toContain('INVENTORY_RD_COUNT_LINES');
     expect(source).toContain('INVENTORY_RD_COUNT_DECISIONS');
-    expect(source).toContain('countListScope');
+    expect(source).toContain('INVENTORY_RD_COUNT_HISTORY_LIST_');
+    expect(source).toContain('INVENTORY_RD_COUNT_HISTORY_PROBE_');
+    expect(source).not.toContain('FROM inventory_counts c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND ${where}');
+    const destinations=readFileSync(`${root}/modules/inventory/server/src/adapters/count-record-purchases.ts`,'utf8');
+    expect(destinations).toContain('INVENTORY_RD_COUNT_INITIAL_DESTINATIONS');
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
-    for(const kind of [INVENTORY_RD_COUNT_SCOPED,INVENTORY_RD_COUNT_LINES,INVENTORY_RD_COUNT_DECISIONS]) expect(rust).toContain(kind);
+    for(const kind of [INVENTORY_RD_COUNT_SCOPED,INVENTORY_RD_COUNT_LINES,INVENTORY_RD_COUNT_DECISIONS,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,INVENTORY_RD_COUNT_INITIAL_DESTINATIONS]) expect(rust).toContain(kind);
   });
 });

@@ -13,6 +13,9 @@ import {
   INVENTORY_RD_TRANSIT_DISPATCH_LINES,
   INVENTORY_RD_TRANSIT_DETAIL_LOTS,
   INVENTORY_RD_SELECTABLE_TRANSIT_LOTS,
+  INVENTORY_RD_TRANSIT_LINES,
+  INVENTORY_RD_TRANSIT_LIST,
+  INVENTORY_RD_TRANSIT_SCOPED,
 } from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src/adapters');
@@ -77,6 +80,9 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     [INVENTORY_RD_TRANSIT_DISPATCH_LINES, ['transit1'], false],
     [INVENTORY_RD_TRANSIT_DETAIL_LOTS, ['transit1'], false],
     [INVENTORY_RD_SELECTABLE_TRANSIT_LOTS, ['line1'], false],
+    [INVENTORY_RD_TRANSIT_SCOPED, ['transit1', 'company', 'b1', 'b2', 'b3'], true],
+    [INVENTORY_RD_TRANSIT_LIST, ['company', 'b1', 'b2', 'b3'], false],
+    [INVENTORY_RD_TRANSIT_LINES, ['transit1'], false],
   ] as const;
 
   it('routes each retired fixed read through its native kind with caller-unit binds and shape', async () => {
@@ -115,6 +121,12 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     expect(transit).not.toContain('INVENTORY_RD_TRANSIT_DISPATCH_LINES');
     expect(transit).toContain('INVENTORY_RD_TRANSIT_DETAIL_LOTS');
     expect(transit).not.toContain('INVENTORY_RD_SELECTABLE_TRANSIT_LOTS');
+    for (const kind of [INVENTORY_RD_TRANSIT_SCOPED, INVENTORY_RD_TRANSIT_LIST, INVENTORY_RD_TRANSIT_LINES]) {
+      expect(transit).toContain(kind.toUpperCase());
+      expect(src('native_command_sql.rs')).toContain(kind);
+    }
+    expect(transit).not.toContain('FROM inventory_transit_lines l ${inventorycommerceProjection.lineProduct}');
+    expect(transit).not.toContain('FROM inventory_transit d JOIN inventory_transfers t ON');
     // Bridge emits no SQL of its own.
     const bridge = src('native-inventory-read.ts');
     for (const lit of Object.values(RETIRED)) expect(bridge).not.toContain(lit);
@@ -158,7 +170,7 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(220);
+    expect(total).toBe(202);
     expect(total).toBeLessThan(299);
   });
 });

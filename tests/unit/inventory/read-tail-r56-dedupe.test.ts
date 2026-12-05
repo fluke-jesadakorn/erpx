@@ -73,7 +73,7 @@ describe('Inventory read-tail r56 lot-allocation head retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(220);
+    expect(total).toBe(202);
     expect(total).toBeLessThan(296);
   });
 });

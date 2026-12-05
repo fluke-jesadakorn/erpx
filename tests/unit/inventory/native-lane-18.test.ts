@@ -15,9 +15,10 @@ const SQL_ORACLE = 'fbb602ffe25f6c0aafacba7fb88c8eb90dad2885f3aec75ccd7f43d6b759
 const RESULT_ORACLE = '77aaeea853b67153f2d4040897a2d3e47a21f8c48e2a63658ac90a1b90c77437';
 // 276 -> 274 after the native transfer list/detail cutovers retired the two
 // SELECT authorities in inventory-transfers.ts; 229 -> 220 after the native
-// row-lock, authority-guard and attachment-proof batch retired eight more and
-// the manufacturing attachment image read retired one more.
-const OWNER_SELECT_PIN = 220;
+// row-lock, authority-guard and attachment-proof batch retired eight more, the
+// manufacturing attachment image read retired one more, and the closed count/
+// transit/quality/landed reads retired eighteen more.
+const OWNER_SELECT_PIN = 202;
 const envKey = 'ERPX_NATIVE_INVENTORY_LANE18_READ_CONFIG';
 const original = process.env[envKey];
 
