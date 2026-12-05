@@ -150,7 +150,7 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     }
   });
 
-  test('retirement:ts-statements is 171, strictly below the r42 BEFORE=248 (248->246->242)', () => {
+  test('retirement:ts-statements is 57, strictly below the r42 BEFORE=248 (248->246->242)', () => {
     let literal = 0, total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -170,10 +170,11 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     // r44 lowers 246->242 (three more shared heads folded).
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
     // Native lanes 21+22 retire inlined statements from the owner tree; lane 21
-    // wave 2 also retires the two finance-tax-signature reads. Pins equal the
-    // current worktree count: 221->211 (spaced) and 222->212 (bare).
-    expect(literal).toBe(171);
-    expect(total).toBe(172);
+    // wave 2 also retires the two finance-tax-signature reads. The native Files
+    // cutover retired the remaining inline TS statements; pins equal the current
+    // worktree count: 57 (spaced) and 57 (bare).
+    expect(literal).toBe(57);
+    expect(total).toBe(57);
     expect(literal).toBeLessThan(248);
     expect(total).toBeLessThan(249);
   });

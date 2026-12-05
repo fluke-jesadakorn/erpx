@@ -123,7 +123,7 @@ describe('Collaboration read-tail r52 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical guard heads -> one renderer: 331 -> 330.
     // r53 folded the comment-aggregate head family: 330 -> 329.
-    expect(total).toBe(182);
+    expect(total).toBe(123);
     expect(total).toBeLessThan(331);
   });
 });

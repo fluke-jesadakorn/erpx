@@ -79,7 +79,7 @@ describe('Organization read-tail r45 parameterized head', () => {
     };
     walk(srcRoot);
     // r45 collapses two organization child-existence reads into one shared source (-1).
-    expect(space).toBe(119);
+    expect(space).toBe(116);
     expect(space).toBeLessThan(241);
   });
 });

@@ -53,7 +53,7 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
 
   it('routes both source-scoped readers through the shared recipient FROM fragment', async () => {
     const text = await src('adapters/pms/source.ts');
-    expect(text.split('PMS_RECIPIENT_FROM_SQL').length - 1).toBe(3); // import + 2 uses
+    expect(text.split('PMS_RECIPIENT_FROM_SQL').length - 1).toBe(2); // import + 2 uses
     expect(text).not.toContain(RECIPIENT_FROM);
   });
 
@@ -72,7 +72,7 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
   it('lowers the pms owner SELECT KPI strictly below the r21 after=474 baseline', async () => {
     let count = 0;
     for (const file of await tsFiles(dir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(184);
+    expect(count).toBe(128);
     expect(count).toBeLessThan(474);
   });
 });

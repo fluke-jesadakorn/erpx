@@ -91,8 +91,8 @@ describe('pms read-tail r38 projection-head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(184);
-    expect(bare).toBe(185);
+    expect(spaced).toBe(128);
+    expect(bare).toBe(129);
     expect(spaced).toBeLessThan(323);
   });
 });

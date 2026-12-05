@@ -144,7 +144,7 @@ describe('Files read-tail r54 publication-id head fold', () => {
 });
 
 describe('Files read-tail r54 KPI pins', () => {
-  test('retirement:ts-statements is 171, strictly below the r53 BEFORE=222 (222->221)', () => {
+  test('retirement:ts-statements is 57, strictly below the r53 BEFORE=222 (222->221)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -152,8 +152,8 @@ describe('Files read-tail r54 KPI pins', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // Two inline heads -> one alias-free owner-local renderer (-1).
-    expect(literal).toBe(171);
-    expect(total).toBe(172);
+    expect(literal).toBe(57);
+    expect(total).toBe(57);
     expect(literal).toBeLessThan(222);
     expect(total).toBeLessThan(223);
   });

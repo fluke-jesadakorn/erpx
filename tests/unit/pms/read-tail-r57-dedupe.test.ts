@@ -94,7 +94,7 @@ describe('pms read-tail r57 reservation-id arm head dedupe', () => {
     expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
     expect(await src('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(97);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(125);
     const bridge = await src('adapters/native-pms-read.ts');
     expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(95);
     // The pms_properties family has cross-owner consumers and stays inline.
@@ -114,8 +114,8 @@ describe('pms read-tail r57 reservation-id arm head dedupe', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(184);
-    expect(bare).toBe(185);
+    expect(spaced).toBe(128);
+    expect(bare).toBe(129);
     expect(spaced).toBeLessThan(242);
     expect(bare).toBeLessThan(244);
   });

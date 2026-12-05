@@ -76,7 +76,7 @@ describe('Files owner projections are native-owned', () => {
     expect(src('adapters/finance-owned-snapshot-sources.ts')).toContain('from "./owner-projection-dedupe-sql"');
   });
 
-  test('retirement:ts-statements is 171, strictly below the owner-projection BEFORE=210 baseline', () => {
+  test('retirement:ts-statements is 57, strictly below the owner-projection BEFORE=210 baseline', () => {
     let literal = 0, total = 0, broad = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -84,9 +84,9 @@ describe('Files owner projections are native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(171);
-    expect(total).toBe(172);
-    expect(broad).toBe(190);
+    expect(literal).toBe(57);
+    expect(total).toBe(57);
+    expect(broad).toBe(65);
     expect(literal).toBeLessThan(210);
     expect(total).toBeLessThan(211);
   });

@@ -37,7 +37,7 @@ const all = <T>(kind: string, values: unknown[], db: SqlDatabase) => nativePeopl
 const rows = <T>(result: { results: T[] }) => ({ results: result.results });
 const first = <T>(result: { results: T[] }) => result.results[0] ?? null;
 
-export function organizationAuthoritySeatOverview<T>(db: SqlDatabase, companyId: string) {
+export function organizationAuthoritySeatOverview<T = Record<string, unknown>>(db: SqlDatabase, companyId: string) {
   return all<T>(PEOPLE_PAYROLL_RD_ORG_AUTHORITY_SEAT_OVERVIEW, [companyId], db).then(rows);
 }
 export function organizationFlowPublisherGuard(key: string, companyId: string, kind: string, scopeId: string, userId: string) {

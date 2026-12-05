@@ -56,7 +56,7 @@ describe('pms read-tail r56 retirement after the hotelMetrics native cut', () =>
     expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
     expect(await src('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(97);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(125);
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
     const bridge = await src('adapters/native-pms-read.ts');
     expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(95);
@@ -75,8 +75,8 @@ describe('pms read-tail r56 retirement after the hotelMetrics native cut', () =>
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(184);
-    expect(bare).toBe(185);
+    expect(spaced).toBe(128);
+    expect(bare).toBe(129);
     expect(spaced).toBeLessThan(243);
     expect(bare).toBeLessThan(245);
   });

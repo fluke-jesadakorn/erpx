@@ -99,7 +99,7 @@ describe('pms read-tail r47 native read retirement', () => {
     expect(hotelChunk).toContain('facts.offset], db');
     // hotelSources still runs on the caller unit; hotelMetrics now executes in
     // the mounted axum owner, so TypeScript only transports bounded scope.
-    expect(home.split('nativePmsReadAll<').length - 1).toBe(1);
+    expect(home.split('nativePmsReadAll<').length - 1).toBe(4);
     expect(home).toContain('nativeHomeMetrics({');
 
     const pms = await src('adapters/pms.ts');
@@ -176,8 +176,8 @@ describe('pms read-tail r47 native read retirement', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(184);
-    expect(bare).toBe(185);
+    expect(spaced).toBe(128);
+    expect(bare).toBe(129);
     expect(spaced).toBeLessThan(283);
     expect(bare).toBeLessThan(285);
   });

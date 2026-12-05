@@ -10,7 +10,7 @@ credits(journal_id:string,value:string){return nativeFinanceReadAll<{account_id:
 bankTransaction(bankTransactionId:string,companyId:string){return nativeFinanceReadFirst<{
     id:string;version:number;transaction_date:string;external_id:string;amount_minor:number;currency:string;match_status:string;bank_account:string;
   }>(FINANCE_RD_PAYROLL_REMITTANCE_BANK_TRANSACTION, [bankTransactionId,companyId], database);},
-bankAccount(bankAccountId:string,companyId:string,chart_id:string,currency:string){return nativeFinanceReadFirst(FINANCE_RD_PAYROLL_REMITTANCE_BANK_ACCOUNT, [bankAccountId,companyId,chart_id,currency], database);},
+bankAccount(bankAccountId:string,companyId:string,chart_id:string,currency:string){return nativeFinanceReadFirst<Record<string, unknown>>(FINANCE_RD_PAYROLL_REMITTANCE_BANK_ACCOUNT, [bankAccountId,companyId,chart_id,currency], database);},
 periods(companyId:string,transaction_date:string,transaction_date2:string){return database.prepare(OPEN_PERIOD_IDS_SQL).bind(companyId,transaction_date,transaction_date2).all<{id:string}>();},
 guard9(key:string,value:"liability-balance",journal_id:string,value2:string,amountMinor:number,runId:string,kind:"withholding_tax" | "social_security"){return assertion(database,key,value,`(SELECT COALESCE(SUM(credit_minor-debit_minor),0) FROM finance_journal_lines WHERE journal_id=? AND description=?)
       >= ? + (SELECT COALESCE(SUM(amount_minor),0) ${peoplepayrollSnapshotSources().payroll_remittance_sources_hr_payroll_statutory_remittances_from} WHERE run_id=? AND kind=?)`,
