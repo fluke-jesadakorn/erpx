@@ -1,5 +1,6 @@
 import "server-only";
 import {posFinanceRecordPaymentHeadSql} from "./read-tail-r45-finance-record-payment-head-sql";
+import {nativePosLock,POS_LOCK_FINANCE_RECORD_SOURCES} from "./native-pos-lock";
 /** Closed retained identities, declared by POS. Source labels in Finance input
  * are not evidence that a journal/invoice belongs to a POS transaction. */
 export const posFinanceRecordSources = {
@@ -9,7 +10,7 @@ export const posFinanceRecordSources = {
 } as const;
 
 /** Query-free source leases for retained Finance document identities. */
-export function posFinanceRecordSourceReadLocks(database:import("@erpx/platform-runtime-server/public/runtime/types").SqlDatabase){return database.prepare('LOCK TABLE pos_sales,pos_postings,pos_settlements,pos_payments IN SHARE ROW EXCLUSIVE MODE');}
+export function posFinanceRecordSourceReadLocks(database:import("@erpx/platform-runtime-server/public/runtime/types").SqlDatabase){return nativePosLock(POS_LOCK_FINANCE_RECORD_SOURCES,database);}
 
 /** Opaque native relationship headers, separate from the existing identity
  * declarations. Finance compares them only inside its leased read unit. */

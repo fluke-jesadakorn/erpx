@@ -80,7 +80,9 @@ describe('POS read-tail r43 scope head dedupe', () => {
     expect(binds(renderedStartup)).toBe(6);
     expect(metric).toContain('.bind(actor.assignmentId, actor.userId, actor.role, actor.companyId, actor.branchId, actor.departmentId)');
     expect(startup).toContain('.bind(scope.companyId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,...permissionArgs)');
-    expect(read('startup-sources.ts')).toContain('LOCK TABLE pos_settings,pos_registers,pos_catalog,pos_register_catalog,pos_sales,pos_shifts,pos_payments,pos_refunds,pos_postings IN SHARE MODE');
+    expect(read('startup-sources.ts')).toContain('nativePosLockContract(POS_LOCK_STARTUP_SOURCES,database)');
+    expect(read('startup-sources.ts')).not.toContain('LOCK TABLE');
+    expect(read('pos-lock-plans.json')).toContain('"pos_lock_startup_sources": "LOCK TABLE pos_settings,pos_registers,pos_catalog,pos_register_catalog,pos_sales,pos_shifts,pos_payments,pos_refunds,pos_postings IN SHARE MODE"');
   });
 
   test('protected r35-r42 renderers, registries, advisory locks, PMS fragments, settlement mirrors and lock tails stay untouched', () => {
@@ -103,7 +105,7 @@ describe('POS read-tail r43 scope head dedupe', () => {
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
     expect(read('pos-stripe.ts')).not.toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 217)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 222)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });

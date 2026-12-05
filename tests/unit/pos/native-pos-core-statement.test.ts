@@ -56,6 +56,19 @@ import { pmsBookingChangeFacts } from '../../../modules/pos/server/src/adapters/
 import { pmsBookingPosFacts } from '../../../modules/pos/server/src/adapters/pms-booking-facts';
 import { pmsCounterPaymentFacts } from '../../../modules/pos/server/src/adapters/pms-counter-payment-facts';
 import { stripeEntrypointFacts } from '../../../modules/pos/server/src/adapters/stripe-entrypoint-facts';
+import {
+  POS_LOCK_ATTACHMENT_READ_SOURCES,
+  POS_LOCK_COMMERCE_ATTACHMENT_SOURCES,
+  POS_LOCK_FINANCE_RECORD_SOURCES,
+  POS_LOCK_INITIAL_PHYSICAL_STOCK_ACCOUNTING,
+  POS_LOCK_STARTUP_SOURCES,
+  nativePosLock,
+} from '../../../modules/pos/server/src/adapters/native-pos-lock';
+import { posAttachmentReadSourceLocks } from '../../../modules/pos/server/src/adapters/attachment-read-sources';
+import { commerceAttachmentPosSourceLocks } from '../../../modules/pos/server/src/adapters/commerce-attachment-sources';
+import { posFinanceRecordSourceReadLocks } from '../../../modules/pos/server/src/adapters/finance-record-sources';
+import { posInitialPhysicalStockAccountingLocks } from '../../../modules/pos/server/src/adapters/initial-physical-stock-sources';
+import { posStartupSourceReadLocks } from '../../../modules/pos/server/src/adapters/startup-sources';
 import { posOwnerConfig, startNativeTransport, wireRequests, type NativeTransport } from '../../support/native-transport/server';
 
 const previous = process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
@@ -149,7 +162,8 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const source = readFileSync(new URL('../../../modules/pos/server/src/adapters/commerce-attachment-sources.ts', import.meta.url), 'utf8');
     expect(source).not.toContain("jsonb_build_object('catalog'");
     expect(source).toContain('nativePosCommerceAttachmentImageStatement<{image:string}>');
-    expect(source).toContain('LOCK TABLE pos_catalog,pos_register_catalog,pos_registers IN SHARE ROW EXCLUSIVE MODE');
+    expect(source).toContain('nativePosLock(POS_LOCK_COMMERCE_ATTACHMENT_SOURCES,database)');
+    expect(source).not.toContain('LOCK TABLE');
   });
 
   it('fails closed when the native owner service is unconfigured', async () => {
@@ -1577,7 +1591,8 @@ describe('native POS read-tail r34 attachment, image, startup and record stateme
     const startup = adapter('startup-sources.ts');
     expect(startup).not.toMatch(/\bSELECT\b/);
     expect(startup).toContain('nativePosStartupSourceStateStatement');
-    expect(startup).toContain('LOCK TABLE pos_settings,pos_registers,pos_catalog,pos_register_catalog,pos_sales,pos_shifts,pos_payments,pos_refunds,pos_postings IN SHARE MODE');
+    expect(startup).toContain('nativePosLockContract(POS_LOCK_STARTUP_SOURCES,database)');
+    expect(startup).not.toContain('LOCK TABLE');
     const pkg = adapter('package-obligations.ts');
     expect(pkg).not.toContain('LOCK TABLE');
     expect(pkg).toContain('nativePosPackageObligationLock');
@@ -1594,10 +1609,89 @@ describe('native POS read-tail r34 attachment, image, startup and record stateme
     for (const item of [...ownerCases, ...guardCases, ...stepCases])
       expect(registry).toContain(`"${item.sql}"`);
     expect(registry).toContain('pub const KINDS: &[&str] = &[');
-    expect(owner).toContain('assert_eq!(KINDS.len(), 217)');
+    expect(owner).toContain('assert_eq!(KINDS.len(), 222)');
     expect(owner).toContain('assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 14)');
     expect(owner).toContain('crate::adapters::read_tail_r34_reads::supported(kind)');
     expect(registry).toContain('LOCK TABLE pos_sales,pos_registers');
     expect(registry).toContain('FOR SHARE');
+  });
+});
+describe('native POS synchronous lock plans (r34 fixed leases)', () => {
+  type Seen = { sql?: string; values?: unknown[] };
+  const lockDb = (seen: Seen) => ({
+    prepare: (sql: string) => ({
+      bind: (...values: unknown[]) => {
+        seen.sql = sql;
+        seen.values = values;
+        return {
+          first: async () => null,
+          all: async () => ({ results: [], success: true, meta: { changes: 0, duration: 0 } }),
+          run: async () => ({ results: [], success: true, meta: { changes: 0, duration: 0 } }),
+        };
+      },
+    }),
+  });
+  const cases = [
+    { kind: POS_LOCK_ATTACHMENT_READ_SOURCES, sql: 'LOCK TABLE pos_sales,pos_refunds,pos_shifts IN SHARE ROW EXCLUSIVE MODE' },
+    { kind: POS_LOCK_COMMERCE_ATTACHMENT_SOURCES, sql: 'LOCK TABLE pos_catalog,pos_register_catalog,pos_registers IN SHARE ROW EXCLUSIVE MODE' },
+    { kind: POS_LOCK_FINANCE_RECORD_SOURCES, sql: 'LOCK TABLE pos_sales,pos_postings,pos_settlements,pos_payments IN SHARE ROW EXCLUSIVE MODE' },
+    { kind: POS_LOCK_INITIAL_PHYSICAL_STOCK_ACCOUNTING, sql: 'LOCK TABLE pos_settings,pos_registers,pos_receipts,pos_audit IN SHARE MODE' },
+    { kind: POS_LOCK_STARTUP_SOURCES, sql: 'LOCK TABLE pos_settings,pos_registers,pos_catalog,pos_register_catalog,pos_sales,pos_shifts,pos_payments,pos_refunds,pos_postings IN SHARE MODE' },
+  ] as const;
+
+  it.each(cases)('prepares $kind synchronously on the caller unit', ({ kind, sql }) => {
+    const seen: Seen = {};
+    const statement = nativePosLock(kind, lockDb(seen) as never) as { __nativeWrite?: boolean };
+    expect(statement.__nativeWrite).toBeUndefined();
+    expect(seen.sql).toBe(sql);
+    expect(seen.values).toEqual([]);
+    expect(server.requests).toHaveLength(0);
+  });
+
+  it('keeps the five rewired helper shapes and exact lease bytes', () => {
+    const helpers = [
+      { run: (db: never) => posAttachmentReadSourceLocks(db), kind: POS_LOCK_ATTACHMENT_READ_SOURCES, array: false },
+      { run: (db: never) => commerceAttachmentPosSourceLocks(db), kind: POS_LOCK_COMMERCE_ATTACHMENT_SOURCES, array: false },
+      { run: (db: never) => posFinanceRecordSourceReadLocks(db), kind: POS_LOCK_FINANCE_RECORD_SOURCES, array: false },
+      { run: (db: never) => posInitialPhysicalStockAccountingLocks(db), kind: POS_LOCK_INITIAL_PHYSICAL_STOCK_ACCOUNTING, array: true },
+      { run: (db: never) => posStartupSourceReadLocks(db), kind: POS_LOCK_STARTUP_SOURCES, array: true },
+    ] as const;
+    for (const helper of helpers) {
+      const seen: Seen = {};
+      const value = helper.run(lockDb(seen) as never) as unknown;
+      const statements = helper.array ? value as unknown[] : [value];
+      expect(statements).toHaveLength(1);
+      expect(seen.sql).toBe(cases.find(item => item.kind === helper.kind)!.sql);
+      expect(seen.values).toEqual([]);
+    }
+  });
+
+  it('fails closed for unknown kinds, caller SQL and mismatched binds', () => {
+    const db = lockDb({}) as never;
+    const rejects = (run: () => unknown) => {
+      try { run(); } catch (error) {
+        expect(error).toMatchObject({ status: 503, code: 'POS_LOCK_PLAN_UNAVAILABLE' });
+        return;
+      }
+      throw new Error('lock plan must fail closed');
+    };
+    rejects(() => nativePosLock('SELECT 1', db));
+    rejects(() => nativePosLock('pos_lock_unknown', db));
+    rejects(() => nativePosLock(POS_LOCK_ATTACHMENT_READ_SOURCES, db, ['extra']));
+  });
+
+  it('keeps all five retired LOCK TABLE literals out of the TypeScript adapters', async () => {
+    const { readFileSync } = await import('node:fs');
+    const adapter = (name: string) => readFileSync(new URL(`../../../modules/pos/server/src/adapters/${name}`, import.meta.url), 'utf8');
+    for (const name of ['attachment-read-sources.ts', 'commerce-attachment-sources.ts', 'finance-record-sources.ts', 'initial-physical-stock-sources.ts', 'startup-sources.ts']) {
+      const source = adapter(name);
+      expect(source).not.toContain('LOCK TABLE');
+      expect(source).toMatch(/nativePosLock(Contract)?\(/);
+    }
+    const plans = JSON.parse(adapter('pos-lock-plans.json')) as Record<string, string>;
+    expect(Object.keys(plans).sort()).toEqual(cases.map(item => item.kind).sort());
+    for (const item of cases) expect(plans[item.kind]).toBe(item.sql);
+    expect(adapter('native_pos_lock_sql.rs')).toContain('include_str!("pos-lock-plans.json")');
+    expect(adapter('native_pos_lock_sql.rs')).toContain('assert_eq!(plans.len(), 5)');
   });
 });

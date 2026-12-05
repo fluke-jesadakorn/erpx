@@ -1,5 +1,6 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
+import {nativePosLockContract,POS_LOCK_INITIAL_PHYSICAL_STOCK_ACCOUNTING} from './native-pos-lock';
 /** Original native POS settings, register and command evidence only. Receipt
  * result equality is joined with its actual operation/actor audit; a receipt
  * result alone does not identify an accounting operation. */
@@ -14,4 +15,4 @@ export const posInitialPhysicalStockAccountingRows=`SELECT settings.company_id,r
  JOIN pos_audit approval_audit ON approval_audit.company_id=settings.company_id AND approval_audit.record_id=settings.company_id AND approval_audit.operation='accounting.approve' AND approval_audit.branch_id IS NULL AND approval_audit.actor_id=settings.accounting_approved_by AND approval_audit.actor_id<>bootstrap_audit.actor_id
  JOIN pos_receipts approval ON approval.company_id=settings.company_id AND approval.result_json::jsonb=approval_audit.details_json::jsonb->'result' AND approval.result_json::jsonb->>'id'=settings.company_id AND approval.result_json::jsonb->>'state'='approved'
  WHERE settings.accounting_prepared_by IS NOT NULL AND settings.accounting_approved_by IS NOT NULL`;
-export function posInitialPhysicalStockAccountingLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE pos_settings,pos_registers,pos_receipts,pos_audit IN SHARE MODE')];}
+export function posInitialPhysicalStockAccountingLocks(database:SqlDatabase){return nativePosLockContract(POS_LOCK_INITIAL_PHYSICAL_STOCK_ACCOUNTING,database);}

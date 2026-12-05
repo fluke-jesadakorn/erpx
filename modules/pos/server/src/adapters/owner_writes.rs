@@ -485,6 +485,14 @@ pub const KINDS: &[&str] = &[
     crate::adapters::read_tail_r34_reads::PRODUCT_IMAGE_LOCK,
     crate::adapters::read_tail_r34_reads::STARTUP_SOURCE_STATE,
     crate::adapters::read_tail_r34_reads::RECORD_SOURCE_SALE_LOCK,
+    // POS synchronous lock plans: fixed caller-unit leases consumed by the
+    // TypeScript JSON bridge that must keep its synchronous statement/batch
+    // shape. The same owner JSON is bound by `native_pos_lock_sql`.
+    crate::adapters::native_pos_lock_sql::ATTACHMENT_READ_SOURCES,
+    crate::adapters::native_pos_lock_sql::COMMERCE_ATTACHMENT_SOURCES,
+    crate::adapters::native_pos_lock_sql::FINANCE_RECORD_SOURCES,
+    crate::adapters::native_pos_lock_sql::INITIAL_PHYSICAL_STOCK_ACCOUNTING,
+    crate::adapters::native_pos_lock_sql::STARTUP_SOURCES,
     // POS addon/package obligation read kinds: closed, SELECT-only owner
     // statements that the TypeScript obligation bridge requests on the
     // caller's unit.
@@ -668,6 +676,10 @@ fn sql(kind: &str) -> Option<&'static str> {
         // source row lease.
         kind if crate::adapters::read_tail_r34_reads::supported(kind) =>
             return crate::adapters::read_tail_r34_reads::sql(kind),
+        // Synchronous lock plans: fixed caller-unit leases shared byte-for-byte
+        // with the TypeScript JSON bridge.
+        kind if crate::adapters::native_pos_lock_sql::supported(kind) =>
+            return crate::adapters::native_pos_lock_sql::lock_plan(kind),
         // Addon/package obligation reads: authoritative owner SQL lives in the
         // dedicated module shared with the integration parity oracle.
         kind if crate::adapters::obligation_reads::supported(kind) =>
@@ -720,7 +732,7 @@ mod tests {
     use super::*;
     #[test]
     fn every_kind_is_allow_listed_with_parameterized_owner_sql() {
-        assert_eq!(KINDS.len(), 217);
+        assert_eq!(KINDS.len(), 222);
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
@@ -1232,6 +1244,19 @@ mod tests {
             assert!(sql(kind).is_some(), "r34 kind must carry SQL: {kind}");
         }
         assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 14);
+    }
+
+    /// The five synchronous POS lock plans are mounted through the same owner
+    /// allow-list and keep their exact fixed table leases.
+    #[test]
+    fn pos_synchronous_lock_kinds_are_mounted() {
+        for kind in crate::adapters::native_pos_lock_sql::lock_plans().keys() {
+            assert!(supported(kind), "pos lock kind must be mounted: {kind}");
+            let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            assert!(stmt.starts_with("LOCK TABLE "), "pos lock kind must be a lease: {kind}");
+            assert_eq!(stmt.matches('?').count(), 0, "pos lock kind is bind-free: {kind}");
+        }
+        assert_eq!(crate::adapters::native_pos_lock_sql::lock_plans().len(), 5);
     }
 
     /// The retired day-report list reads are SELECT-only, lock-free owner

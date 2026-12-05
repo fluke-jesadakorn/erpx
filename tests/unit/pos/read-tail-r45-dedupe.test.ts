@@ -88,8 +88,10 @@ describe('POS read-tail r45 finance payment identity head dedupe', () => {
     expect(image.endsWith('finance_payment_id IS NOT NULL')).toBe(true);
     expect(source).not.toContain('to_jsonb');
     expect(image).toContain('to_jsonb(source) source_image');
-    // The source lease lock and the adjacent settlement mirrors stay inline.
-    expect(sources).toContain("prepare('LOCK TABLE pos_sales,pos_postings,pos_settlements,pos_payments IN SHARE ROW EXCLUSIVE MODE')");
+    // The source lease is a synchronous native lock plan; settlement mirrors stay inline.
+    expect(sources).toContain('nativePosLock(POS_LOCK_FINANCE_RECORD_SOURCES,database)');
+    expect(sources).not.toContain("prepare('LOCK TABLE pos_sales,pos_postings");
+    expect(read('pos-lock-plans.json')).toContain('"pos_lock_finance_record_sources": "LOCK TABLE pos_sales,pos_postings,pos_settlements,pos_payments IN SHARE ROW EXCLUSIVE MODE"');
     expect(sources).toContain('invoice: "SELECT company_id,invoice_id id FROM pos_sales WHERE invoice_id IS NOT NULL"');
     expect(sources).toContain('journal: "SELECT company_id,journal_id id FROM pos_postings WHERE journal_id IS NOT NULL UNION SELECT company_id,journal_id FROM pos_settlements WHERE journal_id IS NOT NULL"');
     expect(sources).toContain('journal:"SELECT company_id,journal_id id,to_jsonb(source) source_image FROM pos_postings source UNION ALL SELECT company_id,journal_id,to_jsonb(source) FROM pos_settlements source WHERE journal_id IS NOT NULL"');
@@ -118,7 +120,7 @@ describe('POS read-tail r45 finance payment identity head dedupe', () => {
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
     expect(read('pos-stripe.ts')).not.toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 217)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 222)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
