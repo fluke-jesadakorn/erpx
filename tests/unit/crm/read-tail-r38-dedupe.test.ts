@@ -64,12 +64,12 @@ describe('crm read-tail r38 byte-identical head composition', () => {
 
     const p = src('purchases.ts');
     expect(p.match(/crmSalesOpportunitySql\(/g)).toHaveLength(3);
-    expect(p.match(/crmOwnedSourceRowSql\(/g)).toHaveLength(1);
-    expect(p.match(/crmCurrentScopeAllowedSql\(/g)).toHaveLength(1);
-    expect(p).toContain("crmAssignmentAllowedSql=(alias:string,permission:string)=>crmCurrentScopeAllowedSql(assignmentReadSql(alias,permission),actorScopeSql,alias);");
-    expect(p).toContain("crmSourceExistsSql=(source:string,alias:string,tail='')=>crmOwnedSourceRowSql('1',source,alias,tail);");
+    expect(p.match(/crmOwnedSourceRowSql\(/g) ?? []).toHaveLength(0);
+    expect(p.match(/crmCurrentScopeAllowedSql\(/g) ?? []).toHaveLength(0);
+    expect(p).toContain('scopeReadKind(currentScopeReads,permission)');
+    expect(p).toContain('scopeReadKind(referenceReads,permission)');
     expect(p).not.toContain("crmMarketingCandidateRows=crmOwnedSourceRowSql('*',crmMarketingCandidateSources,'candidate');");
-    expect(p).toContain('CRM_RD_MARKETING_CANDIDATE');
+    expect(p).toContain('CRM_RD_MARKETING_CANDIDATE_EXISTS');
     expect(p).toContain("crmLeadActivityExists=crmSalesOpportunitySql('1','crm_lead_activities c JOIN crm_leads l ON l.id=c.lead_id AND l.company_id=c.company_id','c.id=');");
     expect(p).toContain("crmOpportunityExistsSql=crmSalesOpportunitySql('1',`(${crmPurchaseOpportunityRows}) opportunity`,'');");
     expect(p).toContain("crmOpportunityLeadSql=crmSalesOpportunitySql('1','crm_opportunities opportunity','opportunity.lead_id=');");
@@ -84,10 +84,10 @@ describe('crm read-tail r38 byte-identical head composition', () => {
 
   test('keeps bind order and every caller tail unchanged', () => {
     const p = src('purchases.ts');
-    expect(p).toContain("crmAssignmentAllowedSql('crm_scope',permission)).bind(actor.assignmentId,actor.userId,actor.role,scope.company_id,scope.branch_id,scope.department_id)");
-    expect(p).toContain("crmAssignmentAllowedSql('crm_reference',permission)).bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId)");
+    expect(p).toContain('scopeReadKind(currentScopeReads,permission),[actor.assignmentId,actor.userId,actor.role,scope.company_id,scope.branch_id,scope.department_id],database)');
+    expect(p).toContain('scopeReadKind(referenceReads,permission),[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],database)');
     expect(p).toContain('nativeCrmReadFirst(CRM_RD_MARKETING_CAMPAIGN_EXISTS,[input.campaignId,actor.companyId],database)');
-    expect(p).toContain("crmSourceExistsSql(crmMarketingCandidateSources,'candidate',' AND branch_id=? AND (?::text IS NULL OR department_id=?)')).bind(input.sourceId??\"\",actor.companyId,input.branchId,actor.departmentId,actor.departmentId)");
+    expect(p).toContain('nativeCrmReadFirst(CRM_RD_MARKETING_CANDIDATE_EXISTS,[input.sourceId??"",actor.companyId,input.branchId,actor.departmentId,actor.departmentId],database)');
     expect(p).toContain('nativeCrmReadFirst<Row>(CRM_RD_MARKETING_CANDIDATE_SCOPED,[id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database)');
     expect(p).toContain('CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER');
     expect(p).toContain('CRM_RD_LEAD_ELIGIBLE_OWNER');

@@ -60,7 +60,7 @@ describe('crm read-tail r35 byte-identical read heads', () => {
 
     const purchases = src('purchases.ts');
     expect(purchases).toContain("export const crmAssignmentModuleExists=crmAssignmentModuleExistsSql('selected','');");
-    expect(src('metric-purchases.ts')).toContain("crmAssignmentModuleExistsSql('', \"'crm'::text)))\")");
+    expect(src('metric-purchases.ts')).toContain('CRM_RD_METRIC_SCOPE_ALLOWED');
     expect(src('metric-purchases.ts')).not.toContain('EXISTS(SELECT 1 FROM assignments WHERE id=?');
   });
 
@@ -68,9 +68,9 @@ describe('crm read-tail r35 byte-identical read heads', () => {
     const identities = src('identities.ts'), metric = src('metric-purchases.ts'), purchases = src('purchases.ts');
     expect(identities).toContain('.bind(a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId).all<Row>()');
     expect(identities).not.toContain('.bind(contactId,a.companyId');
-    expect(metric).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId).first<boolean>("allowed")');
+    expect(metric).toContain('[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId],database)');
     expect(metric).toContain("${crmAssignmentModuleExists}'crm'::text)))");
-    expect(src('analytics-purchases.ts')).toContain('${crmAssignmentModuleExists}?::text)))');
+    expect(src('analytics-purchases.ts')).toContain('CRM_RD_ANALYTICS_CURRENT_RECORDS_MARKETING');
     expect(purchases).toContain("export const crmAssignmentModuleExists=crmAssignmentModuleExistsSql('selected','');");
   });
 
@@ -78,7 +78,7 @@ describe('crm read-tail r35 byte-identical read heads', () => {
     const purchases = src('purchases.ts'), analytics = src('analytics-purchases.ts');
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
     expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
-    expect(analytics).toContain('crmAssignmentModuleExists');
+    expect(analytics).toContain('CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(src('leads.ts')).toContain(kind);
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],

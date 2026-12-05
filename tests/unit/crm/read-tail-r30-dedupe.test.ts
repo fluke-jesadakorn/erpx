@@ -36,26 +36,28 @@ describe('crm read-tail r30 byte-identical read family', () => {
     expect(rendered).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('owns the renderer once and composes it at both retired call sites', () => {
+  test('owns the renderer once and hands both authority sites to native reads', () => {
     const helper = src('read-tail-r30-sql.ts');
     expect(helper.match(/crmCurrentScopeAllowedSql =/g)).toHaveLength(1);
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
-    expect(src('analytics-purchases.ts')).toContain("crmCurrentScopeAllowedSql(assignmentReadSql('report_scope',permission),actorScopeSql,'report_scope'");
-    expect(src('metric-purchases.ts')).toContain('crmCurrentScopeAllowedSql(assignmentReadSql("crm_metric_scope","commerce.read"),actorScopeSql,"crm_metric_scope"');
+    expect(src('analytics-purchases.ts')).toContain('CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ');
+    expect(src('analytics-purchases.ts')).toContain('CRM_RD_ANALYTICS_CURRENT_RECORDS_MARKETING');
+    expect(src('metric-purchases.ts')).toContain('CRM_RD_METRIC_SCOPE_ALLOWED');
 
-    expect(src('analytics-purchases.ts')).not.toContain('allowed FROM ${actorScopeSql} report_scope');
-    expect(src('metric-purchases.ts')).not.toContain('allowed FROM ${actorScopeSql} crm_metric_scope');
+    expect(src('analytics-purchases.ts')).not.toContain('crmCurrentScopeAllowedSql');
+    expect(src('metric-purchases.ts')).not.toContain('crmCurrentScopeAllowedSql');
   });
 
   test('leaves locks, command receipts, native kinds and r8-r29 helpers untouched', () => {
     const purchases = src('purchases.ts'), analytics = src('analytics-purchases.ts'), ledger = src('leads.ts');
-    expect(purchases).toContain('const crmAssignmentAllowedSql=(alias:string,permission:string)=>crmCurrentScopeAllowedSql(assignmentReadSql(alias,permission),actorScopeSql,alias);');
+    expect(purchases).toContain('scopeReadKind(currentScopeReads,permission)');
+    expect(purchases).toContain('scopeReadKind(referenceReads,permission)');
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
     expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
     expect(purchases).toContain('export const crmAssignmentModuleExists=');
-    expect(analytics).toContain('crmAssignmentModuleExists');
+    expect(analytics).toContain('CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(ledger).toContain(kind);
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],

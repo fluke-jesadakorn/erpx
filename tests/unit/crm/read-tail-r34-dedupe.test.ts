@@ -44,7 +44,7 @@ describe('crm read-tail r34 byte-identical owned-source row-head family', () => 
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const p = src('purchases.ts'), rp = src('record-purchases.ts');
-    expect(p.match(/crmOwnedSourceRowSql\(/g)).toHaveLength(1);
+    expect(p.match(/crmOwnedSourceRowSql\(/g) ?? []).toHaveLength(0);
     expect(rp.match(/crmOwnedSourceRowSql\(/g) ?? []).toHaveLength(0);
     expect(p).not.toContain("crmOwnedSourceRowSql('witness::text witness',crmPurchaseOpportunityRows,'opportunity')");
     expect(p).toContain('CRM_RD_PURCHASE_OPPORTUNITY_WITNESS');
@@ -52,7 +52,7 @@ describe('crm read-tail r34 byte-identical owned-source row-head family', () => 
     expect(p).toContain('CRM_RD_PURCHASE_SOURCE_GUEST_LINK');
     expect(p).toContain('CRM_RD_OPPORTUNITY_SALES_SOURCE');
     expect(p).toContain('CRM_RD_OPPORTUNITY_RESERVATION_SOURCE');
-    expect(p).toContain("crmOwnedSourceRowSql('1',source,alias,tail)");
+    expect(p).toContain('CRM_RD_MARKETING_CANDIDATE_EXISTS');
     expect(p).not.toContain("crmOwnedSourceRowSql('*',crmMarketingCandidateSources,'candidate')");
     expect(p).toContain('CRM_RD_MARKETING_CANDIDATE');
     expect(rp).toContain('CRM_RD_WORKSPACE_RECORD_SOURCE');

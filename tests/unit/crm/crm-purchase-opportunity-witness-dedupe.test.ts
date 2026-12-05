@@ -84,10 +84,12 @@ describe('crm purchase opportunity witness read family', () => {
     expect(metric).not.toContain(prefix);
     expect(analytics).not.toContain(prefix);
     expect(metric.match(/\$\{crmAssignmentModuleExists\}/g)).toHaveLength(1);
-    expect(analytics.match(/\$\{crmAssignmentModuleExists\}/g)).toHaveLength(1);
-    // Differing tails stay inline so rendered SQL stays byte-identical.
+    // Both current-authority guards are native reads now; the module EXISTS
+    // tail remains only in the metric source projection.
+    expect(analytics).not.toContain('crmAssignmentModuleExists');
     expect(metric).toContain("${crmAssignmentModuleExists}'crm'::text)))");
-    expect(analytics).toContain('${crmAssignmentModuleExists}?::text)))');
+    expect(metric).toContain('CRM_RD_METRIC_SCOPE_ALLOWED');
+    expect(analytics).toContain('CRM_RD_ANALYTICS_CURRENT_RECORDS_MARKETING');
   });
 
   it('keeps one lead-version projection prefix shared by executive evidence and leads', async () => {
@@ -287,17 +289,15 @@ describe('crm read-tail r16 parameterized families', () => {
     return total;
   };
 
-  it('owns the assignment-authorization read once and calls both guards from it', () => {
-    expect(purchases.match(/const crmAssignmentAllowedSql=/g)).toHaveLength(1);
-    expect(purchases.match(/crmAssignmentAllowedSql\('/g)).toHaveLength(2);
-    expect(purchases).toContain("crmAssignmentAllowedSql('crm_scope',permission)");
-    expect(purchases).toContain("crmAssignmentAllowedSql('crm_reference',permission)");
+  it('hands both assignment-authorization guards to native reads', () => {
+    expect(purchases).toContain('CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_READ');
+    expect(purchases).toContain('CRM_RD_REFERENCE_ALLOWED_COMMERCE_READ');
+    expect(purchases).toContain('scopeReadKind(currentScopeReads,permission)');
+    expect(purchases).toContain('scopeReadKind(referenceReads,permission)');
+    expect(purchases).not.toContain('database.prepare(crmAssignmentAllowedSql');
     expect(purchases).not.toContain('SELECT ${assignmentReadSql("crm_scope",permission)}');
     expect(purchases).not.toContain("SELECT ${assignmentReadSql('crm_reference',permission)}");
-    // The single shared builder parameterizes only the alias and permission;
-    // every other token is fixed, so both sites render their original text.
-    const line = purchases.split('\n').find(value => value.includes('const crmAssignmentAllowedSql=')) ?? '';
-    expect(line).toBe("const crmAssignmentAllowedSql=(alias:string,permission:string)=>crmCurrentScopeAllowedSql(assignmentReadSql(alias,permission),actorScopeSql,alias);");
+    // The retained renderer stays byte-identical for the r30 unit contract.
     expect(crmCurrentScopeAllowedSql('ASSIGN', '(SCOPE)', 'crm_scope')).toBe('SELECT ASSIGN allowed FROM (SCOPE) crm_scope');
   });
 
@@ -486,7 +486,7 @@ describe('crm read-tail r21 parameterized branch option family', () => {
     expect(analytics).toContain('CRM_RD_ANALYTICS_BRANCH_OPTIONS');
     expect(leads).toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
     // r8-r20 helpers and the owned CRM source lock stay in place.
-    for (const token of ['crmAssignmentAllowedSql', 'crmAccountCreatedByScopeSql', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql', 'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql'])
+    for (const token of ['scopeReadKind', 'crmAccountCreatedByScopeSql', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql', 'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql'])
       expect(purchases).toContain(token);
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
   });
@@ -544,7 +544,7 @@ describe('crm read-tail r22 assignment-scope EXISTS family', () => {
       expect(text).not.toMatch(/EXISTS\(SELECT 1 FROM \(SELECT crm_source\.company_id/);
     }
     // r8-r21 helpers and the owned CRM source lock stay in place.
-    for (const token of ['crmAssignmentAllowedSql', 'crmAccountCreatedByScopeSql', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql', 'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql', 'crmBranchOptionsSql'])
+    for (const token of ['scopeReadKind', 'crmAccountCreatedByScopeSql', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql', 'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql', 'crmBranchOptionsSql'])
       expect(purchases).toContain(token);
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
   });
@@ -571,21 +571,21 @@ describe('crm read-tail r23 reference-existence and account-scope families', () 
     const purchases = src('purchases.ts');
     expect(crmOwnedSourceRowSql('1', 'CAMPAIGN_SOURCES', 'campaign')).toBe('SELECT 1 FROM (CAMPAIGN_SOURCES) campaign WHERE id=? AND company_id=?');
     expect(crmOwnedSourceRowSql('1', 'CANDIDATE_SOURCES', 'candidate', ' AND branch_id=? AND (?::text IS NULL OR department_id=?)')).toBe('SELECT 1 FROM (CANDIDATE_SOURCES) candidate WHERE id=? AND company_id=? AND branch_id=? AND (?::text IS NULL OR department_id=?)');
-    expect(purchases).toContain("const crmSourceExistsSql=(source:string,alias:string,tail='')=>crmOwnedSourceRowSql('1',source,alias,tail);");
-    expect(purchases.match(/const crmSourceExistsSql=/g)).toHaveLength(1);
+    expect(purchases).not.toContain('const crmSourceExistsSql=');
+    expect(purchases).toContain('CRM_RD_MARKETING_CANDIDATE_EXISTS');
   });
 
   it('composes the existence probe at both reference checks and the account scope at the policy fact', () => {
     const purchases = src('purchases.ts'), policy = src('attachments-policy-facts.ts');
-    expect(purchases.match(/crmSourceExistsSql\(/g)).toHaveLength(1);
+    expect(purchases).not.toContain('database.prepare(crmSourceExistsSql');
     expect(purchases).toContain('CRM_RD_MARKETING_CAMPAIGN_EXISTS');
-    expect(purchases).toContain("crmSourceExistsSql(crmMarketingCandidateSources,'candidate',' AND branch_id=? AND (?::text IS NULL OR department_id=?)')");
+    expect(purchases).toContain('nativeCrmReadFirst(CRM_RD_MARKETING_CANDIDATE_EXISTS,[input.sourceId??"",actor.companyId,input.branchId,actor.departmentId,actor.departmentId],database)');
     expect(purchases).not.toContain('`SELECT 1 FROM (${crmMarketingCampaignSources})');
     expect(purchases).not.toContain('`SELECT 1 FROM (${crmMarketingCandidateSources})');
     expect(policy).toContain('CRM_RD_ATTACHMENT_ACCOUNT_POLICY');
     expect(policy).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY');
     expect(policy).not.toMatch(/EXISTS\(\s*SELECT 1 FROM crm_leads lead/);
-    for (const token of ['crmAssignmentScopeExistsSql', 'crmAccountCreatedByScopeSql', 'crmAssignmentAllowedSql', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql', 'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql', 'crmBranchOptionsSql'])
+    for (const token of ['crmAssignmentScopeExistsSql', 'crmAccountCreatedByScopeSql', 'scopeReadKind', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql', 'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql', 'crmBranchOptionsSql'])
       expect(purchases).toContain(token);
   });
 
@@ -645,7 +645,7 @@ describe('crm read-tail r24 creator EXISTS lead-scope family', () => {
     expect(purchases).toContain('CRM_RD_PURCHASE_SOURCE_GUEST_LINK');
     expect(purchases).not.toContain(":crmCreatorLeadScopeSql('actual','l',");
     expect(purchases).not.toContain('created_by=? OR EXISTS(SELECT 1 FROM crm_leads ');
-    for (const token of ['crmAssignmentScopeExistsSql', 'crmAccountCreatedByScopeSql', 'crmAssignmentAllowedSql', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql', 'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql', 'crmBranchOptionsSql'])
+    for (const token of ['crmAssignmentScopeExistsSql', 'crmAccountCreatedByScopeSql', 'scopeReadKind', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql', 'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql', 'crmBranchOptionsSql'])
       expect(purchases).toContain(token);
   });
 

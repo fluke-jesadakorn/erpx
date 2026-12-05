@@ -17,20 +17,18 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {crmFinanceCustomerSources,crmFinanceSourceReadLocks} from "@erpx/finance-server/public/crm-purchase-sources";
 import {crmCommerceOrderSources,crmCommerceSourceReadLocks} from "@erpx/commerce-server/public/crm-purchase-sources";
 import {crmHotelGuestSources,crmHotelReservationSources,crmHotelSourceReadLocks} from "@erpx/pms-server/public/crm-purchase-sources";
-import {crmMarketingCandidateSources,crmMarketingSourceReadLocks,marketingCandidateLeadInput,marketingActionSchema} from "@erpx/marketing-server/public/crm-purchase-sources";
+import {crmMarketingSourceReadLocks,marketingCandidateLeadInput,marketingActionSchema} from "@erpx/marketing-server/public/crm-purchase-sources";
 import type {Row} from '@erpx/commerce-server/public/commerce';
 import {crmLeadSchema,type CRMLeadInput} from "@erpx/crm-server/domain/leads";
 import {commercialOwnerProjectionSources as organizationProjectionSources} from "@erpx/organization-server/public/commercial-owner-projection-sources";
 import {crmCreatorLeadScopeSql} from "./read-tail-r24-sql";
 import {crmPurchaseRowProjection} from "./read-tail-r25-sql";
-import {crmCurrentScopeAllowedSql} from "./read-tail-r30-sql";
-import {crmOwnedSourceRowSql} from "./read-tail-r34-sql";
 import {crmAssignmentModuleExistsSql} from "./read-tail-r35-sql";
 import {crmSalesOpportunitySql,crmSingleKeySourceSql} from "./read-tail-r37-sql";
 import {crmSelectOneSql} from "./read-tail-r42-sql";
 import {crmMaterializedScopeSql} from "./read-tail-r47-sql";
 import {crmCompanyScopeSql} from "./read-tail-r48-sql";
-import {nativeCrmReadFirst,CRM_RD_CASE_EVENT_CREATE_SNAPSHOT,CRM_RD_MARKETING_ASSIGNMENT_ALLOWED,CRM_RD_MARKETING_CAMPAIGN_EXISTS,CRM_RD_MARKETING_CANDIDATE,CRM_RD_MARKETING_CANDIDATE_SCOPED,CRM_RD_PURCHASE_OPPORTUNITY_EXISTS,CRM_RD_PURCHASE_OPPORTUNITY_WITNESS,CRM_RD_COMMAND_RECEIPT_EXISTS,CRM_RD_OPPORTUNITY_LEAD_EXISTS,CRM_RD_PURCHASE_SOURCE_LEAD,CRM_RD_PURCHASE_SOURCE_ACTIVITY,CRM_RD_PURCHASE_SOURCE_ACCOUNT,CRM_RD_PURCHASE_SOURCE_CONTACT,CRM_RD_PURCHASE_SOURCE_GUEST_LINK,CRM_RD_LEAD_ELIGIBLE_OWNER,CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER,CRM_RD_HOTEL_RESERVATION_EXISTS,CRM_RD_OPPORTUNITY_SALES_SOURCE,CRM_RD_OPPORTUNITY_RESERVATION_SOURCE} from './native-crm-read';
+import {nativeCrmReadFirst,CRM_RD_CASE_EVENT_CREATE_SNAPSHOT,CRM_RD_MARKETING_ASSIGNMENT_ALLOWED,CRM_RD_MARKETING_CAMPAIGN_EXISTS,CRM_RD_MARKETING_CANDIDATE,CRM_RD_MARKETING_CANDIDATE_SCOPED,CRM_RD_PURCHASE_OPPORTUNITY_EXISTS,CRM_RD_PURCHASE_OPPORTUNITY_WITNESS,CRM_RD_COMMAND_RECEIPT_EXISTS,CRM_RD_OPPORTUNITY_LEAD_EXISTS,CRM_RD_PURCHASE_SOURCE_LEAD,CRM_RD_PURCHASE_SOURCE_ACTIVITY,CRM_RD_PURCHASE_SOURCE_ACCOUNT,CRM_RD_PURCHASE_SOURCE_CONTACT,CRM_RD_PURCHASE_SOURCE_GUEST_LINK,CRM_RD_LEAD_ELIGIBLE_OWNER,CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER,CRM_RD_HOTEL_RESERVATION_EXISTS,CRM_RD_OPPORTUNITY_SALES_SOURCE,CRM_RD_OPPORTUNITY_RESERVATION_SOURCE,CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_READ,CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_SALES,CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_READ,CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_WRITE,CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_APPROVE,CRM_RD_ASSIGNMENT_ALLOWED_PMS_READ,CRM_RD_REFERENCE_ALLOWED_COMMERCE_READ,CRM_RD_REFERENCE_ALLOWED_RECORDS_READ,CRM_RD_REFERENCE_ALLOWED_PMS_READ,CRM_RD_MARKETING_CANDIDATE_EXISTS} from './native-crm-read';
 
 export type CRMPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
 export type CRMPurchaseTarget={kind:"lead"|"activity"|"account"|"contact"|"guest-link";id:string};
@@ -42,20 +40,29 @@ const compositions=new WeakMap<SqlDatabase,Composition>();
 
 const accountIdentity="jsonb_build_array(account.id,account.company_id,account.kind,account.created_by)",contactIdentity="jsonb_build_array(contact.id,contact.company_id,contact.account_id,contact.created_by)";
 export const actorScopeSql=`(${crmCompanyScopeSql(',?::text branch_id,?::text department_id')})`;
-/** r16: one parameterized read for the assignment-authorization guard shared by
- * the CRM command-authority check and the cross-owner reference check. Callers
- * pass only their scope alias and permission; rendered text stays byte-identical. */
-const crmAssignmentAllowedSql=(alias:string,permission:string)=>crmCurrentScopeAllowedSql(assignmentReadSql(alias,permission),actorScopeSql,alias);
+/** The permission selects a fixed native guard read; no caller SQL or
+ * permission text is ever sent on the wire. */
+const currentScopeReads:Record<string,string>={
+ commerce_read:CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_READ,
+ commerce_sales:CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_SALES,
+ records_read:CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_READ,
+ records_write:CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_WRITE,
+ commerce_approve:CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_APPROVE,
+ pms_read:CRM_RD_ASSIGNMENT_ALLOWED_PMS_READ,
+};
+const referenceReads:Record<string,string>={
+ commerce_read:CRM_RD_REFERENCE_ALLOWED_COMMERCE_READ,
+ records_read:CRM_RD_REFERENCE_ALLOWED_RECORDS_READ,
+ pms_read:CRM_RD_REFERENCE_ALLOWED_PMS_READ,
+};
+function scopeReadKind(reads:Record<string,string>,permission:string){const kind=reads[permission.replaceAll('.','_')];if(!kind)throw new ApiError(503,'CRM_NATIVE_READ_UNAVAILABLE','The native CRM read service is unavailable.');return kind;}
 /** r22: one renderer for the assignment-scoped EXISTS guard shared by the
  * analytics option/cost reads and the CRM record read scope. Callers pass only
  * the inner scope projection, the scope alias and the permission; rendered
  * text stays byte-identical to the retired inline literals. */
 export const crmAssignmentScopeExistsSql=(columns:string,alias:string,permission:string)=>`EXISTS(SELECT 1 FROM (SELECT ${columns}) ${alias} WHERE ${assignmentReadSql(alias,permission)})`;
 /** r23: one parameterized existence-probe renderer for the retained
- * form-candidate reference check. Callers pass the owned source, its alias and
- * any scope tail; rendered text stays byte-identical to the retired literal.
- * The campaign probe is a native owner read. */
-const crmSourceExistsSql=(source:string,alias:string,tail='')=>crmOwnedSourceRowSql('1',source,alias,tail);
+ * form-candidate reference check. The campaign probe is a native owner read. */
 export const crmLeadActivityExists=crmSalesOpportunitySql('1','crm_lead_activities c JOIN crm_leads l ON l.id=c.lead_id AND l.company_id=c.company_id','c.id=');
 export const crmAssignmentModuleExists=crmAssignmentModuleExistsSql('selected','');
 export const crmLeadVersionProjection=`SELECT v.id,v.lead_id,l.title,l.status lead_status,l.version lead_version,`;
@@ -124,7 +131,7 @@ export async function requireCRMCurrentAuthority(database:SqlDatabase,actor:Work
  const scope={company_id:record?.company_id??actor.companyId,branch_id:record?.branch_id??actor.branchId,department_id:record?.department_id??actor.departmentId};
  for(const permission of new Set(permissions)){
   if(!hasPermission(actor,permission))throw new ApiError(403,"CRM_ACCESS_CHANGED","Choose a current authorized sales role.");
-  const row=await database.prepare(crmAssignmentAllowedSql('crm_scope',permission)).bind(actor.assignmentId,actor.userId,actor.role,scope.company_id,scope.branch_id,scope.department_id).first<{allowed:boolean}>();
+  const row=await nativeCrmReadFirst<{allowed:boolean}>(scopeReadKind(currentScopeReads,permission),[actor.assignmentId,actor.userId,actor.role,scope.company_id,scope.branch_id,scope.department_id],database);
   if(!row?.allowed)throw new ApiError(403,"CRM_ACCESS_CHANGED","The original sales assignment is no longer current.");
  }
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),await nativeClearCommandAssertions(database, actor.companyId, key)]);
@@ -139,7 +146,7 @@ export async function requireCRMPurchasedRead(database:SqlDatabase,actor:WorkCon
 export async function crmReferenceHistory(database:SqlDatabase,actor:WorkContext,capability:string){const mode=await commercePackageEnforcementMode();if(mode==='disabled')return true;
  const permission=capability==='pms.reservations'?'pms.read':capability==='sales.marketing'?'records.read':'commerce.read';
  if(!hasPermission(actor,permission)||capability==='sales.marketing'&&!actor.modules.includes('marketing'))return false;
- const current=await database.prepare(crmAssignmentAllowedSql('crm_reference',permission)).bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId).first<{allowed:boolean}>();
+ const current=await nativeCrmReadFirst<{allowed:boolean}>(scopeReadKind(referenceReads,permission),[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],database);
  return !!current?.allowed&&!!(await readPurchasedAccesses(database,mode,actor.companyId,[capability]))[capability].history;
 }
 /** Minimal references for controls; no grants, assignments or source snapshots
@@ -217,7 +224,7 @@ export async function crmMarketingCandidateTransaction<Result>(actor:WorkContext
 export async function crmLeadCreateReferences(database:SqlDatabase,actor:WorkContext,input:CRMLeadInput){
  if(await commercePackageEnforcementMode()==='disabled')return;
  if(input.campaignId&&!await nativeCrmReadFirst(CRM_RD_MARKETING_CAMPAIGN_EXISTS,[input.campaignId,actor.companyId],database))throw new ApiError(404,"CRM_CAMPAIGN_NOT_FOUND","Campaign not found in this Company.");
- if(input.sourceKind==="form"&&!await database.prepare(crmSourceExistsSql(crmMarketingCandidateSources,'candidate',' AND branch_id=? AND (?::text IS NULL OR department_id=?)')).bind(input.sourceId??"",actor.companyId,input.branchId,actor.departmentId,actor.departmentId).first())throw new ApiError(404,"MARKETING_CANDIDATE_NOT_FOUND","The actual form candidate is required.");
+ if(input.sourceKind==="form"&&!await nativeCrmReadFirst(CRM_RD_MARKETING_CANDIDATE_EXISTS,[input.sourceId??"",actor.companyId,input.branchId,actor.departmentId,actor.departmentId],database))throw new ApiError(404,"MARKETING_CANDIDATE_NOT_FOUND","The actual form candidate is required.");
  if(input.sourceKind==="pms"){await requireCRMCurrentAuthority(database,actor,["pms.read"],`crm-hotel-reference:${randomUUID()}`);if(!await nativeCrmReadFirst(CRM_RD_HOTEL_RESERVATION_EXISTS,[input.sourceId??"",actor.companyId,input.branchId],database))throw new ApiError(404,"CRM_RESERVATION_NOT_FOUND","The actual Hotel reservation is required.");}
 }
 

@@ -36,13 +36,14 @@ pub fn is_read(kind: &str) -> bool {
     read_statement(kind).is_some()
 }
 
-/// Resolve an owner read kind to its planned statement. Lead, purchase witness
-/// and workspace families live in their own owner modules but share this
-/// registry.
+/// Resolve an owner read kind to its planned statement. Lead, purchase witness,
+/// access-guard and workspace families live in their own owner modules but
+/// share this registry.
 pub fn read_statement(kind: &str) -> Option<&'static NativeReadStatement> {
     READS
         .iter()
         .chain(crate::adapters::native_read_lead_sql::READS.iter())
+        .chain(crate::adapters::native_read_access_sql::READS.iter())
         .chain(crate::adapters::native_read_workspace_sql::READS.iter())
         .find(|statement| statement.kind == kind)
 }

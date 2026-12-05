@@ -19,7 +19,8 @@ type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
 /** Read-kind ids shared with the Rust read registries in `native_read_sql.rs`,
- * `native_read_lead_sql.rs` and `native_read_workspace_sql.rs`. */
+ * `native_read_lead_sql.rs`, `native_read_access_sql.rs` and
+ * `native_read_workspace_sql.rs`. */
 export const CRM_RD_COLLAB_NOTIFICATION_LEAD = 'crm_rd_collab_notification_lead';
 export const CRM_RD_LEAD_CAMPAIGN_OPTIONS = 'crm_rd_lead_campaign_options';
 export const CRM_RD_LEAD_CURRENCY = 'crm_rd_lead_currency';
@@ -64,6 +65,21 @@ export const CRM_RD_WORKSPACE_RECORD_SOURCE = 'crm_rd_workspace_record_source';
 export const CRM_RD_LEAD_BRANCH_OPTIONS = 'crm_rd_lead_branch_options';
 export const CRM_RD_ANALYTICS_BRANCH_OPTIONS = 'crm_rd_analytics_branch_options';
 export const CRM_RD_LEAD_OPPORTUNITY_EVIDENCE = 'crm_rd_lead_opportunity_evidence';
+export const CRM_RD_METRIC_SCOPE_ALLOWED = 'crm_rd_metric_scope_allowed';
+export const CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ = 'crm_rd_analytics_current_commerce_read';
+export const CRM_RD_ANALYTICS_CURRENT_RECORDS_MARKETING = 'crm_rd_analytics_current_records_marketing';
+export const CRM_RD_ANALYTICS_CURRENT_PMS_READ = 'crm_rd_analytics_current_pms_read';
+export const CRM_RD_ANALYTICS_CURRENT_FINANCE_READ = 'crm_rd_analytics_current_finance_read';
+export const CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_READ = 'crm_rd_assignment_allowed_commerce_read';
+export const CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_SALES = 'crm_rd_assignment_allowed_commerce_sales';
+export const CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_READ = 'crm_rd_assignment_allowed_records_read';
+export const CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_WRITE = 'crm_rd_assignment_allowed_records_write';
+export const CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_APPROVE = 'crm_rd_assignment_allowed_commerce_approve';
+export const CRM_RD_ASSIGNMENT_ALLOWED_PMS_READ = 'crm_rd_assignment_allowed_pms_read';
+export const CRM_RD_REFERENCE_ALLOWED_COMMERCE_READ = 'crm_rd_reference_allowed_commerce_read';
+export const CRM_RD_REFERENCE_ALLOWED_RECORDS_READ = 'crm_rd_reference_allowed_records_read';
+export const CRM_RD_REFERENCE_ALLOWED_PMS_READ = 'crm_rd_reference_allowed_pms_read';
+export const CRM_RD_MARKETING_CANDIDATE_EXISTS = 'crm_rd_marketing_candidate_exists';
 
 /** Guard-kind ids shared with the Rust guard registry in `native_guard_sql.rs`. */
 export const CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION = 'crm_guard_attachment_account_version';

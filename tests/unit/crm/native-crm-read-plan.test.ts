@@ -60,10 +60,28 @@ import {
   CRM_RD_LEAD_BRANCH_OPTIONS,
   CRM_RD_ANALYTICS_BRANCH_OPTIONS,
   CRM_RD_LEAD_OPPORTUNITY_EVIDENCE,
+  CRM_RD_METRIC_SCOPE_ALLOWED,
+  CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ,
+  CRM_RD_ANALYTICS_CURRENT_RECORDS_MARKETING,
+  CRM_RD_ANALYTICS_CURRENT_PMS_READ,
+  CRM_RD_ANALYTICS_CURRENT_FINANCE_READ,
+  CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_READ,
+  CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_SALES,
+  CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_READ,
+  CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_WRITE,
+  CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_APPROVE,
+  CRM_RD_ASSIGNMENT_ALLOWED_PMS_READ,
+  CRM_RD_REFERENCE_ALLOWED_COMMERCE_READ,
+  CRM_RD_REFERENCE_ALLOWED_RECORDS_READ,
+  CRM_RD_REFERENCE_ALLOWED_PMS_READ,
+  CRM_RD_MARKETING_CANDIDATE_EXISTS,
 } from '../../../modules/crm/server/src/adapters/native-crm-read';
 import { collaborationNotificationLead } from '../../../modules/crm/server/src/adapters/collaboration-notification-lead';
-import { actorScopeSql, crmAccountCreatedByScopeSql, crmAssignmentScopeExistsSql, crmClockCteSql, crmPurchaseAccountRows, crmPurchaseActivityRows, crmPurchaseContactRows, crmPurchaseGuestLinkRows, crmPurchaseLeadRows, crmPurchaseOpportunityRows, crmHotelReservationProbeSql, crmOpportunityExistsSql, crmOpportunityLeadSql, crmLeadVersionProjection, crmBranchOptionsSql } from '../../../modules/crm/server/src/adapters/purchases';
+import { actorScopeSql, crmAccountCreatedByScopeSql, crmAssignmentModuleExists, crmAssignmentScopeExistsSql, crmClockCteSql, crmPurchaseAccountRows, crmPurchaseActivityRows, crmPurchaseContactRows, crmPurchaseGuestLinkRows, crmPurchaseLeadRows, crmPurchaseOpportunityRows, crmHotelReservationProbeSql, crmOpportunityExistsSql, crmOpportunityLeadSql, crmLeadVersionProjection, crmBranchOptionsSql } from '../../../modules/crm/server/src/adapters/purchases';
+import { crmAssignmentModuleExistsSql } from '../../../modules/crm/server/src/adapters/read-tail-r35-sql';
 import { crmClockedReadSql } from '../../../modules/crm/server/src/adapters/read-tail-r39-sql';
+import { crmCurrentScopeAllowedSql } from '../../../modules/crm/server/src/adapters/read-tail-r30-sql';
+import { crmMarketingCandidateSources } from '@erpx/marketing-server/public/crm-purchase-sources';
 import { crmJsonbAggregateSql } from '../../../modules/crm/server/src/adapters/read-tail-r49-sql';
 import { crmOpportunityOwnerGuardSql, crmOpportunityOwnerReadSql } from '../../../modules/crm/server/src/adapters/read-tail-r27-sql';
 import { crmOpportunityProbeSql } from '../../../modules/crm/server/src/adapters/read-tail-r28-sql';
@@ -477,5 +495,62 @@ describe('native CRM purchase and policy read registry', () => {
     expect(src('leads.ts')).toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
     expect(src('leads.ts')).toContain('CRM_RD_LEAD_OPPORTUNITY_EVIDENCE');
     expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_BRANCH_OPTIONS');
+  });
+});
+
+/* ------------------------------------------------------------------------- *
+ * Access-guard read family (current assignment scope, references, candidate)
+ * ------------------------------------------------------------------------- */
+
+const accessLiteral = (suffix: string) =>
+  src('native_read_access_sql.rs').match(new RegExp(`const SQL_${suffix}: &str = r#"([\\s\\S]*?)"#;`))?.[1] ?? '';
+const scopeRead = (alias: string, permission: string, tail = '') =>
+  crmCurrentScopeAllowedSql(assignmentReadSql(alias, permission), actorScopeSql, alias, tail);
+const accessReads = [
+  ['METRIC_SCOPE_ALLOWED', CRM_RD_METRIC_SCOPE_ALLOWED, 7, scopeRead('crm_metric_scope', 'commerce.read', ` AND ${crmAssignmentModuleExistsSql('', "'crm'::text)))")}`)],
+  ['ANALYTICS_CURRENT_COMMERCE_READ', CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ, 6, scopeRead('report_scope', 'commerce.read')],
+  ['ANALYTICS_CURRENT_RECORDS_MARKETING', CRM_RD_ANALYTICS_CURRENT_RECORDS_MARKETING, 8, scopeRead('report_scope', 'records.read', ` AND ${crmAssignmentModuleExists}?::text)))`)],
+  ['ANALYTICS_CURRENT_PMS_READ', CRM_RD_ANALYTICS_CURRENT_PMS_READ, 6, scopeRead('report_scope', 'pms.read')],
+  ['ANALYTICS_CURRENT_FINANCE_READ', CRM_RD_ANALYTICS_CURRENT_FINANCE_READ, 6, scopeRead('report_scope', 'finance.read')],
+  ['ASSIGNMENT_ALLOWED_COMMERCE_READ', CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_READ, 6, scopeRead('crm_scope', 'commerce.read')],
+  ['ASSIGNMENT_ALLOWED_COMMERCE_SALES', CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_SALES, 6, scopeRead('crm_scope', 'commerce.sales')],
+  ['ASSIGNMENT_ALLOWED_RECORDS_READ', CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_READ, 6, scopeRead('crm_scope', 'records.read')],
+  ['ASSIGNMENT_ALLOWED_RECORDS_WRITE', CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_WRITE, 6, scopeRead('crm_scope', 'records.write')],
+  ['ASSIGNMENT_ALLOWED_COMMERCE_APPROVE', CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_APPROVE, 6, scopeRead('crm_scope', 'commerce.approve')],
+  ['ASSIGNMENT_ALLOWED_PMS_READ', CRM_RD_ASSIGNMENT_ALLOWED_PMS_READ, 6, scopeRead('crm_scope', 'pms.read')],
+  ['REFERENCE_ALLOWED_COMMERCE_READ', CRM_RD_REFERENCE_ALLOWED_COMMERCE_READ, 6, scopeRead('crm_reference', 'commerce.read')],
+  ['REFERENCE_ALLOWED_RECORDS_READ', CRM_RD_REFERENCE_ALLOWED_RECORDS_READ, 6, scopeRead('crm_reference', 'records.read')],
+  ['REFERENCE_ALLOWED_PMS_READ', CRM_RD_REFERENCE_ALLOWED_PMS_READ, 6, scopeRead('crm_reference', 'pms.read')],
+  ['MARKETING_CANDIDATE_EXISTS', CRM_RD_MARKETING_CANDIDATE_EXISTS, 5, crmOwnedSourceRowSql('1', crmMarketingCandidateSources, 'candidate', ' AND branch_id=? AND (?::text IS NULL OR department_id=?)')],
+] as const;
+
+describe('native CRM access-guard read registry', () => {
+  it('registers every access kind with its exact Rust declaration and bind count', () => {
+    const registry = src('native_read_access_sql.rs');
+    for (const [suffix, kind, binds] of accessReads) {
+      expect(kind).toBe(`crm_rd_${suffix.toLowerCase()}`);
+      expect(registry).toContain(`pub const CRM_RD_${suffix}: &str = "${kind}";`);
+      expect(registry).toMatch(new RegExp(`kind: CRM_RD_${suffix}, sql: SQL_${suffix}, bind_count: ${binds} \\};`));
+      expect(accessLiteral(suffix).split('?').length - 1).toBe(binds);
+    }
+  });
+
+  it('keeps every retired access literal byte-identical to the TypeScript renderer', () => {
+    for (const [suffix, , , sql] of accessReads) expect(accessLiteral(suffix), suffix).toBe(sql);
+  });
+
+  it('hands the retired access guards to native reads', () => {
+    const purchases = src('purchases.ts');
+    const metric = src('metric-purchases.ts');
+    const analytics = src('analytics-purchases.ts');
+    expect(metric).toContain('CRM_RD_METRIC_SCOPE_ALLOWED');
+    expect(metric).not.toContain('crmCurrentScopeAllowedSql');
+    expect(analytics).toContain('CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ');
+    expect(analytics).not.toContain('crmCurrentScopeAllowedSql');
+    expect(purchases).toContain('CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_READ');
+    expect(purchases).toContain('CRM_RD_REFERENCE_ALLOWED_COMMERCE_READ');
+    expect(purchases).toContain('CRM_RD_MARKETING_CANDIDATE_EXISTS');
+    expect(purchases).not.toContain('crmAssignmentAllowedSql');
+    expect(purchases).not.toContain('crmSourceExistsSql');
   });
 });

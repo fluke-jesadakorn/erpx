@@ -50,9 +50,9 @@ describe('crm read-tail r25 purchase row projection family', () => {
     const purchases = src('purchases.ts');
     for (const token of [
       'crmCreatorLeadScopeSql', 'crmAssignmentScopeExistsSql', 'crmAccountCreatedByScopeSql',
-      'crmAssignmentAllowedSql', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql',
+      'scopeReadKind', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql',
       'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql', 'crmBranchOptionsSql',
-      'crmSourceExistsSql', 'CRM_RD_MARKETING_CANDIDATE', 'crmLeadActivityExists',
+      'CRM_RD_MARKETING_CANDIDATE_EXISTS', 'CRM_RD_MARKETING_CANDIDATE', 'crmLeadActivityExists',
     ]) expect(purchases).toContain(token);
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
     const policy = src('attachments-policy-facts.ts');
