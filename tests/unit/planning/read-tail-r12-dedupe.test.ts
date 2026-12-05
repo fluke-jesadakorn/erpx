@@ -76,7 +76,7 @@ describe('Planning read-tail r12 parameterized attachment-lineage JSON-row famil
     expect(src('planning-resource-allocation-sql.ts')).toContain('planningResourceAllocationRows');
     expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('attachment-read-sources.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
 
     const publicBarrel = readFileSync(resolve(srcRoot, 'public/attachment-read-sources.ts'), 'utf8');

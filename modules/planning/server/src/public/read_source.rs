@@ -717,28 +717,32 @@ mod tests {
                 "nativeComparison({comparisonScenarioId,specificationId},companyId,branch_id===null?null:String(branch_id))"
             }
             RD_GUARD_INDEPENDENT_RECOMMENDATION => {
-                "id=? AND version=? AND status='proposed' AND created_by<>?"
+                "PLANNING_GUARD_INDEPENDENT_RECOMMENDATION"
             }
             RD_GUARD_ROUTING_RESOURCE => {
-                "status='active' AND (?::text IS NULL OR branch_id=?)"
+                "PLANNING_GUARD_ROUTING_RESOURCE"
             }
             RD_GUARD_COMPARISON => {
-                "id=? AND company_id=? AND branch_id=? AND specification_id=? AND version=?"
+                "PLANNING_GUARD_COMPARISON"
             }
             RD_GUARD_UNRELEASED_SCENARIO => {
-                "id=? AND company_id=? AND version=? AND status='calculated'"
+                "PLANNING_GUARD_UNRELEASED_SCENARIO"
             }
-            RD_GUARD_CAPACITY_RESERVATION => "${planningAllocatedMinutes}+?<=?",
-            RD_GUARD_RESOURCE_VERSION => "branch_id=? AND version=?",
-            RD_GUARD_NO_ACTIVE_ALLOCATION => "resource_id=? AND released_at IS NULL",
+            RD_GUARD_CAPACITY_RESERVATION => {
+                "PLANNING_GUARD_CAPACITY_RESERVATION"
+            }
+            RD_GUARD_RESOURCE_VERSION => "PLANNING_GUARD_RESOURCE_VERSION",
+            RD_GUARD_NO_ACTIVE_ALLOCATION => "PLANNING_GUARD_NO_ACTIVE_ALLOCATION",
             RD_GUARD_ACTIVE_RESOURCE_VERSION => {
-                "status='active' AND version=? AND (?::text IS NULL OR branch_id=?)"
+                "PLANNING_GUARD_ACTIVE_RESOURCE_VERSION"
             }
-            RD_GUARD_CALENDAR_VERSION => "COALESCE((${resourceCalendarByKey('version')}),0)=?",
-            RD_GUARD_RELEASED_CAPACITY => "${planningAllocatedMinutes}<=?",
-            RD_GUARD_ALLOCATED_RESOURCE_VERSION => "version=? AND status='active'",
+            RD_GUARD_CALENDAR_VERSION => "PLANNING_GUARD_CALENDAR_VERSION",
+            RD_GUARD_RELEASED_CAPACITY => "PLANNING_GUARD_RELEASED_CAPACITY",
+            RD_GUARD_ALLOCATED_RESOURCE_VERSION => {
+                "PLANNING_GUARD_ALLOCATED_RESOURCE_VERSION"
+            }
             RD_GUARD_ALLOCATED_CALENDAR_VERSION => {
-                "COALESCE((${resourceCalendarByKey('version')}),0)=?"
+                "PLANNING_GUARD_ALLOCATED_CALENDAR_VERSION"
             }
             _ => return None,
         })

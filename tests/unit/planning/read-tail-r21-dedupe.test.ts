@@ -57,7 +57,7 @@ describe('Planning read-tail r21 attachment-target version guard dedupe', () => 
     expect(src('planning-guard-sql.ts')).toContain('export const productionResourcesExists =');
     expect(src('planning-guard-sql.ts')).toContain('export const planningAllocatedMinutes =');
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-select-from-sql.ts');
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     let locks = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -67,11 +67,11 @@ describe('Planning read-tail r21 attachment-target version guard dedupe', () => 
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(1);
+    expect(locks).toBe(0);
     for (const name of ['resources-read.ts', 'production-command-sources-read.ts']) {
       const text = src(name);
       expect(text).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
-      expect(text).toContain('productionResourcesExists(');
+      expect(text).toContain('nativePlanningGuard(');
     }
     for (const entry of readdirSync(resolve(srcRoot, 'adapters'))) {
       if (entry.endsWith('.rs')) {

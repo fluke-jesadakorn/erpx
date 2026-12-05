@@ -2,6 +2,7 @@ import 'server-only';
 import { headers } from 'next/headers';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import type { Row } from '@erpx/commerce-server/public/commerce';
 
 /**
@@ -395,6 +396,74 @@ async function read(
     !parsed.data.every(scopedRow))
     return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
   return parsed.data as Row[];
+}
+
+export type NativePlanningPlan = Readonly<{ sql: string; values: readonly unknown[] }>;
+
+const planValue = (value: unknown): boolean =>
+  value === null
+  || (typeof value === 'string' && new TextEncoder().encode(value).length <= 4096)
+  || (typeof value === 'number' && Number.isSafeInteger(value));
+
+/** Resolve one registered owner read or guard plan. The mounted owner route is
+ * the sole SQL authority: this bridge sends only the closed kind and positional
+ * values, validates the exact single-statement envelope and never executes it. */
+export async function nativePlanningPlan(
+  kind: string,
+  values: readonly unknown[],
+): Promise<NativePlanningPlan> {
+  const raw = process.env[ENV];
+  if (raw === undefined) return fail('NATIVE_PLANNING_LANE36_CONFIG_REQUIRED');
+  if (
+    !/^[a-z0-9][a-z0-9.-]{2,159}$/.test(kind) ||
+    values.length > 64 ||
+    !values.every(planValue)
+  ) return fail('PLANNING_READ_PLAN_INVALID', 422);
+  const config = settings(raw);
+  const target = await targetFor(config);
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/planning/read-plan`,
+    config.privateBaseUrl,
+  );
+  let response: Response;
+  try {
+    response = await nativeRequest(url, {
+      method: 'POST',
+      headers: {
+        host: target.host,
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'cache-control': 'no-cache',
+      },
+      body: JSON.stringify({ kind, values }),
+    }, config.timeoutMs);
+  } catch {
+    return fail();
+  }
+  if (response.status === 403 || response.status === 404) return fail('PLANNING_READ_PLAN_NOT_FOUND', response.status);
+  if (response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+    return fail();
+  let parsed: unknown;
+  try { parsed = JSON.parse(await response.text()); } catch { return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502); }
+  if (!record(parsed)) return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  if (record(parsed.error)) {
+    const code = parsed.error.code;
+    const message = parsed.error.message;
+    return fail(
+      text(code, 100) ? String(code) : undefined,
+      response.status >= 400 && response.status < 500 ? response.status : 503,
+      text(message, 300) ? String(message) : undefined,
+    );
+  }
+  if (!response.ok) return fail();
+  if (!record(parsed.data)) return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  const statements = parsed.data.statements;
+  if (!Array.isArray(statements) || statements.length !== 1) return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  const statement = statements[0];
+  if (!record(statement) || !text(statement.sql, 16_384) || !Array.isArray(statement.values) ||
+    statement.values.length !== values.length || !statement.values.every(planValue))
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  return { sql: String(statement.sql), values: statement.values as readonly unknown[] };
 }
 
 const scoped = (kind: LaneKind) => async (

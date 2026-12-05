@@ -2,16 +2,22 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
 const incomingHeaders = vi.hoisted(() => ({ value: new Headers() }));
 vi.mock('next/headers', () => ({ headers: async () => incomingHeaders.value }));
+const nativeRequestMock = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: nativeRequestMock.request }));
 
 import {
   nativeCalendar,
   nativeComparison,
   nativePlanningLane36Configured,
+  nativePlanningPlan,
   nativeRecommendations,
   nativeResources,
   nativeScenario,
   nativeScopedRecommendation,
 } from '../../../modules/planning/server/src/adapters/native-lane-36/client';
+import { nativePlanningGuard } from '../../../modules/planning/server/src/adapters/native-planning-read';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const ENV = 'ERPX_NATIVE_PLANNING_LANE36_CONFIG';
 /** Exact development configuration pin: three registered Holdings. */
@@ -89,6 +95,7 @@ const incoming = (host: string) => new Headers({ host, cookie: 'session=abc' });
 beforeEach(() => {
   process.env[ENV] = config();
   incomingHeaders.value = incoming('acme.jesadakorn.com');
+  nativeRequestMock.request.mockReset();
 });
 afterEach(() => {
   delete process.env[ENV];
@@ -277,5 +284,83 @@ describe('native Planning lane-36 scoped read transport', () => {
     await expect(nativeResources('company-acme', 'branch-1', 'branch-1', acme)).rejects.toMatchObject({
       code: 'PLANNING_LANE36_READ_UNAVAILABLE', status: 503, message: 'down',
     });
+  });
+});
+
+const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
+const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const guardSql = 'EXISTS(SELECT 1 FROM production_resources WHERE id=? AND company_id=? AND branch_id=? AND version=?)';
+const guardValues = ['resource', 'company-acme', 'branch-1', 2];
+const ownerReply = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+describe('Planning r3 native guard plan transport', () => {
+  it('resolves a registered guard only through the owner read-plan route', async () => {
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: { statements: [{ sql: guardSql, values: guardValues }] } }));
+    await expect(nativePlanningPlan('resources.guard-resource-version', guardValues))
+      .resolves.toEqual({ sql: guardSql, values: guardValues });
+    const [url, init] = nativeRequestMock.request.mock.calls[0];
+    expect(new URL(url).pathname).toBe('/api/v1/holdings/acme/planning/read-plan');
+    expect(init.method).toBe('POST');
+    expect(init.headers.host).toBe('acme.jesadakorn.com');
+    expect(JSON.parse(init.body)).toEqual({ kind: 'resources.guard-resource-version', values: guardValues });
+  });
+
+  it('fails closed on invalid kinds, bind shapes and owner replies', async () => {
+    expect(() => nativePlanningGuard({} as never, 'key', 'step', 'bogus.read', []))
+      .toThrow(/Review the Planning owner read plan./);
+    await expect(nativePlanningPlan('resources.guard-resource-version', [{ nested: true }]))
+      .rejects.toThrow(/unavailable/);
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: { statements: [{ sql: guardSql, values: guardValues.slice(1) }] } }));
+    await expect(nativePlanningPlan('resources.guard-resource-version', guardValues))
+      .rejects.toThrow(/unavailable/);
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: { statements: [{ sql: guardSql, values: guardValues }, { sql: guardSql, values: guardValues }] } }));
+    await expect(nativePlanningPlan('resources.guard-resource-version', guardValues))
+      .rejects.toThrow(/unavailable/);
+  });
+
+  it('retires every command-source and resource guard call site to the owner plan', () => {
+    const commands = src('production-command-sources-read.ts');
+    const resources = src('resources-read.ts');
+    for (const name of ['production-command-sources-read.ts', 'resources-read.ts']) {
+      const text = src(name);
+      expect(text).not.toMatch(/\bassertion\(/);
+      expect(text).not.toMatch(/productionResourcesExists\(|planningCommandExistsGuard\(|planningAllocatedMinutes|calendarVersionGuard/);
+      expect(text).toContain('nativePlanningGuard(');
+    }
+    expect(commands.match(/nativePlanningGuard\(/g)).toHaveLength(5);
+    expect(resources.match(/nativePlanningGuard\(/g)).toHaveLength(7);
+    for (const kind of [
+      'PLANNING_GUARD_ROUTING_RESOURCE',
+      'PLANNING_GUARD_COMPARISON',
+      'PLANNING_GUARD_UNRELEASED_SCENARIO',
+      'PLANNING_GUARD_INDEPENDENT_RECOMMENDATION',
+      'PLANNING_GUARD_CAPACITY_RESERVATION',
+    ]) expect(commands).toContain(kind);
+    for (const kind of [
+      'PLANNING_GUARD_RESOURCE_VERSION',
+      'PLANNING_GUARD_NO_ACTIVE_ALLOCATION',
+      'PLANNING_GUARD_ACTIVE_RESOURCE_VERSION',
+      'PLANNING_GUARD_CALENDAR_VERSION',
+      'PLANNING_GUARD_RELEASED_CAPACITY',
+      'PLANNING_GUARD_ALLOCATED_RESOURCE_VERSION',
+      'PLANNING_GUARD_ALLOCATED_CALENDAR_VERSION',
+    ]) expect(resources).toContain(kind);
+  });
+
+  it('moves the package table lock onto the native lock plan contract', () => {
+    const purchase = src('purchase-sources.ts');
+    expect(purchase).not.toContain('LOCK TABLE');
+    expect(purchase).toContain('planningReadTailSources.tableLockShare');
+    expect(purchase).toContain('planningReadTailSources.tableLockShareRowExclusive');
+    expect(purchase).toContain('nativeStatement(database');
+    const contract = JSON.parse(src('planning-read-tail-sources.json')) as Record<string, string>;
+    expect(contract.tableLockShare).toBe('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN SHARE MODE');
+    expect(contract.tableLockShareRowExclusive).toBe('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN SHARE ROW EXCLUSIVE MODE');
+    let locks = 0;
+    for (const entry of readdirSync(resolve(srcRoot, 'adapters'))) {
+      if (entry.endsWith('.ts')) locks += (src(entry).match(/LOCK TABLE/g) ?? []).length;
+    }
+    expect(locks).toBe(0);
   });
 });

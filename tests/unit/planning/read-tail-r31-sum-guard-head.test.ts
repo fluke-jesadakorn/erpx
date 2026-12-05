@@ -34,8 +34,8 @@ describe('Planning r31 allocated-minutes sum head retirement', () => {
     expect(wrapper).toContain("planningPackageFactRows('sum(minutes)', 'planning_resource_allocations'");
     expect(wrapper).toContain('export const planningAllocatedMinutes =');
     expect(wrapper).toContain('export const productionResourcesExists =');
-    for (const name of ['resources-read.ts', 'production-command-sources-read.ts'])
-      expect(src(name)).toContain('planningAllocatedMinutes');
+    for (const [name, kind] of [['resources-read.ts', 'PLANNING_GUARD_RELEASED_CAPACITY'], ['production-command-sources-read.ts', 'PLANNING_GUARD_CAPACITY_RESERVATION']] as const)
+      expect(src(name)).toContain(kind);
   });
 
   test('retirement:ts-statements drops 9 -> 8', () => {

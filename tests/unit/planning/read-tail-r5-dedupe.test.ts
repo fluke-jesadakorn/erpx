@@ -35,9 +35,9 @@ describe('Planning read-tail r5 byte-identical guard family dedupe', () => {
     for (const name of ['resources-read.ts', 'production-command-sources-read.ts']) {
       const text = src(name);
       for (const literal of oracle) expect(text).not.toContain(literal);
-      expect(text).toContain('productionResourcesExists(');
-      expect(text).toContain('planningAllocatedMinutes');
-      expect(text).toContain('planning-guard-sql');
+      expect(text).toContain('nativePlanningGuard(');
+      expect(text).toContain('PLANNING_GUARD_');
+      expect(text).toContain('native-planning-read');
     }
     const helper = src('planning-guard-sql.ts');
     expect(helper.match(/export const productionResourcesExists =/g) ?? []).toHaveLength(1);
@@ -54,7 +54,7 @@ describe('Planning read-tail r5 byte-identical guard family dedupe', () => {
     for (const name of ['resources-read.ts', 'production-command-sources-read.ts']) {
       expect(src(name)).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     }
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
   });
 
   test('retirement:ts-statements stays strictly below the r5 BEFORE=43 baseline', () => {

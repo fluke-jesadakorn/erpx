@@ -32,9 +32,9 @@ describe('Planning read-tail r11 parameterized resource-allocation point-lookup 
 
     const resources = src('resources-read.ts');
     expect(resources).not.toContain(ACTIVE_ALLOCATION_GUARD);
-    expect(resources).toContain("planningResourceAllocationRows('1', 'resource_id=? AND released_at IS NULL')");
+    expect(resources).toContain('PLANNING_GUARD_NO_ACTIVE_ALLOCATION');
     expect(resources).toContain('guardNoActiveAllocation');
-    expect(resources).toContain('planning-resource-allocation-sql');
+    expect(resources).toContain('native-planning-read');
   });
 
   test('shared module declares the read literal exactly once and stays read-only', () => {
@@ -57,7 +57,7 @@ describe('Planning read-tail r11 parameterized resource-allocation point-lookup 
     expect(src('planning-calendar-source-sql.ts')).toContain('resourceCalendarByKey');
     expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('capacity.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     expect(src('planning-guard-sql.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     expect(src('resources-read.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);

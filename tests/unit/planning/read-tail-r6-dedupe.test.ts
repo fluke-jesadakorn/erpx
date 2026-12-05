@@ -58,8 +58,8 @@ describe('Planning read-tail r6 parameterized attachment-target family', () => {
     expect(guard).toContain('export const productionResourcesExists =');
     expect(guard).toContain('export const planningAllocatedMinutes =');
     expect(guard).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
-    expect(src('resources-read.ts')).toContain('calendarVersionGuard');
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('resources-read.ts')).toContain('PLANNING_GUARD_CALENDAR_VERSION');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
   });
 
   test('shared module declares each read literal exactly once', () => {

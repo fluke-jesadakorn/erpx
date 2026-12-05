@@ -55,7 +55,7 @@ describe('Planning r28 calendar/guard SELECT head retirement', () => {
 
   test('transaction-bound guards keep their exact predicates on the caller connection', () => {
     const resources = src('resources-read.ts');
-    expect(resources).toContain("calendarVersionGuard = `COALESCE((${resourceCalendarByKey('version')}),0)=?`");
+    expect(resources).toContain('PLANNING_GUARD_CALENDAR_VERSION');
     expect(resources).toContain('export function planningContextGuards(');
     expect(src('planning-guard-sql.ts')).toContain('planningCommandExistsGuard(');
     expect(src('planning-command-guard-sql.ts')).toContain("EXISTS(${planningPackageFactRows('1', table, predicate)})");

@@ -22,7 +22,7 @@ describe('Planning read-tail r9 parameterized branch-scoped single-row family', 
     expect(text).toContain('nativeScenario({id},companyId,branchId)');
     expect(text).toContain('nativeScopedRecommendation({id},companyId,branchId)');
     expect(text).toContain('nativeScenarios('); // r26: scenarios list is native-owned
-    expect(text).toContain('planningCommandExistsGuard('); // r7 family untouched
+    expect(text).toContain('nativePlanningGuard('); // r3 family is owner-planned
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
   });
 
@@ -44,9 +44,9 @@ describe('Planning read-tail r9 parameterized branch-scoped single-row family', 
     expect(src('planning-scoped-list-sql.ts')).toContain('planningScopedBranchList');
     expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
-    expect(src('resources-read.ts')).toContain('calendarVersionGuard');
+    expect(src('resources-read.ts')).toContain('PLANNING_GUARD_CALENDAR_VERSION');
     expect(src('scenarios.ts')).toContain("from './production-command-sources-read'");
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('production-command-sources-read.ts')).toContain('NATIVE_PLANNING_REQUIRED');
   });
 

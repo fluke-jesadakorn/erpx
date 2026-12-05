@@ -31,7 +31,7 @@ describe('Planning read-tail r8 parameterized branch-scoped list family', () => 
     for (const kind of ['nativeScenarios', 'nativeRecommendations', 'nativeResources', 'nativeCalendar'])
       expect(text).toContain(`${kind}(`);
     expect(text).not.toContain("planningScopedBranchList('p.*,s.name specification_name'");
-    expect(text).toContain('planningCommandExistsGuard('); // r7 family untouched
+    expect(text).toContain('nativePlanningGuard('); // r3 family is owner-planned
   });
 
   test('shared module declares the read literal exactly once and stays read-only', () => {
@@ -50,9 +50,9 @@ describe('Planning read-tail r8 parameterized branch-scoped list family', () => 
     expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
     expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
-    expect(src('resources-read.ts')).toContain('calendarVersionGuard');
+    expect(src('resources-read.ts')).toContain('PLANNING_GUARD_CALENDAR_VERSION');
     expect(src('scenarios.ts')).toContain("from './production-command-sources-read'");
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('production-command-sources-read.ts')).toContain('NATIVE_PLANNING_REQUIRED');
   });
 

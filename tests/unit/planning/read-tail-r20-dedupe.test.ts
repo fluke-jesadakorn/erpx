@@ -51,10 +51,10 @@ describe('Planning read-tail r20 production-resources EXISTS head dedupe', () =>
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-select-from-sql.ts');
     expect(existsSync(resolve(srcRoot, 'adapters/planning-select-columns-sql.ts'))).toBe(false);
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     for (const name of ['resources-read.ts', 'production-command-sources-read.ts']) {
       expect(src(name)).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
-      expect(src(name)).toContain('productionResourcesExists(');
+      expect(src(name)).toContain('nativePlanningGuard(');
     }
     for (const entry of readdirSync(resolve(srcRoot, 'adapters'))) {
       if (entry.endsWith('.rs')) {

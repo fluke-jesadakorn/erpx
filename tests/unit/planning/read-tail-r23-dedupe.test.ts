@@ -53,9 +53,8 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
     expect(capacity).not.toContain('SELECT ');
 
     const resources = src('resources-read.ts');
-    expect(resources).toContain("resourceCalendarByKey('version')");
-    expect(resources).toContain('calendarVersionGuard');
-    expect(resources).toContain('planning-calendar-source-sql');
+    expect(resources).toContain('PLANNING_GUARD_CALENDAR_VERSION');
+    expect(resources).toContain('native-planning-read');
     expect(resources).not.toContain(VERSION_GUARD);
     expect(resources).not.toContain('SELECT ');
   });
@@ -74,7 +73,7 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
     expect(src('planning-image-source-sql.ts')).toContain('export const planningSourceRows =');
     expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     let locks = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -84,7 +83,7 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(1);
+    expect(locks).toBe(0);
     for (const name of ['resources-read.ts', 'production-command-sources-read.ts', 'capacity.ts']) {
       expect(src(name)).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     }

@@ -21,6 +21,12 @@ pub struct PlanningReadTailSources {
     pub jsonb_agg_ordered: String,
     #[serde(rename = "jsonbRowByKey")]
     pub jsonb_row_by_key: String,
+    /// Closed native table-lock plans. They stay in the owner contract so no
+    /// TypeScript adapter composes a `LOCK TABLE` statement.
+    #[serde(rename = "tableLockShare")]
+    pub table_lock_share: String,
+    #[serde(rename = "tableLockShareRowExclusive")]
+    pub table_lock_share_row_exclusive: String,
 }
 
 static SOURCES: OnceLock<PlanningReadTailSources> = OnceLock::new();
@@ -99,7 +105,7 @@ mod tests {
 
     #[test]
     fn contract_is_byte_exact_and_read_only() {
-        assert_eq!(PLANNING_READ_TAIL_SOURCES_JSON.len(), 261);
+        assert_eq!(PLANNING_READ_TAIL_SOURCES_JSON.len(), 681);
         assert_eq!(
             planning_read_tail_sources().source_rows,
             "SELECT {columns}{lead}{fragment} {alias}{tail}{from}"
@@ -111,6 +117,14 @@ mod tests {
         assert_eq!(
             planning_read_tail_sources().jsonb_row_by_key,
             "(SELECT to_jsonb({alias}) FROM {table} {alias} WHERE {predicate})"
+        );
+        assert_eq!(
+            planning_read_tail_sources().table_lock_share,
+            "LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN SHARE MODE"
+        );
+        assert_eq!(
+            planning_read_tail_sources().table_lock_share_row_exclusive,
+            "LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN SHARE ROW EXCLUSIVE MODE"
         );
         for template in [
             &planning_read_tail_sources().source_rows,
@@ -128,6 +142,14 @@ mod tests {
             ] {
                 assert!(!template.contains(write), "{write}");
             }
+        }
+        for lock in [
+            &planning_read_tail_sources().table_lock_share,
+            &planning_read_tail_sources().table_lock_share_row_exclusive,
+        ] {
+            assert!(lock.starts_with("LOCK TABLE planning_scenarios,"));
+            assert!(lock.ends_with(" MODE"));
+            assert!(!lock.contains("pg_advisory"));
         }
     }
 

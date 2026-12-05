@@ -77,11 +77,11 @@ describe('Planning read-tail r16 generalized source-row head', () => {
     expect(purchase).toContain('export const planningPurchaseScenarioRows=planningSourceRows(');
     expect(purchase).toContain('export const planningPurchaseRecommendationRows=planningSourceRows(');
     expect(purchase).toContain('export const planningPurchaseResourceRows=planningSourceRows(');
-    expect(purchase).toContain("LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?\"SHARE ROW EXCLUSIVE\":\"SHARE\"} MODE");
+    expect(purchase).toContain("planningReadTailSources.tableLockShare");
     expect(purchase).not.toContain('.bind(');
     expect(src('package-obligations.ts')).toContain('.bind(input.companyId,input.packageId==="manufacturing")');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
-    expect(planningPurchaseSourceReadLocks({ prepare: (sql: string) => sql } as never)).toEqual(['LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN SHARE MODE']);
+    expect(planningPurchaseSourceReadLocks({ prepare: () => ({ bind: () => 'locked' }) } as never)).toEqual(['locked']);
   });
 
   test('five retired sources keep their exact byte digests', () => {

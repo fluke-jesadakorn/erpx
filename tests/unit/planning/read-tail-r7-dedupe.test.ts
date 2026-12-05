@@ -24,11 +24,11 @@ describe('Planning read-tail r7 parameterized command-source guard family', () =
     expect(generated).toEqual([COMPARISON, UNRELEASED, INDEPENDENT]);
   });
 
-  test('every former guard site composes the builder and keeps its own assertion/bind', () => {
+  test('every former guard site composes the owner plan and keeps its own descriptor/binds', () => {
     const text = src('production-command-sources-read.ts');
     for (const literal of [COMPARISON, UNRELEASED, INDEPENDENT]) expect(text).not.toContain(literal);
-    expect(text.match(/planningCommandExistsGuard\(/g) ?? []).toHaveLength(3); // three guard call sites
-    expect(text).toContain('planning-command-guard-sql');
+    expect(text.match(/nativePlanningGuard\(/g) ?? []).toHaveLength(5); // five guard call sites
+    expect(text).toContain('native-planning-read');
     expect(text).toContain('[comparisonScenarioId, companyId, value2, specificationId, value3]');
     expect(text).toContain('[id, companyId, expectedVersion]');
     expect(text).toContain('[id, expectedVersion, userId]');
@@ -47,12 +47,12 @@ describe('Planning read-tail r7 parameterized command-source guard family', () =
     expect(guard).toContain('export const productionResourcesExists =');
     expect(guard).toContain('export const planningAllocatedMinutes =');
     expect(guard).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
-    expect(src('resources-read.ts')).toContain('calendarVersionGuard');
+    expect(src('resources-read.ts')).toContain('PLANNING_GUARD_CALENDAR_VERSION');
     expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
   });
 
   test('retirement:ts-statements stays strictly below the r7 BEFORE=37 baseline', () => {

@@ -42,8 +42,9 @@ describe('Planning r30 command-guard EXISTS head retirement', () => {
     expect(selectCount(wrapper)).toBe(0);
     expect(wrapper).toContain("EXISTS(${planningPackageFactRows('1', table, predicate)})");
     expect(wrapper).toContain('export const planningCommandExistsGuard =');
-    for (const name of ['planning-guard-sql.ts', 'planning-attachment-target-sql.ts', 'production-command-sources-read.ts'])
+    for (const name of ['planning-guard-sql.ts', 'planning-attachment-target-sql.ts'])
       expect(src(name)).toContain('planningCommandExistsGuard(');
+    expect(src('production-command-sources-read.ts')).toContain('nativePlanningGuard(');
   });
 
   test('retirement:ts-statements drops 10 -> 9', () => {

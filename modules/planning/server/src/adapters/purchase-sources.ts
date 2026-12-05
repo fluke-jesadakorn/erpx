@@ -1,5 +1,7 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
+import {nativeStatement} from "@erpx/platform-runtime-server/public/native-plan";
+import {planningReadTailSources} from "./planning-read-tail-contract";
 import {planningSourceRows} from "./planning-image-source-sql";
 /** Persisted comparison identity, not an MRP route or a client label, owns the
  * advanced operation. A malformed comparison never becomes a basic plan. */
@@ -24,4 +26,8 @@ export const planningPurchaseResourceRows=planningSourceRows(
  'production_resources',
  ',',
  ' FROM ');
-export function planningPurchaseSourceReadLocks(database:SqlDatabase,writer=false){return [database.prepare(`LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE`)];}
+/** Native-owned table-lock plans: the closed kind selects the exact contract
+ * statement; the caller's unit always executes it, never a TS literal. */
+export function planningPurchaseSourceReadLocks(database:SqlDatabase,writer=false){
+  return [nativeStatement(database,{sql:writer?planningReadTailSources.tableLockShareRowExclusive:planningReadTailSources.tableLockShare,values:[]})];
+}

@@ -52,9 +52,9 @@ describe('Planning read-tail r22 resource-allocation point-lookup fold', () => {
     expect(capacity).not.toContain('SELECT ');
 
     const resources = src('resources-read.ts');
-    expect(resources).toContain("planningResourceAllocationRows('1', 'resource_id=? AND released_at IS NULL')");
+    expect(resources).toContain('PLANNING_GUARD_NO_ACTIVE_ALLOCATION');
     expect(resources).toContain('guardNoActiveAllocation');
-    expect(resources).toContain('planning-resource-allocation-sql');
+    expect(resources).toContain('native-planning-read');
     expect(resources).not.toContain('SELECT ');
   });
 
@@ -66,7 +66,7 @@ describe('Planning read-tail r22 resource-allocation point-lookup fold', () => {
     expect(src('planning-attachment-target-sql.ts')).toContain('export const planningAttachmentTargetRow =');
     expect(src('planning-attachment-target-sql.ts')).toContain('export const planningAttachmentTargetVersionExists =');
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-select-from-sql.ts');
-    expect(src('purchase-sources.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ${writer?"SHARE ROW EXCLUSIVE":"SHARE"} MODE');
+    expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     let locks = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -76,12 +76,12 @@ describe('Planning read-tail r22 resource-allocation point-lookup fold', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(1);
+    expect(locks).toBe(0);
     for (const name of ['resources-read.ts', 'production-command-sources-read.ts', 'capacity.ts']) {
       expect(src(name)).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     }
     for (const name of ['resources-read.ts', 'production-command-sources-read.ts']) {
-      expect(src(name)).toContain('productionResourcesExists(');
+      expect(src(name)).toContain('nativePlanningGuard(');
     }
     for (const entry of readdirSync(resolve(srcRoot, 'adapters'))) {
       if (entry.endsWith('.rs')) {

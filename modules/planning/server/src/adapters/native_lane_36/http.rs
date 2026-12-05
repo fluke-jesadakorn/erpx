@@ -10,15 +10,19 @@ use super::domain::{
     KIND_EXECUTIVE_RECOMMENDATION, KIND_EXECUTIVE_SHORTAGE, LaneScope,
 };
 use super::postgres::PgLaneRead;
+use crate::public::read_source;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, header, routing::get, serde_json,
+    StatusCode, body::to_bytes, header, routing::{get, post}, serde_json,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc};
 
 const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
+const PLAN_BODY_LIMIT: usize = 8 * 1024;
+const MAX_PLAN_VALUES: usize = 64;
 
 /// Exact registered Holding target. Duplicate host/slug pairs are rejected.
 pub struct LaneTarget {
@@ -48,6 +52,13 @@ fn configuration_invalid() -> BusinessError {
     BusinessError::invalid(
         "PLANNING_LANE36_CONFIG_INVALID",
         "Use exact distinct registered Holding targets.",
+    )
+}
+
+fn plan_invalid() -> BusinessError {
+    BusinessError::invalid(
+        "PLANNING_READ_PLAN_INVALID",
+        "Use one registered Planning owner read plan.",
     )
 }
 
@@ -138,6 +149,63 @@ impl LaneState {
             Ok(value) => bounded(value),
             Err(error) => error_response(error),
         }
+    }
+
+    /// Resolve one registered caller-unit read plan. The route returns only
+    /// owner-authored SQL and the caller's validated positional values; it
+    /// never opens a connection, executes the plan or accepts caller SQL.
+    pub fn read_plan(&self, headers: &HeaderMap, holding_slug: &str, body: &[u8]) -> Response {
+        match self.plan_inner(headers, holding_slug, body) {
+            Ok(value) => bounded(value),
+            Err(error) => error_response(error),
+        }
+    }
+
+    fn plan_inner(
+        &self,
+        headers: &HeaderMap,
+        holding_slug: &str,
+        body: &[u8],
+    ) -> Result<serde_json::Value, BusinessError> {
+        let host = unique_header(headers, header::HOST)?
+            .filter(|host| !host.is_empty())
+            .ok_or_else(missing)?;
+        if !self
+            .readers
+            .contains_key(&(host.to_owned(), holding_slug.to_owned()))
+        {
+            return Err(missing());
+        }
+        let parsed: serde_json::Value = serde_json::from_slice(body).map_err(|_| plan_invalid())?;
+        let object = parsed.as_object().ok_or_else(plan_invalid)?;
+        if object.len() != 2 {
+            return Err(plan_invalid());
+        }
+        let kind = object
+            .get("kind")
+            .and_then(Value::as_str)
+            .filter(|kind| kind.len() <= 160)
+            .ok_or_else(plan_invalid)?;
+        let values = object
+            .get("values")
+            .and_then(Value::as_array)
+            .filter(|values| values.len() <= MAX_PLAN_VALUES)
+            .ok_or_else(plan_invalid)?;
+        let plan = read_source::plan(kind).ok_or_else(plan_invalid)?;
+        if values.len() != read_source::placeholder_count(plan.sql) {
+            return Err(plan_invalid());
+        }
+        for value in values {
+            match value {
+                Value::Null => {}
+                Value::String(text) if text.len() <= 4096 => {}
+                Value::Number(number) if number.is_i64() || number.is_u64() => {}
+                _ => return Err(plan_invalid()),
+            }
+        }
+        Ok(serde_json::json!({
+            "data": {"statements": [{"sql": plan.sql, "values": values}]}
+        }))
     }
 
     async fn read_inner(
@@ -234,6 +302,10 @@ fn new_router(state: LaneState) -> Router {
             "/api/v1/holdings/{holding_slug}/planning/lane-36/{kind}",
             get(current),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/planning/read-plan",
+            post(plan),
+        )
         .with_state(Arc::new(state))
 }
 
@@ -286,6 +358,22 @@ async fn current(
     state
         .read(request.headers(), &slug, &kind, request.uri().query())
         .await
+}
+
+async fn plan(
+    State(state): State<Arc<LaneState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    if request.uri().query().is_some() {
+        return error_response(plan_invalid());
+    }
+    let (parts, body) = request.into_parts();
+    let bytes = match to_bytes(body, PLAN_BODY_LIMIT).await {
+        Ok(bytes) => bytes,
+        Err(_) => return error_response(plan_invalid()),
+    };
+    state.read_plan(&parts.headers, &slug, &bytes)
 }
 
 #[cfg(test)]
@@ -347,6 +435,44 @@ mod tests {
             .read(&without_company, "acme", "resources", None)
             .await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn plan_route_resolves_only_registered_kinds_and_exact_bind_counts() {
+        let state = state();
+        let body = br#"{"kind":"resources.guard-resource-version","values":["resource","company-1","branch-1",2]}"#;
+        let response = state.read_plan(&headers("company-1"), "acme", body);
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(
+            response.into_body(),
+            4096,
+        )
+        .await
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let statement = &value["data"]["statements"][0];
+        assert_eq!(
+            statement["sql"],
+            "EXISTS(SELECT 1 FROM production_resources WHERE id=? AND company_id=? AND branch_id=? AND version=?)"
+        );
+        assert_eq!(statement["values"].as_array().unwrap().len(), 4);
+
+        let wrong_count =
+            br#"{"kind":"resources.guard-resource-version","values":["resource","company-1"]}"#;
+        assert_eq!(
+            state.read_plan(&headers("company-1"), "acme", wrong_count).status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        let unknown = br#"{"kind":"bogus.read","values":[]}"#;
+        assert_eq!(
+            state.read_plan(&headers("company-1"), "acme", unknown).status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        let wrong_target = br#"{"kind":"resources.guard-resource-version","values":["r","c","b",1]}"#;
+        assert_eq!(
+            state.read_plan(&headers("company-1"), "other", wrong_target).status(),
+            StatusCode::NOT_FOUND
+        );
     }
 
     #[tokio::test]
