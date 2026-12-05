@@ -295,7 +295,7 @@ describe('Identity access read-tail r36 retained dynamic boundaries', () => {
   test('cross-owner fragments and closed native variants replace dynamic tables and array binds', () => {
     expect(read('adapters/directory-operation-preview.ts')).toContain('PC_DIRECTORY_IDENTITY_LINKS');
     expect(read('adapters/directory-operation-preview.ts')).not.toContain('ANY($2::text[])');
-    expect(read('adapters/technology.ts')).toContain('technologyVerifiedPersonUsersProjection()');
+    expect(read('adapters/technology.ts')).toContain('verifiedProvisioningUsers');
     expect(read('adapters/iam-service.ts')).toContain('PC_ASSIGNMENT_LOCK_COMPANY');
     expect(read('adapters/iam-transactions.ts')).toContain('PC_RECOVERY_AUTHORITY_COMPANY');
     expect(read('adapters/iam-service-reads.ts')).toContain('iamServiceNodeSubquerySql');
@@ -313,6 +313,6 @@ describe('Identity access read-tail r36 retained dynamic boundaries', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(273);
+    expect(total).toBe(270);
   });
 });

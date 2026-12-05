@@ -581,6 +581,35 @@ pub const SQL_IAM_PUBLISHED_ROLE: &str =
 pub const SQL_DIRECTORY_MAPPING_PREVIEW: &str =
     "SELECT p.snapshot_json FROM iam_connection_previews p JOIN iam_connections c ON c.id=p.connection_id AND c.version=p.version WHERE c.id=$1 AND c.company_id=$2";
 
+/// Closed current-workforce actor-scope witnesses shared with the Files product
+/// reads. Each is byte-identical to the retained TypeScript
+/// `workforceActorScopeSql(currentAssignmentReadScope(...).where)` rendering:
+/// base, active authority, HR appointment, or both. Binds are Company, branch,
+/// department followed by the exact scope-helper order (19/25/23/29 total).
+pub const IA_WORKFORCE_ACTOR_SCOPE_BASE: &str = "identity_access_workforce_actor_scope_base";
+const SQL_WORKFORCE_ACTOR_SCOPE_BASE: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+
+pub const IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY: &str = "identity_access_workforce_actor_scope_authority";
+const SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+
+pub const IA_WORKFORCE_ACTOR_SCOPE_HR: &str = "identity_access_workforce_actor_scope_hr";
+const SQL_WORKFORCE_ACTOR_SCOPE_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+
+pub const IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: &str = "identity_access_workforce_actor_scope_authority_hr";
+const SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+
 const BODY_LIMIT: usize = 8 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
 
@@ -1173,6 +1202,122 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             SQL_DIRECTORY_MAPPING_PREVIEW,
             &[Bind::Text, Bind::Text],
         ),
+        IA_WORKFORCE_ACTOR_SCOPE_BASE => (
+            SQL_WORKFORCE_ACTOR_SCOPE_BASE,
+            &[
+                Bind::Text,
+                Bind::TextOrNull,
+                Bind::TextOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::TextOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+            ],
+        ),
+        IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY => (
+            SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+            &[
+                Bind::Text,
+                Bind::TextOrNull,
+                Bind::TextOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::TextOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Int,
+                Bind::Int,
+            ],
+        ),
+        IA_WORKFORCE_ACTOR_SCOPE_HR => (
+            SQL_WORKFORCE_ACTOR_SCOPE_HR,
+            &[
+                Bind::Text,
+                Bind::TextOrNull,
+                Bind::TextOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::TextOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::Int,
+                Bind::Text,
+            ],
+        ),
+        IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR => (
+            SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+            &[
+                Bind::Text,
+                Bind::TextOrNull,
+                Bind::TextOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::TextOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::IntOrNull,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Int,
+                Bind::Int,
+                Bind::Text,
+                Bind::Text,
+                Bind::Int,
+                Bind::Text,
+            ],
+        ),
         _ => return Err(invalid()),
     };
     if values.len() != binds.len()
@@ -1243,7 +1388,7 @@ fn decode(body: &[u8]) -> Result<(String, Vec<Value>), BusinessError> {
         values: Vec<Value>,
     }
     let wire: Wire = serde_json::from_slice(body).map_err(|_| invalid())?;
-    if wire.kind.is_empty() || wire.kind.len() > 160 || wire.values.len() > 8 {
+    if wire.kind.is_empty() || wire.kind.len() > 160 || wire.values.len() > 64 {
         return Err(invalid());
     }
     Ok((wire.kind, wire.values))
@@ -2505,5 +2650,116 @@ mod tests {
         .await;
         assert_eq!(status, 422);
         assert_eq!(reply["error"]["code"], "IDENTITY_CONTROL_READ_PLAN_INVALID");
+    }
+
+    fn workforce_scope_values(authority: bool, hr: bool) -> Vec<Value> {
+        let mut values = vec![
+            Value::from("company-1"),
+            Value::from("branch-1"),
+            Value::from("department-1"),
+            Value::from("assignment-1"),
+            Value::from("user-1"),
+            Value::from("staff"),
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::from("company-1"),
+            Value::from("user-1"),
+            Value::Null,
+            Value::from("company-1"),
+            Value::from("user-1"),
+            Value::Null,
+            Value::Null,
+            Value::Null,
+        ];
+        if authority {
+            values.extend([
+                Value::from("session-1"),
+                Value::from("company-1"),
+                Value::from("user-1"),
+                Value::from("assignment-1"),
+                Value::from(3),
+                Value::from(7),
+            ]);
+        }
+        if hr {
+            values.extend([
+                Value::from("company-1"),
+                Value::from("company-1"),
+                Value::from(17),
+                Value::from("user-1"),
+            ]);
+        }
+        values
+    }
+
+    #[test]
+    fn workforce_actor_scope_kinds_pin_the_shared_ts_builder_bytes() {
+        for (kind, sql, sha, binds, bytes, authority, hr) in [
+            (
+                IA_WORKFORCE_ACTOR_SCOPE_BASE,
+                SQL_WORKFORCE_ACTOR_SCOPE_BASE,
+                "16f054a1c0db37ea50c4c715ba46a251787b26e2117013213363c2b56bb3fedb",
+                19,
+                1154,
+                false,
+                false,
+            ),
+            (
+                IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+                SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+                "044ee8ff82d257d4f002404f5109ea827d842747a4b5b41dcee1d14423097291",
+                25,
+                1400,
+                true,
+                false,
+            ),
+            (
+                IA_WORKFORCE_ACTOR_SCOPE_HR,
+                SQL_WORKFORCE_ACTOR_SCOPE_HR,
+                "0c383ccf8c99b7d313f8d825d52b1e3eadf52122ead5f488a7cabd366a03dfb8",
+                23,
+                2233,
+                false,
+                true,
+            ),
+            (
+                IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+                SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+                "5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149",
+                29,
+                2479,
+                true,
+                true,
+            ),
+        ] {
+            let values = workforce_scope_values(authority, hr);
+            assert_eq!(values.len(), binds, "{kind}");
+            let planned = plan(kind, &values).unwrap();
+            assert_eq!(planned.sql, sql, "{kind}");
+            assert_eq!(planned.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(planned.sql.len(), bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), sha, "{kind}");
+            assert!(planned.sql.starts_with("SELECT 1 FROM(SELECT ?::text company_id"), "{kind}");
+            assert!(!planned.sql.contains("INSERT INTO"), "{kind}");
+            assert!(!planned.sql.contains("FOR "), "{kind}");
+        }
+        assert!(plan(IA_WORKFORCE_ACTOR_SCOPE_BASE, &workforce_scope_values(false, false)[..18]).is_err());
+        assert!(plan(IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY, &workforce_scope_values(false, false)).is_err());
+    }
+
+    #[test]
+    fn actor_scope_wire_payloads_accept_the_full_bind_count() {
+        let values = vec![Value::from("value"); 29];
+        let body = json!({
+            "kind": IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+            "values": values,
+        })
+        .to_string();
+        let (kind, decoded) = decode(body.as_bytes()).unwrap();
+        assert_eq!(kind, IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR);
+        assert_eq!(decoded.len(), 29);
     }
 }

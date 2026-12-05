@@ -3,6 +3,15 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { workforceActorScopeSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r31';
+import { currentAssignmentReadScope } from '../../../modules/identity-access/server/src/adapters/record-source-authority';
+import {
+  IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+  IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+  IA_WORKFORCE_ACTOR_SCOPE_BASE,
+  IA_WORKFORCE_ACTOR_SCOPE_HR,
+  setIdentityControlReadForTest,
+} from '../../../modules/identity-access/server/src/adapters/native-control-read-plan';
+import { identityAccessWorkforceActorScope } from '../../../modules/identity-access/server/src/public/record-source-authority';
 import { revokedSessionProbeSql } from '../../../modules/identity-access/server/src/adapters/iam-probe-sql';
 import {
   privateFileDenialAuthoritySourceLocks,
@@ -43,14 +52,14 @@ describe('Identity access read-tail r31 wiring', () => {
     expect((helper.match(/export const workforceActorScopeSql =/g) ?? []).length).toBe(1);
     expect((helper.match(/SELECT /g) ?? []).length).toBe(2);
     expect(calls('adapters/admin-workspace.ts', 'workforceActorScopeSql')).toBe(2);
-    expect(calls('adapters/attachment-read.ts', 'workforceActorScopeSql')).toBe(2);
+    expect(calls('adapters/attachment-read.ts', 'workforceActorScopeSql')).toBe(0);
     const admin = read('adapters/admin-workspace.ts');
     const attachment = read('adapters/attachment-read.ts');
     expect(admin).toContain('workforceActorScopeSql(current.where)');
     expect(admin).toContain(O_ADMIN_TAIL);
     expect(admin).toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...current.args,assignment.id,actor.companyId,assignment.version!)');
-    expect(attachment).toContain('workforceActorScopeSql(currentScope.where)');
-    expect(attachment).toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args)');
+    expect(attachment).toContain('identityAccessWorkforceActorScope(database,actor)');
+    expect(attachment).not.toContain('currentAssignmentReadScope(');
     expect(admin).not.toContain('SELECT 1 FROM(SELECT ?::text company_id');
     expect(attachment).not.toContain('SELECT 1 FROM(SELECT ?::text company_id');
   });
@@ -74,6 +83,59 @@ describe('Identity access read-tail r31 wiring', () => {
     expect(read('adapters/product-sso-store.ts')).not.toContain('SELECT * FROM sso_browser_transactions WHERE id=? FOR UPDATE');
     expect(read('adapters/account_sso_postgres.rs')).toContain('SELECT * FROM sso_browser_transactions WHERE id=$1 FOR UPDATE');
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
+  });
+});
+
+describe('Identity access workforce actor-scope native kinds', () => {
+  const baseActor = (): Record<string, unknown> => ({
+    assignmentId: 'assignment-1',
+    userId: 'user-1',
+    role: 'staff',
+    companyId: 'company-1',
+    branchId: 'branch-1',
+    departmentId: 'department-1',
+    iam: { identityVersion: 9, roleRevision: 13, queuedAssignmentVersion: 7, emergencyUntil: null },
+  });
+  const authority = { sessionId: 'session-1', revision: 3, assignmentVersion: 7 };
+  const shapes = [
+    { kind: IA_WORKFORCE_ACTOR_SCOPE_BASE, actor: baseActor(), sha: '16f054a1c0db37ea50c4c715ba46a251787b26e2117013213363c2b56bb3fedb' },
+    { kind: IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY, actor: { ...baseActor(), authority }, sha: '044ee8ff82d257d4f002404f5109ea827d842747a4b5b41dcee1d14423097291' },
+    { kind: IA_WORKFORCE_ACTOR_SCOPE_HR, actor: { ...baseActor(), iam: { identityVersion: 9, roleRevision: 13, queuedAssignmentVersion: 7, emergencyUntil: null, hrAppointmentVersion: 17 } }, sha: '0c383ccf8c99b7d313f8d825d52b1e3eadf52122ead5f488a7cabd366a03dfb8' },
+    { kind: IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR, actor: { ...baseActor(), authority, iam: { identityVersion: 9, roleRevision: 13, queuedAssignmentVersion: 7, emergencyUntil: null, hrAppointmentVersion: 17 } }, sha: '5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149' },
+  ] as const;
+
+  afterEach(() => setIdentityControlReadForTest(undefined));
+
+  test('each closed kind resolves from the scope bind count and remains byte-identical to the TS builder', async () => {
+    for (const shape of shapes) {
+      const scope = currentAssignmentReadScope(shape.actor as never, 'workforce_actor_scope');
+      const sql = workforceActorScopeSql(scope.where);
+      setIdentityControlReadForTest(async (_kind, values) => ({ sql, values: [...values] }));
+      let captured: { sql: string; values: readonly unknown[] } | undefined;
+      const database = {
+        prepare: (planned: string) => ({
+          bind: (...values: unknown[]) => {
+            captured = { sql: planned, values };
+            return { first: async () => null };
+          },
+        }),
+      };
+      const actor = shape.actor as { companyId: string; branchId: string; departmentId: string };
+      const statement = await identityAccessWorkforceActorScope(database as never, actor as never);
+      await statement.first();
+      expect(captured).toEqual({
+        sql,
+        values: [actor.companyId, actor.branchId, actor.departmentId, ...scope.args],
+      });
+      expect(createHash('sha256').update(sql).digest('hex')).toBe(shape.sha);
+    }
+  });
+
+  test('the public entry publishes the helper and attachment reads plan it', () => {
+    expect(read('public/record-source-authority.ts')).toContain('[16, IA_WORKFORCE_ACTOR_SCOPE_BASE]');
+    expect(read('public/record-source-authority.ts')).toContain('[26, IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR]');
+    expect(read('adapters/attachment-read.ts')).toContain('identityAccessWorkforceActorScope');
+    expect(read('adapters/attachment-read.ts')).not.toContain('workforceActorScopeSql');
   });
 });
 
@@ -165,6 +227,6 @@ describe('Identity access read-tail r31 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(372);
-    expect(total).toBe(273);
+    expect(total).toBe(270);
   });
 });

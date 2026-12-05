@@ -193,6 +193,10 @@ export const PC_USER_EXTENDED_NAME_EMAIL = 'pc_user_extended_name_email';
 export const PC_ROLE_ALLOWS_QUERY = 'pc_role_allows_query';
 export const PC_IAM_PUBLISHED_ROLE = 'pc_iam_published_role';
 export const PC_DIRECTORY_MAPPING_PREVIEW = 'pc_directory_mapping_preview';
+export const IA_WORKFORCE_ACTOR_SCOPE_BASE = 'identity_access_workforce_actor_scope_base';
+export const IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY = 'identity_access_workforce_actor_scope_authority';
+export const IA_WORKFORCE_ACTOR_SCOPE_HR = 'identity_access_workforce_actor_scope_hr';
+export const IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR = 'identity_access_workforce_actor_scope_authority_hr';
 
 export type ControlReadPlan = Readonly<{
   sql: string;
@@ -391,6 +395,30 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_ROLE_ALLOWS_QUERY]: ['text', 'text', 'text'],
   [PC_IAM_PUBLISHED_ROLE]: ['text', 'text'],
   [PC_DIRECTORY_MAPPING_PREVIEW]: ['text', 'text'],
+  [IA_WORKFORCE_ACTOR_SCOPE_BASE]: [
+    'text', 'text-or-null', 'text-or-null', 'text', 'text', 'text',
+    'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null',
+    'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null',
+  ],
+  [IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY]: [
+    'text', 'text-or-null', 'text-or-null', 'text', 'text', 'text',
+    'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null',
+    'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null',
+    'text', 'text', 'text', 'text', 'int', 'int',
+  ],
+  [IA_WORKFORCE_ACTOR_SCOPE_HR]: [
+    'text', 'text-or-null', 'text-or-null', 'text', 'text', 'text',
+    'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null',
+    'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null',
+    'text', 'text', 'int', 'text',
+  ],
+  [IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR]: [
+    'text', 'text-or-null', 'text-or-null', 'text', 'text', 'text',
+    'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null',
+    'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null',
+    'text', 'text', 'text', 'text', 'int', 'int',
+    'text', 'text', 'int', 'text',
+  ],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -572,6 +600,10 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_ROLE_ALLOWS_QUERY]: 'f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55',
   [PC_IAM_PUBLISHED_ROLE]: 'aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115',
   [PC_DIRECTORY_MAPPING_PREVIEW]: 'a89f04cef3a8becc61558f86fd0ee937ef4d872290c3ff7298c3acf059ed5f48',
+  [IA_WORKFORCE_ACTOR_SCOPE_BASE]: '16f054a1c0db37ea50c4c715ba46a251787b26e2117013213363c2b56bb3fedb',
+  [IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY]: '044ee8ff82d257d4f002404f5109ea827d842747a4b5b41dcee1d14423097291',
+  [IA_WORKFORCE_ACTOR_SCOPE_HR]: '0c383ccf8c99b7d313f8d825d52b1e3eadf52122ead5f488a7cabd366a03dfb8',
+  [IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR]: '5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

@@ -3,11 +3,13 @@ import { executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-s
 import { PC_FRESH_REVIEWED_CONNECTION, PC_MEMBER_FOR_SHARE, PC_MIGRATION_BATCH_LOCK, PC_MIGRATION_IDENTITY_LOCK, PC_MIGRATION_MFA_PROBE, PC_MIGRATION_UNLINKED_IDENTITY, PC_PLATFORM_IDENTITY_PROBE, PC_PROTECTED_MIGRATION_IDENTITY, PC_RECOVERY_ADMINISTRATORS, PC_RECOVERY_OWNER_COMPANY, PC_RECOVERY_OWNER_PLATFORM, PC_SAME_PERSON_QUERY, planIdentityControlRead } from "./native-control-read-plan";
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import {linkMigratedPerson,linkMigratedEmployee} from "@erpx/people-payroll-server/public/identity-person-link-effects";
+import {identityPersonCompanyUser} from "@erpx/people-payroll-server/public/organization-authority-people";
+import {transactionDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
 const peoplepayrollSources=peoplepayrollSnapshotSources();
 import { createMigrationService, type MigrationTransaction } from '@erpx/identity-access-server/application/migrations';
 import type { ConnectionRow } from '@erpx/identity-access-server/domain/directories';
-import type { MigrationIdentity } from '@erpx/identity-access-server/domain/migrations';
+import type { MigrationIdentity, MigrationPerson } from '@erpx/identity-access-server/domain/migrations';
 const clients = new WeakMap<MigrationTransaction, PoolClient>();
 import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import "server-only";
@@ -41,7 +43,8 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         linkedMigrationPerson: async (facts) => {
             const { user } = facts;
-            return (await c.query(`SELECT id ${peoplepayrollSources.iam_migrations_hr_people_from} WHERE id=$1 AND company_id=$2 AND user_id=$3 AND status='active'`, [user.personId, actor.companyId, user.localUserId])).rows[0] ?? null;
+            const id = await identityPersonCompanyUser(transactionDatabase(c), user.personId, actor.companyId, user.localUserId);
+            return id ? { id } as MigrationPerson : null;
         },
         unlinkedMigrationIdentity: async (facts) => {
             const { user, input } = facts;
