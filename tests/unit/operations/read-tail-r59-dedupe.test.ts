@@ -93,8 +93,8 @@ describe('operations read-tail r59 alias-qualified select-all head retirement', 
     expect(scope).toContain('OPERATIONS_VIEWER_CLOCK_SQL');
     expect(OPERATIONS_VIEWER_CLOCK_SQL).toContain('clock_timestamp()');
     expect(native).toContain('OPERATIONS_RD_');
-    expect(alert).toContain('LOCK TABLE staff_tasks');
-    expect(locks).toContain('LOCK TABLE staff_tasks IN SHARE ROW EXCLUSIVE MODE');
+    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
+    expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
     expect(r53).toContain('OPERATIONS_STAFF_TASK_HEAD');
     expect(r53).toContain('OPERATIONS_TASK_LIST_HEAD');
     expect(r55).toContain('OPERATIONS_EXISTS_HEAD');
@@ -113,7 +113,7 @@ describe('operations read-tail r59 alias-qualified select-all head retirement', 
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(40);
+    expect(total).toBe(39);
     expect(total).toBeLessThan(65);
   });
 });

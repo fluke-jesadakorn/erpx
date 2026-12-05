@@ -108,8 +108,8 @@ describe('operations read-tail r57 explicit-column projection head consolidation
     expect(OPERATIONS_VIEWER_CLOCK_SQL).toContain('clock_timestamp()');
     expect(scope).toContain('OPERATIONS_VIEWER_CLOCK_SQL');
     expect(native).toContain('OPERATIONS_RD_');
-    expect(alert).toContain('LOCK TABLE staff_tasks');
-    expect(locks).toContain('LOCK TABLE staff_tasks IN SHARE ROW EXCLUSIVE MODE');
+    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
+    expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
   });
 
   it('retirement:ts-statements lowers the operations SELECT KPI from 67 to 66', async () => {
@@ -122,7 +122,7 @@ describe('operations read-tail r57 explicit-column projection head consolidation
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(40);
+    expect(total).toBe(39);
     expect(total).toBeLessThan(67);
   });
 });

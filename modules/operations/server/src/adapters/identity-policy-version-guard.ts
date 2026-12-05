@@ -1,5 +1,5 @@
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {nativeOperationsGuard,OPERATIONS_RD_GUARD_POLICY_VERSION,OPERATIONS_RD_GUARD_POLICY_VERSION_DRAFT} from './native-operations-read';
 import {OPERATIONS_EXISTS_HEAD} from './read-tail-r55-sources';
 /** Canonical owner-version EXISTS guard shared by Operations owner writes.
  *  Source, trailing filter and key predicate are the only varying bytes; every
@@ -14,4 +14,4 @@ export const operationsOwnerVersionExists = (
  *  definition and every r47 caller stays byte-identical. */
 export const operationsTableExists = (from: string, predicate: string) =>
   operationsOwnerVersionExists(from, '', predicate);
-export function operationsPolicyVersionGuard(db:SqlDatabase,key:string,step:"policy-review",id:string,companyId:string,version:number,status:"published"|"draft",creatorArgs:string[]){return assertion(db,key,step,operationsOwnerVersionExists('operations_queue_policies',` AND status=? ${status!=="published"?"AND NOT iam_same_person(created_by,?,company_id)":""}`),[id,companyId,version,status,...creatorArgs]);}
+export function operationsPolicyVersionGuard(db:SqlDatabase,key:string,step:"policy-review",id:string,companyId:string,version:number,status:"published"|"draft",creatorArgs:string[]){return nativeOperationsGuard(db,key,step,status==="published"?OPERATIONS_RD_GUARD_POLICY_VERSION:OPERATIONS_RD_GUARD_POLICY_VERSION_DRAFT,[id,companyId,version,status,...creatorArgs]);}

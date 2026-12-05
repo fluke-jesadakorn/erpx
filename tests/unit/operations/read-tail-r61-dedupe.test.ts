@@ -54,11 +54,10 @@ describe('operations read-tail r61 jsonb image head retirement', () => {
     ]);
     expect(helper.match(/export const operationsJsonbImageHead/g)).toHaveLength(1);
     expect(helper).toContain('`SELECT jsonb_build_object(\'${tail}`');
-    expect(attachment.match(/operationsJsonbImageHead\(/g)).toHaveLength(1);
-    expect(attachment).toContain("from './read-tail-r61-sources'");
-    expect(attachment).toContain("operationsJsonbImageHead(`task',to_jsonb(t),'project',project.image,");
-    expect(purchases.match(/operationsJsonbImageHead\(/g)).toHaveLength(1);
-    expect(purchases).toContain("operationsJsonbImageHead(`template',${operationsChildJsonByBoundId(");
+    expect(attachment).toContain('OPERATIONS_RD_TASK_ATTACHMENT_IMAGE');
+    expect(attachment).not.toContain('operationsJsonbImageHead');
+    expect(purchases).toContain('OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE');
+    expect(purchases).not.toContain('operationsJsonbImageHead');
     for (const text of [attachment, purchases]) expect(text).not.toContain("`SELECT jsonb_build_object('");
     expect(attachment.match(/SELECT jsonb_build_object/g) ?? []).toHaveLength(0);
     expect(purchases.match(/SELECT jsonb_build_object/g) ?? []).toHaveLength(0);
@@ -74,8 +73,8 @@ describe('operations read-tail r61 jsonb image head retirement', () => {
     ]);
     expect(scope).toContain('OPERATIONS_VIEWER_CLOCK_SQL');
     expect(native).toContain('OPERATIONS_RD_');
-    expect(alert).toContain('LOCK TABLE staff_tasks');
-    expect(locks).toContain('LOCK TABLE staff_tasks IN SHARE ROW EXCLUSIVE MODE');
+    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
+    expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
     expect(r53).toContain('OPERATIONS_STAFF_TASK_HEAD');
     expect(r55).toContain('OPERATIONS_EXISTS_HEAD');
     expect(r56).toContain('OPERATIONS_SELECT_1_FROM');
@@ -95,7 +94,7 @@ describe('operations read-tail r61 jsonb image head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(40);
+    expect(total).toBe(39);
     expect(total).toBeLessThan(63);
   });
 });

@@ -1,7 +1,5 @@
 import 'server-only';
 import {workforceActorScopeSql} from './workforce-actor-scope-source';
-import {OPERATIONS_TASK_DELEGATION_SOURCE_SQL,OPERATIONS_TASK_TEMPLATE_SOURCE_SQL,OPERATIONS_TASK_SCHEDULE_SOURCE_SQL} from './task-delegation-source';
-import {operationsJsonbImageHead} from './read-tail-r61-sources';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
@@ -10,8 +8,8 @@ import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/re
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {workTaskApprovalSourceLocks} from '@erpx/workflow-server/public/work-package-obligation-sources';
-import {workTaskSocialFileSourceRows,workTaskSocialSourceLocks,workTaskSocialAudienceSourceLocks} from '@erpx/collaboration-server/public/work-task-purchase-source';
-import {projectSocialSourceReadLocks,projectTaskAttachmentReadSources} from '@erpx/projects-server/public/social-purchase-sources';
+import {workTaskSocialSourceLocks,workTaskSocialAudienceSourceLocks} from '@erpx/collaboration-server/public/work-task-purchase-source';
+import {projectSocialSourceReadLocks} from '@erpx/projects-server/public/social-purchase-sources';
 import {socialPmsSourceReadLocks} from '@erpx/pms-server/public/social-source-facts';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {companyPurchaseReadLocks} from '@erpx/commercial-server/public/purchase-command-boundary';
@@ -22,16 +20,11 @@ import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-d
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {nativeOperationsReadFirst,OPERATIONS_RD_TASK_ATTACHMENT_IMAGE} from './native-operations-read';
+import {nativeOperationsLock,OPERATIONS_LOCK_TASK_ATTACHMENT_READ_SOURCES} from './native-operations-plan';
 
 async function taskImage(database:SqlDatabase,actor:WorkContext,id:string){
- return database.prepare(operationsJsonbImageHead(`task',to_jsonb(t),'project',project.image,
- 'template',${OPERATIONS_TASK_TEMPLATE_SOURCE_SQL},
- 'schedule',${OPERATIONS_TASK_SCHEDULE_SOURCE_SQL},
- 'delegations',${OPERATIONS_TASK_DELEGATION_SOURCE_SQL},
- 'social',social.image,'native_social',social.work_social)::text image
- FROM staff_tasks t LEFT JOIN (${projectTaskAttachmentReadSources}) project ON project.task_id=t.id AND project.company_id=t.company_id
- LEFT JOIN (${workTaskSocialFileSourceRows}) social ON social.id=t.id AND social.company_id=t.company_id
- WHERE t.id=? AND t.company_id=?`)).bind(id,actor.companyId).first<string>('image');
+ return nativeOperationsReadFirst<{image:string}>(OPERATIONS_RD_TASK_ATTACHMENT_IMAGE,[id,actor.companyId],database).then(row=>row?.image??null);
 }
 function changed(){return new ApiError(409,'WORK_TASK_FILE_READ_CHANGED','The private task evidence, source or current authority changed while the file was being read.');}
 async function current(database:SqlDatabase,actor:WorkContext){
@@ -44,7 +37,7 @@ const actorIdentity=(actor:WorkContext)=>JSON.stringify([actor.userId,actor.emai
 async function sourceLeases(database:SqlDatabase,companyId:string,readPurchase=true){
  const locks=companyPurchaseReadLocks(database,companyId);
  // All changing source owners precede the first SERIALIZABLE data snapshot.
- await database.batch([locks[0],database.prepare('LOCK TABLE staff_tasks,staff_task_delegations,routine_templates,routine_schedules IN SHARE ROW EXCLUSIVE MODE'),workTaskApprovalSourceLocks(database),workTaskSocialSourceLocks(database),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database),attachmentPrivateReadSourceLocks(database)]);
+ await database.batch([locks[0],nativeOperationsLock(OPERATIONS_LOCK_TASK_ATTACHMENT_READ_SOURCES,database),workTaskApprovalSourceLocks(database),workTaskSocialSourceLocks(database),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database),attachmentPrivateReadSourceLocks(database)]);
  await database.batch(privateFileDenialAuthoritySourceLocks(database));await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(readPurchase)await database.batch(locks.slice(1));
 }
 /** Only the closed fresh Legal preservation constructor can enter this phase.

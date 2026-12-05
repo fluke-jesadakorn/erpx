@@ -77,7 +77,7 @@ describe('operations read-tail r49 EXISTS/CTE-head retirement', () => {
     // r50 retired the spare iam_roles probe; LOCK and native reads stay untouched.
     expect(alert.match(/operationsTableExists\(/g)).toHaveLength(1);
     expect(alert).not.toContain('EXISTS(SELECT 1 FROM iam_roles role');
-    expect(alert).toContain('LOCK TABLE staff_tasks');
+    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
     expect(alert).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
     expect(purchases).toContain('nativeOperationsReadFirst');
   });
@@ -92,7 +92,7 @@ describe('operations read-tail r49 EXISTS/CTE-head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(40);
+    expect(total).toBe(39);
     expect(total).toBeLessThan(89);
   });
 });

@@ -354,6 +354,155 @@ const READ_WORK_OPERATIONS_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeRead
     scope: "holding",
 };
 
+/// Native successor of the synchronous Operations owner-version guards. The
+/// owner plans the exact fixed `EXISTS(...)` byte; a retained synchronous
+/// assertion port receives a lazy descriptor and executes the plan on the
+/// caller's open unit when the command effect runs.
+pub const RD_GUARD_STAFF_TASK_VERSION: &str = "operations_rd_guard_staff_task_version";
+const SQL_GUARD_STAFF_TASK_VERSION: &str = "EXISTS(SELECT 1 FROM staff_tasks WHERE id=? AND company_id=? AND version=?)";
+const READ_GUARD_STAFF_TASK_VERSION: NativeReadStatement = NativeReadStatement {
+    kind: RD_GUARD_STAFF_TASK_VERSION,
+    sql: SQL_GUARD_STAFF_TASK_VERSION,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_GUARD_POLICY_VERSION: &str = "operations_rd_guard_policy_version";
+const SQL_GUARD_POLICY_VERSION: &str = "EXISTS(SELECT 1 FROM operations_queue_policies WHERE id=? AND company_id=? AND version=? AND status=?)";
+const READ_GUARD_POLICY_VERSION: NativeReadStatement = NativeReadStatement {
+    kind: RD_GUARD_POLICY_VERSION,
+    sql: SQL_GUARD_POLICY_VERSION,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const RD_GUARD_POLICY_VERSION_DRAFT: &str = "operations_rd_guard_policy_version_draft";
+const SQL_GUARD_POLICY_VERSION_DRAFT: &str = "EXISTS(SELECT 1 FROM operations_queue_policies WHERE id=? AND company_id=? AND version=? AND status=? AND NOT iam_same_person(created_by,?,company_id))";
+const READ_GUARD_POLICY_VERSION_DRAFT: NativeReadStatement = NativeReadStatement {
+    kind: RD_GUARD_POLICY_VERSION_DRAFT,
+    sql: SQL_GUARD_POLICY_VERSION_DRAFT,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `staff-policy` active-staff page read. The owner plans the exact composed literal; the caller executes it on its open unit with the unchanged `[company_id, now, now, department_id, department_id, level_id, level_id, level_id]` bind.
+pub const RD_STAFF_PEOPLE: &str = "operations_rd_staff_people";
+const SQL_STAFF_PEOPLE: &str = r#"SELECT p.id person_id,p.user_id,p.legal_name,e.id engagement_id,e.version engagement_version,
+  e.company_id,e.branch_id,e.department_id,e.worker_type,e.start_date,e.end_date,e.manager_person_id,e.level_id,l.name level_name,l.rank level_rank,l.level_number,e.position_id,pos.is_ceo,pos.roster_required,e.self_service_top_level
+  FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id
+  LEFT JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+  LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1
+  WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND p.user_id IS NOT NULL
+  AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
+  AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.user_id=p.user_id AND a.company_id=p.company_id
+    AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?) AND (?::text IS NULL OR e.department_id=?) AND (?::text IS NULL OR (?='unset' AND e.level_id IS NULL) OR e.level_id=?) ORDER BY p.legal_name,e.start_date DESC,e.id"#;
+const READ_STAFF_PEOPLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_STAFF_PEOPLE,
+    sql: SQL_STAFF_PEOPLE,
+    bind_count: 8,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `staff-policy` roster read. The owner plans the exact composed literal; the caller executes it on its open unit with the unchanged `[company_id, first_date, last_date, now, now, department_id]` bind.
+pub const RD_ROSTER_STAFF_PEOPLE: &str = "operations_rd_roster_staff_people";
+const SQL_ROSTER_STAFF_PEOPLE: &str = r#"SELECT p.id person_id,p.user_id,p.legal_name,e.id engagement_id,e.version engagement_version,
+  e.company_id,e.branch_id,e.department_id,e.worker_type,e.start_date,e.end_date,e.manager_person_id,e.level_id,l.name level_name,l.rank level_rank,l.level_number,e.position_id,pos.is_ceo,pos.roster_required,e.self_service_top_level
+  FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id
+  LEFT JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+  LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1
+  WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND p.user_id IS NOT NULL
+  AND e.status='active' AND e.start_date::date<=?::date AND (e.end_date IS NULL OR e.end_date::date>=?::date)
+  AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.user_id=p.user_id AND a.company_id=p.company_id
+    AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?) AND e.department_id=? ORDER BY p.legal_name,e.start_date DESC,e.id"#;
+const READ_ROSTER_STAFF_PEOPLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_STAFF_PEOPLE,
+    sql: SQL_ROSTER_STAFF_PEOPLE,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `project-structure-sources` graph-task read. The owner plans the exact composed literal including the closed Project task-binding join; the caller executes it on its open unit with the unchanged `[project_id, company_id]` bind.
+pub const RD_PROJECT_STRUCTURE_TASKS: &str = "operations_rd_project_structure_tasks";
+const SQL_PROJECT_STRUCTURE_TASKS: &str = r#"SELECT t.id,t.title,t.state,t.version,t.assignee_user_id,b.milestone_id,b.version binding_version
+  FROM staff_tasks t LEFT JOIN staff_project_task_packages b ON b.task_id=t.id WHERE t.project_id=? AND t.company_id=? ORDER BY t.id LIMIT 1001"#;
+const READ_PROJECT_STRUCTURE_TASKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROJECT_STRUCTURE_TASKS,
+    sql: SQL_PROJECT_STRUCTURE_TASKS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `handover` publish-recipient access read. The owner plans the exact composed literal including the closed task-participant predicate; the caller executes it on its open unit with the unchanged `[recipient_id, task_id, company_id]` bind.
+pub const RD_PUBLISH_HANDOVER_ACCESSIBLE: &str = "operations_rd_publish_handover_accessible";
+const SQL_PUBLISH_HANDOVER_ACCESSIBLE: &str = r#"SELECT 1 FROM staff_tasks ht CROSS JOIN (SELECT ?::text user_id) recipient
+        WHERE ht.id=? AND ht.company_id=? AND (iam_same_person(ht.creator_user_id,recipient.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,recipient.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,recipient.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,recipient.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=recipient.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=recipient.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=recipient.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,recipient.user_id,ai.company_id))))"#;
+const READ_PUBLISH_HANDOVER_ACCESSIBLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PUBLISH_HANDOVER_ACCESSIBLE,
+    sql: SQL_PUBLISH_HANDOVER_ACCESSIBLE,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `task-attachment-read` private task image read. The owner plans the exact composed literal including the closed Project and Social source projections; the caller executes it on its open unit with the unchanged `[task_id, company_id]` bind.
+pub const RD_TASK_ATTACHMENT_IMAGE: &str = "operations_rd_task_attachment_image";
+const SQL_TASK_ATTACHMENT_IMAGE: &str = r#"SELECT jsonb_build_object('task',to_jsonb(t),'project',project.image,
+ 'template',(SELECT to_jsonb(template) FROM routine_templates template WHERE template.id=t.template_id AND template.company_id=t.company_id),
+ 'schedule',(SELECT to_jsonb(schedule) FROM routine_schedules schedule WHERE schedule.id=t.schedule_id AND schedule.company_id=t.company_id),
+ 'delegations',(SELECT jsonb_agg(to_jsonb(delegation) ORDER BY delegation.id) FROM staff_task_delegations delegation WHERE delegation.task_id=t.id AND delegation.company_id=t.company_id),
+ 'social',social.image,'native_social',social.work_social)::text image
+ FROM staff_tasks t LEFT JOIN (SELECT task.id task_id,task.company_id,
+ jsonb_build_object('project',to_jsonb(project),'members',(SELECT jsonb_agg(to_jsonb(member) ORDER BY member.user_id) FROM staff_project_members member WHERE member.project_id=project.id)) image
+ FROM (SELECT * FROM staff_tasks) task JOIN staff_projects project ON project.id=task.project_id AND project.company_id=task.company_id) project ON project.task_id=t.id AND project.company_id=t.company_id
+ LEFT JOIN (SELECT t.id,t.company_id,EXISTS(SELECT 1 FROM social_task_origins origin JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND post.kind<>'system' AND NOT (post.purpose='handover' AND post.audience_kind='participants' AND EXISTS(SELECT 1 FROM command_receipts operational_receipt WHERE operational_receipt.operation='work.handover.publish' AND operational_receipt.record_id=post.id AND operational_receipt.actor_id=post.author_id AND operational_receipt.authority_json::jsonb->>'companyId'=post.company_id AND operational_receipt.result_json::jsonb->>'id'=post.id AND operational_receipt.result_json::jsonb->'sourceBindings'=(SELECT COALESCE(jsonb_agg(jsonb_build_object('kind',source.source_kind,'id',source.source_id) ORDER BY source.ordinal),'[]'::jsonb) FROM social_post_sources source WHERE source.post_id=post.id))) AND (NOT EXISTS(SELECT 1 FROM social_post_sources native_source WHERE native_source.post_id=post.id) OR EXISTS(SELECT 1 FROM social_post_sources native_source WHERE native_source.post_id=post.id AND NOT (EXISTS(SELECT 1 FROM (SELECT 'staff_project'::text source_kind,p.id source_id,p.company_id,p.id project_id,p.owner_user_id,jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text source_image
+ FROM staff_projects p UNION ALL SELECT 'staff_task',t.id,t.company_id,p.id,p.owner_user_id,jsonb_build_object('task',to_jsonb(t),'project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text
+ FROM (SELECT * FROM staff_tasks) t JOIN staff_projects p ON p.id=t.project_id AND p.company_id=t.company_id) included_project WHERE included_project.source_kind=native_source.source_kind AND included_project.source_id=native_source.source_id AND included_project.company_id=post.company_id) OR native_source.source_kind='pms_record' AND EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) included_pms WHERE included_pms.id=native_source.source_id AND included_pms.company_id=post.company_id))))) work_social,
+ jsonb_build_object('origins',(SELECT jsonb_agg(to_jsonb(origin) ORDER BY origin.post_id) FROM social_task_origins origin WHERE origin.task_id=t.id),
+ 'posts',(SELECT jsonb_agg(to_jsonb(post) ORDER BY post.id) FROM social_posts post WHERE post.company_id=t.company_id AND EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)),
+ 'comments',(SELECT jsonb_agg(to_jsonb(comment) ORDER BY comment.id) FROM social_comments comment JOIN social_posts post ON post.id=comment.post_id WHERE post.company_id=t.company_id AND EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)),
+ 'sources',(SELECT jsonb_agg(to_jsonb(source) ORDER BY source.post_id,source.ordinal) FROM social_post_sources source JOIN social_posts post ON post.id=source.post_id WHERE post.company_id=t.company_id AND EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)),
+ 'revisions',(SELECT jsonb_agg(to_jsonb(revision) ORDER BY revision.id) FROM social_post_revisions revision JOIN social_posts post ON post.id=revision.post_id WHERE post.company_id=t.company_id AND EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id))) image
+ FROM (SELECT * FROM staff_tasks) t) social ON social.id=t.id AND social.company_id=t.company_id
+ WHERE t.id=? AND t.company_id=?"#;
+const READ_TASK_ATTACHMENT_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_TASK_ATTACHMENT_IMAGE,
+    sql: SQL_TASK_ATTACHMENT_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `work-task-purchases` routine-reference image read. The owner plans the exact two-child projection; the caller executes it on its open unit with the unchanged `[template_id, company_id, schedule_id, company_id]` bind.
+pub const RD_WORK_TASK_REFERENCES_IMAGE: &str = "operations_rd_work_task_references_image";
+const SQL_WORK_TASK_REFERENCES_IMAGE: &str = r#"SELECT jsonb_build_object('template',(SELECT to_jsonb(t) FROM routine_templates t WHERE t.id=? AND t.company_id=?),'schedule',(SELECT to_jsonb(s) FROM routine_schedules s WHERE s.id=? AND s.company_id=?))::text image"#;
+const READ_WORK_TASK_REFERENCES_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORK_TASK_REFERENCES_IMAGE,
+    sql: SQL_WORK_TASK_REFERENCES_IMAGE,
+    bind_count: 4,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_APP_UPLOAD_TASK_STATE,
     READ_FLOW_DEFINITIONS_DELEGATION,
@@ -380,6 +529,15 @@ const READS: &[NativeReadStatement] = &[
     READ_TASK_ATTACHMENT_PURCHASE_WITNESS,
     READ_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED,
     READ_WORK_OPERATIONS_PACKAGE_OBLIGATIONS,
+    READ_STAFF_PEOPLE,
+    READ_ROSTER_STAFF_PEOPLE,
+    READ_PROJECT_STRUCTURE_TASKS,
+    READ_PUBLISH_HANDOVER_ACCESSIBLE,
+    READ_TASK_ATTACHMENT_IMAGE,
+    READ_WORK_TASK_REFERENCES_IMAGE,
+    READ_GUARD_STAFF_TASK_VERSION,
+    READ_GUARD_POLICY_VERSION,
+    READ_GUARD_POLICY_VERSION_DRAFT,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -395,6 +553,12 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeReadStatement> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fnv(value: &str) -> u64 {
+        value.bytes().fold(0xcbf29ce484222325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+        })
+    }
 
     #[test]
     fn read_plan_is_holding_scoped_and_ledger_free() {
@@ -766,7 +930,7 @@ mod tests {
     fn r51_registry_grows_by_four_read_kinds() {
         // The projection source moved to the data-returning owner route, so the
         // plan registry no longer carries it.
-        assert_eq!(READS.len(), 25);
+        assert_eq!(READS.len(), 34);
         for kind in [
             RD_HANDOVER_RECOVERY_RECEIPT,
             RD_WORKFLOW_DOCUMENT_DETAIL,
@@ -858,5 +1022,90 @@ mod tests {
         assert!(read.sql.contains("FROM (SELECT * FROM staff_tasks)t CROSS JOIN scope"));
         assert!(read.sql.contains("LOCK TABLE") == false);
     }
+
+
+    #[test]
+    fn read_guards_are_closed_exists_predicates() {
+        for (kind, sql, binds) in [
+            (
+                RD_GUARD_STAFF_TASK_VERSION,
+                "EXISTS(SELECT 1 FROM staff_tasks WHERE id=? AND company_id=? AND version=?)",
+                3,
+            ),
+            (
+                RD_GUARD_POLICY_VERSION,
+                "EXISTS(SELECT 1 FROM operations_queue_policies WHERE id=? AND company_id=? AND version=? AND status=?)",
+                4,
+            ),
+            (
+                RD_GUARD_POLICY_VERSION_DRAFT,
+                "EXISTS(SELECT 1 FROM operations_queue_policies WHERE id=? AND company_id=? AND version=? AND status=? AND NOT iam_same_person(created_by,?,company_id))",
+                5,
+            ),
+        ] {
+            let read = read_statement(kind).expect("guard kind");
+            assert_eq!(read.sql, sql, "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(read.scope, "holding");
+            assert!(read.sql.starts_with("EXISTS(SELECT 1 "), "{kind}");
+            assert!(!read.sql.contains("LOCK TABLE"), "{kind}");
+            assert_eq!(READS.iter().filter(|r| r.kind == kind).count(), 1);
+        }
+    }
+
+    #[test]
+    fn fixed_reads_keep_the_retired_typescript_bytes() {
+        for (kind, hash, len, binds) in [
+            (
+                RD_STAFF_PEOPLE,
+                0xaf54ad873dd4650d,
+                2436,
+                8,
+            ),
+            (
+                RD_ROSTER_STAFF_PEOPLE,
+                0xc7ba5dee898673bb,
+                2249,
+                6,
+            ),
+            (
+                RD_PROJECT_STRUCTURE_TASKS,
+                0x89df5afdb0936ec9,
+                241,
+                2,
+            ),
+            (
+                RD_PUBLISH_HANDOVER_ACCESSIBLE,
+                0x814a3f684ca4747e,
+                1645,
+                3,
+            ),
+            (
+                RD_TASK_ATTACHMENT_IMAGE,
+                0x17847f208d267258,
+                5527,
+                2,
+            ),
+            (
+                RD_WORK_TASK_REFERENCES_IMAGE,
+                0x8e4c4671bf834d75,
+                216,
+                4,
+            ),
+        ] {
+            let read = read_statement(kind).expect("fixed read kind");
+            assert_eq!(fnv(read.sql), hash, "{kind}");
+            assert_eq!(read.sql.len(), len, "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(read.scope, "holding");
+            assert!(!read.sql.contains("LOCK TABLE"), "{kind}");
+            assert!(!read.sql.contains("INSERT INTO"), "{kind}");
+            assert!(!read.sql.contains("DELETE FROM"), "{kind}");
+            assert_eq!(READS.iter().filter(|r| r.kind == kind).count(), 1);
+        }
+    }
+
 
 }

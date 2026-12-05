@@ -114,9 +114,9 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
   });
 
   it('leaves LOCK TABLE, command_receipts and native readers untouched', async () => {
-    expect(await src('work-package-obligations.ts')).toContain('LOCK TABLE command_receipts IN SHARE MODE');
-    expect(await src('work-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(await src('project-package-obligation-sources.ts')).toContain('LOCK TABLE');
+    expect(await src('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
+    expect(await src('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
+    expect(await src('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
     expect(await src('work-task-alert-purchases.ts')).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
   });
 
@@ -142,7 +142,7 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(40);
+    expect(total).toBe(39);
     expect(total).toBeLessThan(105);
   });
 });

@@ -23,6 +23,7 @@ import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/comma
 import {nativeOperationsReadFirst,OPERATIONS_RD_WORK_TASK_ALERT_SOURCE,OPERATIONS_RD_WORK_TASK_ALERT_IMAGE} from './native-operations-read';
 import {operationsJoinSourceExists} from './join-source-exists';
 import {operationsTableExists} from './identity-policy-version-guard';
+import {nativeOperationsLock,OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES} from './native-operations-plan';
 
 /** Canonical Work-alert recipient viewer column projection, shared by the read
  * scope and the recipient lookup so the two fragments cannot drift. The clock
@@ -55,7 +56,7 @@ export async function withWorkTaskAlert<Result>(owner:SqlDatabase,selected:TaskA
  if(!selected)return undefined;
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'WORK_TRANSACTION_REQUIRED','Work alerts require their complete owned Holding transaction.');
  try{return await owner.transaction(async database=>{
-  await database.batch([companyPurchaseReadLocks(database,target.companyId)[0],database.prepare('LOCK TABLE staff_tasks,staff_task_delegations,routine_templates,routine_schedules IN SHARE ROW EXCLUSIVE MODE'),workTaskApprovalSourceLocks(database),workTaskSocialSourceLocks(database),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);
+  await database.batch([companyPurchaseReadLocks(database,target.companyId)[0],nativeOperationsLock(OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES,database),workTaskApprovalSourceLocks(database),workTaskSocialSourceLocks(database),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);
   const source=await nativeOperationsReadFirst<{id:string;company_id:string;project_id:string|null;template_id:string|null;version:number;title:string;due_at:number|null;assignee_user_id:string;creator_user_id:string;delegate_user_id:string|null;state:string}>(OPERATIONS_RD_WORK_TASK_ALERT_SOURCE,[Date.now(),Date.now(),target.id,target.companyId],database);
   if(!source||source.version!==target.version||['completed','cancelled'].includes(source.state)||(['project_id','title','due_at','assignee_user_id','creator_user_id','delegate_user_id'] as const).some(field=>(source[field]??null)!==(selected[field]??null)))return undefined;
   const socialPolicy=await workTaskSocialQueuedSourceScope({deadline:Date.now(),target:{id:target.id,companyId:target.companyId}}),image=await taskImage(database,target.id,target.companyId),social=await workTaskSocialPurchaseSource(database,target.companyId,target.id),codes=source.project_id?[]:['work.actions',...(source.template_id?['work.advanced-routines']:[]),...(social.workSocial?['work.social']:[])];

@@ -92,8 +92,8 @@ describe('operations read-tail r58 projection-source head consolidation', () => 
     expect(r57).toContain('OPERATIONS_OWNER_PROJECTION_ID_HEAD');
     expect(OPERATIONS_OWNER_PROJECTION_ID_HEAD).toBe('SELECT "id","company_id",');
     expect(native).toContain('OPERATIONS_RD_');
-    expect(alert).toContain('LOCK TABLE staff_tasks');
-    expect(locks).toContain('LOCK TABLE staff_tasks IN SHARE ROW EXCLUSIVE MODE');
+    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
+    expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
   });
 
   it('retirement:ts-statements lowers the operations SELECT KPI below 62', async () => {
@@ -106,7 +106,7 @@ describe('operations read-tail r58 projection-source head consolidation', () => 
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(40);
+    expect(total).toBe(39);
     expect(total).toBeLessThan(62);
   });
 });

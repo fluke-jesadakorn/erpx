@@ -49,7 +49,7 @@ describe('operations work-package-obligations native cutover', () => {
 
   it('grows the native allow-list from 25 to 26 kinds with no duplicate entry', async () => {
     const native = await registry();
-    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(26);
+    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(34);
     expect(native.match(/RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS/g) ?? []).toHaveLength(6);
   });
 
@@ -67,7 +67,7 @@ describe('operations work-package-obligations native cutover', () => {
     expect(adapter).not.toContain('obligationSourceHead');
     expect(adapter).toContain('nativeOperationsReadAll');
     expect(adapter).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');
-    expect(adapter).toContain("LOCK TABLE command_receipts IN SHARE MODE");
+    expect(adapter).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
   });
 
   it('sends exactly the pinned kind and values to the owner plan and runs on the caller unit', async () => {
@@ -131,7 +131,7 @@ describe('operations work-package-obligations native cutover', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(40);
+    expect(total).toBe(39);
     expect(total).toBeLessThan(58);
   });
 });

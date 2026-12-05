@@ -31,6 +31,7 @@ import {
   OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS,
   OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED,
 } from './native-operations-read';
+import {nativeOperationsLock,OPERATIONS_LOCK_TASK_ATTACHMENT_SOURCES} from './native-operations-plan';
 
 export type WorkTaskAttachmentPurchase={companyId:string;targetId:string;actor:WorkContext;purpose:CapabilityPurpose;capabilities:string[];witness:string;ownedAction:boolean;writer:'creator'|'assignee'|'delegate'};
 /** The purchase witness is owner-planned: the two byte variants (ordinary and
@@ -62,7 +63,7 @@ export async function authorizeWorkTaskAttachmentPurchase(database:SqlDatabase,a
 export async function workTaskAttachmentSourceReadLocks(database:SqlDatabase,scopes:readonly WorkTaskAttachmentPurchase[]){
  if(!scopes.length||await appsPackageEnforcementMode()==='disabled')return [];
  const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(company=>companyPurchaseReadLocks(database,company));
- await database.batch([...locks.map(items=>items[0]),database.prepare('LOCK TABLE staff_tasks,staff_task_delegations,routine_templates,routine_schedules IN SHARE ROW EXCLUSIVE MODE'),workTaskApprovalSourceLocks(database),workTaskSocialSourceLocks(database),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);
+ await database.batch([...locks.map(items=>items[0]),nativeOperationsLock(OPERATIONS_LOCK_TASK_ATTACHMENT_SOURCES,database),workTaskApprovalSourceLocks(database),workTaskSocialSourceLocks(database),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);fileUnits.add(database);
  return locks.flatMap(items=>items.slice(1));
 }

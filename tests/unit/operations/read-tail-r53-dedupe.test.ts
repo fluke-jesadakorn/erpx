@@ -7,7 +7,6 @@ import { OPERATIONS_STAFF_TASK_HEAD, OPERATIONS_TASK_LIST_HEAD } from '../../../
 import { operationsStaffTaskExists } from '../../../modules/operations/server/src/adapters/operations-staff-task-exists';
 import { taskParticipantReadPolicy, projectTaskRecordPolicy } from '../../../modules/operations/server/src/adapters/project-task-record-policy';
 import { executiveMainEvidenceSources } from '../../../modules/operations/server/src/adapters/executive-main-evidence-sources';
-import { projectStructureSources } from '../../../modules/operations/server/src/adapters/project-structure-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/operations/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -38,10 +37,8 @@ async function evidenceSql() {
   const evidence = executiveMainEvidenceSources(db);
   await evidence.factsSearchOperationsEvidence(actor, 1, 'operations-escalations', { filters, query: '', limit: 10, metric: 'operations-escalations' }, null);
   await evidence.factsReadOperationsEvidence(actor, 1, 'open-operations-exceptions', filters, 'tid');
-  const structureSqls: string[] = [];
-  const structureDb = { prepare(sql: string) { structureSqls.push(sql); return { bind() { return this; }, async all() { return { results: [] }; }, async first() { return null; } }; } } as never;
-  await projectStructureSources(structureDb).graphTasks('pid', 'c');
-  return { search: sqls[0] ?? '', read: sqls[1] ?? '', structure: structureSqls[0] ?? '' };
+  const native = await readFile(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs', import.meta.url), 'utf8');
+  return { search: sqls[0] ?? '', read: sqls[1] ?? '', structure: native };
 }
 
 describe('operations read-tail r53 task/routine head consolidation', () => {
@@ -71,8 +68,9 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
     const { search, read, structure } = await evidenceSql();
     expect(sha(search)).toBe(retired.evidenceSearch);
     expect(sha(read)).toBe(retired.evidenceRead);
-    expect(sha(structure)).toBe(sha(retired.projectStructure));
-    expect(structure).toBe(retired.projectStructure);
+    const planned = structure.split('const SQL_PROJECT_STRUCTURE_TASKS: &str = r#"')[1]?.split('"#;')[0] ?? '';
+    expect(sha(planned)).toBe(sha(retired.projectStructure));
+    expect(planned).toBe(retired.projectStructure);
     // Head bytes, bind order and ORDER BY are unchanged in both readers.
     expect(search.startsWith('SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,\n')).toBe(true);
     expect(read.startsWith('SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,\n')).toBe(true);
@@ -81,7 +79,7 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
     expect(structure).toContain(' ORDER BY t.id LIMIT 1001');
     expect(binds(search)).toBe(25);
     expect(binds(read)).toBe(23);
-    expect(binds(structure)).toBe(2);
+    expect(binds(planned)).toBe(2);
   });
 
   it('retires every inline head and keeps one definition per family', async () => {
@@ -92,13 +90,15 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
     expect(helper.match(/export const OPERATIONS_STAFF_TASK_HEAD/g)).toHaveLength(1);
     expect(helper.match(/export const OPERATIONS_TASK_LIST_HEAD/g)).toHaveLength(1);
     expect(exists.match(/OPERATIONS_STAFF_TASK_HEAD\(/g)).toHaveLength(1);
-    expect(handover.match(/OPERATIONS_STAFF_TASK_HEAD\(/g)).toHaveLength(1);
+    expect(handover.match(/OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE/g)).toHaveLength(2);
     expect(policy.match(/OPERATIONS_STAFF_TASK_HEAD\(/g)).toHaveLength(1);
     expect(evidence.match(/\$\{OPERATIONS_TASK_LIST_HEAD\}/g)).toHaveLength(1);
-    expect(structure.match(/\$\{OPERATIONS_TASK_LIST_HEAD\}/g)).toHaveLength(1);
-    for (const text of [exists, handover, policy]) expect(text).not.toContain('SELECT 1 FROM staff_tasks ');
-    for (const text of [evidence, structure]) expect(text).not.toContain('SELECT t.id,t.title,t.state,t.');
-    expect(handover).toContain('${OPERATIONS_STAFF_TASK_HEAD(\'ht\')}CROSS JOIN (SELECT ?::text user_id) recipient');
+    expect(structure).toContain('OPERATIONS_RD_PROJECT_STRUCTURE_TASKS');
+    expect(structure).not.toContain('OPERATIONS_TASK_LIST_HEAD');
+    for (const text of [exists, policy]) expect(text).not.toContain('SELECT 1 FROM staff_tasks ');
+    expect(evidence).not.toContain('SELECT t.id,t.title,t.state,t.');
+    expect(handover).not.toContain('${OPERATIONS_STAFF_TASK_HEAD(\'ht\')}CROSS JOIN');
+    expect(handover).toContain('nativeOperationsReadFirst');
     expect(exists).toContain('${OPERATIONS_STAFF_TASK_HEAD(alias)}WHERE ');
     expect(policy).toContain('${OPERATIONS_STAFF_TASK_HEAD(\'project_task_record\')}LEFT JOIN staff_projects');
   });
@@ -113,10 +113,10 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
       src('workforce-actor-scope-source.ts'), src('project-source-locks.ts'),
     ]);
     expect(alert).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
-    expect(alert).toContain('LOCK TABLE staff_tasks');
+    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
     expect(native).toContain('OPERATIONS_RD_');
     expect(scope).toContain('OPERATIONS_VIEWER_CLOCK_SQL');
-    expect(locks).toContain('LOCK TABLE staff_tasks IN SHARE ROW EXCLUSIVE MODE');
+    expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
   });
 
   it('retirement:ts-statements reaches AFTER=72 from BEFORE=75', async () => {
@@ -129,7 +129,7 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(40);
+    expect(total).toBe(39);
     expect(total).toBeLessThan(75);
   });
 });

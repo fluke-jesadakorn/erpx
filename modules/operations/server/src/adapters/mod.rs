@@ -27,6 +27,7 @@ pub(crate) mod routine_commands_http;
 pub(crate) mod routine_sources;
 
 pub(crate) mod native_operations_read_sql;
+pub(crate) mod native_operations_plan_sql;
 pub mod native_lane_28;
 pub mod native_routines_read;
 pub mod native_routines_detail_read;

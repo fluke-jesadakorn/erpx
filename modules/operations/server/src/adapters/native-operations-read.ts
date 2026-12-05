@@ -1,8 +1,9 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict owner transport for the native Operations `command-plan` read route.
@@ -43,6 +44,15 @@ export const OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS = 'operations_rd_task_detail_
 export const OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS = 'operations_rd_task_attachment_purchase_witness';
 export const OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED = 'operations_rd_task_attachment_purchase_witness_owned';
 export const OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS = 'operations_rd_work_operations_package_obligations';
+export const OPERATIONS_RD_STAFF_PEOPLE = 'operations_rd_staff_people';
+export const OPERATIONS_RD_ROSTER_STAFF_PEOPLE = 'operations_rd_roster_staff_people';
+export const OPERATIONS_RD_PROJECT_STRUCTURE_TASKS = 'operations_rd_project_structure_tasks';
+export const OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE = 'operations_rd_publish_handover_accessible';
+export const OPERATIONS_RD_TASK_ATTACHMENT_IMAGE = 'operations_rd_task_attachment_image';
+export const OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE = 'operations_rd_work_task_references_image';
+export const OPERATIONS_RD_GUARD_STAFF_TASK_VERSION = 'operations_rd_guard_staff_task_version';
+export const OPERATIONS_RD_GUARD_POLICY_VERSION = 'operations_rd_guard_policy_version';
+export const OPERATIONS_RD_GUARD_POLICY_VERSION_DRAFT = 'operations_rd_guard_policy_version_draft';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
@@ -156,4 +166,52 @@ export async function nativeOperationsReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativeOperationsReadAll<T>(kind, values, db);
   return result.results[0] ?? null;
+}
+
+type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; now?: number; key?: string }>;
+
+/** Plan one allow-listed Operations guard and hand it to the Workflow
+ * assertion writer on the caller's open unit. Planning is deferred until the
+ * descriptor runs so retained synchronous owner guard ports keep their shape;
+ * no guard SQL is composed in TypeScript. */
+export function nativeOperationsGuard(
+  db: SqlDatabase,
+  key: string,
+  step: string,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const statement = await plan(kind, values);
+    const guard = assertionPlan(db, key, step, { sql: statement.sql, values: statement.values });
+    return (context ? guard.withContext(context) : guard).run();
+  };
+  const descriptor = {
+    __nativeWrite: true,
+    kind,
+    values,
+    withContext(next: GuardContext) {
+      context = next;
+      return descriptor;
+    },
+    bind() {
+      return descriptor;
+    },
+    run() {
+      return execute();
+    },
+    async first<T>() {
+      await execute();
+      return null as T | null;
+    },
+    async all<T>() {
+      await execute();
+      return { results: [] as T[], success: true, meta: { changes: 0, duration: 0 } } as SqlResult<T>;
+    },
+    async raw<T>() {
+      return [] as T[];
+    },
+  };
+  return descriptor as unknown as SqlStatement;
 }

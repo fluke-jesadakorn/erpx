@@ -6,11 +6,12 @@ import {StaffPolicyIdentityAccessFacts} from '@erpx/identity-access-server/publi
 import type {LegacyRoutineAccess} from '@erpx/identity-access-server/public/rules/legacy-module-access';
 import type {TemplateRow} from '@erpx/operations-server/domain/routines';
 import {nativeOperationsReadAll,OPERATIONS_RD_LEGACY_ROUTINE_TEMPLATES} from './native-operations-read';
+import {nativeOperationsLock,OPERATIONS_LOCK_LEGACY_ROUTINE_SOURCES} from './native-operations-plan';
 
 /** One-off license evidence only. Actual commands still require their original
  * staff, creator, independent review and task configuration policies. */
 export function lockLegacyRoutineAccess(database:SqlDatabase){
- return database.prepare('LOCK TABLE routine_templates IN SHARE MODE').run();
+ return nativeOperationsLock(OPERATIONS_LOCK_LEGACY_ROUTINE_SOURCES,database).run();
 }
 
 /** Original activeStaff uses inclusive UTC employment dates. Re-review at the

@@ -1,7 +1,6 @@
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { readDailyPlan } from "@erpx/work-projection-server/public/daily-plan";
-import { handoverTaskAccessSql } from "@erpx/operations-server/public/handover-policy";
 import {publishPost,savePostDraft} from '@erpx/collaboration-server/public/social-home';
 import {readablePost} from '@erpx/collaboration-server/public/social-source';
 import { staffPeople } from "@erpx/operations-server/public/staff-policy";
@@ -13,8 +12,7 @@ import { holdingResources as nativeHoldingResources } from '../../../../../platf
 import { policyRead as nativePolicyRead, policyNow as nativePolicyNow } from '@erpx/identity-access-server/public/iam-read-snapshot';
 import { replayCommand as nativeReplayCommand } from '@erpx/workflow-server/public/commands';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
-import {nativeOperationsReadFirst,OPERATIONS_RD_HANDOVER_RECOVERY_RECEIPT} from './native-operations-read';
-import {OPERATIONS_STAFF_TASK_HEAD} from './read-tail-r53-sources';
+import {nativeOperationsReadFirst,OPERATIONS_RD_HANDOVER_RECOVERY_RECEIPT,OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE} from './native-operations-read';
 import {handoverPublishSchema, type HandoverView, type HandoverAcknowledgement } from '@erpx/operations-server/domain/handover';
 import {withOperationsHandoverPurchaseUnit} from '@erpx/collaboration-server/public/work-social-purchases';
 import { createHandoverApplication, type HandoverRepository } from '@erpx/operations-server/application/handover';
@@ -31,9 +29,7 @@ function application(provided?: SqlDatabase) {
         readPublishHandoverExisting(...args) { return HandoverCollaborationFacts(database).readPublishHandoverExisting(...args); },
         readPublishHandoverAccessible(...args) { return HandoverPmsFacts(database).readPublishHandoverAccessible(...args) as Promise<Record<string, unknown> | null>; },
         readPublishHandoverAccessible2(recipientId: string, id: string, companyId: string) {
-            return database.prepare(`${OPERATIONS_STAFF_TASK_HEAD('ht')}CROSS JOIN (SELECT ?::text user_id) recipient
-        WHERE ht.id=? AND ht.company_id=? AND ${handoverTaskAccessSql("ht", "recipient.user_id")}`)
-                .bind(recipientId, id, companyId).first<Record<string, unknown>>();
+            return nativeOperationsReadFirst<Record<string, unknown>>(OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE,[recipientId,id,companyId],database);
         },
         readHandoverAcknowledgementRecipients(...args) { return HandoverCollaborationFacts(database).readHandoverAcknowledgementRecipients(...args); },
         readHandoverAcknowledgementAcknowledgements(...args) { return HandoverCollaborationFacts(database).readHandoverAcknowledgementAcknowledgements(...args); } };

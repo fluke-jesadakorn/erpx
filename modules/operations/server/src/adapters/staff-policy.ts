@@ -16,6 +16,7 @@ import { nativeSystemNotificationStatement } from '@erpx/collaboration-server/pu
 import {operationsOwnerVersionExists} from './identity-policy-version-guard';
 import {operationsProjectSourceExists} from './project-source-exists';
 import {operationsJoinSourceExists} from './join-source-exists';
+import {nativeOperationsReadAll,OPERATIONS_RD_STAFF_PEOPLE,OPERATIONS_RD_ROSTER_STAFF_PEOPLE} from './native-operations-read';
 export type { StaffActor } from '@erpx/operations-server/domain/staff-policy';
 export type { RecordScope } from '@erpx/operations-server/domain/staff-policy';
 export type { StaffPerson } from '@erpx/operations-server/domain/staff-policy';
@@ -34,14 +35,10 @@ export const activeStaffSelect = staffSelect("AND e.start_date<=to_char(current_
 function application(provided?: SqlDatabase) {
     let database = provided!;
     const repository: StaffPolicyRepository<SqlStatement> = { readStaffPeopleResults(companyId: string, now: number, now2: number, value: string | null, value2: string | null, value3: string | null, value4: string | null, value5: string | null) {
-            return database.prepare(`${activeStaffSelect} AND (?::text IS NULL OR e.department_id=?) AND (?::text IS NULL OR (?='unset' AND e.level_id IS NULL) OR e.level_id=?) ORDER BY p.legal_name,e.start_date DESC,e.id`)
-                .bind(companyId, now, now2, value, value2, value3, value4, value5)
-                .all<StaffPerson>();
+            return nativeOperationsReadAll<StaffPerson>(OPERATIONS_RD_STAFF_PEOPLE, [companyId, now, now2, value, value2, value3, value4, value5], database);
         },
         readRosterStaffPeopleResults(companyId: string, lastDate: string, firstDate: string, now: number, now2: number, departmentId: string) {
-            const plannedDates = "AND e.start_date::date<=?::date AND (e.end_date IS NULL OR e.end_date::date>=?::date)";
-            return database.prepare(`${staffSelect(plannedDates)} AND e.department_id=? ORDER BY p.legal_name,e.start_date DESC,e.id`)
-                .bind(companyId, lastDate, firstDate, now, now2, departmentId).all<StaffPerson>();
+            return nativeOperationsReadAll<StaffPerson>(OPERATIONS_RD_ROSTER_STAFF_PEOPLE, [companyId, lastDate, firstDate, now, now2, departmentId], database);
         },
         readReadActiveStaffResults(...args) { return StaffPolicyIdentityAccessFacts(database).readReadActiveStaffResults(...args); },
         guard4(...args) { return StaffPolicyIdentityAccessFacts(database).guard4(...args); },

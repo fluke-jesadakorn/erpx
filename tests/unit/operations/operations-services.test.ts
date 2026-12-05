@@ -536,9 +536,10 @@ describe('Operations task delegation source dedupe',()=>{
   expect(OPERATIONS_TASK_DELEGATION_SOURCE_SQL).toBe(fragment);
   expect(OPERATIONS_TASK_DELEGATION_SOURCE_SQL.match(/SELECT /g)).toHaveLength(1);
  });
- test('the remaining TypeScript builder composes the canonical interpolation and the native plan freezes it',()=>{
+ test('the native image plan freezes the canonical interpolation',()=>{
   const reader=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-read.ts',import.meta.url),'utf8');
-  expect(reader).toContain('${OPERATIONS_TASK_DELEGATION_SOURCE_SQL}');
+  expect(reader).toContain('OPERATIONS_RD_TASK_ATTACHMENT_IMAGE');
+  expect(reader).not.toContain('OPERATIONS_TASK_DELEGATION_SOURCE_SQL');
   expect(reader).not.toContain(fragment);
   const purchaser=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-purchases.ts',import.meta.url),'utf8');
   expect(purchaser).not.toMatch(/SELECT /);
@@ -558,10 +559,11 @@ describe('Operations task image template/schedule source dedupe',()=>{
   expect(OPERATIONS_TASK_TEMPLATE_SOURCE_SQL.match(/SELECT /g)).toHaveLength(1);
   expect(OPERATIONS_TASK_SCHEDULE_SOURCE_SQL.match(/SELECT /g)).toHaveLength(1);
  });
- test('the remaining TypeScript builder composes the canonical interpolations and the native plan freezes them',()=>{
+ test('the native image plan freezes the canonical interpolations',()=>{
   const reader=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-read.ts',import.meta.url),'utf8');
-  expect(reader).toContain('${OPERATIONS_TASK_TEMPLATE_SOURCE_SQL}');
-  expect(reader).toContain('${OPERATIONS_TASK_SCHEDULE_SOURCE_SQL}');
+  expect(reader).toContain('OPERATIONS_RD_TASK_ATTACHMENT_IMAGE');
+  expect(reader).not.toContain('OPERATIONS_TASK_TEMPLATE_SOURCE_SQL');
+  expect(reader).not.toContain('OPERATIONS_TASK_SCHEDULE_SOURCE_SQL');
   expect(reader).not.toContain(templateFragment);
   expect(reader).not.toContain(scheduleFragment);
   const purchaser=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-purchases.ts',import.meta.url),'utf8');
@@ -724,12 +726,15 @@ describe('Operations bound-parameter child JSON and viewer clock dedupe',()=>{
   expect(operationsChildJsonByBoundId('routine_schedules','s')).toBe(child('routine_schedules','s'));
   expect(operationsChildJsonByBoundId('t','a').match(/SELECT /g)).toHaveLength(1);
  });
- test('the routine reference image composes the canonical projection and keeps no local literal',()=>{
+ test('the routine reference image is owner-planned and keeps no local literal',()=>{
   const src=readFileSync(new URL('../../../modules/operations/server/src/adapters/work-task-purchases.ts',import.meta.url),'utf8');
-  expect(src).toContain("operationsChildJsonByBoundId('routine_templates','t')");
-  expect(src).toContain("operationsChildJsonByBoundId('routine_schedules','s')");
+  expect(src).toContain('OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE');
+  expect(src).not.toContain('operationsChildJsonByBoundId');
   expect(src).not.toContain("(SELECT to_jsonb(t) FROM routine_templates t WHERE t.id=?");
   expect(src).not.toContain("(SELECT to_jsonb(s) FROM routine_schedules s WHERE s.id=?");
+  const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(native).toContain("(SELECT to_jsonb(t) FROM routine_templates t WHERE t.id=? AND t.company_id=?)");
+  expect(native).toContain("(SELECT to_jsonb(s) FROM routine_schedules s WHERE s.id=? AND s.company_id=?)");
  });
  test('the projection and attachment guards compose the canonical viewer clock and keep no local literal',()=>{
   expect(OPERATIONS_VIEWER_CLOCK_SQL).toBe('(SELECT ?::text user_id,?::text assignment_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)');
@@ -779,7 +784,8 @@ test('owner-version guard family renders all four sites byte-identically',()=>{
   expect(operationsOwnerVersionExists('t',' AND status=\'active\'')).toBe("EXISTS(SELECT 1 FROM t WHERE id=? AND company_id=? AND version=? AND status='active')");
   expect(operationsOwnerVersionExists('t','',undefined)).toBe('EXISTS(SELECT 1 FROM t WHERE id=? AND company_id=? AND version=?)');
   expect(operationsOwnerVersionExists('t').match(/SELECT /g)).toHaveLength(1);
-  for(const name of ['identity-policy-version-guard.ts','attachments-service-facts.ts','staff-policy.ts','staff-tasks.ts'])expect(source(name)).toContain('operationsOwnerVersionExists(');
+  for(const name of ['staff-policy.ts','staff-tasks.ts'])expect(source(name)).toContain('operationsOwnerVersionExists(');
+  for(const name of ['identity-policy-version-guard.ts','attachments-service-facts.ts'])expect(source(name)).toContain('OPERATIONS_RD_GUARD_');
  });
  test('retirement:ts-statements stays strictly below the r38 BEFORE=125 baseline',()=>{
   const root=resolve(__dirname,'../../../modules/operations/server/src');
@@ -822,11 +828,11 @@ describe('Operations read-tail r39 retirement',()=>{
     const completed=source('work-task-purchases.ts');
     expect(completed).toContain('OPERATIONS_RD_WORK_TASK_IMAGE');
     expect(completed).not.toContain('taskImageSql');
-    expect(completed).toContain('LOCK TABLE staff_tasks,staff_task_delegations,routine_templates,routine_schedules IN SHARE ROW EXCLUSIVE MODE');
+    expect(completed).toContain('OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES');
     const queued=source('work-task-alert-purchases.ts');
     expect(queued).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
     expect(queued).not.toContain('imageSql');
-    expect(queued).toContain('LOCK TABLE staff_tasks,staff_task_delegations,routine_templates,routine_schedules IN SHARE ROW EXCLUSIVE MODE');
+    expect(queued).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
   });
   test('retirement:ts-statements stays strictly below the r39 BEFORE=117 baseline',()=>{
     const root=resolve(__dirname,'../../../modules/operations/server/src');
@@ -904,8 +910,8 @@ describe('Operations read-tail r41 retirement',()=>{
     expect(src.match(/SELECT /g)).toHaveLength(1);
   });
   test('LOCK TABLE and the r29-r40 helpers remain untouched',()=>{
-    expect(source('work-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(source('project-package-obligation-sources.ts')).toContain('LOCK TABLE');
+    expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
+    expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
     expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
     expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
   });
@@ -922,7 +928,7 @@ describe('Operations read-tail r41 retirement',()=>{
     walk(root);
     // r42 deduped the social task-origin EXISTS family and r43 deduped the
     // command-receipt version guard; the r41 BEFORE=110 baseline is unchanged.
-    expect(space).toBe(40);
+    expect(space).toBe(39);
     expect(space).toBeLessThan(110);
   });
 });
@@ -945,8 +951,8 @@ describe('Operations read-tail r42 retirement',()=>{
     expect(source('social-task-origin-exists.ts')).toContain('operationsProjectSourceExists(');
   });
   test('LOCK TABLE and the r29-r41 helpers remain untouched',()=>{
-    expect(source('work-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(source('project-package-obligation-sources.ts')).toContain('LOCK TABLE');
+    expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
+    expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
     expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
     expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
     expect(source('work-cache-deadlines.ts')).toContain('activeDelegationDeadline');
@@ -962,7 +968,7 @@ describe('Operations read-tail r42 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(40);
+    expect(space).toBe(39);
     expect(space).toBeLessThan(110);
   });
 });
@@ -980,9 +986,9 @@ describe('Operations read-tail r43 retirement',()=>{
     expect(readdirSync(resolve(__dirname,'../../../modules/operations/server/src/adapters'))).not.toContain('operations-receipt-version-exists.ts');
   });
   test('LOCK TABLE and the r29-r42 helpers remain untouched',()=>{
-    expect(source('work-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(source('project-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(source('work-package-obligations.ts')).toContain("LOCK TABLE command_receipts IN SHARE MODE");
+    expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
+    expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
+    expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
     expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
     expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
@@ -998,7 +1004,7 @@ describe('Operations read-tail r43 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(40);
+    expect(space).toBe(39);
     expect(space).toBeLessThan(109);
   });
 });
@@ -1023,9 +1029,9 @@ describe('Operations read-tail r44 retirement',()=>{
     expect(source('read-tail-r53-sources.ts')).toContain('OPERATIONS_SELECT_1_FROM(`staff_tasks ${alias} `)');
   });
   test('LOCK TABLE and the r29-r43 helpers remain untouched',()=>{
-    expect(source('work-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(source('project-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(source('work-package-obligations.ts')).toContain('LOCK TABLE command_receipts IN SHARE MODE');
+    expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
+    expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
+    expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
     expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
     expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
@@ -1042,7 +1048,7 @@ describe('Operations read-tail r44 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(40);
+    expect(space).toBe(39);
     expect(space).toBeLessThan(108);
   });
 });
@@ -1070,9 +1076,9 @@ describe('Operations read-tail r45 retirement',()=>{
     expect(source('read-tail-r55-sources.ts').match(/SELECT 1 FROM /g)).toHaveLength(1);
   });
   test('LOCK TABLE and the r29-r44 helpers remain untouched',()=>{
-    expect(source('work-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(source('project-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(source('work-package-obligations.ts')).toContain('LOCK TABLE command_receipts IN SHARE MODE');
+    expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
+    expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
+    expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
     expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
     expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
@@ -1090,7 +1096,7 @@ describe('Operations read-tail r45 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(40);
+    expect(space).toBe(39);
     expect(space).toBeLessThan(107);
   });
 });
@@ -1117,9 +1123,9 @@ describe('Operations read-tail r46 retirement',()=>{
     expect(source('operations-alias-select-all.ts').match(/SELECT /g) ?? []).toHaveLength(0);
   });
   test('LOCK TABLE and the r29-r45 helpers remain untouched',()=>{
-    expect(source('work-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(source('project-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(source('work-package-obligations.ts')).toContain('LOCK TABLE command_receipts IN SHARE MODE');
+    expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
+    expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
+    expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
     expect(source('operations-staff-task-exists.ts')).toContain('operationsStaffTaskExists');
     expect(source('project-source-exists.ts')).toContain('operationsProjectSourceExists');
@@ -1137,7 +1143,7 @@ describe('Operations read-tail r46 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(40);
+    expect(space).toBe(39);
     expect(space).toBeLessThan(106);
   });
 });

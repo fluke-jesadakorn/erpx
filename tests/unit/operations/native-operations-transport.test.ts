@@ -1,6 +1,14 @@
 import {describe,it,expect,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 vi.mock('next/headers',()=>({headers:async()=>new Headers()}));
+vi.mock('server-only',()=>({}));
+import {
+  nativeOperationsLock,
+  OPERATIONS_LOCK_LEGACY_ROUTINE_SOURCES,
+  OPERATIONS_LOCK_PROJECT_TASK_SOURCE,
+  OPERATIONS_WRITE_STAFF_TASK_VERSION_STEP,
+  nativeOperationsWrite,
+} from '../../../modules/operations/server/src/adapters/native-operations-plan';
 import {
   createNativeOperationsClient,
   nativeOperationsConfiguration,
@@ -280,7 +288,58 @@ describe('native Operations work task image read plans',()=>{
     expect(source).toContain("'approval',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(instance)");
   });
   it('keeps the surrounding locks untouched while the image reads are native',()=>{
-    expect(adapter('work-task-purchases.ts')).toContain('LOCK TABLE staff_tasks,staff_task_delegations,routine_templates,routine_schedules IN SHARE ROW EXCLUSIVE MODE');
-    expect(adapter('work-task-alert-purchases.ts')).toContain('LOCK TABLE staff_tasks,staff_task_delegations,routine_templates,routine_schedules IN SHARE ROW EXCLUSIVE MODE');
+    expect(adapter('work-task-purchases.ts')).toContain('OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES');
+    expect(adapter('work-task-alert-purchases.ts')).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
+  });
+});
+
+describe('native Operations caller-unit plans',()=>{
+  const adapter=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
+  const contract=()=>JSON.parse(adapter('operations-caller-unit-plans.json')) as {lock:Record<string,string>;write:Record<string,string>};
+  const registry=()=>adapter('native_operations_plan_sql.rs');
+  const reads=()=>adapter('native_operations_read_sql.rs');
+  it('pins ten fixed locks and the attachments version step byte-for-byte in Rust and TS',()=>{
+    const plans=contract();
+    expect(Object.keys(plans.lock)).toHaveLength(10);
+    expect(Object.keys(plans.write)).toEqual(['operations_write_staff_task_version_step']);
+    expect(plans.lock.operations_lock_legacy_routine_sources).toBe('LOCK TABLE routine_templates IN SHARE MODE');
+    expect(plans.lock.operations_lock_project_task_source).toBe('LOCK TABLE staff_tasks IN SHARE ROW EXCLUSIVE MODE');
+    expect(plans.lock.operations_lock_work_settlement_sources).toBe('LOCK TABLE staff_tasks,routine_templates,routine_schedules,routine_schedule_pauses,staff_task_delegations,operations_exceptions,operations_queue_policies,operations_exception_events IN SHARE MODE');
+    expect(plans.write.operations_write_staff_task_version_step).toBe('UPDATE staff_tasks SET version=version+1,updated_at=? WHERE id=? AND version=?');
+    const rust=registry();
+    for(const [kind,sql] of [...Object.entries(plans.lock),...Object.entries(plans.write)]) {
+      expect(rust).toContain(kind);
+      expect(rust).toContain(sql);
+    }
+  });
+  it('prepares the selected lock or write on the caller unit with no local SQL',async()=>{
+    const prepare=vi.fn(()=>({bind:vi.fn(()=>({run:async()=>({results:[],success:true,meta:{changes:0,duration:0}})})),all:vi.fn(),first:vi.fn()}));
+    const db={prepare} as never;
+    await nativeOperationsLock(OPERATIONS_LOCK_LEGACY_ROUTINE_SOURCES,db).run();
+    expect(prepare).toHaveBeenLastCalledWith('LOCK TABLE routine_templates IN SHARE MODE');
+    await nativeOperationsLock(OPERATIONS_LOCK_PROJECT_TASK_SOURCE,db).run();
+    expect(prepare).toHaveBeenLastCalledWith('LOCK TABLE staff_tasks IN SHARE ROW EXCLUSIVE MODE');
+    await nativeOperationsWrite(OPERATIONS_WRITE_STAFF_TASK_VERSION_STEP,db,[7,'task',3]).run();
+    expect(prepare).toHaveBeenLastCalledWith('UPDATE staff_tasks SET version=version+1,updated_at=? WHERE id=? AND version=?');
+  });
+  it('retires every former inline lock and routes batches through the owner plan',()=>{
+    for(const name of ['legacy-routine-access.ts','project-source-locks.ts','project-package-obligation-sources.ts','work-package-obligation-sources.ts','work-package-obligations.ts','people-evaluation-work-facts.ts','task-attachment-purchases.ts','task-attachment-read.ts','work-task-alert-purchases.ts','work-task-purchases.ts']) {
+      expect(adapter(name)).not.toContain('LOCK TABLE');
+      expect(adapter(name)).toContain('nativeOperationsLock(');
+    }
+  });
+  it('registers the fixed reads and synchronous guards in the native read allow-list',()=>{
+    const source=reads();
+    for(const kind of ['operations_rd_staff_people','operations_rd_roster_staff_people','operations_rd_project_structure_tasks','operations_rd_publish_handover_accessible','operations_rd_task_attachment_image','operations_rd_work_task_references_image','operations_rd_guard_staff_task_version','operations_rd_guard_policy_version','operations_rd_guard_policy_version_draft']) {
+      expect(source).toContain(kind);
+    }
+    expect(adapter('staff-policy.ts')).toContain('OPERATIONS_RD_STAFF_PEOPLE');
+    expect(adapter('staff-policy.ts')).toContain('OPERATIONS_RD_ROSTER_STAFF_PEOPLE');
+    expect(adapter('project-structure-sources.ts')).toContain('OPERATIONS_RD_PROJECT_STRUCTURE_TASKS');
+    expect(adapter('handover.ts')).toContain('OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE');
+    expect(adapter('task-attachment-read.ts')).toContain('OPERATIONS_RD_TASK_ATTACHMENT_IMAGE');
+    expect(adapter('work-task-purchases.ts')).toContain('OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE');
+    expect(adapter('identity-policy-version-guard.ts')).toContain('OPERATIONS_RD_GUARD_POLICY_VERSION');
+    expect(adapter('attachments-service-facts.ts')).toContain('OPERATIONS_RD_GUARD_STAFF_TASK_VERSION');
   });
 });

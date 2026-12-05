@@ -61,7 +61,7 @@ describe('operations read-tail r54 viewer-clock head retirement', () => {
     // Native-read kinds, LOCK and row-locking SQL stay untouched.
     expect(native).toContain('OPERATIONS_RD_');
     expect(purchases).toContain('nativeOperationsReadFirst');
-    expect(alert).toContain('LOCK TABLE staff_tasks');
+    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
     for (const text of [scope, purchases]) expect(text).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE/i);
   });
 
@@ -75,7 +75,7 @@ describe('operations read-tail r54 viewer-clock head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(40);
+    expect(total).toBe(39);
     expect(total).toBeLessThan(72);
   });
 });

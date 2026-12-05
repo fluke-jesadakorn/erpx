@@ -7,9 +7,10 @@ import {lockWorkApprovalSettlementSources} from '@erpx/workflow-server/public/wo
 import {lockWorkSocialSettlementSources} from '@erpx/collaboration-server/public/work-package-obligation-sources';
 import {lockWorkOperationsSettlementSources} from '@erpx/operations-server/adapters/work-package-obligation-sources';
 import {nativeOperationsReadAll,OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS} from './native-operations-read';
+import {nativeOperationsLock,OPERATIONS_LOCK_COMMAND_RECEIPTS} from './native-operations-plan';
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
-export async function lockWorkOperationsPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await lockWorkOperationsSettlementSources(database);await lockWorkApprovalSettlementSources(database);await lockWorkSocialSettlementSources(database);await database.prepare('LOCK TABLE command_receipts IN SHARE MODE').run();sources.set(database,companyId);}
+export async function lockWorkOperationsPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await lockWorkOperationsSettlementSources(database);await lockWorkApprovalSettlementSources(database);await lockWorkSocialSettlementSources(database);await nativeOperationsLock(OPERATIONS_LOCK_COMMAND_RECEIPTS,database).run();sources.set(database,companyId);}
 /** The obligation facts union is owner-planned: the native registry owns the
  *  exact composed literal (the ten obligation arms and their owner-planned
  *  receipt/project/social predicates); the caller runs it on its already-open

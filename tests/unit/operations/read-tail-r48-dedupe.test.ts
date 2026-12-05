@@ -67,7 +67,7 @@ describe('operations read-tail r48 thin-alias retirement', () => {
     expect(handover).not.toContain('SELECT 1 FROM staff_tasks ht WHERE');
     expect(staff.match(/export const operationsStaffTaskExists/g)).toHaveLength(1);
     expect(guard.match(/export const operationsOwnerVersionExists/g)).toHaveLength(1);
-    expect(obligations).toContain('LOCK TABLE command_receipts IN SHARE MODE');
+    expect(obligations).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
     expect(obligations).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');
   });
 });

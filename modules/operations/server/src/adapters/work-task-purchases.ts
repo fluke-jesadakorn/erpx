@@ -1,9 +1,7 @@
 import 'server-only';
-import {operationsChildJsonByBoundId} from './task-delegation-source';
-import {operationsJsonbImageHead} from './read-tail-r61-sources';
 import {operationsClockProbe,operationsActorScopeInputExists} from './workforce-actor-scope-source';
 import {randomUUID} from 'node:crypto';
-import {nativeOperationsReadFirst,OPERATIONS_RD_WORK_TASK_SOURCE,OPERATIONS_RD_WORK_TASK_IMAGE,OPERATIONS_RD_WORK_TASK_REPLAY_RECEIPT} from './native-operations-read';
+import {nativeOperationsReadFirst,OPERATIONS_RD_WORK_TASK_SOURCE,OPERATIONS_RD_WORK_TASK_IMAGE,OPERATIONS_RD_WORK_TASK_REPLAY_RECEIPT,OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE} from './native-operations-read';
 import type {StaffActor} from '@erpx/operations-server/public/staff-policy';
 import {staffGuard} from '@erpx/operations-server/adapters/staff-policy';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -26,6 +24,7 @@ import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purch
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import type {TaskWorkState} from '@erpx/operations-server/domain/staff-tasks';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {nativeOperationsLock,OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES} from './native-operations-plan';
 type Command={key:string;operations:readonly string[];id:string;purpose:CapabilityPurpose;configure?:boolean;projectId?:string|null;assigneeUserId?:string;sourcePostId?:string};
 type TaskSource={id:string;company_id:string;branch_id:string|null;department_id:string|null;creator_user_id:string;assignee_user_id:string;project_id:string|null;template_id:string|null;schedule_id:string|null;state:string;version:number};
 const attachmentActions=new WeakMap<SqlDatabase,{id:string;userId:string}>();
@@ -40,22 +39,22 @@ async function capabilities(database:SqlDatabase,actor:StaffActor,task:TaskSourc
  * literal; the caller runs it on its open unit with the unchanged `[id, company]`
  * bind, and `first('image')` becomes the first row's `image` column. */
 const taskImage=(database:SqlDatabase,id:string,companyId:string)=>nativeOperationsReadFirst<{image:string}>(OPERATIONS_RD_WORK_TASK_IMAGE,[id,companyId],database).then(row=>row?.image??null);
-const referencesImageSql=operationsJsonbImageHead(`template',${operationsChildJsonByBoundId('routine_templates','t')},'schedule',${operationsChildJsonByBoundId('routine_schedules','s')})::text image`);
+const referencesImage=(database:SqlDatabase,templateId:string|null,companyId:string,scheduleId:string|null)=>nativeOperationsReadFirst<{image:string}>(OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE,[templateId,companyId,scheduleId,companyId],database).then(row=>row?.image??null);
 /** A complete existing owner unit composes both actual Project and ordinary
  * Work sources. No Work purchase is added to Project-only task foundations. */
 export async function withWorkTaskPurchasedCommand<Result>(owner:SqlDatabase,actor:StaffActor,command:Command,run:(database:SqlDatabase)=>Promise<Result>){
  const mode=await appsPackageEnforcementMode();if(mode==='disabled'&&await projectsPackageEnforcementMode()!=='enforced')return withProjectTaskPurchasedCommand(owner,actor,command,run);
- return withOperationsTaskPurchaseUnit(owner,actor,async database=>{await database.batch([companyPurchaseReadLocks(database,actor.companyId)[0],database.prepare('LOCK TABLE staff_tasks,staff_task_delegations,routine_templates,routine_schedules IN SHARE ROW EXCLUSIVE MODE'),workTaskApprovalSourceLocks(database),workTaskSocialSourceLocks(database),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);},async database=>{
+ return withOperationsTaskPurchaseUnit(owner,actor,async database=>{await database.batch([companyPurchaseReadLocks(database,actor.companyId)[0],nativeOperationsLock(OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES,database),workTaskApprovalSourceLocks(database),workTaskSocialSourceLocks(database),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);},async database=>{
   const before=await source(database,actor,command.id),receipt=await nativeOperationsReadFirst<{operation:string}>(OPERATIONS_RD_WORK_TASK_REPLAY_RECEIPT,[command.key,actor.userId,actor.companyId],database),replay=!!receipt&&command.operations.includes(receipt.operation),expectedProject=replay?before?.project_id??null:command.configure?command.projectId??null:before?.project_id??null,ordinary=!!before&&!before.project_id||expectedProject===null,expectedAssignee=command.configure&&!replay?command.assigneeUserId:before?.assignee_user_id;
   const codes=mode==='disabled'?[]:await capabilities(database,actor,before,ordinary,replay?undefined:command.sourcePostId),purpose=replay?'history' as const:command.purpose,key=`work-task:${randomUUID()}`,boundaries=codes.map((capability,index)=>{const id=`${key}:${index}`,scope={companyId:actor.companyId,capability,purpose};return {id,scope,boundary:purchaseCommandBoundary(database,mode,id,scope)!};});
   await current(database,actor,key,true);await requireSocialSource(database,actor,command.id);if(codes.length){for(const item of boundaries)await checkPurchasedCapability(database,mode,item.scope);await database.batch(boundaries.flatMap(item=>item.boundary.before));}
-  const socialBefore=await workTaskSocialPurchaseSource(database,actor.companyId,command.id,replay?undefined:command.sourcePostId),referencesBefore=before?await database.prepare(referencesImageSql).bind(before.template_id,actor.companyId,before.schedule_id,actor.companyId).first<string>('image'):null;
+  const socialBefore=await workTaskSocialPurchaseSource(database,actor.companyId,command.id,replay?undefined:command.sourcePostId),referencesBefore=before?await referencesImage(database,before.template_id,actor.companyId,before.schedule_id):null;
   const result=await withProjectTaskPurchasedCommand(database,actor,command,async tx=>{attachmentActions.set(tx,{id:command.id,userId:actor.userId});try{return await run(tx);}finally{attachmentActions.delete(tx);}}),completedImage=await taskImage(database,command.id,actor.companyId),socialCompleted=await workTaskSocialPurchaseSource(database,actor.companyId,command.id,replay?undefined:command.sourcePostId);
   deferOperationsTaskPurchaseCheck(database,actor,async()=>{
    const after=await source(database,actor,command.id),ack=result&&typeof result==='object'?result as Record<string,unknown>:null;
    if(!after||after.project_id!==expectedProject||after.assignee_user_id!==expectedAssignee||before&&(['id','company_id','branch_id','department_id','creator_user_id','template_id','schedule_id'] as const).some(field=>before[field]!==after[field])||!before&&after.creator_user_id!==actor.userId||!replay&&ack?.id===command.id&&(after.version!==ack.version||typeof ack.state==='string'&&after.state!==ack.state)||!completedImage||completedImage!==await taskImage(database,command.id,actor.companyId))throw new ApiError(409,'WORK_TASK_SOURCE_CHANGED','The completed task source or original owner changed during deferred effects.');
    const socialAfter=await workTaskSocialPurchaseSource(database,actor.companyId,command.id,replay?undefined:command.sourcePostId);
-   if(socialBefore.postsImage!==socialAfter.postsImage||socialCompleted.originImage!==socialAfter.originImage||socialCompleted.postsImage!==socialAfter.postsImage||before&&referencesBefore!==await database.prepare(referencesImageSql).bind(before.template_id,actor.companyId,before.schedule_id,actor.companyId).first<string>('image'))throw new ApiError(409,'WORK_TASK_SOURCE_CHANGED','The original routine or social source changed during the task command.');
+   if(socialBefore.postsImage!==socialAfter.postsImage||socialCompleted.originImage!==socialAfter.originImage||socialCompleted.postsImage!==socialAfter.postsImage||before&&referencesBefore!==await referencesImage(database,before.template_id,actor.companyId,before.schedule_id))throw new ApiError(409,'WORK_TASK_SOURCE_CHANGED','The original routine or social source changed during the task command.');
    await current(database,actor,key,true);await requireSocialSource(database,actor,command.id);if(codes.length){const results=await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.id)]));boundaries[0]?.boundary.observe?.(results);}
   });return result;
  });

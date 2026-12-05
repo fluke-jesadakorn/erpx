@@ -70,10 +70,10 @@ describe('operations read-tail r50 closed-head retirement', () => {
     expect(alert).not.toContain('EXISTS(SELECT 1 FROM iam_roles role');
     expect(guard.match(/export const operationsTableExists/g)).toHaveLength(1);
     expect(guard.match(/export const operationsOwnerVersionExists/g)).toHaveLength(1);
-    expect(alert).toContain('LOCK TABLE staff_tasks');
+    expect(alert).toContain('OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES');
     expect(alert).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
-    expect(purchases).toContain("operationsChildJsonByBoundId('routine_templates','t')");
-    expect(purchases).toContain("operationsChildJsonByBoundId('routine_schedules','s')");
+    expect(purchases).toContain('OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE');
+    expect(purchases).not.toContain('operationsChildJsonByBoundId');
     expect(source.match(/\(SELECT to_jsonb\(/g)).toHaveLength(1);
   });
 
@@ -87,7 +87,7 @@ describe('operations read-tail r50 closed-head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(40);
+    expect(total).toBe(39);
     expect(total).toBeLessThan(84);
   });
 });
