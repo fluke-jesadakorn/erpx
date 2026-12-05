@@ -9,6 +9,7 @@ import {
   OPERATIONS_WRITE_STAFF_TASK_VERSION_STEP,
   nativeOperationsWrite,
 } from '../../../modules/operations/server/src/adapters/native-operations-plan';
+import {nativeWorkforceActorScopeExists,nativeWorkforceActorScopeFeatureExists} from '../../../modules/operations/server/src/adapters/workforce-actor-scope-source';
 import {
   createNativeOperationsClient,
   nativeOperationsConfiguration,
@@ -330,7 +331,7 @@ describe('native Operations caller-unit plans',()=>{
   });
   it('registers the fixed reads and synchronous guards in the native read allow-list',()=>{
     const source=reads();
-    for(const kind of ['operations_rd_staff_people','operations_rd_roster_staff_people','operations_rd_project_structure_tasks','operations_rd_publish_handover_accessible','operations_rd_task_attachment_image','operations_rd_work_task_references_image','operations_rd_guard_staff_task_version','operations_rd_guard_policy_version','operations_rd_guard_policy_version_draft']) {
+    for(const kind of ['operations_rd_staff_people','operations_rd_roster_staff_people','operations_rd_project_structure_tasks','operations_rd_publish_handover_accessible','operations_rd_task_attachment_image','operations_rd_work_task_references_image','operations_rd_guard_staff_task_version','operations_rd_guard_policy_version','operations_rd_guard_policy_version_draft','operations_rd_guard_task_source_read','operations_rd_guard_task_version_states_draft','operations_rd_guard_task_version_states_revision','operations_rd_workforce_actor_scope_base','operations_rd_workforce_actor_scope_authority','operations_rd_workforce_actor_scope_hr','operations_rd_workforce_actor_scope_authority_hr','operations_rd_guard_workforce_actor_scope_base','operations_rd_guard_workforce_actor_scope_authority','operations_rd_guard_workforce_actor_scope_hr','operations_rd_guard_workforce_actor_scope_authority_hr','operations_rd_workforce_actor_scope_feature_base','operations_rd_workforce_actor_scope_feature_authority','operations_rd_workforce_actor_scope_feature_hr','operations_rd_workforce_actor_scope_feature_authority_hr']) {
       expect(source).toContain(kind);
     }
     expect(adapter('staff-policy.ts')).toContain('OPERATIONS_RD_STAFF_PEOPLE');
@@ -341,5 +342,38 @@ describe('native Operations caller-unit plans',()=>{
     expect(adapter('work-task-purchases.ts')).toContain('OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE');
     expect(adapter('identity-policy-version-guard.ts')).toContain('OPERATIONS_RD_GUARD_POLICY_VERSION');
     expect(adapter('attachments-service-facts.ts')).toContain('OPERATIONS_RD_GUARD_STAFF_TASK_VERSION');
+  });
+});
+
+describe('closed Operations task and workforce scope variants',()=>{
+  const adapter=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
+  it('routes the two closed task guard families through native kinds',()=>{
+    const states=adapter('staff-tasks.ts'),source=adapter('staff-task-read.ts');
+    expect(states).toContain('OPERATIONS_RD_GUARD_TASK_VERSION_STATES_DRAFT');
+    expect(states).toContain('OPERATIONS_RD_GUARD_TASK_VERSION_STATES_REVISION');
+    expect(states).toContain('TASK_REVISION_STATES');
+    expect(states).not.toContain("states.map(() => \"?\")");
+    expect(source).toContain('OPERATIONS_RD_GUARD_TASK_SOURCE_READ');
+    expect(source).not.toContain('assertion(database,key,step,`EXISTS(${taskSelect()}');
+  });
+  it('selects the closed workforce scope witness by the enumerated actor shape',async()=>{
+    const previous=process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+    process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company'}]});
+    const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>new Response(JSON.stringify({data:{statements:[{sql:'SELECT 1',values:[]}]}}),{status:200,headers:{'content-type':'application/json'}}));
+    try{
+      const base={companyId:'company',userId:'user',assignmentId:'assignment',role:'owner',branchId:'branch',departmentId:null,holdingId:'holding',holdingSlug:'acme',email:'u@example.com',iam:{queuedAssignmentVersion:3,roleRevision:4,identityVersion:5,emergencyUntil:null}} as never;
+      const db={batch:vi.fn(async()=>[{results:[],success:true,meta:{changes:0,duration:0}}]),prepare:vi.fn(()=>({bind:()=>({})}))} as never;
+      await nativeWorkforceActorScopeExists(db,base);
+      const body=JSON.parse(String(fetchMock.mock.calls[0]![1]!.body));
+      expect(body.kind).toBe('operations_rd_workforce_actor_scope_base');
+      expect(body.values).toHaveLength(19);
+      await nativeWorkforceActorScopeFeatureExists(db,base);
+      const feature=JSON.parse(String(fetchMock.mock.calls[1]![1]!.body));
+      expect(feature.kind).toBe('operations_rd_workforce_actor_scope_feature_base');
+      expect(feature.values).toHaveLength(19);
+    }finally{
+      fetchMock.mockRestore();
+      if(previous===undefined)delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=previous;
+    }
   });
 });

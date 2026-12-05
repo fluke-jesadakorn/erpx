@@ -1,5 +1,5 @@
 import{visibleTask,authority}from '@erpx/operations-server/adapters/evaluation-source-policy';
-import {workforceActorScopeSql,operationsViewerClockHead,OPERATIONS_TASK_SCOPE_SQL,operationsClockProbe,operationsActorScopeInput,operationsPurchasedActorScopeClockExists} from './workforce-actor-scope-source';
+import {nativeWorkforceActorScopeExists,operationsViewerClockHead,OPERATIONS_TASK_SCOPE_SQL,operationsClockProbe,operationsActorScopeInput,operationsPurchasedActorScopeClockExists} from './workforce-actor-scope-source';
 import {nativeOperationsReadFirst,OPERATIONS_RD_RECORD_TASK_PROJECT} from './native-operations-read';
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -108,7 +108,7 @@ export async function workMetricHistoryAccess(database:SqlDatabase,actor:WorkCon
  const result=(tasks:boolean,routines:boolean)=>({'my-tasks':tasks,'open-operations-exceptions':tasks,'exception-resolution-time':tasks,'operations-escalations':tasks,routines});
  if(mode==='disabled'&&projectMode==='disabled')return result(true,true);
  const work=await readPurchasedAccesses(database,mode,actor.companyId,['work.actions','work.advanced-routines']),project=await readPurchasedAccess(database,projectMode,{companyId:actor.companyId,capability:'projects.tasks'});
- const current=authority(actor),live=mode==='disabled'&&projectMode==='disabled'||!!await database.prepare(workforceActorScopeSql(current.where)).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args).first();
+ const live=mode==='disabled'&&projectMode==='disabled'||await nativeWorkforceActorScopeExists(database,actor);
  if(!live)return result(false,false);
  const source=await workTaskProjectionReadScope(database,actor),projectTask=project.history&&!!await database.prepare(projectSourceProbe('staff_tasks',source.where)).bind(actor.companyId,...source.args).first();
  const routineScope=await routineSourceReadScope(database,actor),projectRoutine=project.history&&!!await database.prepare(projectSourceProbe('routine_templates',routineScope.where)).bind(actor.companyId,...routineScope.args).first();

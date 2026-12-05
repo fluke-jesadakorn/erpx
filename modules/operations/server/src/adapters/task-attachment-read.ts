@@ -1,10 +1,9 @@
 import 'server-only';
-import {workforceActorScopeSql} from './workforce-actor-scope-source';
+import {nativeWorkforceActorScopeExists} from './workforce-actor-scope-source';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {iamMutationGuards} from '@erpx/identity-access-server/public/iam-store';
-import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {workTaskApprovalSourceLocks} from '@erpx/workflow-server/public/work-package-obligation-sources';
@@ -73,7 +72,7 @@ export async function withWorkTaskAttachmentContentRead<Result extends {object:S
    const routedAfter=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(routed,routedAfter);
    if(!after||after.witness!==before.witness||routedAfter?.witness!==routed?.witness||await taskImage(database,actor,before.targetId)!==image)throw changed();
   };
-  const currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!defer&&!!await database.prepare(workforceActorScopeSql(currentScope.where)).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();
+  const initiallyCurrent=!defer&&await nativeWorkforceActorScopeExists(database,actor);
   const deniedAuthority=!defer&&!initiallyCurrent?await privateFileDenialAuthorityWitness(database,actor):null;
   const checkpoint=defer?null:new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));let result:Result;
   try{result=await read(database);}catch(error){

@@ -582,10 +582,10 @@ describe('Operations workforce actor scope dedupe',()=>{
   expect(workforceActorScopeSql('${current.where}')).toBe(fragment+'${current.where}');
   expect(workforceActorScopeSql('x').match(/SELECT /g)).toHaveLength(2);
  });
- test('both source readers compose the canonical clause and keep no local literal',()=>{
-  for(const name of ['record-purchases.ts','task-attachment-read.ts']){
+ test('the source readers use the closed native scope witness and keep no local literal',()=>{
+  for(const name of ['record-purchases.ts','task-attachment-read.ts','work-task-purchases.ts']){
    const source=readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
-   expect(source).toContain('workforceActorScopeSql(');
+   expect(source).toMatch(/nativeWorkforceActorScope(?:Exists|FeatureExists)\(/);
    expect(source).not.toContain(fragment);
   }
  });
@@ -784,8 +784,8 @@ test('owner-version guard family renders all four sites byte-identically',()=>{
   expect(operationsOwnerVersionExists('t',' AND status=\'active\'')).toBe("EXISTS(SELECT 1 FROM t WHERE id=? AND company_id=? AND version=? AND status='active')");
   expect(operationsOwnerVersionExists('t','',undefined)).toBe('EXISTS(SELECT 1 FROM t WHERE id=? AND company_id=? AND version=?)');
   expect(operationsOwnerVersionExists('t').match(/SELECT /g)).toHaveLength(1);
-  for(const name of ['staff-policy.ts','staff-tasks.ts'])expect(source(name)).toContain('operationsOwnerVersionExists(');
-  for(const name of ['identity-policy-version-guard.ts','attachments-service-facts.ts'])expect(source(name)).toContain('OPERATIONS_RD_GUARD_');
+  expect(source('staff-policy.ts')).toContain('operationsOwnerVersionExists(');
+  for(const name of ['identity-policy-version-guard.ts','attachments-service-facts.ts','staff-tasks.ts','staff-task-read.ts'])expect(source(name)).toContain('OPERATIONS_RD_GUARD_');
  });
  test('retirement:ts-statements stays strictly below the r38 BEFORE=125 baseline',()=>{
   const root=resolve(__dirname,'../../../modules/operations/server/src');

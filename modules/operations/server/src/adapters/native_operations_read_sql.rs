@@ -503,6 +503,198 @@ const READ_WORK_TASK_REFERENCES_IMAGE: NativeReadStatement = NativeReadStatement
     scope: "holding",
 };
 
+/// Native successors of the closed current-workforce scope witnesses and
+/// task-version guards. Each variant keeps the exact retired bytes; the
+/// caller selects by its closed authority/HR/state shape and never sends SQL.
+/// Native successor of the TypeScript `staff-task-read` source-version assertion. The owner plans the exact fully composed task projection and participant predicate; the retained synchronous guard port hands the plan to the assertion writer and runs it on the caller open unit with the unchanged `[id, version, company_id, user × 8]` bind.
+pub const RD_GUARD_TASK_SOURCE_READ: &str = "operations_rd_guard_task_source_read";
+const SQL_GUARD_TASK_SOURCE_READ: &str = r#"EXISTS(SELECT t.*,o.post_id source_post_id,p.title project_title,p.owner_user_id project_owner_id,COALESCE(a.legal_name,t.assignee_user_id) assignee_name,COALESCE(c.legal_name,t.creator_user_id) creator_name,d.id active_delegation_id,d.delegate_user_id active_delegate_user_id,COALESCE(da.legal_name,d.delegate_user_id) active_delegate_name,d.expires_at active_delegate_expires_at,d.reason active_delegate_reason,d.version active_delegate_version FROM staff_tasks t LEFT JOIN (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o ON o.task_id=t.id LEFT JOIN staff_projects p ON p.id=t.project_id AND p.company_id=t.company_id LEFT JOIN LATERAL (SELECT sd.id,sd.delegate_user_id,sd.expires_at,sd.reason,sd.version FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id AND sd.status='active' AND sd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND sd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1) d ON TRUE LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) a ON a.user_id=t.assignee_user_id AND a.company_id=t.company_id AND a.merged_into_id IS NULL LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) c ON c.user_id=t.creator_user_id AND c.company_id=t.company_id AND c.merged_into_id IS NULL LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) da ON da.user_id=d.delegate_user_id AND da.company_id=t.company_id AND da.merged_into_id IS NULL WHERE t.id=? AND t.version=? AND t.company_id=? AND (iam_same_person(t.creator_user_id,?,t.company_id) OR iam_same_person(t.assignee_user_id,?,t.company_id) OR iam_same_person(d.delegate_user_id,?,t.company_id) OR iam_same_person(p.owner_user_id,?,t.company_id) OR EXISTS(SELECT 1 FROM staff_project_members pm WHERE pm.project_id=t.project_id AND pm.user_id=?) OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?) OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?) OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))))"#;
+const READ_GUARD_TASK_SOURCE_READ: NativeReadStatement = NativeReadStatement {
+    kind: RD_GUARD_TASK_SOURCE_READ,
+    sql: SQL_GUARD_TASK_SOURCE_READ,
+    bind_count: 11,
+    scope: "holding",
+};
+
+/// Closed draft-state variant of the TypeScript `staff-tasks` version guard.
+pub const RD_GUARD_TASK_VERSION_STATES_DRAFT: &str = "operations_rd_guard_task_version_states_draft";
+const SQL_GUARD_TASK_VERSION_STATES_DRAFT: &str = r#"EXISTS(SELECT 1 FROM staff_tasks WHERE id=? AND version=? AND state IN (?))"#;
+const READ_GUARD_TASK_VERSION_STATES_DRAFT: NativeReadStatement = NativeReadStatement {
+    kind: RD_GUARD_TASK_VERSION_STATES_DRAFT,
+    sql: SQL_GUARD_TASK_VERSION_STATES_DRAFT,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Closed revision-state variant of the TypeScript `staff-tasks` version guard (six allowed states).
+pub const RD_GUARD_TASK_VERSION_STATES_REVISION: &str = "operations_rd_guard_task_version_states_revision";
+const SQL_GUARD_TASK_VERSION_STATES_REVISION: &str = r#"EXISTS(SELECT 1 FROM staff_tasks WHERE id=? AND version=? AND state IN (?,?,?,?,?,?))"#;
+const READ_GUARD_TASK_VERSION_STATES_REVISION: NativeReadStatement = NativeReadStatement {
+    kind: RD_GUARD_TASK_VERSION_STATES_REVISION,
+    sql: SQL_GUARD_TASK_VERSION_STATES_REVISION,
+    bind_count: 8,
+    scope: "holding",
+};
+
+/// Closed current-workforce actor-scope witness without authority or HR appointment.
+pub const RD_WORKFORCE_ACTOR_SCOPE_BASE: &str = "operations_rd_workforce_actor_scope_base";
+const SQL_WORKFORCE_ACTOR_SCOPE_BASE: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const READ_WORKFORCE_ACTOR_SCOPE_BASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_BASE,
+    sql: SQL_WORKFORCE_ACTOR_SCOPE_BASE,
+    bind_count: 19,
+    scope: "holding",
+};
+
+/// Closed current-workforce actor-scope witness with an active work context.
+pub const RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY: &str = "operations_rd_workforce_actor_scope_authority";
+const SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+    sql: SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+    bind_count: 25,
+    scope: "holding",
+};
+
+/// Closed current-workforce actor-scope witness with an HR appointment version.
+pub const RD_WORKFORCE_ACTOR_SCOPE_HR: &str = "operations_rd_workforce_actor_scope_hr";
+const SQL_WORKFORCE_ACTOR_SCOPE_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+const READ_WORKFORCE_ACTOR_SCOPE_HR: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_HR,
+    sql: SQL_WORKFORCE_ACTOR_SCOPE_HR,
+    bind_count: 23,
+    scope: "holding",
+};
+
+/// Closed current-workforce actor-scope witness with both an active work context and an HR appointment version.
+pub const RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: &str = "operations_rd_workforce_actor_scope_authority_hr";
+const SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+const READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+    sql: SQL_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+    bind_count: 29,
+    scope: "holding",
+};
+
+/// Closed current-workforce assertion variants used by the Work task command
+/// guard. They append the fixed Operations feature predicate to the same
+/// enumerated authority/HR scope shapes and never accept caller SQL.
+/// Base current-workforce witness with the Operations feature predicate.
+pub const RD_GUARD_WORKFORCE_ACTOR_SCOPE_BASE: &str = "operations_rd_guard_workforce_actor_scope_base";
+const SQL_GUARD_WORKFORCE_ACTOR_SCOPE_BASE: &str = r#"EXISTS(SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND TRUE)"#;
+const READ_GUARD_WORKFORCE_ACTOR_SCOPE_BASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_GUARD_WORKFORCE_ACTOR_SCOPE_BASE,
+    sql: SQL_GUARD_WORKFORCE_ACTOR_SCOPE_BASE,
+    bind_count: 19,
+    scope: "holding",
+};
+
+/// Current-workforce witness with an active work context and the Operations feature predicate.
+pub const RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY: &str = "operations_rd_guard_workforce_actor_scope_authority";
+const SQL_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY: &str = r#"EXISTS(SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND TRUE)"#;
+const READ_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY: NativeReadStatement = NativeReadStatement {
+    kind: RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+    sql: SQL_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+    bind_count: 25,
+    scope: "holding",
+};
+
+/// Current-workforce witness with an HR appointment version and the Operations feature predicate.
+pub const RD_GUARD_WORKFORCE_ACTOR_SCOPE_HR: &str = "operations_rd_guard_workforce_actor_scope_hr";
+const SQL_GUARD_WORKFORCE_ACTOR_SCOPE_HR: &str = r#"EXISTS(SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)) AND TRUE)"#;
+const READ_GUARD_WORKFORCE_ACTOR_SCOPE_HR: NativeReadStatement = NativeReadStatement {
+    kind: RD_GUARD_WORKFORCE_ACTOR_SCOPE_HR,
+    sql: SQL_GUARD_WORKFORCE_ACTOR_SCOPE_HR,
+    bind_count: 23,
+    scope: "holding",
+};
+
+/// Current-workforce witness with both authority and HR appointment and the Operations feature predicate.
+pub const RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: &str = "operations_rd_guard_workforce_actor_scope_authority_hr";
+const SQL_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: &str = r#"EXISTS(SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)) AND TRUE)"#;
+const READ_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: NativeReadStatement = NativeReadStatement {
+    kind: RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+    sql: SQL_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+    bind_count: 29,
+    scope: "holding",
+};
+
+/// Base current-workforce witness with the fixed Operations feature predicate.
+pub const RD_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE: &str = "operations_rd_workforce_actor_scope_feature_base";
+const SQL_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE: &str = r#"SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND TRUE"#;
+const READ_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE,
+    sql: SQL_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE,
+    bind_count: 19,
+    scope: "holding",
+};
+
+/// Current-workforce witness with an active work context and the fixed Operations feature predicate.
+pub const RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY: &str = "operations_rd_workforce_actor_scope_feature_authority";
+const SQL_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY: &str = r#"SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND TRUE"#;
+const READ_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY,
+    sql: SQL_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY,
+    bind_count: 25,
+    scope: "holding",
+};
+
+/// Current-workforce witness with an HR appointment version and the fixed Operations feature predicate.
+pub const RD_WORKFORCE_ACTOR_SCOPE_FEATURE_HR: &str = "operations_rd_workforce_actor_scope_feature_hr";
+const SQL_WORKFORCE_ACTOR_SCOPE_FEATURE_HR: &str = r#"SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)) AND TRUE"#;
+const READ_WORKFORCE_ACTOR_SCOPE_FEATURE_HR: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_FEATURE_HR,
+    sql: SQL_WORKFORCE_ACTOR_SCOPE_FEATURE_HR,
+    bind_count: 23,
+    scope: "holding",
+};
+
+/// Current-workforce witness with both authority and HR appointment and the fixed Operations feature predicate.
+pub const RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR: &str = "operations_rd_workforce_actor_scope_feature_authority_hr";
+const SQL_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR: &str = r#"SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)) AND TRUE"#;
+const READ_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR,
+    sql: SQL_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR,
+    bind_count: 29,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_APP_UPLOAD_TASK_STATE,
     READ_FLOW_DEFINITIONS_DELEGATION,
@@ -538,6 +730,21 @@ const READS: &[NativeReadStatement] = &[
     READ_GUARD_STAFF_TASK_VERSION,
     READ_GUARD_POLICY_VERSION,
     READ_GUARD_POLICY_VERSION_DRAFT,
+    READ_GUARD_TASK_SOURCE_READ,
+    READ_GUARD_TASK_VERSION_STATES_DRAFT,
+    READ_GUARD_TASK_VERSION_STATES_REVISION,
+    READ_WORKFORCE_ACTOR_SCOPE_BASE,
+    READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+    READ_WORKFORCE_ACTOR_SCOPE_HR,
+    READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+    READ_GUARD_WORKFORCE_ACTOR_SCOPE_BASE,
+    READ_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+    READ_GUARD_WORKFORCE_ACTOR_SCOPE_HR,
+    READ_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+    READ_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE,
+    READ_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY,
+    READ_WORKFORCE_ACTOR_SCOPE_FEATURE_HR,
+    READ_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -930,7 +1137,7 @@ mod tests {
     fn r51_registry_grows_by_four_read_kinds() {
         // The projection source moved to the data-returning owner route, so the
         // plan registry no longer carries it.
-        assert_eq!(READS.len(), 34);
+        assert_eq!(READS.len(), 49);
         for kind in [
             RD_HANDOVER_RECOVERY_RECEIPT,
             RD_WORKFLOW_DOCUMENT_DETAIL,
@@ -1103,6 +1310,140 @@ mod tests {
             assert!(!read.sql.contains("LOCK TABLE"), "{kind}");
             assert!(!read.sql.contains("INSERT INTO"), "{kind}");
             assert!(!read.sql.contains("DELETE FROM"), "{kind}");
+            assert_eq!(READS.iter().filter(|r| r.kind == kind).count(), 1);
+        }
+    }
+
+
+
+    #[test]
+    fn closed_task_version_and_source_guards_keep_the_retired_bytes() {
+        for (kind, hash, binds, len) in [
+            (
+                RD_GUARD_TASK_SOURCE_READ,
+                0x31f2dd89798ee95c,
+                11,
+                2971,
+            ),
+            (
+                RD_GUARD_TASK_VERSION_STATES_DRAFT,
+                0x0,
+                3,
+                75,
+            ),
+            (
+                RD_GUARD_TASK_VERSION_STATES_REVISION,
+                0x0,
+                8,
+                85,
+            ),
+        ] {
+            let read = read_statement(kind).expect("guard kind");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(read.sql.len(), len, "{kind}");
+            if kind == RD_GUARD_TASK_VERSION_STATES_DRAFT {
+                assert_eq!(read.sql, "EXISTS(SELECT 1 FROM staff_tasks WHERE id=? AND version=? AND state IN (?))");
+            } else if kind == RD_GUARD_TASK_VERSION_STATES_REVISION {
+                assert_eq!(read.sql, "EXISTS(SELECT 1 FROM staff_tasks WHERE id=? AND version=? AND state IN (?,?,?,?,?,?))");
+            } else {
+                assert_eq!(fnv(read.sql), hash, "{kind}");
+                assert!(read.sql.starts_with("EXISTS(SELECT t.*,o.post_id source_post_id"));
+                assert!(read.sql.ends_with("iam_same_person(participant.user_id,?,ai.company_id)))))"));
+            }
+            assert_eq!(read.scope, "holding");
+            assert_eq!(READS.iter().filter(|r| r.kind == kind).count(), 1);
+        }
+    }
+
+    #[test]
+    fn closed_workforce_scope_witnesses_keep_the_retired_bytes() {
+        for (kind, hash, len, binds) in [
+            (
+                RD_WORKFORCE_ACTOR_SCOPE_BASE,
+                0x30906e2b70cb0469,
+                1154,
+                19,
+            ),
+            (
+                RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+                0xc500d5e389e76b58,
+                1400,
+                25,
+            ),
+            (
+                RD_WORKFORCE_ACTOR_SCOPE_HR,
+                0x0e8aa611f607fbba,
+                2233,
+                23,
+            ),
+            (
+                RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+                0xd8e842046df620f1,
+                2479,
+                29,
+            ),
+            (
+                RD_GUARD_WORKFORCE_ACTOR_SCOPE_BASE,
+                0xe8371d6666fc2c49,
+                1173,
+                19,
+            ),
+            (
+                RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+                0x8db468c50144e670,
+                1419,
+                25,
+            ),
+            (
+                RD_GUARD_WORKFORCE_ACTOR_SCOPE_HR,
+                0x8ecee25efa48819a,
+                2252,
+                23,
+            ),
+            (
+                RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+                0x8d86b254273c8fc9,
+                2498,
+                29,
+            ),
+            (
+                RD_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE,
+                0xda675a079081408c,
+                1165,
+                19,
+            ),
+            (
+                RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY,
+                0xf5aa0becc8a57a57,
+                1411,
+                25,
+            ),
+            (
+                RD_WORKFORCE_ACTOR_SCOPE_FEATURE_HR,
+                0xcae3e0e111d29b6d,
+                2244,
+                23,
+            ),
+            (
+                RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR,
+                0xd836d092af2e4954,
+                2490,
+                29,
+            ),
+        ] {
+            let read = read_statement(kind).expect("scope kind");
+            assert_eq!(fnv(read.sql), hash, "{kind}");
+            assert_eq!(read.sql.len(), len, "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(read.scope, "holding");
+            assert!(
+                read.sql.starts_with("SELECT 1 FROM(SELECT ?::text company_id")
+                    || read.sql.starts_with("SELECT 1 FROM (SELECT ?::text company_id")
+                    || read.sql.starts_with("EXISTS(SELECT 1 FROM (SELECT ?::text company_id"),
+                "{kind}"
+            );
             assert_eq!(READS.iter().filter(|r| r.kind == kind).count(), 1);
         }
     }

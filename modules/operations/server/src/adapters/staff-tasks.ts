@@ -10,7 +10,7 @@ import {readablePost} from '@erpx/collaboration-server/public/social-source';
 import { taskSourceStatements, type TaskSource } from "@erpx/collaboration-server/public/social-task";
 import { z } from "zod";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {operationsOwnerVersionExists} from './identity-policy-version-guard';
+import {nativeOperationsGuard,OPERATIONS_RD_GUARD_TASK_VERSION_STATES_DRAFT,OPERATIONS_RD_GUARD_TASK_VERSION_STATES_REVISION} from './native-operations-read';
 import {approvalView,closeApprovals,taskRoute} from '@erpx/workflow-server/public/approval-planning';
 
 import { activeStaff, staffGuard, notification, type StaffActor } from "@erpx/operations-server/public/staff-policy";
@@ -37,6 +37,8 @@ export type { TaskWorkState } from '@erpx/operations-server/domain/staff-tasks';
 
 import {projectTaskPurchaseAccess,projectTaskReadScope,projectTaskWorkState} from '@erpx/projects-server/public/task-purchases';
 import {workTaskPurchaseAccess,workTaskReadScope,workTaskWorkState,withWorkTaskPurchasedCommand} from '@erpx/operations-server/adapters/work-task-purchases';
+const TASK_REVISION_STATES=['draft','start_approval','ready','in_progress','completion_approval','rework'] as const;
+
 function application(provided?: SqlDatabase, projectReadWhere='TRUE',workReadArgs:(string|number|null)[]=[]) {
     let database = provided!;
     const repository: StaffTasksRepository<SqlStatement> = { readListTasksRows(companyId: string, userId: string, userId2: string, userId3: string, userId4: string, userId5: string, userId6: string, userId7: string, userId8: string, value: string | null, value2: string | null) {
@@ -48,7 +50,10 @@ function application(provided?: SqlDatabase, projectReadWhere='TRUE',workReadArg
         guard3(...args){return nativeTaskReadRepository(database,projectReadWhere,workReadArgs).guard3(...args);},
         guard11(...args) { return StaffTasksIdentityAccessFacts(database).guard11(...args); },
         guard12(key: string, value: "task-version", id: string, version: number, states: string[]) {
-            return assertion(database, key, value, operationsOwnerVersionExists('staff_tasks',` AND state IN (${states.map(() => "?").join(",")})`,'id=? AND version=?'), [id, version, ...states]);
+            const draft=states.length===1&&states[0]==='draft',revision=states.length===6&&states.every((state,index)=>state===TASK_REVISION_STATES[index]);
+            if(!draft&&!revision)
+                throw new NativeApiError(422,'TASK_VERSION_STATES_UNSUPPORTED','Choose one of the registered task version state sets.');
+            return nativeOperationsGuard(database,key,value,draft?OPERATIONS_RD_GUARD_TASK_VERSION_STATES_DRAFT:OPERATIONS_RD_GUARD_TASK_VERSION_STATES_REVISION,[id,version,...states]);
         },
         guard13(...args) { return StaffTasksProjectsFacts(database).guard13(...args); },
         stageSaveTaskEffect() { throw new Error("NATIVE_STAFF_WORK_REQUIRED"); },

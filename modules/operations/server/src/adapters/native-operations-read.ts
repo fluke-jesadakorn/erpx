@@ -53,6 +53,21 @@ export const OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE = 'operations_rd_work_task
 export const OPERATIONS_RD_GUARD_STAFF_TASK_VERSION = 'operations_rd_guard_staff_task_version';
 export const OPERATIONS_RD_GUARD_POLICY_VERSION = 'operations_rd_guard_policy_version';
 export const OPERATIONS_RD_GUARD_POLICY_VERSION_DRAFT = 'operations_rd_guard_policy_version_draft';
+export const OPERATIONS_RD_GUARD_TASK_SOURCE_READ = 'operations_rd_guard_task_source_read';
+export const OPERATIONS_RD_GUARD_TASK_VERSION_STATES_DRAFT = 'operations_rd_guard_task_version_states_draft';
+export const OPERATIONS_RD_GUARD_TASK_VERSION_STATES_REVISION = 'operations_rd_guard_task_version_states_revision';
+export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_BASE = 'operations_rd_workforce_actor_scope_base';
+export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY = 'operations_rd_workforce_actor_scope_authority';
+export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_HR = 'operations_rd_workforce_actor_scope_hr';
+export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR = 'operations_rd_workforce_actor_scope_authority_hr';
+export const OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_BASE = 'operations_rd_guard_workforce_actor_scope_base';
+export const OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY = 'operations_rd_guard_workforce_actor_scope_authority';
+export const OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_HR = 'operations_rd_guard_workforce_actor_scope_hr';
+export const OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR = 'operations_rd_guard_workforce_actor_scope_authority_hr';
+export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE = 'operations_rd_workforce_actor_scope_feature_base';
+export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY = 'operations_rd_workforce_actor_scope_feature_authority';
+export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_HR = 'operations_rd_workforce_actor_scope_feature_hr';
+export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR = 'operations_rd_workforce_actor_scope_feature_authority_hr';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
