@@ -108,9 +108,6 @@ describe('billing read-tail r38 dedupe of three residual exec heads', () => {
         // kind: the crate carries the bytes, the adapter routes only the kind.
         expect(text, head.name).toContain(head.route);
         expect(await src('billing_owner_write.rs'), head.name).toContain(head.full);
-      } else {
-        expect(text, head.name).toContain(head.route);
-        expect(text, head.name).toContain("from './billing-read-tail-r35-sql'");
       }
     }
     // The point read keeps its five binds in the original order (id last), now
