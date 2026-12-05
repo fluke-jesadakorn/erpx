@@ -1,21 +1,18 @@
-import {serviceCountPersistedMarker,serviceInitialPhysicalStockCountSource,serviceInitialPhysicalStockCapabilities,serviceInitialPhysicalStockCountSourceRows,serviceInitialPhysicalStockSourceLeases} from '@erpx/inventory-server/adapters/service-initial-physical-stock-count-source';
-import {posInitialPhysicalStockCountMarked,posInitialPhysicalStockCountSource,posInitialPhysicalStockCapabilities,posInitialPhysicalStockCountSourceRows,posInitialPhysicalStockSourceLeases} from '@erpx/inventory-server/adapters/pos-initial-physical-stock-count-source';
-import {manufacturingInitialPhysicalStockCountMarked,manufacturingInitialPhysicalStockCountSource,manufacturingInitialPhysicalStockCapabilities,manufacturingInitialPhysicalStockCountSourceRows,manufacturingInitialPhysicalStockSourceLeases} from '@erpx/inventory-server/adapters/manufacturing-initial-physical-stock-count-source';
-import {initialPhysicalStockCountMarked,initialPhysicalStockCountSource,initialPhysicalStockCapabilities,initialPhysicalStockCountSourceRows} from '@erpx/inventory-server/adapters/initial-physical-stock-count-source';
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
+import {serviceCountPersistedMarker,serviceInitialPhysicalStockCountSource,serviceInitialPhysicalStockCapabilities,serviceInitialPhysicalStockSourceLeases} from '@erpx/inventory-server/adapters/service-initial-physical-stock-count-source';
+import {posInitialPhysicalStockCountMarked,posInitialPhysicalStockCountSource,posInitialPhysicalStockCapabilities,posInitialPhysicalStockSourceLeases} from '@erpx/inventory-server/adapters/pos-initial-physical-stock-count-source';
+import {manufacturingInitialPhysicalStockCountMarked,manufacturingInitialPhysicalStockCountSource,manufacturingInitialPhysicalStockCapabilities,manufacturingInitialPhysicalStockSourceLeases} from '@erpx/inventory-server/adapters/manufacturing-initial-physical-stock-count-source';
+import {initialPhysicalStockCountMarked,initialPhysicalStockCountSource,initialPhysicalStockCapabilities} from '@erpx/inventory-server/adapters/initial-physical-stock-count-source';
 import "server-only";
-import {attachmentSourceProofExistsSql,countAuthorityScopeSql} from './read-tail-sql';import {serviceInitialCountExists} from './native-service-count-source';
+import {serviceInitialCountExists} from './native-service-count-source';
 import {countAttachmentImage,countAttachmentQualityImage} from './native-scoped-field';
-import {INVENTORY_GUARD_COUNT_FILE_OWNER,INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE,INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,nativeInventoryGuard,nativeInventoryLock} from './native-inventory-read';
+import {INVENTORY_GUARD_COUNT_AUTHORITY,INVENTORY_GUARD_COUNT_FILE_OWNER,INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE,INVENTORY_LOCK_ASSIGNMENT_ROW,INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,INVENTORY_LOCK_COUNT_ATTACHMENT_COUNT,countFileSourceGuardKind,nativeInventoryGuard,nativeInventoryLock} from './native-inventory-read';
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {commercePackageEnforcementMode,purchaseCommandBoundary,observePurchaseResults,checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
-import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
+import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {AttachmentOperation} from "@erpx/files-server/public/attachments/types";
 import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finance-transactions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
@@ -57,19 +54,28 @@ export async function countAttachmentCommandBoundary(database:SqlDatabase,scopes
  const mode=await commercePackageEnforcementMode();if(!scopes.length||mode==="disabled"&&!scopes.some(scope=>scope.initialWitness||scope.manufacturingWitness||scope.posWitness||scope.serviceWitness))return undefined;
  const unique=[...new Map(scopes.map(scope=>[`${scope.companyId}:${scope.targetId}:${scope.purpose}`,scope])).values()];
  const boundaries=unique.flatMap(scope=>[scope.capability,...scope.additionalCapabilities].map(capability=>{const key=`count-file:${randomUUID()}`;return {key,boundary:purchaseCommandBoundary(database,(scope.initialWitness||scope.manufacturingWitness||scope.posWitness||scope.serviceWitness)?"enforced":mode,key,{...scope,capability})!};}));
- const guards=(phase:string)=>unique.flatMap(scope=>{
-  const key=`count-file-${phase}:${randomUUID()}`,actor=scope.actor;
-  return [database.prepare("SELECT id FROM inventory_counts WHERE id=? AND company_id=? FOR SHARE").bind(scope.targetId,scope.companyId),database.prepare("SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE").bind(actor.assignmentId,actor.companyId),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
-   ...(scope.initialWitness?[assertion(database,key,'count-file-initial-source',attachmentSourceProofExistsSql(initialPhysicalStockCountSourceRows,'initial_source',['sales','inventory','finance'].map(module=>scheduledFeaturePredicate('initial_source.company_id',module)).join(' AND ')),[scope.targetId,scope.companyId,scope.initialWitness])]:[]),
-   ...(scope.serviceWitness?[assertion(database,key,'count-file-service-source',attachmentSourceProofExistsSql(serviceInitialPhysicalStockCountSourceRows,'service_source',['field_service','inventory','finance'].map(module=>scheduledFeaturePredicate('service_source.company_id',module)).join(' AND ')),[scope.targetId,scope.companyId,scope.serviceWitness])]:[]),
-   ...(scope.posWitness?[assertion(database,key,'count-file-pos-source',attachmentSourceProofExistsSql(posInitialPhysicalStockCountSourceRows,'pos_source',['pos','inventory','finance'].map(module=>scheduledFeaturePredicate('pos_source.company_id',module)).join(' AND ')),[scope.targetId,scope.companyId,scope.posWitness])]:[]),
-   ...(scope.manufacturingWitness?[assertion(database,key,'count-file-manufacturing-source',attachmentSourceProofExistsSql(manufacturingInitialPhysicalStockCountSourceRows,'manufacturing_source',['manufacturing','inventory','finance'].map(module=>scheduledFeaturePredicate('manufacturing_source.company_id',module)).join(' AND ')),[scope.targetId,scope.companyId,scope.manufacturingWitness])]:[]),
-   ...(scope.qualityWitness?[nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE,key,"count-file-quality-source",[scope.targetId,scope.companyId,scope.qualityWitness])]:[]),
-   nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_OWNER,key,"count-file-owner",[scope.targetId,scope.companyId,scope.witness]),
-   assertion(database,key,"count-file-authority",`EXISTS(SELECT 1 FROM ${countAuthorityScopeSql('count_file_scope')} WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?) AND ?::text IS NULL AND (${assignmentReadSql("count_file_scope","inventory.prepare")} OR ${assignmentReadSql("count_file_scope","inventory.approve")}))`,[scope.targetId,scope.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role]),
-   clearWorkflowCommandAssertions(database, key)];
- });
- return {before:[...boundaries.flatMap(item=>item.boundary.before),...guards("before")],after:[...financeDeferredEffectStatements(database),...guards("after"),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database, item.key))],observe:mode==="shadow"?observePurchaseResults:undefined};
+ const guards=async(phase:string)=>{
+  const statements:SqlStatement[]=[];
+  for(const scope of unique){
+   const key=`count-file-${phase}:${randomUUID()}`,actor=scope.actor;
+   statements.push(
+    ...(await nativeInventoryLock(INVENTORY_LOCK_COUNT_ATTACHMENT_COUNT,[scope.targetId,scope.companyId],database)),
+    ...(await nativeInventoryLock(INVENTORY_LOCK_ASSIGNMENT_ROW,[actor.assignmentId,actor.companyId],database)),
+    ...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
+    ...(scope.initialWitness?[nativeInventoryGuard(countFileSourceGuardKind('initial'),key,'count-file-initial-source',[scope.targetId,scope.companyId,scope.initialWitness])]:[]),
+    ...(scope.serviceWitness?[nativeInventoryGuard(countFileSourceGuardKind('service'),key,'count-file-service-source',[scope.targetId,scope.companyId,scope.serviceWitness])]:[]),
+    ...(scope.posWitness?[nativeInventoryGuard(countFileSourceGuardKind('pos'),key,'count-file-pos-source',[scope.targetId,scope.companyId,scope.posWitness])]:[]),
+    ...(scope.manufacturingWitness?[nativeInventoryGuard(countFileSourceGuardKind('manufacturing'),key,'count-file-manufacturing-source',[scope.targetId,scope.companyId,scope.manufacturingWitness])]:[]),
+    ...(scope.qualityWitness?[nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE,key,"count-file-quality-source",[scope.targetId,scope.companyId,scope.qualityWitness])]:[]),
+    nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_OWNER,key,"count-file-owner",[scope.targetId,scope.companyId,scope.witness]),
+    nativeInventoryGuard(INVENTORY_GUARD_COUNT_AUTHORITY,key,"count-file-authority",[scope.targetId,scope.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role]),
+    clearWorkflowCommandAssertions(database, key),
+   );
+  }
+  return statements;
+ };
+ const before=await guards("before"),after=await guards("after");
+ return {before:[...boundaries.flatMap(item=>item.boundary.before),...before],after:[...financeDeferredEffectStatements(database),...after,...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database, item.key))],observe:mode==="shadow"?observePurchaseResults:undefined};
 }
 export function countAttachmentFailure(error:unknown){
  let current=error;

@@ -51,6 +51,29 @@ export const INVENTORY_RD_STOCK_HISTORY_EXISTS = 'inventory_rd_stock_history_exi
 export const INVENTORY_RD_COUNT_RECORD_EXISTS = 'inventory_rd_count_record_exists';
 export const INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE = 'inventory_guard_count_file_quality_source';
 export const INVENTORY_GUARD_COUNT_FILE_OWNER = 'inventory_guard_count_file_owner';
+export const INVENTORY_GUARD_COUNT_AUTHORITY = 'inventory_guard_count_authority';
+export const INVENTORY_GUARD_TRANSFER_AUTHORITY = 'inventory_guard_transfer_authority';
+export const INVENTORY_GUARD_TRANSIT_AUTHORITY = 'inventory_guard_transit_authority';
+export const INVENTORY_GUARD_COUNT_FILE_INITIAL_SOURCE_DEV = 'inventory_guard_count_file_initial_source_dev';
+export const INVENTORY_GUARD_COUNT_FILE_INITIAL_SOURCE_PROD = 'inventory_guard_count_file_initial_source_prod';
+export const INVENTORY_GUARD_COUNT_FILE_SERVICE_SOURCE_DEV = 'inventory_guard_count_file_service_source_dev';
+export const INVENTORY_GUARD_COUNT_FILE_SERVICE_SOURCE_PROD = 'inventory_guard_count_file_service_source_prod';
+export const INVENTORY_GUARD_COUNT_FILE_POS_SOURCE_DEV = 'inventory_guard_count_file_pos_source_dev';
+export const INVENTORY_GUARD_COUNT_FILE_POS_SOURCE_PROD = 'inventory_guard_count_file_pos_source_prod';
+export const INVENTORY_GUARD_COUNT_FILE_MANUFACTURING_SOURCE_DEV = 'inventory_guard_count_file_manufacturing_source_dev';
+export const INVENTORY_GUARD_COUNT_FILE_MANUFACTURING_SOURCE_PROD = 'inventory_guard_count_file_manufacturing_source_prod';
+const COUNT_FILE_SOURCE_GUARDS = {
+  initial: [INVENTORY_GUARD_COUNT_FILE_INITIAL_SOURCE_DEV, INVENTORY_GUARD_COUNT_FILE_INITIAL_SOURCE_PROD],
+  service: [INVENTORY_GUARD_COUNT_FILE_SERVICE_SOURCE_DEV, INVENTORY_GUARD_COUNT_FILE_SERVICE_SOURCE_PROD],
+  pos: [INVENTORY_GUARD_COUNT_FILE_POS_SOURCE_DEV, INVENTORY_GUARD_COUNT_FILE_POS_SOURCE_PROD],
+  manufacturing: [INVENTORY_GUARD_COUNT_FILE_MANUFACTURING_SOURCE_DEV, INVENTORY_GUARD_COUNT_FILE_MANUFACTURING_SOURCE_PROD],
+} as const;
+/** The original TS condition embeds `scheduledFeaturePredicate`, which emits
+ * TRUE outside production and rollout SQL in production. Select the matching
+ * owner plan so both environments keep their exact condition. */
+export function countFileSourceGuardKind(source: keyof typeof COUNT_FILE_SOURCE_GUARDS, production = process.env.NODE_ENV === 'production') {
+  return COUNT_FILE_SOURCE_GUARDS[source][production ? 1 : 0];
+}
 export const INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS = 'inventory_lock_company_package_grants';
 export const INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS = 'inventory_lock_count_source_receipts';
 export const INVENTORY_LOCK_COUNT_SOURCE_INVENTORY = 'inventory_lock_count_source_inventory';
@@ -62,6 +85,10 @@ export const INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS = 'inventory_lock_sales_pa
 export const INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS = 'inventory_lock_supply_package_obligations';
 export const INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS = 'inventory_lock_pms_package_obligations';
 export const INVENTORY_LOCK_HOSPITALITY_STOCK = 'inventory_lock_hospitality_stock';
+export const INVENTORY_LOCK_COUNT_ATTACHMENT_COUNT = 'inventory_lock_count_attachment_count';
+export const INVENTORY_LOCK_TRANSFER_ATTACHMENT_TRANSFER = 'inventory_lock_transfer_attachment_transfer';
+export const INVENTORY_LOCK_TRANSFER_ATTACHMENT_TRANSIT = 'inventory_lock_transfer_attachment_transit';
+export const INVENTORY_LOCK_ASSIGNMENT_ROW = 'inventory_lock_assignment_row';
 export const INVENTORY_RD_IN_TRANSIT_CURRENCY_TOTALS = 'inventory_rd_in_transit_currency_totals';
 export const INVENTORY_RD_FULFILLMENT_LOT_ALLOCATION = 'inventory_rd_fulfillment_lot_allocation';
 export const INVENTORY_RD_POS_STARTUP_INVENTORY_STATE = 'inventory_rd_pos_startup_inventory_state';

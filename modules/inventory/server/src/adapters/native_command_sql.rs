@@ -1280,6 +1280,17 @@ pub const GUARD_ATTACHMENT_OWNER_TRANSFERS: &str = "inventory_guard_attachment_o
 pub const GUARD_ATTACHMENT_OWNER_TRANSIT: &str = "inventory_guard_attachment_owner_transit";
 pub const GUARD_ATTACHMENT_OWNER_LOTS: &str = "inventory_guard_attachment_owner_lots";
 pub const GUARD_ATTACHMENT_OWNER_LANDED_COSTS: &str = "inventory_guard_attachment_owner_landed_costs";
+pub const GUARD_COUNT_AUTHORITY: &str = "inventory_guard_count_authority";
+pub const GUARD_TRANSFER_AUTHORITY: &str = "inventory_guard_transfer_authority";
+pub const GUARD_TRANSIT_AUTHORITY: &str = "inventory_guard_transit_authority";
+pub const GUARD_COUNT_FILE_INITIAL_SOURCE_DEV: &str = "inventory_guard_count_file_initial_source_dev";
+pub const GUARD_COUNT_FILE_INITIAL_SOURCE_PROD: &str = "inventory_guard_count_file_initial_source_prod";
+pub const GUARD_COUNT_FILE_SERVICE_SOURCE_DEV: &str = "inventory_guard_count_file_service_source_dev";
+pub const GUARD_COUNT_FILE_SERVICE_SOURCE_PROD: &str = "inventory_guard_count_file_service_source_prod";
+pub const GUARD_COUNT_FILE_POS_SOURCE_DEV: &str = "inventory_guard_count_file_pos_source_dev";
+pub const GUARD_COUNT_FILE_POS_SOURCE_PROD: &str = "inventory_guard_count_file_pos_source_prod";
+pub const GUARD_COUNT_FILE_MANUFACTURING_SOURCE_DEV: &str = "inventory_guard_count_file_manufacturing_source_dev";
+pub const GUARD_COUNT_FILE_MANUFACTURING_SOURCE_PROD: &str = "inventory_guard_count_file_manufacturing_source_prod";
 
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
@@ -1347,6 +1358,203 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: "EXISTS(SELECT 1 FROM inventory_landed_costs WHERE id=? AND company_id=? AND version=?)",
         bind_count: 3,
     },
+    NativeGuardStatement {
+        kind: GUARD_COUNT_AUTHORITY,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT id,company_id,branch_id,NULL::text department_id FROM inventory_counts) count_file_scope WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?) AND ?::text IS NULL AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=count_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=count_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=count_file_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=count_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=count_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=count_file_scope.department_id))))"#,
+        bind_count: 11,
+    },
+    NativeGuardStatement {
+        kind: GUARD_TRANSFER_AUTHORITY,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT company_id,source_branch_id branch_id,NULL::text department_id FROM inventory_transfers WHERE id=? UNION ALL SELECT company_id,target_branch_id,NULL::text FROM inventory_transfers WHERE id=?) transfer_file_scope WHERE company_id=? AND (?::text IS NULL OR branch_id=?) AND ?::text IS NULL AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=transfer_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=transfer_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=transfer_file_scope.department_id)) AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=transfer_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=transfer_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=transfer_file_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=transfer_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.transfer.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=transfer_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=transfer_file_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=transfer_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=transfer_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=transfer_file_scope.department_id))))"#,
+        bind_count: 18,
+    },
+    NativeGuardStatement {
+        kind: GUARD_TRANSIT_AUTHORITY,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT company_id,source_branch_id branch_id,NULL::text department_id FROM inventory_transit WHERE id=? UNION ALL SELECT company_id,target_branch_id,NULL::text FROM inventory_transit WHERE id=?) transfer_file_scope WHERE company_id=? AND (?::text IS NULL OR branch_id=?) AND ?::text IS NULL AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=transfer_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=transfer_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=transfer_file_scope.department_id)) AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=transfer_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=transfer_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=transfer_file_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=transfer_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.transfer.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=transfer_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=transfer_file_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=transfer_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=transfer_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=transfer_file_scope.department_id))))"#,
+        bind_count: 18,
+    },
+    NativeGuardStatement {
+        kind: GUARD_COUNT_FILE_INITIAL_SOURCE_DEV,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_initialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN command_receipts goods ON goods.command_id=receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'goodsSetupCommandId' AND goods.operation='commerce.sales-goods-posting-setup.initialize' AND goods.record_id=c.company_id AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'status'='configured' AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'goodsSetupRequestHash'
+ WHERE jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'kind'='initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) initial_source WHERE initial_source.id=? AND initial_source.company_id=? AND initial_source.source_proof::text=? AND TRUE AND TRUE AND TRUE)"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_COUNT_FILE_INITIAL_SOURCE_PROD,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_initialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN command_receipts goods ON goods.command_id=receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'goodsSetupCommandId' AND goods.operation='commerce.sales-goods-posting-setup.initialize' AND goods.record_id=c.company_id AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'status'='configured' AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'goodsSetupRequestHash'
+ WHERE jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'kind'='initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_initialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) initial_source WHERE initial_source.id=? AND initial_source.company_id=? AND initial_source.source_proof::text=? AND FALSE AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=initial_source.company_id AND f.module_id='inventory' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=initial_source.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)))"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_COUNT_FILE_SERVICE_SOURCE_DEV,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN (SELECT receipt.command_id,receipt.record_id company_id,receipt.request_hash,receipt.result_json::jsonb->'_servicePartsPostingSetup' source_proof,receipt.result_json::jsonb->'_servicePartsPostingSetup'->'mapping' mapping
+ FROM command_receipts receipt WHERE to_regclass('commerce_service_parts_posting_sources') IS NOT NULL
+ AND receipt.operation IN ('commerce.service-parts-posting-setup.initialize','commerce.service-parts-posting-setup.confirm-existing')
+ AND receipt.authority_json::jsonb->>'companyId'=receipt.record_id AND receipt.result_json::jsonb->>'id'=receipt.record_id AND receipt.result_json::jsonb->>'version'='1'
+ AND receipt.result_json::jsonb->>'status'=CASE receipt.operation WHEN 'commerce.service-parts-posting-setup.initialize' THEN 'configured' ELSE 'confirmed-existing' END
+ AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'kind'='service-parts-posting-setup' AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'companyId'=receipt.record_id AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'commandId'=receipt.command_id AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->'mapping'->>'company_id'=receipt.record_id) goods ON goods.command_id=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'serviceSetupCommandId' AND goods.company_id=c.company_id AND goods.request_hash=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'serviceSetupRequestHash'
+ AND goods.mapping->>'chart_id'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'chartId' AND goods.mapping->>'inventory_account_id'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'inventoryAccountId' AND goods.mapping->>'currency'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'currency' 
+ WHERE to_regclass('inventory_service_initial_physical_sources') IS NOT NULL AND NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_posInitialPhysicalStockCount') AND jsonb_exists(receipt.result_json::jsonb,'_serviceInitialPhysicalStockCount') AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'kind'='service-initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) service_source WHERE service_source.id=? AND service_source.company_id=? AND service_source.source_proof::text=? AND TRUE AND TRUE AND TRUE)"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_COUNT_FILE_SERVICE_SOURCE_PROD,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN (SELECT receipt.command_id,receipt.record_id company_id,receipt.request_hash,receipt.result_json::jsonb->'_servicePartsPostingSetup' source_proof,receipt.result_json::jsonb->'_servicePartsPostingSetup'->'mapping' mapping
+ FROM command_receipts receipt WHERE to_regclass('commerce_service_parts_posting_sources') IS NOT NULL
+ AND receipt.operation IN ('commerce.service-parts-posting-setup.initialize','commerce.service-parts-posting-setup.confirm-existing')
+ AND receipt.authority_json::jsonb->>'companyId'=receipt.record_id AND receipt.result_json::jsonb->>'id'=receipt.record_id AND receipt.result_json::jsonb->>'version'='1'
+ AND receipt.result_json::jsonb->>'status'=CASE receipt.operation WHEN 'commerce.service-parts-posting-setup.initialize' THEN 'configured' ELSE 'confirmed-existing' END
+ AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'kind'='service-parts-posting-setup' AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'companyId'=receipt.record_id AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'commandId'=receipt.command_id AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->'mapping'->>'company_id'=receipt.record_id) goods ON goods.command_id=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'serviceSetupCommandId' AND goods.company_id=c.company_id AND goods.request_hash=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'serviceSetupRequestHash'
+ AND goods.mapping->>'chart_id'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'chartId' AND goods.mapping->>'inventory_account_id'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'inventoryAccountId' AND goods.mapping->>'currency'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'currency' 
+ WHERE to_regclass('inventory_service_initial_physical_sources') IS NOT NULL AND NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_posInitialPhysicalStockCount') AND jsonb_exists(receipt.result_json::jsonb,'_serviceInitialPhysicalStockCount') AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'kind'='service-initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) service_source WHERE service_source.id=? AND service_source.company_id=? AND service_source.source_proof::text=? AND FALSE AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=service_source.company_id AND f.module_id='inventory' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=service_source.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)))"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_COUNT_FILE_POS_SOURCE_DEV,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_posInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN command_receipts goods ON goods.command_id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posSetupCommandId' AND goods.record_id=c.company_id AND goods.operation='commerce.pos-posting-setup.initialize' AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'status'='configured' AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posSetupRequestHash'
+ JOIN pos_receipts bootstrap ON bootstrap.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapReceiptId' AND bootstrap.company_id=c.company_id AND bootstrap.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapRequestHash'
+ JOIN pos_audit bootstrap_audit ON bootstrap_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapAuditId' AND bootstrap_audit.company_id=c.company_id AND bootstrap_audit.record_id=c.company_id AND bootstrap_audit.operation='settings.bootstrap' AND bootstrap_audit.branch_id IS NULL AND bootstrap_audit.details_json::jsonb->'result'=bootstrap.result_json::jsonb AND bootstrap.result_json::jsonb->>'id'=c.company_id AND bootstrap.result_json::jsonb->>'warehouseId'=c.warehouse_id
+ JOIN pos_receipts approval ON approval.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalReceiptId' AND approval.company_id=c.company_id AND approval.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalRequestHash'
+ JOIN pos_audit approval_audit ON approval_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalAuditId' AND approval_audit.company_id=c.company_id AND approval_audit.record_id=c.company_id AND approval_audit.operation='accounting.approve' AND approval_audit.branch_id IS NULL AND approval_audit.actor_id<>bootstrap_audit.actor_id AND approval_audit.details_json::jsonb->'result'=approval.result_json::jsonb AND approval.result_json::jsonb->>'id'=c.company_id AND approval.result_json::jsonb->>'state'='approved'
+ WHERE to_regclass('inventory_pos_initial_physical_sources') IS NOT NULL AND jsonb_exists(receipt.result_json::jsonb,'_posInitialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount')
+ AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'kind'='pos-initial-physical-stock-count' AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'companyId'=c.company_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1' AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) pos_source WHERE pos_source.id=? AND pos_source.company_id=? AND pos_source.source_proof::text=? AND TRUE AND TRUE AND TRUE)"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_COUNT_FILE_POS_SOURCE_PROD,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_posInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN command_receipts goods ON goods.command_id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posSetupCommandId' AND goods.record_id=c.company_id AND goods.operation='commerce.pos-posting-setup.initialize' AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'status'='configured' AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posSetupRequestHash'
+ JOIN pos_receipts bootstrap ON bootstrap.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapReceiptId' AND bootstrap.company_id=c.company_id AND bootstrap.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapRequestHash'
+ JOIN pos_audit bootstrap_audit ON bootstrap_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapAuditId' AND bootstrap_audit.company_id=c.company_id AND bootstrap_audit.record_id=c.company_id AND bootstrap_audit.operation='settings.bootstrap' AND bootstrap_audit.branch_id IS NULL AND bootstrap_audit.details_json::jsonb->'result'=bootstrap.result_json::jsonb AND bootstrap.result_json::jsonb->>'id'=c.company_id AND bootstrap.result_json::jsonb->>'warehouseId'=c.warehouse_id
+ JOIN pos_receipts approval ON approval.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalReceiptId' AND approval.company_id=c.company_id AND approval.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalRequestHash'
+ JOIN pos_audit approval_audit ON approval_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalAuditId' AND approval_audit.company_id=c.company_id AND approval_audit.record_id=c.company_id AND approval_audit.operation='accounting.approve' AND approval_audit.branch_id IS NULL AND approval_audit.actor_id<>bootstrap_audit.actor_id AND approval_audit.details_json::jsonb->'result'=approval.result_json::jsonb AND approval.result_json::jsonb->>'id'=c.company_id AND approval.result_json::jsonb->>'state'='approved'
+ WHERE to_regclass('inventory_pos_initial_physical_sources') IS NOT NULL AND jsonb_exists(receipt.result_json::jsonb,'_posInitialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount')
+ AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'kind'='pos-initial-physical-stock-count' AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'companyId'=c.company_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1' AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) pos_source WHERE pos_source.id=? AND pos_source.company_id=? AND pos_source.source_proof::text=? AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=pos_source.company_id AND f.module_id='pos' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=pos_source.company_id AND f.module_id='inventory' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=pos_source.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)))"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_COUNT_FILE_MANUFACTURING_SOURCE_DEV,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN (SELECT r.* FROM command_receipts r WHERE
+ (r.operation='commerce.manufacturing-posting-setup.initialize' AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='configured' AND r.result_json::jsonb->>'version'='1' AND r.authority_json::jsonb->>'companyId'=r.record_id)
+ OR (r.operation='commerce.manufacturing-posting-setup.confirm-existing' AND jsonb_exists(r.result_json::jsonb,'_manufacturingExistingPostingSetup')
+ AND r.authority_json::jsonb->>'companyId'=r.record_id AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='confirmed-existing' AND r.result_json::jsonb->>'version'='1'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'kind'='manufacturing-existing-posting-setup'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'companyId'=r.record_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'confirmationCommandId'=r.command_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'company_id'=r.record_id)) goods ON goods.command_id=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupCommandId' AND goods.record_id=c.company_id AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupRequestHash'
+ AND (goods.operation='commerce.manufacturing-posting-setup.initialize' OR goods.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'chart_id'=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'chartId' AND goods.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'inventory_account_id'=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'inventoryAccountId')
+ WHERE NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount') AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'kind'='manufacturing-initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) manufacturing_source WHERE manufacturing_source.id=? AND manufacturing_source.company_id=? AND manufacturing_source.source_proof::text=? AND TRUE AND TRUE AND TRUE)"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_COUNT_FILE_MANUFACTURING_SOURCE_PROD,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN (SELECT r.* FROM command_receipts r WHERE
+ (r.operation='commerce.manufacturing-posting-setup.initialize' AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='configured' AND r.result_json::jsonb->>'version'='1' AND r.authority_json::jsonb->>'companyId'=r.record_id)
+ OR (r.operation='commerce.manufacturing-posting-setup.confirm-existing' AND jsonb_exists(r.result_json::jsonb,'_manufacturingExistingPostingSetup')
+ AND r.authority_json::jsonb->>'companyId'=r.record_id AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='confirmed-existing' AND r.result_json::jsonb->>'version'='1'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'kind'='manufacturing-existing-posting-setup'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'companyId'=r.record_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'confirmationCommandId'=r.command_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'company_id'=r.record_id)) goods ON goods.command_id=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupCommandId' AND goods.record_id=c.company_id AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupRequestHash'
+ AND (goods.operation='commerce.manufacturing-posting-setup.initialize' OR goods.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'chart_id'=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'chartId' AND goods.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'inventory_account_id'=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'inventoryAccountId')
+ WHERE NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount') AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'kind'='manufacturing-initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) manufacturing_source WHERE manufacturing_source.id=? AND manufacturing_source.company_id=? AND manufacturing_source.source_proof::text=? AND FALSE AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=manufacturing_source.company_id AND f.module_id='inventory' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=manufacturing_source.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)))"#,
+        bind_count: 3,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -1374,6 +1582,10 @@ pub const LOCK_SALES_PACKAGE_OBLIGATIONS: &str = "inventory_lock_sales_package_o
 pub const LOCK_SUPPLY_PACKAGE_OBLIGATIONS: &str = "inventory_lock_supply_package_obligations";
 pub const LOCK_PMS_PACKAGE_OBLIGATIONS: &str = "inventory_lock_pms_package_obligations";
 pub const LOCK_HOSPITALITY_STOCK: &str = "inventory_lock_hospitality_stock";
+pub const LOCK_COUNT_ATTACHMENT_COUNT: &str = "inventory_lock_count_attachment_count";
+pub const LOCK_TRANSFER_ATTACHMENT_TRANSFER: &str = "inventory_lock_transfer_attachment_transfer";
+pub const LOCK_TRANSFER_ATTACHMENT_TRANSIT: &str = "inventory_lock_transfer_attachment_transit";
+pub const LOCK_ASSIGNMENT_ROW: &str = "inventory_lock_assignment_row";
 
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
@@ -1434,6 +1646,26 @@ const LOCKS: &[NativeLockStatement] = &[
         kind: LOCK_HOSPITALITY_STOCK,
         sql: "LOCK TABLE commerce_stock IN SHARE MODE",
         bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: LOCK_COUNT_ATTACHMENT_COUNT,
+        sql: "SELECT id FROM inventory_counts WHERE id=? AND company_id=? FOR SHARE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: LOCK_TRANSFER_ATTACHMENT_TRANSFER,
+        sql: "SELECT id FROM inventory_transfers WHERE id=? AND company_id=? FOR SHARE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: LOCK_TRANSFER_ATTACHMENT_TRANSIT,
+        sql: "SELECT id FROM inventory_transit WHERE id=? AND company_id=? FOR SHARE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: LOCK_ASSIGNMENT_ROW,
+        sql: "SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE",
+        bind_count: 2,
     },
 ];
 
@@ -2270,7 +2502,7 @@ mod tests {
     /// owner guard wraps the same image literal the read kind returns.
     #[test]
     fn count_attachment_guards_are_fixed_select_conditions() {
-        assert_eq!(GUARDS.len(), 13);
+        assert_eq!(GUARDS.len(), 24);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"), "{}", guard.kind);
@@ -2329,6 +2561,17 @@ mod tests {
             (GUARD_NO_LATER_LEDGER_MOVEMENT, 3, "87b88cd800d00e8ad2de52763bf995de70ae7799b6a22bb27fba30594d4d8a8b"),
             (GUARD_NO_LOT_BALANCE, 2, "995dc9f94e60f2a66a042e420ea8713f7e361da226aa1de5ce802da4abb87f86"),
             (GUARD_LOT_BALANCE_TUPLE, 5, "82a45db68382385a41317efd71093041962517f215f51366e11650a8932293dd"),
+            (GUARD_COUNT_AUTHORITY, 11, "8734b028a17a0f04a1538f9699848bcf7065dcb1115709c1caa071e310a86da3"),
+            (GUARD_TRANSFER_AUTHORITY, 18, "0abc5aec3dc8fdb19c98cdf1cc64e1b38f08a0ab3ecfdebf7b2be113dff44365"),
+            (GUARD_TRANSIT_AUTHORITY, 18, "24fde5bc6858b26028b738f57b989379277feb32cbd8433308c5819b0da10b62"),
+            (GUARD_COUNT_FILE_INITIAL_SOURCE_DEV, 3, "577a84091328f66ec4648dfed549ed7239b08c79e4d4a62ef2dca797934b4fa2"),
+            (GUARD_COUNT_FILE_INITIAL_SOURCE_PROD, 3, "d7c78685a3c99bbe987ad1909bd8e065dc618a1750fb4ad59555cfe4c73c9ba1"),
+            (GUARD_COUNT_FILE_SERVICE_SOURCE_DEV, 3, "e68f35064fbf90e0d9498630505c018b91359c309b106f69317019f7c66f0149"),
+            (GUARD_COUNT_FILE_SERVICE_SOURCE_PROD, 3, "1f369b781aad5f9b45d4ee1f2a6985dfdd0a675844a8ecb654a9741d6eadea28"),
+            (GUARD_COUNT_FILE_POS_SOURCE_DEV, 3, "ed0b650226ad6abe97464b93c09acababd3e2097be56a86f2699d74bde477a63"),
+            (GUARD_COUNT_FILE_POS_SOURCE_PROD, 3, "fbf4e791328b455aa87489ae38daacaa43d722135720339509123ad12efaf654"),
+            (GUARD_COUNT_FILE_MANUFACTURING_SOURCE_DEV, 3, "c365c2d11b369f000001ec3d08d0ce481cba4307a565a90e76cfa8ad4168549c"),
+            (GUARD_COUNT_FILE_MANUFACTURING_SOURCE_PROD, 3, "1ccef71aacbd955c137bfdfb2d8073f7422e026dac8b962f45cbcbb05fa5762b"),
         ];
         for (kind, binds, hash) in guards {
             let guard = guard_statement(kind).expect("guard kind");
@@ -2430,9 +2673,9 @@ mod tests {
     #[test]
     fn count_attachment_lock_statements_are_fixed() {
         use sha2::{Digest, Sha256};
-        assert_eq!(LOCKS.len(), 11);
+        assert_eq!(LOCKS.len(), 15);
         for lock in LOCKS {
-            assert!(lock.sql.starts_with("LOCK TABLE "), "{}", lock.kind);
+            assert!(lock.sql.starts_with("LOCK TABLE ") || lock.sql.ends_with(" FOR SHARE"), "{}", lock.kind);
             assert_eq!(lock.sql.matches('?').count(), lock.bind_count, "{}", lock.kind);
             assert_eq!(lock_statement(lock.kind).map(|item| item.kind), Some(lock.kind));
         }
@@ -2448,6 +2691,10 @@ mod tests {
             (LOCK_SUPPLY_PACKAGE_OBLIGATIONS, "LOCK TABLE commerce_stock,commerce_warehouses,inventory_lots,inventory_lot_balances,\n inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,\n inventory_transfers,inventory_transfer_lines,inventory_transfer_decisions,inventory_transfer_moves,inventory_transfer_lot_allocations,\n inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_transit_lots,inventory_transit_lot_events,\n inventory_landed_costs,inventory_landed_cost_lines,inventory_landed_cost_lots,inventory_landed_cost_events,inventory_landed_cost_moves,command_receipts IN SHARE MODE", "270149d09ccfe3b2a02314dd8a8a661b3eb6c6aa6b7c5abda7172c9db5c482e0"),
             (LOCK_PMS_PACKAGE_OBLIGATIONS, "LOCK TABLE commerce_stock,inventory_counts,inventory_count_lines,inventory_transfers,inventory_transfer_lines,inventory_transit,inventory_transit_lines,inventory_transit_events,inventory_landed_costs,inventory_landed_cost_lines IN SHARE MODE", "5cb0bcdf1d03fbc444e9d76317b2ad3ded36064e06c53a55fc436dc7d02f029a"),
             (LOCK_HOSPITALITY_STOCK, "LOCK TABLE commerce_stock IN SHARE MODE", "a13535644c68fccb07a95a14b2b3a3979a6f8bfdb09418ebe0eea211f9d1522b"),
+            (LOCK_COUNT_ATTACHMENT_COUNT, "SELECT id FROM inventory_counts WHERE id=? AND company_id=? FOR SHARE", "e39ba2247ad035faa63f10061d484282a2ce2de3a2e98b3beeda5e9dd3f58952"),
+            (LOCK_TRANSFER_ATTACHMENT_TRANSFER, "SELECT id FROM inventory_transfers WHERE id=? AND company_id=? FOR SHARE", "d0163cc7a7627fcf23be9da6d8aa02081654546fa3edfbe6e6da84dbc5d3d95c"),
+            (LOCK_TRANSFER_ATTACHMENT_TRANSIT, "SELECT id FROM inventory_transit WHERE id=? AND company_id=? FOR SHARE", "e76933a7ff12e4fdbdd3af7b3b2b3ac48c35f8af158b7a93c9e7817d7d940261"),
+            (LOCK_ASSIGNMENT_ROW, "SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE", "7a8aa15bcdbf52ad4f4dd847d48ea625d6b4c34fef35cd50ad7ce4c7ace4080e"),
         ];
         for (kind, sql, hash) in cases {
             let lock = lock_statement(kind).expect("lock kind");
