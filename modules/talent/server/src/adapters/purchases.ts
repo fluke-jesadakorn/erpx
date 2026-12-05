@@ -49,7 +49,9 @@ export async function talentOwnerSourceWitnessAssertion(database:SqlDatabase,key
 }
 /** Synchronous original accepted-hire lease retained only for the People
  * Payroll pay-group caller, whose repository contract spreads plain statements
- * into `database.batch`. The native lock kind is used everywhere else. */
+ * into `database.batch` and rejects non-owned descriptors. The async owner
+ * paths use the native lock kind; this lease stays byte-identical until that
+ * caller accepts an owner-planned statement. */
 function talentOwnerSourceTableLocks(database:SqlDatabase,handoff:boolean){return [database.prepare("LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts IN SHARE ROW EXCLUSIVE MODE"),...(handoff?talentHirePeopleSourceReadLocks(database):[])];}
 export async function talentOwnerSourceReadLocks(database:SqlDatabase,companyId:string,handoff=false){const locks=companyPurchaseReadLocks(database,companyId);return [locks[0],nativeStatement(database,await nativeTalentPlan("talent_rd_owner_source_locks",[])),...(handoff?talentHirePeopleSourceReadLocks(database):[]),...locks.slice(1)];}
 /** Closed original accepted-hire source leases, before the composing owner snapshot. */

@@ -12,7 +12,6 @@ const src = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 const RETAINED = [
   ['attachment-read-sources.ts', 'jsonbAgg'],
   ['attachment-read-sources.ts', 'applicationImages'],
-  ['attachment-read.ts', 'currentScope.where'],
   ['metric-purchases.ts', 'purchasedCapabilityPredicate'],
 ] as const;
 
@@ -26,6 +25,13 @@ describe('Talent read-tail r39 straggler projection-head family', () => {
     }
     expect(src('attachment-read-sources.ts')).toContain('existsSourceWitness(');
     expect(src('attachment-read-sources.ts')).not.toContain('EXISTS(SELECT 1 FROM talent_offers selected');
+    // The closed current-actor scope variants moved to the native registry.
+    expect(src('attachment-read.ts')).toContain('nativeTalentActorScopeExists(database,actor)');
+    expect(src('attachment-read.ts')).not.toContain('currentScope.where');
+    expect(src('native-talent-scope.ts')).toContain('talent_rd_workforce_actor_scope_base');
+    expect(src('native-talent-scope.ts')).toContain('talent_rd_workforce_actor_scope_authority');
+    expect(src('native-talent-scope.ts')).toContain('talent_rd_workforce_actor_scope_hr');
+    expect(src('native-talent-scope.ts')).toContain('talent_rd_workforce_actor_scope_authority_hr');
   });
 
   test('talent workspace reads now plan fixed projections natively', () => {

@@ -61,7 +61,7 @@ const readOnly = (sql: string) => {
 describe('Talent read-tail r41 subquery-source existence head family', () => {
   test('both guard sites render byte-identically to the pre-r41 inline literals', () => {
     const actual = {
-      r22: render(template('return {where:', ',args:[actor.companyId')),
+      r22: render(template('return {where:', ',args:sourceArgs(actor)')),
       r29: render(template('if(surface==="records")return {where:', ',args:scope.args')),
     };
     for (const key of ['r22', 'r29'] as const) {

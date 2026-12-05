@@ -28,13 +28,15 @@ function evaluate(text: string): (source: string, predicate: string) => string {
 }
 
 describe('talent read-tail r36 standalone existence-read head family dedupe', () => {
-  it('declares the shared head once for the retained workspace-record read', async () => {
+  it('retains the shared head once while the last workspace-record guard is native', async () => {
     const [u, p, r] = await Promise.all([util, purchases, records].map(f => readFile(f, 'utf8')));
     expect(u.split('export const talentExistsSelect =').length - 1).toBe(1);
     expect(u.split('SELECT 1 FROM').length - 1).toBe(1);
     expect(p.split('talentExistsSelect(').length - 1).toBe(0);
-    expect(r.split('import {talentExistsSelect}').length - 1).toBe(1);
-    expect(r.split('talentExistsSelect(').length - 1).toBe(1);
+    expect(r.split('talentExistsSelect').length - 1).toBe(0);
+    expect(r).toContain("'talent_rd_workspace_record_read'");
+    expect(r).toContain("'talent_rd_workspace_record_read_unpermitted'");
+    expect(r).toContain('[id,...sourceArgs(actor)]');
     expect(p).not.toContain('"SELECT 1 FROM command_receipts');
     expect(r).not.toContain('`SELECT 1 FROM workspace_records');
   });
@@ -50,10 +52,13 @@ describe('talent read-tail r36 standalone existence-read head family dedupe', ()
     expect(p).toContain('"talent_rd_command_receipt",[command.key,command.operation,actor.userId,actor.companyId],database');
     expect(p).toContain('nativeClearCommandAssertions(database, actor.companyId, key)');
     expect(r).toContain("nativeTalentReadFirst<{capability:string;company_id:string}>('talent_rd_workspace_record_source',[id],database)");
-    expect(r).toContain('.bind(id,...scope.args)');
-    // The owner source table lock is now a native kind; no new lock or write
-    // is introduced by routing the remaining read through the helper.
+    expect(r).toContain("nativeTalentReadFirst(permitted?'talent_rd_workspace_record_read':'talent_rd_workspace_record_read_unpermitted',[id,...sourceArgs(actor)],database)");
+    // The owner source table lock is a native kind on async paths; the
+    // synchronous People Payroll lease retains its byte-identical literal
+    // because that caller's batch rejects owner-planned descriptors.
     expect(p).toContain('"talent_rd_owner_source_locks"');
+    expect(p).toContain('database.prepare("LOCK TABLE talent_requisitions');
+    expect(p).not.toContain('nativeTalentStatement');
     expect(r).not.toContain('LOCK TABLE');
     for (const text of [p, r]) expect(text).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|pg_advisory/i);
   });

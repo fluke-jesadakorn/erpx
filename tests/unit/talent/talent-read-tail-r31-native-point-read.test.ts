@@ -36,7 +36,10 @@ describe('talent read-tail r31 owner-local point read native port', () => {
     expect(text).toContain('import {talentSourceRows}');
     expect(text).toContain('${talentSourceRows(');
     expect(text).toContain('const sources=');
-    expect(text).toContain("talentExistsSelect('workspace_records', `module_id='talent'");
+    expect(text).toContain("'talent_rd_workspace_record_read'");
+    expect(text).toContain("'talent_rd_workspace_record_read_unpermitted'");
+    expect(text).toContain('[id,...sourceArgs(actor)]');
+    expect(text).not.toContain('talentExistsSelect');
     expect(text).toContain('assignmentReadSql("talent_viewer","records.read")');
   });
 

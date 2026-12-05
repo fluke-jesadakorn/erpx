@@ -522,6 +522,113 @@ const READ_METRIC_AUTHORITY: NativeTalentReadStatement = NativeTalentReadStateme
     bind_count: 9,
 };
 
+/// Current purchased Recruitment workspace-record guard. Binds [record_id, company_id, branch_id, department_id, assignment_id, user_id, role, assignment_id, user_id, role].
+pub const RD_WORKSPACE_RECORD_READ: &str = "talent_rd_workspace_record_read";
+const SQL_RD_WORKSPACE_RECORD_READ: &str =
+    r#"SELECT 1 FROM workspace_records WHERE module_id='talent' AND id=? AND EXISTS(WITH talent_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM (SELECT r.id,r.company_id,r.branch_id,r.department_id,'requisition' kind,'recruit.positions' capability FROM talent_requisitions r
+ UNION ALL SELECT c.id,c.company_id,NULL,NULL,'candidate','recruit.candidates' FROM talent_candidates c
+ UNION ALL SELECT a.id,a.company_id,r.branch_id,r.department_id,'application','recruit.applications' FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id
+ UNION ALL SELECT p.id,a.company_id,r.branch_id,r.department_id,'proposal','recruit.applications' FROM talent_proposals p JOIN talent_applications a ON a.id=p.application_id JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id
+ UNION ALL SELECT o.id,o.company_id,r.branch_id,r.department_id,'offer','recruit.offers' FROM talent_offers o JOIN talent_applications a ON a.id=o.application_id AND a.company_id=o.company_id JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) talent_source CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_viewer CROSS JOIN talent_source_clock WHERE talent_source.id=workspace_records.id AND talent_source.company_id=workspace_records.company_id AND talent_source.company_id=talent_viewer.company_id AND TRUE  AND (talent_source.kind='candidate' OR (talent_viewer.branch_id IS NULL OR talent_source.branch_id=talent_viewer.branch_id) AND (talent_viewer.department_id IS NULL OR talent_source.department_id=talent_viewer.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_viewer.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_viewer.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_viewer.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_viewer.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_viewer.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_viewer.department_id)) AND ((talent_source.capability='recruit.positions' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_source.company_id AND starts_at<=talent_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_source.company_id AND retained_at<=talent_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) OR (talent_source.capability='recruit.candidates' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_source.company_id AND starts_at<=talent_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_source.company_id AND retained_at<=talent_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) OR (talent_source.capability='recruit.applications' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_source.company_id AND starts_at<=talent_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_source.company_id AND retained_at<=talent_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) OR (talent_source.capability='recruit.offers' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_source.company_id AND starts_at<=talent_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_source.company_id AND retained_at<=talent_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1))))))"#;
+const READ_WORKSPACE_RECORD_READ: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_WORKSPACE_RECORD_READ,
+    sql: SQL_RD_WORKSPACE_RECORD_READ,
+    bind_count: 10,
+};
+/// Current purchased Recruitment workspace-record guard. Binds [record_id, company_id, branch_id, department_id, assignment_id, user_id, role, assignment_id, user_id, role].
+pub const RD_WORKSPACE_RECORD_READ_UNPERMITTED: &str = "talent_rd_workspace_record_read_unpermitted";
+const SQL_RD_WORKSPACE_RECORD_READ_UNPERMITTED: &str =
+    r#"SELECT 1 FROM workspace_records WHERE module_id='talent' AND id=? AND EXISTS(WITH talent_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM (SELECT r.id,r.company_id,r.branch_id,r.department_id,'requisition' kind,'recruit.positions' capability FROM talent_requisitions r
+ UNION ALL SELECT c.id,c.company_id,NULL,NULL,'candidate','recruit.candidates' FROM talent_candidates c
+ UNION ALL SELECT a.id,a.company_id,r.branch_id,r.department_id,'application','recruit.applications' FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id
+ UNION ALL SELECT p.id,a.company_id,r.branch_id,r.department_id,'proposal','recruit.applications' FROM talent_proposals p JOIN talent_applications a ON a.id=p.application_id JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id
+ UNION ALL SELECT o.id,o.company_id,r.branch_id,r.department_id,'offer','recruit.offers' FROM talent_offers o JOIN talent_applications a ON a.id=o.application_id AND a.company_id=o.company_id JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) talent_source CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_viewer CROSS JOIN talent_source_clock WHERE talent_source.id=workspace_records.id AND talent_source.company_id=workspace_records.company_id AND talent_source.company_id=talent_viewer.company_id AND FALSE  AND (talent_source.kind='candidate' OR (talent_viewer.branch_id IS NULL OR talent_source.branch_id=talent_viewer.branch_id) AND (talent_viewer.department_id IS NULL OR talent_source.department_id=talent_viewer.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_viewer.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_viewer.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_viewer.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_viewer.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_viewer.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_viewer.department_id)) AND ((talent_source.capability='recruit.positions' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_source.company_id AND starts_at<=talent_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_source.company_id AND retained_at<=talent_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) OR (talent_source.capability='recruit.candidates' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_source.company_id AND starts_at<=talent_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_source.company_id AND retained_at<=talent_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) OR (talent_source.capability='recruit.applications' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_source.company_id AND starts_at<=talent_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_source.company_id AND retained_at<=talent_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) OR (talent_source.capability='recruit.offers' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_source.company_id AND starts_at<=talent_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_source.company_id AND retained_at<=talent_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1))))))"#;
+const READ_WORKSPACE_RECORD_READ_UNPERMITTED: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_WORKSPACE_RECORD_READ_UNPERMITTED,
+    sql: SQL_RD_WORKSPACE_RECORD_READ_UNPERMITTED,
+    bind_count: 10,
+};
+/// Current workforce actor-scope witness (base). Binds the Company scope triple then the scope helper values.
+pub const RD_WORKFORCE_ACTOR_SCOPE_BASE: &str = "talent_rd_workforce_actor_scope_base";
+const SQL_RD_WORKFORCE_ACTOR_SCOPE_BASE: &str =
+    r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const READ_WORKFORCE_ACTOR_SCOPE_BASE: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_BASE,
+    sql: SQL_RD_WORKFORCE_ACTOR_SCOPE_BASE,
+    bind_count: 19,
+};
+/// Current workforce actor-scope witness (authority). Binds the Company scope triple then the scope helper values.
+pub const RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY: &str = "talent_rd_workforce_actor_scope_authority";
+const SQL_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY: &str =
+    r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+    sql: SQL_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+    bind_count: 25,
+};
+/// Current workforce actor-scope witness (hr). Binds the Company scope triple then the scope helper values.
+pub const RD_WORKFORCE_ACTOR_SCOPE_HR: &str = "talent_rd_workforce_actor_scope_hr";
+const SQL_RD_WORKFORCE_ACTOR_SCOPE_HR: &str =
+    r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+const READ_WORKFORCE_ACTOR_SCOPE_HR: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_HR,
+    sql: SQL_RD_WORKFORCE_ACTOR_SCOPE_HR,
+    bind_count: 23,
+};
+/// Current workforce actor-scope witness (both). Binds the Company scope triple then the scope helper values.
+pub const RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: &str = "talent_rd_workforce_actor_scope_authority_hr";
+const SQL_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: &str =
+    r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+const READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+    sql: SQL_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+    bind_count: 29,
+};
+
 const STATEMENTS: &[NativeTalentReadStatement] = &[
     READ_APPLICATION_EVENTS,
     READ_PROPOSALS,
@@ -572,6 +679,12 @@ const STATEMENTS: &[NativeTalentReadStatement] = &[
     READ_SCOPE_LEGAL_HOLD_RELEASE,
     READ_SCOPE_LEGAL_DESTROY,
     READ_METRIC_AUTHORITY,
+    READ_WORKSPACE_RECORD_READ,
+    READ_WORKSPACE_RECORD_READ_UNPERMITTED,
+    READ_WORKFORCE_ACTOR_SCOPE_BASE,
+    READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+    READ_WORKFORCE_ACTOR_SCOPE_HR,
+    READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -672,7 +785,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), 1);
         }
-        assert_eq!(STATEMENTS.len(), 49);
+        assert_eq!(STATEMENTS.len(), 55);
     }
 
     #[test]
@@ -1231,7 +1344,7 @@ mod tests {
                 "cutover kind must resolve to exactly one statement: {kind}"
             );
         }
-        assert_eq!(STATEMENTS.len(), 49);
+        assert_eq!(STATEMENTS.len(), 55);
         // A SQL literal, a case variant and a truncated kind never resolve.
         for forged in [
             "SELECT * FROM talent_offers",
@@ -1299,6 +1412,35 @@ mod tests {
             "privacy workspace kind must resolve once"
         );
         assert!(read_statement("talent_rd_candidate_privacy_workspace_missing").is_none());
+    }
+
+    #[test]
+    fn workspace_record_and_actor_scope_reads_are_owner_authored_select_only() {
+        let expected = [
+            (RD_WORKSPACE_RECORD_READ, 10usize),
+            (RD_WORKSPACE_RECORD_READ_UNPERMITTED, 10usize),
+            (RD_WORKFORCE_ACTOR_SCOPE_BASE, 19usize),
+            (RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY, 25usize),
+            (RD_WORKFORCE_ACTOR_SCOPE_HR, 23usize),
+            (RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR, 29usize),
+        ];
+        for (kind, binds) in expected {
+            let statement = read_statement(kind).expect("registered owner read kind");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.bind_count, binds);
+            assert!(statement.sql.starts_with("SELECT "));
+            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE", "FOR SHARE", "LOCK TABLE"] {
+                assert!(!statement.sql.contains(forbidden), "owner read must not mutate or lock: {forbidden}");
+            }
+            assert_eq!(statement.sql.matches('?').count(), binds);
+        }
+        assert!(read_statement(RD_WORKSPACE_RECORD_READ)
+            .expect("workspace record read")
+            .sql
+            .contains("talent_source.id=workspace_records.id"));
+        for kind in [RD_WORKFORCE_ACTOR_SCOPE_BASE, RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY, RD_WORKFORCE_ACTOR_SCOPE_HR, RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR] {
+            assert!(read_statement(kind).expect("actor scope read").sql.contains("workforce_actor_scope"));
+        }
     }
 
     #[test]

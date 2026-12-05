@@ -1,9 +1,7 @@
 import 'server-only';
-import {talentActorScopeCte} from './talent-scope-sql';
-import {selectProjection} from './talent-read-tail-r37-sources';
 import {isTalentAttachmentReadTarget,talentAttachmentReadSourceLocks,talentAttachmentReadSourceImage} from '@erpx/talent-server/adapters/attachment-read-sources';
+import {nativeTalentActorScopeExists} from './native-talent-scope';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
@@ -29,7 +27,7 @@ export async function withTalentAttachmentContentRead<Result extends {object:Sto
   await database.batch([...(await talentAttachmentReadSourceLocks(database)),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
-  const before=await talentAttachmentReadSourceImage(database,actor.companyId,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(`${selectProjection('1')} FROM${talentActorScopeCte}workforce_actor_scope WHERE ${currentScope.where}`).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();
+  const before=await talentAttachmentReadSourceImage(database,actor.companyId,source.targetType,source.targetId),initiallyCurrent=await nativeTalentActorScopeExists(database,actor);
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{
    if(identity(actor)!==context)throw changed();
