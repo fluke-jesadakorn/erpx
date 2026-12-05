@@ -188,10 +188,10 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
             fact3: string;
             fact4: number;
         }) => nativePosRun(db, facts.companyId, 'core_writeposreceipts1_172', [facts.key, facts.companyId, facts.hash, facts.fact3, facts.fact4]),
-        readOrganizationNodes1: facts => posCoreOrganizationFacts(db).readOrganizationNodes1(facts),
-        readPosSettings2: (facts: {
+        readOrganizationNodes1: async facts => (await posCoreOrganizationFacts(db).readOrganizationNodes1(facts)) as PosRow | null,
+        readPosSettings2: async (facts: {
             company: string;
-        }) => one(db, 'SELECT company_id FROM pos_settings WHERE company_id=? FOR UPDATE', facts.company),
+        }) => (await one(db, 'SELECT company_id FROM pos_settings WHERE company_id=? FOR UPDATE', facts.company)) as PosRow | null,
         readPosRegisters1: (facts: {
             company: string;
             mode: "retail" | "restaurant";

@@ -29,11 +29,11 @@ function application(provided?: SqlDatabase) {
     let database = provided!;
     const repository: HandoverRepository<SqlStatement> = { readHandoverViewVersions(...args) { return HandoverCollaborationFacts(database).readHandoverViewVersions(...args); },
         readPublishHandoverExisting(...args) { return HandoverCollaborationFacts(database).readPublishHandoverExisting(...args); },
-        readPublishHandoverAccessible(...args) { return HandoverPmsFacts(database).readPublishHandoverAccessible(...args); },
+        readPublishHandoverAccessible(...args) { return HandoverPmsFacts(database).readPublishHandoverAccessible(...args) as Promise<Record<string, unknown> | null>; },
         readPublishHandoverAccessible2(recipientId: string, id: string, companyId: string) {
             return database.prepare(`${OPERATIONS_STAFF_TASK_HEAD('ht')}CROSS JOIN (SELECT ?::text user_id) recipient
         WHERE ht.id=? AND ht.company_id=? AND ${handoverTaskAccessSql("ht", "recipient.user_id")}`)
-                .bind(recipientId, id, companyId).first();
+                .bind(recipientId, id, companyId).first<Record<string, unknown>>();
         },
         readHandoverAcknowledgementRecipients(...args) { return HandoverCollaborationFacts(database).readHandoverAcknowledgementRecipients(...args); },
         readHandoverAcknowledgementAcknowledgements(...args) { return HandoverCollaborationFacts(database).readHandoverAcknowledgementAcknowledgements(...args); } };

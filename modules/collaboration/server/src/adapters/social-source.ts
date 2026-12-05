@@ -12,6 +12,7 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 
 import {workSocialReadScope} from '@erpx/collaboration-server/public/work-social-read-policy';
 import {socialPostByIdPredicate,readablePostHead} from './read-tail-sql';
+import {nativeOwnerReadAll} from './native-owner-read';
 
 function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSocialReadScope>>={prefix:'',where:'TRUE',args:[]}) {
     const repository: SocialSourceRepository<SqlStatement> = { async publishedPost(id: string, companyId: string, userId: string, now: number, now2: number, value: string[]) {
