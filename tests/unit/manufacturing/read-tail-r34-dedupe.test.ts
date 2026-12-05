@@ -107,10 +107,10 @@ describe('manufacturing read-tail r34 r15/r23 head-fold dedupe', () => {
 
   it('leaves locks/native/cross-owner witnesses untouched', async () => {
     const caller = await readFile(adapter('production-command-sources.ts'), 'utf8');
-    expect(caller).toContain('${manufacturingIdSelect("manufacturing_orders")} WHERE id=? FOR UPDATE');
+    expect(caller).toContain('MANUFACTURING_LOCK_ORDER');
     const locks = await readFile(adapter('finance-record-sources.ts'), 'utf8');
-    expect(locks).toContain('LOCK TABLE planning_scenarios,planning_recommendations');
-    expect(locks).toContain('LOCK TABLE manufacturing_specifications,manufacturing_specification_lines');
+    expect(locks).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
+    expect(locks).toContain('MANUFACTURING_LOCK_SOURCES');
     for (const name of ['manufacturing-read-tail-r15-sql.ts', 'manufacturing-read-tail-r23-sql.ts']) {
       expect(await readFile(adapter(name), 'utf8')).not.toMatch(/LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE/i);
     }
@@ -121,7 +121,7 @@ describe('manufacturing read-tail r34 r15/r23 head-fold dedupe', () => {
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(33); // purchased-source heads 42->34.
+    expect(total).toBe(31); // purchased-source heads 42->34.
     expect(total).toBeLessThan(50);
   });
 });

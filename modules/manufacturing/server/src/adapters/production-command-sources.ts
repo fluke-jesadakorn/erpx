@@ -1,7 +1,6 @@
 import {productionReadProjection as productioncommerceProjection} from '@erpx/commerce-server/public/production-read-projections';
-import type {SqlDatabase,SqlResult} from '@erpx/platform-runtime-server/public/runtime/types';import type {Row} from '@erpx/commerce-server/public/commerce';import {assertion} from "@erpx/workflow-server/public/command-assertions";import {ownerWrite} from '@erpx/manufacturing-server/adapters/native-owner-write';
-import {nativeManufacturingReadAll,nativeManufacturingReadFirst,nativeManufacturingGuard,MANUFACTURING_RD_SPECIFICATION,MANUFACTURING_RD_SPECIFICATION_VERSION,MANUFACTURING_RD_SPECIFICATION_LINES,MANUFACTURING_RD_ORDER_SPECIFICATION_LINES,MANUFACTURING_RD_ORDERS,MANUFACTURING_RD_ORDER_DETAIL,MANUFACTURING_RD_ORDER_EVENTS,MANUFACTURING_RD_PRODUCT_GENEALOGY,MANUFACTURING_RD_ACCOUNTING_PROFILES,MANUFACTURING_RD_MATERIAL_RESERVATIONS,MANUFACTURING_RD_ORDER_POSTINGS,MANUFACTURING_RD_ORDER_OPERATIONS,MANUFACTURING_RD_LOT_GENEALOGY,MANUFACTURING_RD_SPECIFICATIONS,MANUFACTURING_RD_OPEN_ORDERS,MANUFACTURING_RD_MATERIAL_RESERVATION,MANUFACTURING_RD_SPECIFICATION_OPERATION,MANUFACTURING_RD_COST_SNAPSHOT,MANUFACTURING_RD_REPORT_ACTOR_LATEST,MANUFACTURING_RD_REPORT_ACTOR_VERSION,MANUFACTURING_GUARD_APPROVED_SPECIFICATION,MANUFACTURING_GUARD_INDEPENDENT_QC,MANUFACTURING_GUARD_ORDER_VERSION,MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION} from './native-manufacturing-read';
-import {manufacturingExistsSelect,manufacturingIdSelect} from './manufacturing-read-sql-fragments';
+import type {SqlDatabase,SqlResult} from '@erpx/platform-runtime-server/public/runtime/types';import type {Row} from '@erpx/commerce-server/public/commerce';import {ownerWrite} from '@erpx/manufacturing-server/adapters/native-owner-write';
+import {nativeManufacturingReadAll,nativeManufacturingReadFirst,nativeManufacturingGuard,nativeManufacturingLockEffect,MANUFACTURING_RD_SPECIFICATION,MANUFACTURING_RD_SPECIFICATION_VERSION,MANUFACTURING_RD_SPECIFICATION_LINES,MANUFACTURING_RD_ORDER_SPECIFICATION_LINES,MANUFACTURING_RD_ORDERS,MANUFACTURING_RD_ORDER_DETAIL,MANUFACTURING_RD_ORDER_EVENTS,MANUFACTURING_RD_PRODUCT_GENEALOGY,MANUFACTURING_RD_ACCOUNTING_PROFILES,MANUFACTURING_RD_MATERIAL_RESERVATIONS,MANUFACTURING_RD_ORDER_POSTINGS,MANUFACTURING_RD_ORDER_OPERATIONS,MANUFACTURING_RD_LOT_GENEALOGY,MANUFACTURING_RD_SPECIFICATIONS,MANUFACTURING_RD_OPEN_ORDERS,MANUFACTURING_RD_MATERIAL_RESERVATION,MANUFACTURING_RD_SPECIFICATION_OPERATION,MANUFACTURING_RD_COST_SNAPSHOT,MANUFACTURING_RD_REPORT_ACTOR_LATEST,MANUFACTURING_RD_REPORT_ACTOR_VERSION,MANUFACTURING_GUARD_APPROVED_SPECIFICATION,MANUFACTURING_GUARD_INDEPENDENT_QC,MANUFACTURING_GUARD_ORDER_VERSION,MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION,MANUFACTURING_GUARD_COMPLETED_ROUTING,MANUFACTURING_GUARD_ROUTING_SEQUENCE,MANUFACTURING_LOCK_ORDER} from './native-manufacturing-read';
 import {manufacturingOrderJoinSelect} from './manufacturing-read-tail-r15-sql';
 
 /** A null specification id binds SQL NULL on the live unit and matches no row;
@@ -9,29 +8,15 @@ import {manufacturingOrderJoinSelect} from './manufacturing-read-tail-r15-sql';
  * projection instead of planning an invalid scope. No SQL is emitted here. */
 const emptyRows = <T>():SqlResult<T> => ({results:[],success:true,meta:{changes:0,duration:0}});
 
-/** Owner-local fixed guard SQL: the completed-operation witness shared by the
- * routing-completion and operation-sequence guards. Both guards execute the
- * identical nested EXISTS on the caller's open production unit; one definition
- * keeps them from drifting and removes the redundant TypeScript SQL. It stays a
- * live statement inside its assertion on the same transaction and snapshot (no
- * fail-closed live-read replacement) and is deliberately outside the RD_* read
- * plan registry (an atomic witness, not a projection). */
-const operationEventDoneGuardSql =
-  "AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))";
-/** Owner-local fixed SQL: the specification-operation EXISTS prefix shared by
- * the routing-completion and operation-sequence guards. Its trailing optional
- * predicate keeps the two guards' text byte for byte while keeping one fixed
- * definition on this caller unit. It is an atomic witness, not a projection,
- * and stays outside the RD_* read-plan registry. */
-const specificationOperationsGuardSql=(extra=" ")=>`NOT EXISTS(${manufacturingExistsSelect("manufacturing_specification_operations op",`op.specification_id=?${extra}`)}`;
-
 export function productionCommandSources(db:SqlDatabase){
   /** One owner-local assertion per identical guard family keeps the caller
    * unit's atomic witness, bind order and SQL text unchanged while removing
    * the duplicated TypeScript call sites. */
   const approvedSpecGuard=(key:string,value:"specification-source",specificationId:string,companyId:string,version:number)=>nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_APPROVED_SPECIFICATION,{id:specificationId,companyId,version});
   const independentQcGuard=(key:string,value:"independent-qc",id:string,version:number,userId:string)=>nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_INDEPENDENT_QC,{orderId:id,version,userId});
-  const completedRoutingGuard=(key:string,value:"completed-routing" | "routing-sequence",specificationId:string,orderId:string,ordinal?:number)=>assertion(db,key,value,`${specificationOperationsGuardSql(ordinal===undefined ? " " : " AND op.ordinal<? ")}${operationEventDoneGuardSql}`,ordinal===undefined ? [specificationId,orderId] : [specificationId,ordinal,orderId]);
+  const completedRoutingGuard=(key:string,value:"completed-routing" | "routing-sequence",specificationId:string,orderId:string,ordinal?:number)=>ordinal===undefined
+    ? nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_COMPLETED_ROUTING,{specificationId,orderId})
+    : nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_ROUTING_SEQUENCE,{specificationId,orderId,ordinal});
   const latestReportActor=(id:string)=>nativeManufacturingReadFirst<string>(MANUFACTURING_RD_REPORT_ACTOR_LATEST,{orderId:id},db);
   return {async specification(value:(string | number)[],v:number|undefined){return v!==undefined
     ? nativeManufacturingReadFirst<Row>(MANUFACTURING_RD_SPECIFICATION_VERSION,{id:String(value[0]),companyId:String(value[1]),version:v},db)
@@ -57,7 +42,7 @@ async scopedOrder(id:string,companyId:string,branchId:string | null,branchId2:st
 async orderSpecificationLines(specification_id:string | number | null){return specification_id==null
         ? emptyRows<Row>()
         : nativeManufacturingReadAll<Row>(MANUFACTURING_RD_ORDER_SPECIFICATION_LINES,{specificationId:String(specification_id)},db);},
-lockOrder(id:string){return db.prepare(`${manufacturingIdSelect("manufacturing_orders")} WHERE id=? FOR UPDATE`).bind(id);},
+lockOrder(id:string){return nativeManufacturingLockEffect(MANUFACTURING_LOCK_ORDER,[id],db);},
 guardOrderVersion(key:string,value:"order",id:string,expectedVersion:number,status:string | number | null){return nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_ORDER_VERSION,{id,version:expectedVersion,status:status==null?undefined:String(status)});},
  prepareMaterialReservation(value:string,id:string,warehouse_id:string | number | null,product_id:string | number | null,required:number,expiresAt:number,userId:string,now:number){return ownerWrite('order.reservation',[value,id,warehouse_id,product_id,required,expiresAt,userId,now],String(id));},
 async materialReservation(id:string,product_id:string | number | null){return product_id==null

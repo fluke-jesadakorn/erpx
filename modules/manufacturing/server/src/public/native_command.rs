@@ -65,6 +65,7 @@ pub const RD_ACCOUNTING_PROFILE_APPROVED: &str = "accounting-profile-approved";
 pub const RD_ACCOUNTING_PROFILES_SOURCE: &str = "accounting-profiles-source";
 pub const RD_REPORT_ACTOR_LATEST: &str = "report-actor-latest";
 pub const RD_REPORT_ACTOR_VERSION: &str = "report-actor-version";
+pub const RD_POSTING_SOURCE_STATE: &str = "posting-source-state";
 
 // Closed caller-unit guard kinds. A guard plans one exact read-only condition
 // that the Workflow assertion writer records and executes on the caller's unit.
@@ -73,6 +74,72 @@ pub const GUARD_INDEPENDENT_QC: &str = "guard-independent-qc";
 pub const GUARD_ORDER_VERSION: &str = "guard-order-version";
 pub const GUARD_CURRENT_MATERIAL_RESERVATION: &str = "guard-current-material-reservation";
 pub const GUARD_APPROVED_ACCOUNTING_PROFILE: &str = "guard-approved-accounting-profile";
+pub const GUARD_COMPLETED_ROUTING: &str = "guard-completed-routing";
+pub const GUARD_ROUTING_SEQUENCE: &str = "guard-routing-sequence";
+
+// Closed caller-unit lock kinds. The lock-plan route returns one fixed lock or
+// row-lock statement; the caller batches it on its already-open unit so order
+// and transaction scope are unchanged.
+pub const LOCK_SOURCES: &str = "manufacturing_lock_sources";
+pub const LOCK_SOURCES_ROW_SHARE: &str = "manufacturing_lock_sources_row_share";
+pub const LOCK_PLANNING_SOURCES: &str = "manufacturing_lock_planning_sources";
+pub const LOCK_PLANNING_SOURCES_ROW_SHARE: &str =
+    "manufacturing_lock_planning_sources_row_share";
+pub const LOCK_ATTACHMENT_SOURCES: &str = "manufacturing_lock_attachment_sources";
+pub const LOCK_INITIAL_PHYSICAL_STOCK: &str = "manufacturing_lock_initial_physical_stock";
+pub const LOCK_PACKAGE_OBLIGATIONS: &str = "manufacturing_lock_package_obligations";
+pub const LOCK_ORDER: &str = "manufacturing_lock_order";
+
+/// One fixed owner lock statement and its positional bind count.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LockPlan {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+}
+
+pub const LOCKS: &[LockPlan] = &[
+    LockPlan {
+        kind: LOCK_SOURCES,
+        sql: "LOCK TABLE manufacturing_specifications,manufacturing_specification_lines,manufacturing_specification_operations,manufacturing_orders,manufacturing_order_events,manufacturing_accounting_profiles,manufacturing_order_postings,manufacturing_cost_movements IN SHARE MODE",
+        bind_count: 0,
+    },
+    LockPlan {
+        kind: LOCK_SOURCES_ROW_SHARE,
+        sql: "LOCK TABLE manufacturing_specifications,manufacturing_specification_lines,manufacturing_specification_operations,manufacturing_orders,manufacturing_order_events,manufacturing_accounting_profiles,manufacturing_order_postings,manufacturing_cost_movements IN ROW SHARE MODE",
+        bind_count: 0,
+    },
+    LockPlan {
+        kind: LOCK_PLANNING_SOURCES,
+        sql: "LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN SHARE MODE",
+        bind_count: 0,
+    },
+    LockPlan {
+        kind: LOCK_PLANNING_SOURCES_ROW_SHARE,
+        sql: "LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ROW SHARE MODE",
+        bind_count: 0,
+    },
+    LockPlan {
+        kind: LOCK_ATTACHMENT_SOURCES,
+        sql: "LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy,manufacturing_cost_snapshots,manufacturing_operation_events IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    LockPlan {
+        kind: LOCK_INITIAL_PHYSICAL_STOCK,
+        sql: "LOCK TABLE manufacturing_orders,manufacturing_material_reservations,manufacturing_inventory_moves IN SHARE MODE",
+        bind_count: 0,
+    },
+    LockPlan {
+        kind: LOCK_PACKAGE_OBLIGATIONS,
+        sql: "LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy,manufacturing_cost_snapshots,manufacturing_operation_events,manufacturing_material_lot_issues,manufacturing_output_lots,manufacturing_lot_genealogy,manufacturing_inventory_moves,manufacturing_cost_pools,manufacturing_cost_allocations IN SHARE MODE",
+        bind_count: 0,
+    },
+    LockPlan {
+        kind: LOCK_ORDER,
+        sql: "SELECT id FROM manufacturing_orders WHERE id=? FOR UPDATE",
+        bind_count: 1,
+    },
+];
 
 /// A bind position in a planned statement, in wire order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -89,6 +156,7 @@ pub enum BindField {
     Status,
     UserId,
     Now,
+    Ordinal,
 }
 
 /// Fields a kind needs from the caller unit before its plan can be bound.
@@ -616,6 +684,61 @@ pub const GUARD_PLAN_APPROVED_ACCOUNTING_PROFILE: ReadPlan = ReadPlan {
     cross_owner: &[],
 };
 
+/// Exact assertion condition for the completed-routing witness.
+pub const GUARD_PLAN_COMPLETED_ROUTING: ReadPlan = ReadPlan {
+    kind: GUARD_COMPLETED_ROUTING,
+    caller: "production.routing",
+    sql: "NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? )AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))",
+    binds: &[BindField::SpecificationId, BindField::OrderId],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: true,
+        specification: true,
+        version: false,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
+
+/// Exact assertion condition for the operation-sequence witness.
+pub const GUARD_PLAN_ROUTING_SEQUENCE: ReadPlan = ReadPlan {
+    kind: GUARD_ROUTING_SEQUENCE,
+    caller: "production.routing",
+    sql: "NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? AND op.ordinal<? )AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))",
+    binds: &[
+        BindField::SpecificationId,
+        BindField::Ordinal,
+        BindField::OrderId,
+    ],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: true,
+        specification: true,
+        version: false,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
+
+/// Exact live SQL for `posting-setup-sources.manufacturingPostingSourceState`.
+pub const PLAN_POSTING_SOURCE_STATE: ReadPlan = ReadPlan {
+    kind: RD_POSTING_SOURCE_STATE,
+    caller: "posting.setup|costing.setup",
+    sql: "WITH scope AS(SELECT ?::text company_id),orders AS MATERIALIZED(SELECT o.* FROM manufacturing_orders o,scope WHERE o.company_id=scope.company_id),postings AS MATERIALIZED(SELECT p.* FROM manufacturing_order_postings p,scope WHERE p.company_id=scope.company_id),movements AS MATERIALIZED(SELECT m.* FROM manufacturing_cost_movements m,scope WHERE m.company_id=scope.company_id)\n SELECT EXISTS(SELECT 1 FROM postings) OR EXISTS(SELECT 1 FROM movements) OR EXISTS(SELECT 1 FROM orders WHERE material_cost_minor<>0 OR labor_cost_minor<>0 OR overhead_cost_minor<>0 OR reported_output_milli<>0 OR reported_scrap_milli<>0) economics,\n jsonb_build_array((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id) FROM orders o),(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM postings p),(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM movements m))::text economic_image,\n jsonb_build_array((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id) FROM orders o),(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM postings p),(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM movements m),(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM manufacturing_accounting_profiles p,scope WHERE p.company_id=scope.company_id))::text image",
+    binds: &[BindField::CompanyId],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
 /// The closed registry, in stable wire order.
 pub const PLANS: &[ReadPlan] = &[
     PLAN_SPECIFICATION,
@@ -640,6 +763,7 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_ACCOUNTING_PROFILES_SOURCE,
     PLAN_REPORT_ACTOR_LATEST,
     PLAN_REPORT_ACTOR_VERSION,
+    PLAN_POSTING_SOURCE_STATE,
 ];
 
 /// Closed caller-unit guard registry. Guard plans are read-only conditions
@@ -650,6 +774,8 @@ pub const GUARDS: &[ReadPlan] = &[
     GUARD_PLAN_ORDER_VERSION,
     GUARD_PLAN_CURRENT_MATERIAL_RESERVATION,
     GUARD_PLAN_APPROVED_ACCOUNTING_PROFILE,
+    GUARD_PLAN_COMPLETED_ROUTING,
+    GUARD_PLAN_ROUTING_SEQUENCE,
 ];
 
 /// Resolve a registered read kind. Unknown kinds are rejected at planning time;
@@ -679,6 +805,18 @@ pub fn guard_kinds() -> impl Iterator<Item = &'static str> {
     GUARDS.iter().map(|entry| entry.kind)
 }
 
+pub fn lock_plan(kind: &str) -> Option<&'static LockPlan> {
+    LOCKS.iter().find(|entry| entry.kind == kind)
+}
+
+pub fn is_owner_lock(kind: &str) -> bool {
+    lock_plan(kind).is_some()
+}
+
+pub fn lock_kinds() -> impl Iterator<Item = &'static str> {
+    LOCKS.iter().map(|entry| entry.kind)
+}
+
 /// Invalid-kind validation error for a future native owner-read transport.
 pub fn invalid() -> BusinessError {
     BusinessError::invalid(
@@ -693,10 +831,12 @@ mod tests {
 
     #[test]
     fn closed_registry_of_caller_unit_reads_and_guards() {
-        assert_eq!(PLANS.len(), 22);
-        assert_eq!(kinds().count(), 22);
-        assert_eq!(GUARDS.len(), 5);
-        assert_eq!(guard_kinds().count(), 5);
+        assert_eq!(PLANS.len(), 23);
+        assert_eq!(kinds().count(), 23);
+        assert_eq!(GUARDS.len(), 7);
+        assert_eq!(guard_kinds().count(), 7);
+        assert_eq!(LOCKS.len(), 8);
+        assert_eq!(lock_kinds().count(), 8);
         for kind in kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_read(kind), "{kind}");
@@ -705,28 +845,44 @@ mod tests {
             assert!(guard_plan(kind).is_some(), "{kind}");
             assert!(is_owner_guard(kind), "{kind}");
         }
+        for kind in lock_kinds() {
+            assert!(lock_plan(kind).is_some(), "{kind}");
+            assert!(is_owner_lock(kind), "{kind}");
+        }
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            22,
+            23,
             "read kinds must be unique"
         );
         assert_eq!(
             guard_kinds()
                 .collect::<std::collections::BTreeSet<_>>()
                 .len(),
-            5,
+            7,
             "guard kinds must be unique"
+        );
+        assert_eq!(
+            lock_kinds()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            8,
+            "lock kinds must be unique"
         );
         assert_eq!(plan("bogus.read"), None);
         assert!(!is_owner_read("specification-prune"));
         assert!(!is_owner_guard("bogus.guard"));
+        assert!(!is_owner_lock("bogus.lock"));
     }
 
     #[test]
     fn plans_are_select_only_without_fail_closed_markers() {
         for entry in PLANS {
             let sql = entry.sql;
-            assert!(sql.starts_with("SELECT "), "{}", entry.kind);
+            assert!(
+                sql.starts_with("SELECT ") || sql.starts_with("WITH "),
+                "{}",
+                entry.kind
+            );
             assert!(!sql.contains(';'), "{}", entry.kind);
             for banned in [
                 "INSERT",
@@ -774,6 +930,41 @@ mod tests {
                 sql.matches('?').count(),
                 entry.binds.len(),
                 "{} bind count",
+                entry.kind
+            );
+        }
+    }
+
+    #[test]
+    fn locks_are_fixed_owner_statements_with_exact_bind_counts() {
+        for entry in LOCKS {
+            let sql = entry.sql;
+            assert!(
+                sql.starts_with("LOCK TABLE ") || sql.ends_with(" FOR UPDATE"),
+                "{}",
+                entry.kind
+            );
+            assert!(!sql.contains(';'), "{}", entry.kind);
+            assert_eq!(
+                sql.matches('?').count(),
+                entry.bind_count,
+                "{} bind count",
+                entry.kind
+            );
+        }
+    }
+
+    #[test]
+    fn lock_registry_matches_the_owner_lock_contract() {
+        let source = include_str!("../adapters/manufacturing-lock-plan-sources.json");
+        let contract: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(source).expect("lock contract");
+        assert_eq!(contract.len(), LOCKS.len());
+        for entry in LOCKS {
+            assert_eq!(
+                contract.get(entry.kind).map(String::as_str),
+                Some(entry.sql),
+                "{}",
                 entry.kind
             );
         }
@@ -905,6 +1096,14 @@ mod tests {
         assert_eq!(
             guard_plan(GUARD_APPROVED_ACCOUNTING_PROFILE).unwrap().sql,
             "EXISTS(SELECT 1 FROM manufacturing_accounting_profiles WHERE id=? AND company_id=? AND status='approved' AND version=?)"
+        );
+        assert_eq!(
+            guard_plan(GUARD_COMPLETED_ROUTING).unwrap().sql,
+            "NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? )AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))"
+        );
+        assert_eq!(
+            guard_plan(GUARD_ROUTING_SEQUENCE).unwrap().sql,
+            "NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? AND op.ordinal<? )AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))"
         );
     }
 }

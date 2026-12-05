@@ -57,11 +57,11 @@ describe('manufacturing read-tail r21 attachment-image select family', () => {
     expect(src('manufacturing-read-tail-r18-sql.ts')).toContain('export const manufacturingPurchaseRecordBranchSelect');
     expect(src('manufacturing-read-tail-r19-sql.ts')).toContain('export const manufacturingAccountingProfileSelect');
     expect(src('manufacturing-read-tail-r20-sql.ts')).toContain('export const manufacturingExistsGuard');
-    expect(src('package-obligations.ts')).toContain('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy');
-    expect(src('finance-record-sources.ts')).toContain('LOCK TABLE planning_scenarios');
-    expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy,manufacturing_cost_snapshots,manufacturing_operation_events');
-    expect(src('purchases.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events');
-    expect(src('production-command-sources.ts')).toContain('WHERE id=? FOR UPDATE');
+    expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
+    expect(src('finance-record-sources.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
+    expect(src('attachment-read-sources.ts')).toContain('MANUFACTURING_LOCK_ATTACHMENT_SOURCES');
+    expect(src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
+    expect(src('production-command-sources.ts')).toContain('MANUFACTURING_LOCK_ORDER');
     expect(src('manufacturing-read-tail-r21-sql.ts')).not.toMatch(/LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE/i);
   });
 

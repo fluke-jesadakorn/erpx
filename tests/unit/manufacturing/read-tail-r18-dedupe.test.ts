@@ -71,9 +71,9 @@ describe('manufacturing read-tail r18 parameterized family dedupe', () => {
     expect(await src('manufacturing-read-tail-r16-sql.ts')).toContain('export const manufacturingPurchaseRecordSelect');
     expect(await src('manufacturing-read-tail-r17-sql.ts')).toContain('export const manufacturingSettlementFactSelect');
     expect(await src('manufacturing-read-sql-fragments.ts')).toContain('export const manufacturingRowsSelect');
-    expect(await src('package-obligations.ts')).toContain('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy');
-    expect(await src('purchases.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events');
-    expect(command).toContain('WHERE id=? FOR UPDATE');
+    expect(await src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
+    expect(await src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
+    expect(command).toContain('MANUFACTURING_LOCK_ORDER');
   });
 
   it('lowers the manufacturing owner SELECT KPI strictly below the recorded BEFORE=89 baseline', async () => {

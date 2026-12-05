@@ -1,6 +1,7 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {manufacturingSumSelect} from './manufacturing-read-tail-r35-sql';
+import {manufacturingLockStatement,MANUFACTURING_LOCK_PLANNING_SOURCES,MANUFACTURING_LOCK_SOURCES} from './native-manufacturing-read';
 /** Text-only journal-line balance witness shared by the debit and credit
  * equalities in the owner posting identity. The two subqueries were
  * byte-identical apart from the summed column; the helper emits each one
@@ -29,4 +30,4 @@ const journal=manufacturingJournalSelect("posting.company_id,posting.journal_id 
 export const manufacturingFinanceRecordSources={journal,posting:manufacturingJournalSelect("posting.id posting_id,posting.company_id,posting.journal_id id")} as const;
 /** Named relation leases precede the first source snapshot in the complete
  * Finance/Files transaction, including an initially absent posting relation. */
-export function manufacturingFinanceSourceReadLocks(database:SqlDatabase){return [database.prepare("LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN SHARE MODE"),database.prepare("LOCK TABLE manufacturing_specifications,manufacturing_specification_lines,manufacturing_specification_operations,manufacturing_orders,manufacturing_order_events,manufacturing_accounting_profiles,manufacturing_order_postings,manufacturing_cost_movements IN SHARE MODE")];}
+export function manufacturingFinanceSourceReadLocks(database:SqlDatabase){return [manufacturingLockStatement(MANUFACTURING_LOCK_PLANNING_SOURCES,[],database),manufacturingLockStatement(MANUFACTURING_LOCK_SOURCES,[],database)];}

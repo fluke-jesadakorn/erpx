@@ -5,6 +5,7 @@ import {manufacturingPurchaseSourceReadLocks} from '@erpx/manufacturing-server/a
 import {manufacturingProductSources,manufacturingWarehouseSources} from '@erpx/commerce-server/public/manufacturing-purchase-sources';
 import {manufacturingJsonbAggSql,manufacturingOperationAggSql,manufacturingSpecificationLineAggSql,manufacturingSpecificationProductsAggSql} from './manufacturing-read-sql-fragments';
 import {manufacturingAttachmentImageSelect} from './manufacturing-read-tail-r21-sql';
+import {nativeManufacturingLock,MANUFACTURING_LOCK_ATTACHMENT_SOURCES} from './native-manufacturing-read';
 
 /** Text-only order-lineage aggregate shared by the production-run attachment
  * image. The reservations, genealogy and cost-movement subqueries were
@@ -20,8 +21,8 @@ const specificationRows=`SELECT specification.id,specification.company_id,
  'operations',${manufacturingOperationAggSql("manufacturing_specification_operations operation","WHERE operation.specification_id=specification.id")},
  'products',${manufacturingSpecificationProductsAggSql("specification",manufacturingProductSources)})) image
  FROM manufacturing_specifications specification`;
-export function manufacturingAttachmentReadSourceLocks(database:SqlDatabase){
- return [...manufacturingPurchaseSourceReadLocks(database,true),database.prepare('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy,manufacturing_cost_snapshots,manufacturing_operation_events IN SHARE ROW EXCLUSIVE MODE')];
+export async function manufacturingAttachmentReadSourceLocks(database:SqlDatabase){
+ return [...manufacturingPurchaseSourceReadLocks(database,true),...await nativeManufacturingLock(MANUFACTURING_LOCK_ATTACHMENT_SOURCES,[],database)];
 }
 /** Full native current headers supplement the original command lineage, which
  * intentionally omits fields a command is allowed to change itself. Optional

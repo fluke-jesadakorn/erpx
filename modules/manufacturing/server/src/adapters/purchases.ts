@@ -22,6 +22,7 @@ import {manufacturingPurchaseRecordBranchSelect} from "./manufacturing-read-tail
 import {manufacturingAccountingProfileSelect} from "./manufacturing-read-tail-r19-sql";
 import {manufacturingAllowedSelect} from "./manufacturing-read-tail-r31-sql";
 import {manufacturingProjectionFromSelect} from "./manufacturing-read-tail-r37-sql";
+import {manufacturingLockStatement,MANUFACTURING_LOCK_SOURCES,MANUFACTURING_LOCK_SOURCES_ROW_SHARE,MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE} from "./native-manufacturing-read";
 export type ManufacturingPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
 /** Owner-local fixed read: one command receipt on the caller transaction. This
  * idempotency/replay witness is identical in the purchased-command and
@@ -92,7 +93,7 @@ export const manufacturingApprovedSpecificationSelect=(kind:ManufacturingPurchas
  * because the planning helper only offers SHARE/SHARE ROW EXCLUSIVE, both of
  * which conflict with the native ROW EXCLUSIVE and would reintroduce the
  * 10s MANUFACTURING_OWNER_WRITE_UNAVAILABLE timeout. */
-export function manufacturingPurchaseSourceReadLocks(database:SqlDatabase,writer=false){if(!writer)return [...planningPurchaseSourceReadLocks(database,false),...manufacturingCommerceSourceReadLocks(database),database.prepare(`LOCK TABLE manufacturing_specifications,manufacturing_specification_lines,manufacturing_specification_operations,manufacturing_orders,manufacturing_order_events,manufacturing_accounting_profiles,manufacturing_order_postings,manufacturing_cost_movements IN SHARE MODE`)];return [database.prepare(`LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events,planning_resource_allocations,production_resources,production_resource_calendar IN ROW SHARE MODE`),...manufacturingCommerceSourceReadLocks(database),database.prepare(`LOCK TABLE manufacturing_specifications,manufacturing_specification_lines,manufacturing_specification_operations,manufacturing_orders,manufacturing_order_events,manufacturing_accounting_profiles,manufacturing_order_postings,manufacturing_cost_movements IN ROW SHARE MODE`)];}
+export function manufacturingPurchaseSourceReadLocks(database:SqlDatabase,writer=false){if(!writer)return [...planningPurchaseSourceReadLocks(database,false),...manufacturingCommerceSourceReadLocks(database),manufacturingLockStatement(MANUFACTURING_LOCK_SOURCES,[],database)];return [manufacturingLockStatement(MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE,[],database),...manufacturingCommerceSourceReadLocks(database),manufacturingLockStatement(MANUFACTURING_LOCK_SOURCES_ROW_SHARE,[],database)];}
 async function current(database:SqlDatabase,actor:WorkContext,key:string,permission:string,module?:"planning"|"manufacturing"){
  if(module&&!actor.modules.includes(module))throw new ApiError(403,"MANUFACTURING_ACCESS_CHANGED","Choose a current original production assignment.");
  for(const required of new Set([permission,...(module&&permission==="records.review"?["records.write"]:[])])){

@@ -236,12 +236,12 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
     expect(sha256(await readFile(adapter('production-command-sources.ts'), 'utf8'))).toBe(COMMAND_CALLER_SHA256);
     expect(sha256(await readFile(adapter('package-obligations.ts'), 'utf8'))).toBe(OBLIGATIONS_CALLER_SHA256);
     const finance = await readFile(adapter('finance-record-sources.ts'), 'utf8');
-    expect(finance).toContain('LOCK TABLE planning_scenarios,planning_recommendations');
-    expect(finance).toContain('LOCK TABLE manufacturing_specifications,manufacturing_specification_lines');
+    expect(finance).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
+    expect(finance).toContain('MANUFACTURING_LOCK_SOURCES');
     const command = await readFile(adapter('production-command-sources.ts'), 'utf8');
-    expect(command).toContain('${manufacturingIdSelect("manufacturing_orders")} WHERE id=? FOR UPDATE');
+    expect(command).toContain('MANUFACTURING_LOCK_ORDER');
     const obligations = await readFile(adapter('package-obligations.ts'), 'utf8');
-    expect(obligations).toContain('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy');
+    expect(obligations).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
   });
 
   it('pins the manufacturing owner SELECT KPI at 34 after the purchased-source head fold (42->34)', async () => {
@@ -249,7 +249,7 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(33); // purchased-production source heads 42->34.
+    expect(total).toBe(31); // purchased-production source heads 42->34.
     expect(total).toBeLessThan(42);
   });
 });

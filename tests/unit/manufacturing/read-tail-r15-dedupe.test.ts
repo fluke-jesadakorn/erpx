@@ -48,10 +48,10 @@ describe('manufacturing read-tail r15 parameterized family dedupe', () => {
       expect(fragment).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
     const target = await src('production-command-sources.ts');
-    expect(target).toContain('${manufacturingIdSelect("manufacturing_orders")} WHERE id=? FOR UPDATE');
+    expect(target).toContain('MANUFACTURING_LOCK_ORDER');
     const locks = await src('finance-record-sources.ts');
-    expect(locks).toContain('LOCK TABLE planning_scenarios,planning_recommendations');
-    expect(locks).toContain('LOCK TABLE manufacturing_specifications,manufacturing_specification_lines');
+    expect(locks).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
+    expect(locks).toContain('MANUFACTURING_LOCK_SOURCES');
   });
 
   it('lowers the manufacturing owner SELECT KPI strictly below the recorded BEFORE=99 baseline', async () => {

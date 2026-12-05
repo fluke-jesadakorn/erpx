@@ -99,7 +99,7 @@ describe('manufacturing read-tail r22 native detail-read cutover', () => {
       expect(oracle).toContain(' ORDER BY ');
       expect(oracle).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
-    expect(registry).toContain('assert_eq!(PLANS.len(), 22)');
+    expect(registry).toContain('assert_eq!(PLANS.len(), 23)');
     expect(registry).toContain('plan(RD_ORDER_SPECIFICATION_LINES).unwrap().sql');
   });
 
@@ -126,9 +126,9 @@ describe('manufacturing read-tail r22 native detail-read cutover', () => {
       ['manufacturing-read-tail-r20-sql.ts', 'manufacturingExistsGuard'],
       ['manufacturing-read-tail-r21-sql.ts', 'manufacturingAttachmentImageSelect'],
     ] as const) expect(src(name)).toContain(`export const ${symbol}`);
-    expect(src('package-obligations.ts')).toContain('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy');
-    expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy,manufacturing_cost_snapshots,manufacturing_operation_events');
-    expect(src('production-command-sources.ts')).toContain('WHERE id=? FOR UPDATE');
+    expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
+    expect(src('attachment-read-sources.ts')).toContain('MANUFACTURING_LOCK_ATTACHMENT_SOURCES');
+    expect(src('production-command-sources.ts')).toContain('MANUFACTURING_LOCK_ORDER');
   });
 
   it('keeps retirement:ts-statements strictly below the r21 BEFORE=77 baseline', () => {
@@ -141,7 +141,7 @@ describe('manufacturing read-tail r22 native detail-read cutover', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(33); // r21 left 77; the r22-r37 folds reach 46; this cut retires the last r22 SELECT 46->45; purchased-source heads 42->34.
+    expect(total).toBe(31); // r21 left 77; the r22-r37 folds reach 46; this cut retires the last r22 SELECT 46->45; purchased-source heads 42->34.
     expect(total).toBeLessThan(46);
     expect(total).toBeLessThan(77);
   });

@@ -1,9 +1,10 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeBatch, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import lockContract from './manufacturing-lock-plan-sources.json' with { type: 'json' };
 
 /**
  * Strict owner transport for the native Manufacturing `read-plan` route.
@@ -48,6 +49,22 @@ export const MANUFACTURING_GUARD_INDEPENDENT_QC = 'guard-independent-qc';
 export const MANUFACTURING_GUARD_ORDER_VERSION = 'guard-order-version';
 export const MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION = 'guard-current-material-reservation';
 export const MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE = 'guard-approved-accounting-profile';
+export const MANUFACTURING_GUARD_COMPLETED_ROUTING = 'guard-completed-routing';
+export const MANUFACTURING_GUARD_ROUTING_SEQUENCE = 'guard-routing-sequence';
+
+/** Closed caller-unit lock kinds planned by the owner lock route. */
+export const MANUFACTURING_LOCK_SOURCES = 'manufacturing_lock_sources';
+export const MANUFACTURING_LOCK_SOURCES_ROW_SHARE = 'manufacturing_lock_sources_row_share';
+export const MANUFACTURING_LOCK_PLANNING_SOURCES = 'manufacturing_lock_planning_sources';
+export const MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE = 'manufacturing_lock_planning_sources_row_share';
+export const MANUFACTURING_LOCK_ATTACHMENT_SOURCES = 'manufacturing_lock_attachment_sources';
+export const MANUFACTURING_LOCK_INITIAL_PHYSICAL_STOCK = 'manufacturing_lock_initial_physical_stock';
+export const MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS = 'manufacturing_lock_package_obligations';
+export const MANUFACTURING_LOCK_ORDER = 'manufacturing_lock_order';
+
+const LOCK_SQL: Readonly<Record<string, string>> = lockContract;
+const LOCK_KINDS = new Set(Object.keys(LOCK_SQL));
+export const MANUFACTURING_RD_POSTING_SOURCE_STATE = 'posting-source-state';
 
 /** Wire order mirrors the Rust `BindField` registry. */
 export type NativeManufacturingReadScope = Readonly<{
@@ -62,6 +79,7 @@ export type NativeManufacturingReadScope = Readonly<{
   status?: string;
   userId?: string;
   now?: number;
+  ordinal?: number;
 }>;
 
 export type NativeManufacturingPlan = Readonly<{
@@ -94,6 +112,7 @@ const KINDS = new Set<string>([
   MANUFACTURING_RD_ACCOUNTING_PROFILES_SOURCE,
   MANUFACTURING_RD_REPORT_ACTOR_LATEST,
   MANUFACTURING_RD_REPORT_ACTOR_VERSION,
+  MANUFACTURING_RD_POSTING_SOURCE_STATE,
 ]);
 
 const GUARDS = new Set<string>([
@@ -102,6 +121,8 @@ const GUARDS = new Set<string>([
   MANUFACTURING_GUARD_ORDER_VERSION,
   MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION,
   MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE,
+  MANUFACTURING_GUARD_COMPLETED_ROUTING,
+  MANUFACTURING_GUARD_ROUTING_SEQUENCE,
 ]);
 
 const unavailable = (): never => {
@@ -146,7 +167,7 @@ const invalidGuard = (): never => {
 };
 
 function validateScope(scope: NativeManufacturingReadScope, invalidScope: () => never): void {
-  for (const value of [scope.version, scope.now]) {
+  for (const value of [scope.version, scope.now, scope.ordinal]) {
     if (value !== undefined && !Number.isSafeInteger(value)) invalidScope();
   }
   for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId]) {
@@ -239,6 +260,107 @@ export async function nativeManufacturingGuardPlan(
   // Guards are read-only assertion conditions; anything else fails closed.
   if (!/^\s*(?:NOT\s+)?EXISTS\s*\(/i.test(planned.sql)) return unavailable();
   return planned;
+}
+
+function lockSql(kind: string, values: readonly (string | number | null)[]): string {
+  if (!LOCK_KINDS.has(kind)) return unavailable();
+  const sql = LOCK_SQL[kind]!;
+  if (sql.length > 16 * 1024 || values.length !== (sql.match(/\?/g) ?? []).length) return unavailable();
+  return sql;
+}
+
+/** Synchronous owner lock contract for retained callers whose effect lists are
+ * built synchronously. The fixed statements are pinned to the Rust lock-plan
+ * registry by the manufacturing unit suite; async owners use
+ * `nativeManufacturingLock` below. */
+export function manufacturingLockStatement(
+  kind: string,
+  values: readonly (string | number | null)[],
+  db: SqlDatabase,
+): SqlStatement {
+  return nativeStatement(db, { sql: lockSql(kind, values), values });
+}
+
+/** Plan one fixed caller-unit lock through the owner route and prepare it for
+ * the caller's open unit. The caller batches the returned statement, preserving
+ * lock order and transaction scope. */
+export async function nativeManufacturingLock(
+  kind: string,
+  values: readonly (string | number | null)[],
+  db: SqlDatabase,
+): Promise<SqlStatement[]> {
+  const sql = lockSql(kind, values);
+  const config = configuration();
+  const holding = config.holdings[0]!;
+  const key = 'mfg-lock-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/manufacturing/lock-plan`, config.base);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        host: new URL(holding.origin).host,
+        origin: holding.origin,
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'cache-control': 'no-cache',
+        'idempotency-key': key,
+      },
+      body: JSON.stringify({ kind, values }),
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(config.timeoutMs),
+    });
+  } catch { return unavailable(); }
+  if (response.status !== 200) {
+    const payload: unknown = await response.json().catch((): unknown => null);
+    const err = record(payload) && record(payload.error) ? payload.error : undefined;
+    if (response.status >= 400 && response.status < 500) {
+      throw new ApiError(
+        response.status,
+        typeof err?.code === 'string' ? err.code : 'MANUFACTURING_NATIVE_LOCK_FAILED',
+        typeof err?.message === 'string' ? err.message : 'The native Manufacturing lock was rejected.',
+      );
+    }
+    return unavailable();
+  }
+  const payload: unknown = await response.json().catch((): unknown => null);
+  const data = record(payload) && record(payload.data) ? payload.data : undefined;
+  const statements = data?.statements;
+  if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
+  const statement = record(statements[0]) ? statements[0] : undefined;
+  if (!statement || statement.sql !== sql || !Array.isArray(statement.values)) return unavailable();
+  if (statement.values.length !== values.length) return unavailable();
+  return [nativeStatement(db, { sql, values: statement.values })];
+}
+
+/** Synchronous lock descriptor for effects that must be planned lazily on the
+ * caller's open unit. It carries no SQL; `run()` plans through the owner route. */
+export function nativeManufacturingLockEffect(
+  kind: string,
+  values: readonly (string | number | null)[],
+  db: SqlDatabase,
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const database = context?.db ?? db;
+    const [result] = await database.batch<Record<string, unknown>>(
+      await nativeManufacturingLock(kind, values, database),
+    );
+    return result ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+  };
+  const descriptor = {
+    __nativeWrite: true,
+    kind,
+    values,
+    withContext(next: GuardContext) { context = next; return descriptor; },
+    bind() { return descriptor; },
+    run() { return execute(); },
+    async first<T>() { await execute(); return null as T | null; },
+    async all<T>() { await execute(); return { results: [] as T[], success: true, meta: { changes: 0, duration: 0 } } as SqlResult<T>; },
+    async raw<T>() { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }
 
 /** Plan on the owner, then execute on the caller's open unit. */

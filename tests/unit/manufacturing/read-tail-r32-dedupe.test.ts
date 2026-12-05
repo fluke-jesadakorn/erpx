@@ -53,9 +53,9 @@ describe('manufacturing read-tail r32 metric breakdown head family', () => {
     expect(src('manufacturing-read-tail-r31-sql.ts')).toContain('export const manufacturingAllowedSelect');
     expect(src('package-obligations.ts')).toContain('export const manufacturingCostAllocationProbe');
     expect(src('executive-metric-projections.ts')).toContain('const branchDisplayLabel =');
-    expect(src('production-command-sources.ts')).toContain('WHERE id=? FOR UPDATE');
-    expect(src('purchases.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events');
-    expect(src('package-obligations.ts')).toContain('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy');
+    expect(src('production-command-sources.ts')).toContain('MANUFACTURING_LOCK_ORDER');
+    expect(src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
+    expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
   });
 
   it('keeps retirement:ts-statements strictly below the r31 BEFORE=53 baseline', () => {
@@ -68,7 +68,7 @@ describe('manufacturing read-tail r32 metric breakdown head family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(33); // r31 left 53; r32 parameterizes the metric breakdown head family 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
+    expect(total).toBe(31); // r31 left 53; r32 parameterizes the metric breakdown head family 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
     expect(total).toBeLessThan(53);
   });
 });

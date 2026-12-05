@@ -7,7 +7,7 @@
 //! statement is executed by the caller on its own unit, so caller filters and
 //! the caller's single SQL snapshot stay inside the caller's transaction.
 use crate::adapters::native_command_sql::{ReadScope, bind, bind_guard};
-use crate::public::native_command::{invalid, is_owner_guard, is_owner_read};
+use crate::public::native_command::{invalid, is_owner_guard, is_owner_read, lock_plan};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
@@ -38,6 +38,7 @@ pub struct NativeReadPlanScope {
     pub status: Option<String>,
     pub user_id: Option<String>,
     pub now: Option<i64>,
+    pub ordinal: Option<i64>,
 }
 
 impl NativeReadPlanScope {
@@ -53,6 +54,7 @@ impl NativeReadPlanScope {
             status: self.status.as_deref(),
             user_id: self.user_id.as_deref(),
             now: self.now,
+            ordinal: self.ordinal,
         }
     }
 }
@@ -77,6 +79,14 @@ struct PlanEnvelope {
     kind: String,
     #[serde(default)]
     scope: NativeReadPlanScope,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LockEnvelope {
+    kind: String,
+    #[serde(default)]
+    values: Vec<serde_json::Value>,
 }
 
 pub struct NativeReadPlanTarget {
@@ -241,6 +251,10 @@ pub fn native_manufacturing_read_router(
             "/api/v1/holdings/{holding_slug}/manufacturing/read-plan",
             post(read_plan),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/manufacturing/lock-plan",
+            post(plan_lock),
+        )
         .with_state(Arc::new(AppState {
             targets: configured,
         })))
@@ -305,6 +319,67 @@ async fn read_plan(
     }
 }
 
+/// Plan one fixed caller-unit lock. The owner returns the registered statement
+/// and the caller executes it on its already-open unit, preserving lock order.
+async fn plan_lock(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let headers = request.headers().clone();
+        let host = unique_header(&headers, header::HOST)?
+            .filter(|v| !v.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let origin = unique_header(&headers, ORIGIN_HEADER)?.ok_or_else(forbidden)?;
+        let target = state
+            .targets
+            .get(&(host, slug.clone()))
+            .or_else(|| {
+                origin
+                    .strip_prefix("https://")
+                    .and_then(|rest| match rest.rsplit_once(':') {
+                        Some((h, _)) => Some(h),
+                        None => Some(rest),
+                    })
+                    .and_then(|h| state.targets.get(&(h.to_owned(), slug.clone())))
+            })
+            .ok_or_else(missing)?;
+        if origin != target.origin {
+            return Err(forbidden());
+        }
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let envelope: LockEnvelope = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        if !envelope.kind.starts_with("manufacturing_lock_")
+            || envelope.kind.len() > 120
+            || envelope.values.len() > 8
+            || envelope.values.iter().any(|value| {
+                !value.is_string() && !value.is_number() && !value.is_null()
+            })
+        {
+            return Err(invalid());
+        }
+        let lock = lock_plan(&envelope.kind).ok_or_else(invalid)?;
+        if envelope.values.len() != lock.bind_count {
+            return Err(invalid());
+        }
+        Ok(serde_json::json!({
+            "statements": [{"sql": lock.sql, "values": envelope.values}]
+        }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded_response(serde_json::json!({"data": data})),
+        Err(error) => error_response(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -322,6 +397,7 @@ mod tests {
             status: Some("released".into()),
             user_id: Some("user-1".into()),
             now: Some(1000),
+            ordinal: Some(2),
         }
     }
 
@@ -407,6 +483,20 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn lock_registry_is_closed_and_bounded() {
+        for kind in kinds::lock_kinds() {
+            let lock = kinds::lock_plan(kind).unwrap();
+            assert_eq!(lock.bind_count, lock.sql.matches('?').count(), "{kind}");
+            assert!(
+                lock.sql.starts_with("LOCK TABLE ") || lock.sql.ends_with(" FOR UPDATE"),
+                "{kind}"
+            );
+        }
+        assert!(!kinds::is_owner_lock("manufacturing_lock_bogus"));
+        assert!(!kinds::is_owner_lock("inventory_lock_sources"));
     }
 
     #[test]

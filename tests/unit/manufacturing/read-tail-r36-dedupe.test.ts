@@ -175,7 +175,7 @@ describe('manufacturing read-tail r36 owner-table head-family fold', () => {
     // The plain row sources and stock-footprint union keep their own heads.
     expect(settlement.split('manufacturingRowsSelect(').length - 1).toBe(4);
     expect(settlement.split('manufacturingStockFootprintSelect(').length - 1).toBe(2);
-    expect(settlement).toContain('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy');
+    expect(settlement).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
   });
 
   it('leaves both delegating helpers byte-stable beyond the delegated head', async () => {
@@ -190,10 +190,10 @@ describe('manufacturing read-tail r36 owner-table head-family fold', () => {
   it('leaves locks/native/cross-owner witnesses untouched', async () => {
     expect(sha256(await readFile(publicSrc('native_command.rs'), 'utf8'))).toBe(NATIVE_COMMAND_SHA256);
     const finance = await readFile(adapter('finance-record-sources.ts'), 'utf8');
-    expect(finance).toContain('LOCK TABLE planning_scenarios,planning_recommendations');
-    expect(finance).toContain('LOCK TABLE manufacturing_specifications,manufacturing_specification_lines');
+    expect(finance).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
+    expect(finance).toContain('MANUFACTURING_LOCK_SOURCES');
     const command = await readFile(adapter('production-command-sources.ts'), 'utf8');
-    expect(command).toContain('${manufacturingIdSelect("manufacturing_orders")} WHERE id=? FOR UPDATE');
+    expect(command).toContain('MANUFACTURING_LOCK_ORDER');
   });
 
   it('pins the manufacturing owner SELECT KPI at 34 after the purchased-source head fold (42->34)', async () => {
@@ -201,7 +201,7 @@ describe('manufacturing read-tail r36 owner-table head-family fold', () => {
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(33); // purchased-source heads 42->34.
+    expect(total).toBe(31); // purchased-source heads 42->34.
     expect(total).toBeLessThan(50);
   });
 });

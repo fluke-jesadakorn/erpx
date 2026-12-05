@@ -95,7 +95,7 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     expect(finance).not.toContain('(SELECT sum(');
     expect(finance.split('const manufacturingJournalSelect=')).toHaveLength(2);
     expect(finance.split('manufacturingJournalSelect(').length - 1).toBe(2);
-    expect(finance.match(/prepare\(/g) ?? []).toHaveLength(2); // only the two LOCK TABLE statements
+    expect(finance.match(/prepare\(/g) ?? []).toHaveLength(0); // locks now plan through the owner contract
   });
 
   it('leaves the caller byte-unchanged beyond the delegated subqueries (binds included)', async () => {
@@ -110,10 +110,10 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     expect(sha256(await readFile(publicSrc('native_command.rs'), 'utf8'))).toBe(NATIVE_COMMAND_SHA256);
     const caller = await readFile(adapter('production-command-sources.ts'), 'utf8');
     expect(sha256(caller)).toBe(COMMAND_CALLER_SHA256);
-    expect(caller).toContain('${manufacturingIdSelect("manufacturing_orders")} WHERE id=? FOR UPDATE');
+    expect(caller).toContain('MANUFACTURING_LOCK_ORDER');
     const finance = await readFile(adapter('finance-record-sources.ts'), 'utf8');
-    expect(finance).toContain('LOCK TABLE planning_scenarios,planning_recommendations');
-    expect(finance).toContain('LOCK TABLE manufacturing_specifications,manufacturing_specification_lines');
+    expect(finance).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
+    expect(finance).toContain('MANUFACTURING_LOCK_SOURCES');
     const helper = await readFile(adapter('manufacturing-read-tail-r35-sql.ts'), 'utf8');
     expect(helper).not.toMatch(/LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
   });
@@ -123,7 +123,7 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(33); // purchased-source heads 42->34.
+    expect(total).toBe(31); // purchased-source heads 42->34.
     expect(total).toBeLessThan(50);
   });
 });

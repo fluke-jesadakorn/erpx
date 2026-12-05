@@ -67,9 +67,9 @@ describe('manufacturing read-tail r19 accounting-profile select family', () => {
     expect(src('manufacturing-read-tail-r16-sql.ts')).toContain('export const manufacturingPurchaseRecordSelect');
     expect(src('manufacturing-read-tail-r17-sql.ts')).toContain('export const manufacturingSettlementFactSelect');
     expect(src('manufacturing-read-tail-r18-sql.ts')).toContain('export const manufacturingPurchaseRecordBranchSelect');
-    expect(src('package-obligations.ts')).toContain('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy');
-    expect(src('purchases.ts')).toContain('LOCK TABLE planning_scenarios,planning_recommendations,planning_scenario_events');
-    expect(src('production-command-sources.ts')).toContain('WHERE id=? FOR UPDATE');
+    expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
+    expect(src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
+    expect(src('production-command-sources.ts')).toContain('MANUFACTURING_LOCK_ORDER');
     expect(src('manufacturing-read-tail-r19-sql.ts')).not.toMatch(/LOCK\s+TABLE/i);
   });
 

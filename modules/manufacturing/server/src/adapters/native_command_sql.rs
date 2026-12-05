@@ -24,6 +24,7 @@ pub struct ReadScope<'a> {
     pub status: Option<&'a str>,
     pub user_id: Option<&'a str>,
     pub now: Option<i64>,
+    pub ordinal: Option<i64>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -48,6 +49,7 @@ fn scope_required(_kind: &str, field: BindField) -> BusinessError {
         BindField::Status => "The Manufacturing read needs a record status.",
         BindField::UserId => "The Manufacturing read needs the current user.",
         BindField::Now => "The Manufacturing read needs the current time.",
+        BindField::Ordinal => "The Manufacturing read needs an operation ordinal.",
     };
     BusinessError::invalid("MANUFACTURING_READ_SCOPE_REQUIRED", message)
 }
@@ -66,6 +68,7 @@ fn bind_fields(plan: &'static ReadPlan, scope: &ReadScope<'_>) -> Result<BoundPl
             BindField::Status => scope.status.map(str::to_owned),
             BindField::UserId => scope.user_id.map(str::to_owned),
             BindField::Now => scope.now.map(|value| value.to_string()),
+            BindField::Ordinal => scope.ordinal.map(|value| value.to_string()),
         };
         match value {
             Some(value) => binds.push(Some(value)),
@@ -117,6 +120,7 @@ mod tests {
             status: Some("released"),
             user_id: Some("user-1"),
             now: Some(1000),
+            ordinal: Some(2),
         }
     }
 
@@ -261,6 +265,15 @@ mod tests {
                 Some("record-1".to_owned()),
                 Some("company-1".to_owned()),
                 Some("3".to_owned()),
+            ]
+        );
+        let sequence = bind_guard(kinds::GUARD_ROUTING_SEQUENCE, &full_scope()).unwrap();
+        assert_eq!(
+            sequence.binds,
+            vec![
+                Some("spec-1".to_owned()),
+                Some("2".to_owned()),
+                Some("order-1".to_owned()),
             ]
         );
     }

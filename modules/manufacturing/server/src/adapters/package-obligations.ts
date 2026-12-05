@@ -10,9 +10,10 @@ import {manufacturingScopeCte} from "./manufacturing-read-tail-r30-sql";
 import {manufacturingStockFootprintSelect} from "./manufacturing-read-tail-r23-sql";
 import {manufacturingOwnerTableSelect} from "./manufacturing-read-tail-r36-sql";
 import {manufacturingProjectionFromSelect} from "./manufacturing-read-tail-r37-sql";
+import {nativeManufacturingLock,MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS} from "./native-manufacturing-read";
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
-export async function lockManufacturingPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(manufacturingPurchaseSourceReadLocks(database));await database.prepare("LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy,manufacturing_cost_snapshots,manufacturing_operation_events,manufacturing_material_lot_issues,manufacturing_output_lots,manufacturing_lot_genealogy,manufacturing_inventory_moves,manufacturing_cost_pools,manufacturing_cost_allocations IN SHARE MODE").run();sources.set(database,companyId);}
+export async function lockManufacturingPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(manufacturingPurchaseSourceReadLocks(database));await database.batch(await nativeManufacturingLock(MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS,[],database));sources.set(database,companyId);}
 export function assertManufacturingPackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){owner.assertActiveTransaction(database);if(sources.get(database)!==companyId)throw Error("MANUFACTURING_PACKAGE_OBLIGATION_SOURCE_REQUIRED");}
 /** Raw native rows include broken lineage as an obligation; a filtered purchase
  * or valid-only Work/Finance projection can never manufacture a zero. */
