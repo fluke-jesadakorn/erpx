@@ -1,8 +1,8 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import { executeNativeBatch, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict owner transport for the native Assets `read-plan` route.
@@ -25,6 +25,25 @@ export const ASSETS_RD_OBLIGATIONS_BASE = 'package-obligations-base';
 export const ASSETS_RD_OBLIGATIONS_PREVENTIVE = 'package-obligations-preventive';
 export const ASSETS_RD_OBLIGATIONS_PARTS = 'package-obligations-parts';
 export const ASSETS_RD_PACKAGE_CLOCK = 'package-clock-now-ms';
+export const ASSETS_RD_ATTACHMENT_DESCRIPTOR = 'asset-attachment-descriptor';
+export const ASSETS_RD_FINANCIAL_PHYSICAL_SOURCE = 'asset-financial-physical-source';
+export const ASSETS_RD_FINANCIAL_PHYSICAL_LINKS = 'asset-financial-physical-links';
+export const ASSETS_RD_METRIC_PERMISSION = 'asset-metric-permission';
+export const ASSETS_RD_PURCHASE_PERMISSION_READ = 'asset-purchase-permission-read';
+export const ASSETS_RD_PURCHASE_PERMISSION_WRITE = 'asset-purchase-permission-write';
+export const ASSETS_RD_ASSET_EXISTS = 'asset-source-exists';
+export const ASSETS_RD_WORK_EXISTS = 'maintenance-work-source-exists';
+export const ASSETS_RD_PLAN_EXISTS = 'maintenance-plan-source-exists';
+export const ASSETS_RD_OWNER_SOURCE = 'asset-owner-source';
+export const ASSETS_RD_OWNER_FILE_SOURCE = 'asset-owner-file-source';
+export const ASSETS_GD_FILE_AUTHORITY = 'asset-file-authority-guard';
+export const ASSETS_GD_OWNER_SOURCE = 'asset-owner-source-guard';
+export const ASSETS_GD_OWNER_FILE_SOURCE = 'asset-owner-file-source-guard';
+export const ASSETS_LK_ASSIGNMENT = 'asset-lock-assignment';
+export const ASSETS_LK_ATTACHMENT_READ = 'asset-lock-attachment-read';
+export const ASSETS_LK_PACKAGE_OBLIGATION = 'asset-lock-package-obligation';
+export const ASSETS_LK_PURCHASE = 'asset-lock-purchase';
+export const ASSETS_LK_FINANCE_ASSET = 'asset-lock-finance-asset';
 
 /** Wire order mirrors the owner `BindField` registry. */
 export type NativeAssetsReadScope = Readonly<{
@@ -32,6 +51,14 @@ export type NativeAssetsReadScope = Readonly<{
   companyId?: string;
   /** `packageId === 'assets'`; bound as a PG boolean. */
   isBase?: boolean;
+  targetId?: string;
+  assignmentId?: string;
+  userId?: string;
+  role?: string;
+  branchId?: string | null;
+  departmentId?: string | null;
+  financeAssetId?: string;
+  witness?: string;
 }>;
 
 export type NativeAssetsPlan = Readonly<{
@@ -50,7 +77,34 @@ const KINDS = new Set<string>([
   ASSETS_RD_OBLIGATIONS_PREVENTIVE,
   ASSETS_RD_OBLIGATIONS_PARTS,
   ASSETS_RD_PACKAGE_CLOCK,
+  ASSETS_RD_ATTACHMENT_DESCRIPTOR,
+  ASSETS_RD_FINANCIAL_PHYSICAL_SOURCE,
+  ASSETS_RD_FINANCIAL_PHYSICAL_LINKS,
+  ASSETS_RD_METRIC_PERMISSION,
+  ASSETS_RD_PURCHASE_PERMISSION_READ,
+  ASSETS_RD_PURCHASE_PERMISSION_WRITE,
+  ASSETS_RD_ASSET_EXISTS,
+  ASSETS_RD_WORK_EXISTS,
+  ASSETS_RD_PLAN_EXISTS,
+  ASSETS_RD_OWNER_SOURCE,
+  ASSETS_RD_OWNER_FILE_SOURCE,
 ]);
+const GUARDS = new Set<string>([
+  ASSETS_GD_FILE_AUTHORITY,
+  ASSETS_GD_OWNER_SOURCE,
+  ASSETS_GD_OWNER_FILE_SOURCE,
+]);
+const LOCKS = new Set<string>([
+  ASSETS_LK_ASSIGNMENT,
+  ASSETS_LK_ATTACHMENT_READ,
+  ASSETS_LK_PACKAGE_OBLIGATION,
+  ASSETS_LK_PURCHASE,
+  ASSETS_LK_FINANCE_ASSET,
+]);
+const SCOPE_FIELDS = [
+  'assetId', 'companyId', 'targetId', 'assignmentId', 'userId', 'role',
+  'branchId', 'departmentId', 'financeAssetId', 'witness',
+] as const;
 
 const unavailable = (): never => {
   throw new ApiError(503, 'ASSETS_NATIVE_READ_UNAVAILABLE', 'The native Assets read service is unavailable.');
@@ -95,26 +149,40 @@ function configuration(): Settings {
   return { base: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Ask the owner to plan one exact registered read on the selected Holding. */
-export async function nativeAssetsPlan(
-  kind: string,
-  scope: NativeAssetsReadScope = {},
-): Promise<NativeAssetsPlan> {
-  if (!KINDS.has(kind)) {
-    throw new ApiError(503, 'ASSETS_READ_PLAN_INVALID', 'Review the Assets owner read plan.');
-  }
-  if (scope.isBase !== undefined && typeof scope.isBase !== 'boolean') {
-    throw new ApiError(503, 'ASSETS_READ_PLAN_INVALID', 'Review the Assets owner read plan.');
-  }
-  for (const value of [scope.assetId, scope.companyId]) {
-    if (value !== undefined && (value.length === 0 || value.length > 200)) {
-      throw new ApiError(503, 'ASSETS_READ_PLAN_INVALID', 'Review the Assets owner read plan.');
+type Route = 'read' | 'guard' | 'lock';
+const ROUTES: Record<Route, Readonly<{
+  path: string;
+  kinds: ReadonlySet<string>;
+  sql: (sql: string) => boolean;
+}>> = {
+  read: { path: 'read-plan', kinds: KINDS, sql: sql => /^\s*(?:SELECT|WITH)\s/.test(sql) },
+  guard: { path: 'guard-plan', kinds: GUARDS, sql: sql => /^\s*(?:\(|EXISTS\s*\()/.test(sql) },
+  lock: { path: 'lock-plan', kinds: LOCKS, sql: sql => /^\s*(?:SELECT|LOCK\s+TABLE)\s/.test(sql) },
+};
+
+function planScopeValid(scope: NativeAssetsReadScope): boolean {
+  if (scope.isBase !== undefined && typeof scope.isBase !== 'boolean') return false;
+  for (const field of SCOPE_FIELDS) {
+    const value = scope[field];
+    if (value === undefined) continue;
+    if (field === 'branchId' || field === 'departmentId') {
+      if (value !== null && (typeof value !== 'string' || value.length === 0 || value.length > 200)) return false;
+      continue;
     }
+    if (typeof value !== 'string' || value.length === 0 || value.length > 200) return false;
+  }
+  return true;
+}
+
+async function planRoute(route: Route, kind: string, scope: NativeAssetsReadScope): Promise<NativeAssetsPlan> {
+  const selected = ROUTES[route];
+  if (!selected.kinds.has(kind) || !planScopeValid(scope)) {
+    throw new ApiError(503, 'ASSETS_READ_PLAN_INVALID', 'Review the Assets owner read plan.');
   }
   const config = configuration();
   const holding = config.holdings[0]!;
-  const key = 'ast-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(scope)).digest('hex').slice(0, 32);
-  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/assets/read-plan`, config.base);
+  const key = `ast-${route}-` + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(scope)).digest('hex').slice(0, 32);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/assets/${selected.path}`, config.base);
   let response: Response;
   try {
     const headers = new Headers({
@@ -149,13 +217,12 @@ export async function nativeAssetsPlan(
   }
   const payload: unknown = await response.json().catch((): unknown => null);
   const data = record(payload) && record(payload.data) ? payload.data : undefined;
-  if (!data || typeof data.kind !== 'string' || typeof data.caller !== 'string') return unavailable();
+  if (!data || data.kind !== kind || typeof data.caller !== 'string') return unavailable();
   const statement = record(data.statement) ? data.statement : undefined;
   if (!statement || typeof statement.sql !== 'string') return unavailable();
   const sql = statement.sql;
-  // Guard the response without embedding owner query text in this transport.
-  // Assets obligation plans begin with WITH (CTE), other plans with a projection.
-  if (!/^\s*(?:[Ss][Ee][Ll][Ee][Cc][Tt]|[Ww][Ii][Tt][Hh])\s/.test(sql) || sql.length > 64 * 1024) return unavailable();
+  // Guard the response by route shape without embedding owner query text.
+  if (!selected.sql(sql) || sql.length > 64 * 1024) return unavailable();
   const values = statement.values;
   if (!Array.isArray(values) || values.length !== sql.split('?').length - 1) return unavailable();
   if (!values.every((v) => v === null || typeof v === 'string')) return unavailable();
@@ -165,6 +232,26 @@ export async function nativeAssetsPlan(
     sql,
     values: values as readonly (string | null)[],
   };
+}
+
+/** Ask the owner to plan one exact registered read on the selected Holding. */
+export async function nativeAssetsPlan(kind: string, scope: NativeAssetsReadScope = {}): Promise<NativeAssetsPlan> {
+  return planRoute('read', kind, scope);
+}
+
+/** Ask the owner to plan one fixed guard predicate for the caller's unit. */
+export async function nativeAssetsGuard(kind: string, scope: NativeAssetsReadScope = {}): Promise<NativeAssetsPlan> {
+  return planRoute('guard', kind, scope);
+}
+
+/** Ask the owner to plan one fixed caller-unit lock for the caller's unit. */
+export async function nativeAssetsLock(
+  kind: string,
+  scope: NativeAssetsReadScope,
+  db: SqlDatabase,
+): Promise<SqlStatement> {
+  const planned = await planRoute('lock', kind, scope);
+  return nativeStatement(db, planned);
 }
 
 /**

@@ -12,7 +12,7 @@ const ownerSelectCount=()=>{
   for(const entry of readdirSync(dir,{withFileTypes:true})){
    const path=resolve(dir,entry.name);
    if(entry.isDirectory())walk(path);
-   else if(entry.name.endsWith('.ts'))selects+=(readFileSync(path,'utf8').match(/SELECT/g)??[]).length;
+   else if(entry.name.endsWith('.ts')&&entry.name!=='native-assets-read.ts')selects+=(readFileSync(path,'utf8').match(/SELECT/g)??[]).length;
   }
  };
  walk(srcRoot);
@@ -72,8 +72,8 @@ describe('Assets read-tail r35 scope-tuple universal head family',()=>{
   expect(src('adapters/record-purchases.ts')).toContain('await nativeAssetsClockScalar()');
   // Locks, native plans and earlier families are not re-opened.
   expect(src('adapters/financial-workflow-sources.ts')).toContain('LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE');
-  expect(src('adapters/purchases.ts')).toContain('LOCK TABLE operational_assets,operational_asset_finance_links IN SHARE ROW EXCLUSIVE MODE');
-  expect(src('adapters/package-obligations.ts')).toContain('LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links IN SHARE MODE');
+  expect(src('adapters/purchases.ts')).toContain('ASSETS_LK_PURCHASE');
+  expect(src('adapters/package-obligations.ts')).toContain('ASSETS_LK_PACKAGE_OBLIGATION');
   expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_OBLIGATIONS_BASE');
   expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE');
  });

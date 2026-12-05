@@ -2,7 +2,7 @@ import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {TargetRow} from "@erpx/files-server/public/contracts/attachments-operational";
-import {assetAttachmentDescriptorSql} from "./attachments-policy-facts";
+import {ASSETS_RD_ATTACHMENT_DESCRIPTOR,nativeAssetsReadFirst} from "./native-assets-read";
 import {attachmentOwnerVersionGuardSql} from "./attachment-owner-version-guard";
 const versionOwners:Record<string,string>={};
 const allowedTargets=new Set<string>([]);
@@ -43,5 +43,5 @@ if(!allowedTargets.has(targetType))return null;
     .bind(now, targetId, expectedVersion);
 }
 export function OperationalAttachmentAssetsFacts(db:SqlDatabase){return {
-readModuleScoped:(facts:{targetType:string;targetId:string;companyId:string;})=>{const moduleTarget=({"asset": {"table": "operational_assets", "branch": "branch_id", "department": "department_id"}} as Record<string,{table:string;branch:string;department:string|null}>)[facts.targetType];return db.prepare(assetAttachmentDescriptorSql(moduleTarget.table,moduleTarget.branch,moduleTarget.department ?? "NULL::text","version")).bind(facts.targetId,facts.companyId).first<TargetRow>();},versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>remainingOperationalAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>remainingOperationalAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
+readModuleScoped:(facts:{targetType:string;targetId:string;companyId:string;})=>facts.targetType==="asset"?nativeAssetsReadFirst<TargetRow>(ASSETS_RD_ATTACHMENT_DESCRIPTOR,{targetId:facts.targetId,companyId:facts.companyId},db):Promise.resolve(null),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>remainingOperationalAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>remainingOperationalAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
 };}

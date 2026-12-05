@@ -3,8 +3,8 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
-import {assetSourceProbeSql} from "./record-purchases";
 import {assetProjectionFromSql,assetSelectProjectionSql} from "./asset-scope-tuple";
+import {ASSETS_RD_FINANCIAL_PHYSICAL_LINKS,ASSETS_RD_FINANCIAL_PHYSICAL_SOURCE,nativeAssetsReadAll,nativeAssetsReadFirst} from "./native-assets-read";
 /** Exact native physical links and original retirement/Maintenance sources.
  * No physical record is created or relabelled by the Finance continuation. */
 /** Canonical owner-local fixed JSON aggregate for the physical lineage sources.
@@ -30,13 +30,10 @@ export const assetFinanceLinkReadSql = (projection:string,alias="",tail="") => {
 };
 export function assetsFinancialPhysicalSourceLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE')];}
 export async function assetsFinancialPhysicalSource(database:SqlDatabase,companyId:string,financeAssetId:string){
- const value=await database.prepare(`WITH physical AS MATERIALIZED(${assetFinanceLinkReadSql("a.*","a")})
- ${assetSourceImageSql(`jsonb_build_object('assets',${assetPhysicalAggSql("a","physical a")},'events',${assetPhysicalAggSql("e","operational_asset_events e JOIN physical a ON a.id=e.asset_id")},'links',${assetPhysicalAggSql("l","operational_asset_finance_links l WHERE l.finance_asset_id=?")},'work',${assetPhysicalAggSql("w","maintenance_work_orders w JOIN physical a ON a.id=w.asset_id")})`,`,
- EXISTS(${assetSourceProbeSql("operational_asset_finance_links l LEFT JOIN physical a ON a.id=l.asset_id", "l.finance_asset_id=? AND a.id IS NULL")})
- OR EXISTS(${assetSourceProbeSql("maintenance_work_orders w JOIN physical a ON a.id=w.asset_id", "w.company_id<>a.company_id")}) invalid`)}`).bind(companyId,financeAssetId,financeAssetId,financeAssetId).first<{image:string;invalid:boolean}>();
+ const value=await nativeAssetsReadFirst<{image:string;invalid:boolean}>(ASSETS_RD_FINANCIAL_PHYSICAL_SOURCE,{companyId,financeAssetId},database);
  if(!value)throw Error('Original physical Asset source unavailable');return value;
 }
 export async function assetsFinancialPhysicalLinks(database:SqlDatabase,actor:WorkContext,financeAssetId:string){
  if(!hasPermission(actor,'records.read')||!hasModuleAccess(actor.modules,'assets'))return [];
- return (await database.prepare(assetFinanceLinkReadSql("id,code,name,lifecycle_status status,version",""," AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) ORDER BY id")).bind(actor.companyId,financeAssetId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId).all<{id:string;code:string;name:string;status:string;version:number}>()).results;
+ return (await nativeAssetsReadAll<{id:string;code:string;name:string;status:string;version:number}>(ASSETS_RD_FINANCIAL_PHYSICAL_LINKS,{companyId:actor.companyId,financeAssetId,branchId:actor.branchId,departmentId:actor.departmentId},database)).results;
 }

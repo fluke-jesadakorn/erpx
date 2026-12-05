@@ -7,7 +7,9 @@
 //! statement is executed by the caller on its own unit, so caller filters and
 //! the caller's single SQL snapshot stay inside the caller's transaction.
 use crate::adapters::native_read::{ReadScope, bind};
-use crate::public::native_read::{invalid, is_owner_read, plan as registry_plan};
+use crate::public::native_read::{
+    invalid, is_owner_guard, is_owner_lock, is_owner_read, plan as registry_plan,
+};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
@@ -33,6 +35,14 @@ pub struct NativeReadPlanScope {
     pub company_id: Option<String>,
     /// `packageId === 'assets'`; bound as a PG boolean.
     pub is_base: Option<bool>,
+    pub target_id: Option<String>,
+    pub assignment_id: Option<String>,
+    pub user_id: Option<String>,
+    pub role: Option<String>,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub finance_asset_id: Option<String>,
+    pub witness: Option<String>,
 }
 
 impl NativeReadPlanScope {
@@ -41,6 +51,14 @@ impl NativeReadPlanScope {
             asset_id: self.asset_id.as_deref(),
             company_id: self.company_id.as_deref(),
             is_base: self.is_base,
+            target_id: self.target_id.as_deref(),
+            assignment_id: self.assignment_id.as_deref(),
+            user_id: self.user_id.as_deref(),
+            role: self.role.as_deref(),
+            branch_id: self.branch_id.as_deref(),
+            department_id: self.department_id.as_deref(),
+            finance_asset_id: self.finance_asset_id.as_deref(),
+            witness: self.witness.as_deref(),
         }
     }
 }
@@ -133,9 +151,20 @@ fn valid_slug(slug: &str) -> bool {
 }
 
 fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
-    for value in [scope.asset_id.as_deref(), scope.company_id.as_deref()]
-        .into_iter()
-        .flatten()
+    for value in [
+        scope.asset_id.as_deref(),
+        scope.company_id.as_deref(),
+        scope.target_id.as_deref(),
+        scope.assignment_id.as_deref(),
+        scope.user_id.as_deref(),
+        scope.role.as_deref(),
+        scope.branch_id.as_deref(),
+        scope.department_id.as_deref(),
+        scope.finance_asset_id.as_deref(),
+        scope.witness.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
     {
         if value.is_empty() || value.len() > 200 {
             return Err(invalid());
@@ -144,12 +173,10 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
     Ok(())
 }
 
-/// Plan a closed read kind on the owner registry. The caller receives the exact
-/// static SQL and its ordered binds; the owner never sees a live row.
+/// Plan a closed owner kind on the registry. The caller receives the exact
+/// static SQL and its ordered binds; the owner never sees a live row. Route
+/// handlers enforce whether the kind belongs to the read, guard or lock set.
 pub fn plan(kind: &str, scope: &NativeReadPlanScope) -> Result<serde_json::Value, BusinessError> {
-    if !is_owner_read(kind) {
-        return Err(invalid());
-    }
     bounded_scope(scope)?;
     let caller = registry_plan(kind)
         .map(|entry| entry.caller)
@@ -220,6 +247,14 @@ pub fn native_assets_read_router(
             "/api/v1/holdings/{holding_slug}/assets/read-plan",
             post(read_plan),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/assets/guard-plan",
+            post(guard_plan),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/assets/lock-plan",
+            post(lock_plan),
+        )
         .with_state(Arc::new(AppState {
             targets: configured,
         })))
@@ -229,6 +264,31 @@ async fn read_plan(
     State(state): State<Arc<AppState>>,
     Path(slug): Path<String>,
     request: Request,
+) -> Response {
+    plan_route(state, slug, request, is_owner_read).await
+}
+
+async fn guard_plan(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    plan_route(state, slug, request, is_owner_guard).await
+}
+
+async fn lock_plan(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    plan_route(state, slug, request, is_owner_lock).await
+}
+
+async fn plan_route(
+    state: Arc<AppState>,
+    slug: String,
+    request: Request,
+    admitted: fn(&str) -> bool,
 ) -> Response {
     let result = async {
         let headers = request.headers().clone();
@@ -263,7 +323,7 @@ async fn read_plan(
             .await
             .map_err(|_| invalid())?;
         let envelope: PlanEnvelope = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-        if envelope.kind.is_empty() || envelope.kind.len() > 120 {
+        if envelope.kind.is_empty() || envelope.kind.len() > 120 || !admitted(&envelope.kind) {
             return Err(invalid());
         }
         target
@@ -294,12 +354,23 @@ mod tests {
             asset_id: Some("asset-1".into()),
             company_id: Some("company-1".into()),
             is_base: Some(true),
+            target_id: Some("target-1".into()),
+            assignment_id: Some("assignment-1".into()),
+            user_id: Some("user-1".into()),
+            role: Some("owner".into()),
+            branch_id: None,
+            department_id: Some("department-1".into()),
+            finance_asset_id: Some("finance-1".into()),
+            witness: Some("witness-1".into()),
         }
     }
 
     #[test]
     fn every_registered_kind_plans_an_exact_static_statement() {
-        for kind in kinds::kinds() {
+        for kind in kinds::kinds()
+            .chain(kinds::guard_kinds())
+            .chain(kinds::lock_kinds())
+        {
             let value = plan(kind, &scope()).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
             let statement = &value["statement"];
             let sql = statement["sql"].as_str().unwrap();
@@ -307,6 +378,27 @@ mod tests {
             let values = statement["values"].as_array().unwrap();
             assert_eq!(values.len(), sql.matches('?').count(), "{kind}");
         }
+        assert!(!kinds::is_owner_read(kinds::LK_ATTACHMENT_READ));
+        assert!(kinds::is_owner_lock(kinds::LK_ATTACHMENT_READ));
+        assert!(!kinds::is_owner_read(kinds::GD_OWNER_SOURCE));
+        assert!(kinds::is_owner_guard(kinds::GD_OWNER_SOURCE));
+    }
+
+    #[test]
+    fn guard_and_lock_kinds_keep_their_retired_bytes() {
+        let guard = plan(kinds::GD_FILE_AUTHORITY, &scope()).unwrap();
+        assert!(guard["statement"]["sql"]
+            .as_str()
+            .unwrap()
+            .starts_with("(SELECT EXISTS("));
+        let lock = plan(kinds::LK_ASSIGNMENT, &scope()).unwrap();
+        assert_eq!(
+            lock["statement"]["values"],
+            serde_json::json!(["assignment-1", "company-1"])
+        );
+        let lock = plan(kinds::LK_FINANCE_ASSET, &scope()).unwrap();
+        assert_eq!(lock["statement"]["sql"], "LOCK TABLE finance_assets IN SHARE MODE");
+        assert_eq!(lock["statement"]["values"], serde_json::json!([]));
     }
 
     #[test]

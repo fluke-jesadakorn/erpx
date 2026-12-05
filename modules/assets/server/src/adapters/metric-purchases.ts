@@ -3,10 +3,9 @@ import {hasModuleAccess} from "@erpx/platform-catalogue/module-access";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
-import {assetPermissionProbeSql} from "./asset-scope-probe";
 import {assetAllRowsSql} from "./asset-all-rows-sql";
 import {assetProjectionFromSql} from "./asset-scope-tuple";
-import {nativeAssetsClockScalar} from "./native-assets-read";
+import {ASSETS_RD_METRIC_PERMISSION,nativeAssetsClockScalar,nativeAssetsReadFirst} from "./native-assets-read";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assetsPackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -15,7 +14,7 @@ const metrics={"active-assets":{module:"assets",table:"operational_assets",capab
 type AssetMetricId=keyof typeof metrics;
 export async function assetMetricHistoryAccess(database:SqlDatabase,actor:WorkContext){
  const mode=await assetsPackageEnforcementMode(),access=await readPurchasedAccesses(database,mode,actor.companyId,["assets.register","assets.maintenance","assets.downtime"]);if(mode!=="enforced")return Object.fromEntries(Object.keys(metrics).map(id=>[id,true]));
- const current=hasPermission(actor,"records.read")&&!!await database.prepare(assetPermissionProbeSql("asset_metric_scope","records.read")).bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId).first<boolean>("allowed");
+ const probe=await nativeAssetsReadFirst<{allowed:boolean}>(ASSETS_RD_METRIC_PERMISSION,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId},database),current=hasPermission(actor,"records.read")&&!!probe?.allowed;
  return Object.fromEntries(Object.entries(metrics).map(([id,definition])=>[id,current&&hasModuleAccess(actor.modules,definition.module)&&access[definition.capability].history]));
 }
 /** Aggregate values and paginated source facts use the same owner rows and

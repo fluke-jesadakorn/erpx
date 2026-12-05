@@ -8,10 +8,10 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assetsPackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
-import {nativeAssetsClockScalar} from "./native-assets-read";
+import {ASSETS_RD_ASSET_EXISTS,ASSETS_RD_PLAN_EXISTS,ASSETS_RD_WORK_EXISTS,nativeAssetsClockScalar,nativeAssetsReadFirst} from "./native-assets-read";
 
 export type AssetSourceKind="asset"|"maintenance_work"|"maintenance_plan";
-const definitions={asset:{table:"operational_assets",module:"assets",capability:"assets.register"},maintenance_work:{table:"maintenance_work_orders",module:"maintenance",capability:"assets.maintenance"},maintenance_plan:{table:"maintenance_preventive_plans",module:"maintenance",capability:"assets.preventive"}} as const;
+const definitions={asset:{table:"operational_assets",module:"assets",capability:"assets.register",kind:ASSETS_RD_ASSET_EXISTS},maintenance_work:{table:"maintenance_work_orders",module:"maintenance",capability:"assets.maintenance",kind:ASSETS_RD_WORK_EXISTS},maintenance_plan:{table:"maintenance_preventive_plans",module:"maintenance",capability:"assets.preventive",kind:ASSETS_RD_PLAN_EXISTS}} as const;
 /** Canonical owner-local fixed row-existence probe for Assets. Visibility,
  * record-source, clock-purchase and package-settlement EXISTS checks share this
  * one literal so the TS read tail carries no duplicate statement. The head is
@@ -46,7 +46,7 @@ export async function assetSourceReadScope(database:SqlDatabase,actor:WorkContex
 export async function requireAssetWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await assetsPackageEnforcementMode();if(mode==="disabled"||!["assets","maintenance"].includes(moduleId))return;
  for(const [kind,definition] of Object.entries(definitions) as [AssetSourceKind,(typeof definitions)[AssetSourceKind]][]){
-  if(definition.module!==moduleId||!await database.prepare(assetSourceReadSql(definition.table,"id")).bind(id).first())continue;
+  if(definition.module!==moduleId||!await nativeAssetsReadFirst(definition.kind,{targetId:id},database))continue;
   const scope=await assetSourcePredicate(database,actor,"asset_record_source",kind,false);
   if(!await database.prepare(assetSourceReadSql(`${definition.table} asset_record_source`,"id",` AND ${scope.where}`)).bind(id,...scope.args).first())throw new ApiError(404,"ASSETS_SOURCE_NOT_FOUND","The actual Assets or Maintenance source is unavailable in this workspace.");
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:definition.capability,purpose:"history"});

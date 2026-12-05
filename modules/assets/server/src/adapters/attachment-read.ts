@@ -16,6 +16,7 @@ import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-d
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 import {assetOwnerSourceImage} from '@erpx/assets-server/adapters/purchases';
 import {assetCurrentScopeProbeSql,assetScopeTupleSql} from './asset-scope-tuple';
+import {ASSETS_LK_ATTACHMENT_READ,nativeAssetsLock} from './native-assets-read';
 
 export function isAssetAttachmentReadTarget(target:string){return target==='asset'||target==='maintenance_work';}
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
@@ -32,7 +33,7 @@ export async function withAssetAttachmentContentRead<Result extends {object:Stor
  const outcome:Outcome=await owner.transaction(async database=>{
   const purchase=companyPurchaseReadLocks(database,actor.companyId);
   await lockPackageSettlementSources(database);
-  await database.batch([database.prepare('LOCK TABLE operational_assets,operational_asset_finance_links IN SHARE ROW EXCLUSIVE MODE'),...maintenancePurchaseSourceReadLocks(database),...(selected.targetType==='asset'?assetsSettlementFinancialAssetReadLocks(database):[]),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+  await database.batch([await nativeAssetsLock(ASSETS_LK_ATTACHMENT_READ,{},database),...maintenancePurchaseSourceReadLocks(database),...(selected.targetType==='asset'?assetsSettlementFinancialAssetReadLocks(database):[]),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
   const before=await image(database,actor,source),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(assetCurrentScopeProbeSql("1",assetScopeTupleSql("workforce_actor_scope"),` WHERE ${currentScope.where}`)).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();

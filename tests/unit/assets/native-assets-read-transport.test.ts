@@ -1,8 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {readFileSync,readdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {audit} from '../../../scripts/testing/ts-sql-execution-audit';
 vi.mock('server-only', () => ({}));
 import {
   nativeAssetsPlan,
+  nativeAssetsGuard,
+  nativeAssetsLock,
   nativeAssetsReadAll,
+  ASSETS_GD_OWNER_SOURCE,
+  ASSETS_LK_FINANCE_ASSET,
   ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE,
   ASSETS_RD_OBLIGATIONS_BASE,
   ASSETS_RD_PKG_LINKS,
@@ -125,6 +132,44 @@ describe('native Assets read-plan transport', () => {
       .rejects.toMatchObject({ code: 'ASSETS_NATIVE_READ_UNAVAILABLE' });
   });
 
+  it('plans guards and locks on their exact owner routes', async () => {
+    const guard = { sql: "(SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_file_scope.company_id) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) asset_file_scope)", values: ['assignment-1', 'user-1', 'owner', 'company-1', 'branch-1', 'department-1'] };
+    const lock = { sql: 'SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE', values: ['assignment-1', 'company-1'] };
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (u: URL) => {
+      urls.push(String(u));
+      const kind = String(u).endsWith('/guard-plan') ? ASSETS_GD_OWNER_SOURCE : ASSETS_LK_FINANCE_ASSET;
+      return ok({ data: { kind, caller: 'assets.test', statement: kind === ASSETS_GD_OWNER_SOURCE ? guard : lock } });
+    }));
+    const guardPlan = await nativeAssetsGuard(ASSETS_GD_OWNER_SOURCE, {
+      targetId: 'asset-1', companyId: 'company-1', branchId: null, departmentId: 'department-1', witness: 'w',
+    });
+    expect(guardPlan.sql).toBe(guard.sql);
+    expect(guardPlan.values).toEqual(guard.values);
+    const prepares: string[] = [];
+    const db = {
+      prepare(sql: string) {
+        prepares.push(sql);
+        return { bind: () => ({ sql, values: [] }) };
+      },
+    } as never;
+    const statement = await nativeAssetsLock(ASSETS_LK_FINANCE_ASSET, {}, db);
+    expect((statement as unknown as { sql: string }).sql).toBe(lock.sql);
+    expect(urls).toEqual([
+      'http://127.0.0.1:44995/api/v1/holdings/acme/assets/guard-plan',
+      'http://127.0.0.1:44995/api/v1/holdings/acme/assets/lock-plan',
+    ]);
+    expect(prepares).toEqual([lock.sql]);
+  });
+
+  it('rejects out-of-route kinds before any fetch', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('must not fetch'); }));
+    await expect(nativeAssetsGuard(ASSETS_LK_FINANCE_ASSET))
+      .rejects.toMatchObject({ code: 'ASSETS_READ_PLAN_INVALID' });
+    await expect(nativeAssetsLock(ASSETS_RD_OBLIGATIONS_BASE, {}, {} as never))
+      .rejects.toMatchObject({ code: 'ASSETS_READ_PLAN_INVALID' });
+  });
+
   it('rejects malformed configuration before any fetch', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('must not fetch'); }));
     process.env[CONFIG_KEY] = JSON.stringify({
@@ -139,5 +184,79 @@ describe('native Assets read-plan transport', () => {
     });
     await expect(nativeAssetsPlan(ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE))
       .rejects.toMatchObject({ code: 'ASSETS_NATIVE_READ_CONFIG_INVALID' });
+  });
+
+  it('retires the Assets fixed reads, guards and locks to the native registry', () => {
+    const root = resolve(__dirname, '../../..');
+    const assets = resolve(root, 'modules/assets/server/src');
+    const rust = readFileSync(resolve(assets, 'public/native_read.rs'), 'utf8');
+    for (const kind of [
+      'asset-attachment-descriptor', 'asset-financial-physical-source', 'asset-financial-physical-links',
+      'asset-metric-permission', 'asset-purchase-permission-read', 'asset-purchase-permission-write',
+      'asset-source-exists', 'maintenance-work-source-exists', 'maintenance-plan-source-exists',
+      'asset-owner-source', 'asset-owner-file-source', 'asset-file-authority-guard',
+      'asset-owner-source-guard', 'asset-owner-file-source-guard', 'asset-lock-assignment',
+      'asset-lock-attachment-read', 'asset-lock-package-obligation', 'asset-lock-purchase',
+      'asset-lock-finance-asset',
+    ]) expect(rust).toContain(`"${kind}"`);
+    for (const sql of [
+      'SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE',
+      'LOCK TABLE operational_assets,operational_asset_finance_links IN SHARE ROW EXCLUSIVE MODE',
+      'LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links IN SHARE MODE',
+      'LOCK TABLE finance_assets IN SHARE MODE',
+      'SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM operational_assets WHERE id=? AND company_id=?',
+    ]) expect(rust).toContain(sql);
+    const http = readFileSync(resolve(assets, 'adapters/native_read_http.rs'), 'utf8');
+    expect(http).toContain('/assets/guard-plan');
+    expect(http).toContain('/assets/lock-plan');
+    expect(http).toContain('is_owner_guard');
+    expect(http).toContain('is_owner_lock');
+  });
+
+  it('removes every retired execution site from the Assets TypeScript tail', () => {
+    const root = resolve(__dirname, '../../..');
+    const assets = resolve(root, 'modules/assets/server/src');
+    const rows: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith('.ts')) rows.push(readFileSync(path, 'utf8'));
+      }
+    };
+    walk(assets);
+    const text = rows.join('\n');
+    for (const retired of [
+      'assetIdCompanyReadSql("id","assignments"," FOR SHARE")',
+      'LOCK TABLE operational_assets,operational_asset_finance_links IN SHARE ROW EXCLUSIVE MODE',
+      'LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links IN SHARE MODE',
+      'LOCK TABLE finance_assets IN SHARE MODE',
+      'assetAttachmentDescriptorSql(',
+      'assetPermissionProbeSql("asset_metric_scope"',
+      'assetPermissionProbeSql("assets_scope"',
+      'database.prepare(assetSourceReadSql(definition.table,"id"))',
+      'assetFinanceLinkReadSql("id,code,name,lifecycle_status status,version"',
+      'WITH physical AS MATERIALIZED(${assetFinanceLinkReadSql("a.*","a")})',
+    ]) expect(text).not.toContain(retired);
+    const transport = readFileSync(resolve(assets, 'adapters/native-assets-read.ts'), 'utf8');
+    expect(transport).toContain('export async function nativeAssetsGuard');
+    expect(transport).toContain('export async function nativeAssetsLock');
+    expect(transport).toContain("read: { path: 'read-plan'");
+    expect(transport).toContain("guard: { path: 'guard-plan'");
+    expect(transport).toContain("lock: { path: 'lock-plan'");
+  });
+
+  it('leaves eight genuine cross-owner dynamic builders as the only owner findings', () => {
+    const findings = audit().filter(finding => finding.path.startsWith('modules/assets/'));
+    expect(findings).toHaveLength(8);
+    expect([...new Set(findings.map(finding => finding.path))].sort()).toEqual([
+      'modules/assets/server/src/adapters/attachment-read.ts',
+      'modules/assets/server/src/adapters/attachments-operational-facts.ts',
+      'modules/assets/server/src/adapters/attachments-service-facts.ts',
+      'modules/assets/server/src/adapters/executive-metric-projections.ts',
+      'modules/assets/server/src/adapters/financial-workflow-sources.ts',
+      'modules/assets/server/src/adapters/record-purchases.ts',
+    ]);
+    for (const finding of findings) expect(['json-renderer', 'literal', 'sql-value']).toContain(finding.kind);
   });
 });

@@ -23,6 +23,31 @@ pub const RD_OBLIGATIONS_PARTS: &str = "package-obligations-parts";
 /// Cross-owner package clock scalar, inlined by the retired Assets clock CTE.
 pub const RD_PACKAGE_CLOCK: &str = "package-clock-now-ms";
 
+/// Fixed owner reads retired from the attachment, Finance and source probes.
+pub const RD_ATTACHMENT_DESCRIPTOR: &str = "asset-attachment-descriptor";
+pub const RD_FINANCIAL_PHYSICAL_SOURCE: &str = "asset-financial-physical-source";
+pub const RD_FINANCIAL_PHYSICAL_LINKS: &str = "asset-financial-physical-links";
+pub const RD_METRIC_PERMISSION: &str = "asset-metric-permission";
+pub const RD_PURCHASE_PERMISSION_READ: &str = "asset-purchase-permission-read";
+pub const RD_PURCHASE_PERMISSION_WRITE: &str = "asset-purchase-permission-write";
+pub const RD_ASSET_EXISTS: &str = "asset-source-exists";
+pub const RD_WORK_EXISTS: &str = "maintenance-work-source-exists";
+pub const RD_PLAN_EXISTS: &str = "maintenance-plan-source-exists";
+pub const RD_OWNER_SOURCE: &str = "asset-owner-source";
+pub const RD_OWNER_FILE_SOURCE: &str = "asset-owner-file-source";
+
+/// Fixed owner guards retired from TypeScript assertions.
+pub const GD_FILE_AUTHORITY: &str = "asset-file-authority-guard";
+pub const GD_OWNER_SOURCE: &str = "asset-owner-source-guard";
+pub const GD_OWNER_FILE_SOURCE: &str = "asset-owner-file-source-guard";
+
+/// Fixed caller-unit locks retired from TypeScript `LOCK TABLE`/`FOR SHARE`.
+pub const LK_ASSIGNMENT: &str = "asset-lock-assignment";
+pub const LK_ATTACHMENT_READ: &str = "asset-lock-attachment-read";
+pub const LK_PACKAGE_OBLIGATION: &str = "asset-lock-package-obligation";
+pub const LK_PURCHASE: &str = "asset-lock-purchase";
+pub const LK_FINANCE_ASSET: &str = "asset-lock-finance-asset";
+
 /// A bind position in a planned statement, in wire order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BindField {
@@ -30,6 +55,16 @@ pub enum BindField {
     CompanyId,
     /// `packageId === 'assets'`; bound as a PG boolean literal.
     IsBase,
+    TargetId,
+    AssignmentId,
+    UserId,
+    Role,
+    /// Nullable scope node; absent binds SQL `NULL`.
+    BranchId,
+    /// Nullable scope node; absent binds SQL `NULL`.
+    DepartmentId,
+    FinanceAssetId,
+    Witness,
 }
 
 /// Scope facts a kind needs from its caller before its plan can be bound.
@@ -213,6 +248,91 @@ const PKG_CROSS_PARTS: &[&str] = &[
     links!(),
     consumptions!(),
 ];
+// Fixed reads, guards and locks retired from the Assets TypeScript tail. Each
+// literal is byte-identical to the pre-retirement call site; only the owner
+// selects it from the kind.
+macro_rules! physical_agg {
+    ($alias:literal, $from:literal) => {
+        concat!(
+            "(SELECT jsonb_agg(to_jsonb(",
+            $alias,
+            ") ORDER BY ",
+            $alias,
+            ".id) FROM ",
+            $from,
+            ")"
+        )
+    };
+}
+const PLAN_FINANCIAL_PHYSICAL_SOURCE: &str = concat!(
+    "WITH physical AS MATERIALIZED(SELECT a.* FROM operational_assets a WHERE a.company_id=? AND a.finance_asset_id=?)\n SELECT jsonb_build_object('assets',",
+    physical_agg!("a", "physical a"),
+    ",'events',",
+    physical_agg!("e", "operational_asset_events e JOIN physical a ON a.id=e.asset_id"),
+    ",'links',",
+    physical_agg!("l", "operational_asset_finance_links l WHERE l.finance_asset_id=?"),
+    ",'work',",
+    physical_agg!("w", "maintenance_work_orders w JOIN physical a ON a.id=w.asset_id"),
+    ")::text image,\n  EXISTS(SELECT 1 FROM operational_asset_finance_links l LEFT JOIN physical a ON a.id=l.asset_id WHERE l.finance_asset_id=? AND a.id IS NULL)\n  OR EXISTS(SELECT 1 FROM maintenance_work_orders w JOIN physical a ON a.id=w.asset_id WHERE w.company_id<>a.company_id) invalid"
+);
+const PLAN_FINANCIAL_PHYSICAL_LINKS: &str = "SELECT id,code,name,lifecycle_status status,version FROM operational_assets WHERE company_id=? AND finance_asset_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) ORDER BY id";
+const PLAN_ATTACHMENT_DESCRIPTOR: &str = "SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM operational_assets WHERE id=? AND company_id=?";
+macro_rules! assignment_read {
+    ($alias:literal, $permission:literal) => {
+        concat!(
+            "EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=",
+            $alias,
+            ".company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'",
+            $permission,
+            "')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=",
+            $alias,
+            ".branch_id OR g.scope_kind='department' AND g.scope_node_id=",
+            $alias,
+            ".department_id))"
+        )
+    };
+}
+const PLAN_METRIC_PERMISSION: &str = concat!(
+    "SELECT ",
+    assignment_read!("asset_metric_scope", "records.read"),
+    " allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) asset_metric_scope"
+);
+const PLAN_PURCHASE_PERMISSION_READ: &str = concat!(
+    "SELECT ",
+    assignment_read!("assets_scope", "records.read"),
+    " allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) assets_scope"
+);
+const PLAN_PURCHASE_PERMISSION_WRITE: &str = concat!(
+    "SELECT ",
+    assignment_read!("assets_scope", "records.write"),
+    " allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) assets_scope"
+);
+macro_rules! owner_links_aggregate {
+    () => {
+        "(SELECT jsonb_agg(to_jsonb(link) ORDER BY link.id) FROM operational_asset_finance_links link WHERE link.asset_id=r.id)"
+    };
+}
+macro_rules! owner_source {
+    ($asset:literal) => {
+        concat!(
+            "SELECT jsonb_build_object('asset',",
+            $asset,
+            ",'finance',to_jsonb(f),'links',",
+            owner_links_aggregate!(),
+            ")::text image FROM operational_assets r LEFT JOIN finance_assets f ON f.id=r.finance_asset_id AND f.company_id=r.company_id WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)"
+        )
+    };
+}
+const PLAN_OWNER_SOURCE: &str = owner_source!("to_jsonb(r)");
+const PLAN_OWNER_FILE_SOURCE: &str = owner_source!("to_jsonb(r)-'version'-'updated_at'");
+const PLAN_OWNER_SOURCE_GUARD: &str = concat!("(", owner_source!("to_jsonb(r)"), ")=?");
+const PLAN_OWNER_FILE_SOURCE_GUARD: &str = concat!("(", owner_source!("to_jsonb(r)-'version'-'updated_at'"), ")=?");
+const PLAN_FILE_AUTHORITY_GUARD: &str = concat!(
+    "(SELECT ",
+    assignment_read!("asset_file_scope", "records.write"),
+    " FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) asset_file_scope)"
+);
+
 const FS_LOCKS: &str = "operational_assets";
 const PKG_LOCKS: &str = "operational_assets,operational_asset_events,operational_asset_finance_links,organization_nodes,finance_assets,maintenance_work_orders,maintenance_preventive_plans,operational_inventory_consumptions";
 const CLOCK_AUTHORITY: &str = "package-clock-no-locks";
@@ -296,7 +416,256 @@ pub const PLAN_OBLIGATIONS_PARTS_READ: ReadPlan = ReadPlan {
     authority: PKG_LOCKS,
 };
 
-/// The closed registry, in stable wire order.
+const ATTACHMENT_LOCKS: &str = "operational_assets,operational_asset_finance_links";
+const PACKAGE_LOCKS_READ: &str = "operational_assets,operational_asset_events,operational_asset_finance_links";
+const FINANCE_LOCKS: &str = "finance_assets";
+const EMPTY_AUTHORITY: &str = "no-locks";
+
+pub const PLAN_ATTACHMENT_DESCRIPTOR_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_DESCRIPTOR,
+    caller: "files.attachment-descriptor",
+    sql: PLAN_ATTACHMENT_DESCRIPTOR,
+    binds: &[BindField::TargetId, BindField::CompanyId],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_FINANCIAL_PHYSICAL_SOURCE_READ: ReadPlan = ReadPlan {
+    kind: RD_FINANCIAL_PHYSICAL_SOURCE,
+    caller: "finance.asset-physical-source",
+    sql: PLAN_FINANCIAL_PHYSICAL_SOURCE,
+    binds: &[
+        BindField::CompanyId,
+        BindField::FinanceAssetId,
+        BindField::FinanceAssetId,
+        BindField::FinanceAssetId,
+    ],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: ATTACHMENT_LOCKS,
+};
+pub const PLAN_FINANCIAL_PHYSICAL_LINKS_READ: ReadPlan = ReadPlan {
+    kind: RD_FINANCIAL_PHYSICAL_LINKS,
+    caller: "finance.asset-physical-links",
+    sql: PLAN_FINANCIAL_PHYSICAL_LINKS,
+    binds: &[
+        BindField::CompanyId,
+        BindField::FinanceAssetId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+    ],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: ATTACHMENT_LOCKS,
+};
+pub const PLAN_METRIC_PERMISSION_READ: ReadPlan = ReadPlan {
+    kind: RD_METRIC_PERMISSION,
+    caller: "assets.metric-permission",
+    sql: PLAN_METRIC_PERMISSION,
+    binds: &[
+        BindField::AssignmentId,
+        BindField::UserId,
+        BindField::Role,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+    ],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_metric_scope", "records.read")],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_PURCHASE_PERMISSION_READ_READ: ReadPlan = ReadPlan {
+    kind: RD_PURCHASE_PERMISSION_READ,
+    caller: "assets.purchase-permission",
+    sql: PLAN_PURCHASE_PERMISSION_READ,
+    binds: &[
+        BindField::AssignmentId,
+        BindField::UserId,
+        BindField::Role,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+    ],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("assets_scope", "records.read")],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_PURCHASE_PERMISSION_WRITE_READ: ReadPlan = ReadPlan {
+    kind: RD_PURCHASE_PERMISSION_WRITE,
+    caller: "assets.purchase-permission",
+    sql: PLAN_PURCHASE_PERMISSION_WRITE,
+    binds: &[
+        BindField::AssignmentId,
+        BindField::UserId,
+        BindField::Role,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+    ],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("assets_scope", "records.write")],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_ASSET_EXISTS_READ: ReadPlan = ReadPlan {
+    kind: RD_ASSET_EXISTS,
+    caller: "records.asset-source-exists",
+    sql: "SELECT 1 FROM operational_assets WHERE id=?",
+    binds: &[BindField::TargetId],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_WORK_EXISTS_READ: ReadPlan = ReadPlan {
+    kind: RD_WORK_EXISTS,
+    caller: "records.maintenance-work-source-exists",
+    sql: "SELECT 1 FROM maintenance_work_orders WHERE id=?",
+    binds: &[BindField::TargetId],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_PLAN_EXISTS_READ: ReadPlan = ReadPlan {
+    kind: RD_PLAN_EXISTS,
+    caller: "records.maintenance-plan-source-exists",
+    sql: "SELECT 1 FROM maintenance_preventive_plans WHERE id=?",
+    binds: &[BindField::TargetId],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_OWNER_SOURCE_READ: ReadPlan = ReadPlan {
+    kind: RD_OWNER_SOURCE,
+    caller: "assets.owner-source",
+    sql: PLAN_OWNER_SOURCE,
+    binds: &[
+        BindField::TargetId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+    ],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: ATTACHMENT_LOCKS,
+};
+pub const PLAN_OWNER_FILE_SOURCE_READ: ReadPlan = ReadPlan {
+    kind: RD_OWNER_FILE_SOURCE,
+    caller: "assets.owner-file-source",
+    sql: PLAN_OWNER_FILE_SOURCE,
+    binds: &[
+        BindField::TargetId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+    ],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: ATTACHMENT_LOCKS,
+};
+
+pub const PLAN_FILE_AUTHORITY_GUARD_READ: ReadPlan = ReadPlan {
+    kind: GD_FILE_AUTHORITY,
+    caller: "files.asset-file-authority",
+    sql: PLAN_FILE_AUTHORITY_GUARD,
+    binds: &[
+        BindField::AssignmentId,
+        BindField::UserId,
+        BindField::Role,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+    ],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_file_scope", "records.write")],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_OWNER_SOURCE_GUARD_READ: ReadPlan = ReadPlan {
+    kind: GD_OWNER_SOURCE,
+    caller: "assets.owner-source-guard",
+    sql: PLAN_OWNER_SOURCE_GUARD,
+    binds: &[
+        BindField::TargetId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+        BindField::Witness,
+    ],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: ATTACHMENT_LOCKS,
+};
+pub const PLAN_OWNER_FILE_SOURCE_GUARD_READ: ReadPlan = ReadPlan {
+    kind: GD_OWNER_FILE_SOURCE,
+    caller: "assets.owner-file-source-guard",
+    sql: PLAN_OWNER_FILE_SOURCE_GUARD,
+    binds: &[
+        BindField::TargetId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+        BindField::Witness,
+    ],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: ATTACHMENT_LOCKS,
+};
+
+pub const PLAN_ASSIGNMENT_LOCK: ReadPlan = ReadPlan {
+    kind: LK_ASSIGNMENT,
+    caller: "files.asset-assignment-lock",
+    sql: "SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE",
+    binds: &[BindField::AssignmentId, BindField::CompanyId],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: "assignments",
+};
+pub const PLAN_ATTACHMENT_READ_LOCK: ReadPlan = ReadPlan {
+    kind: LK_ATTACHMENT_READ,
+    caller: "files.asset-attachment-lock",
+    sql: "LOCK TABLE operational_assets,operational_asset_finance_links IN SHARE ROW EXCLUSIVE MODE",
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: ATTACHMENT_LOCKS,
+};
+pub const PLAN_PACKAGE_OBLIGATION_LOCK: ReadPlan = ReadPlan {
+    kind: LK_PACKAGE_OBLIGATION,
+    caller: "assets.package-obligation-lock",
+    sql: "LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links IN SHARE MODE",
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: PACKAGE_LOCKS_READ,
+};
+pub const PLAN_PURCHASE_LOCK: ReadPlan = ReadPlan {
+    kind: LK_PURCHASE,
+    caller: "assets.purchase-lock",
+    sql: "LOCK TABLE operational_assets,operational_asset_finance_links IN SHARE ROW EXCLUSIVE MODE",
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: ATTACHMENT_LOCKS,
+};
+pub const PLAN_FINANCE_ASSET_LOCK: ReadPlan = ReadPlan {
+    kind: LK_FINANCE_ASSET,
+    caller: "assets.finance-asset-lock",
+    sql: "LOCK TABLE finance_assets IN SHARE MODE",
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: FINANCE_LOCKS,
+};
+
+/// The closed read registry, in stable wire order.
 pub const PLANS: &[ReadPlan] = &[
     PLAN_PACKAGE_CLOCK_READ,
     PLAN_FS_SOURCE_ROWS_READ,
@@ -306,18 +675,61 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_OBLIGATIONS_BASE_READ,
     PLAN_OBLIGATIONS_PREVENTIVE_READ,
     PLAN_OBLIGATIONS_PARTS_READ,
+    PLAN_ATTACHMENT_DESCRIPTOR_READ,
+    PLAN_FINANCIAL_PHYSICAL_SOURCE_READ,
+    PLAN_FINANCIAL_PHYSICAL_LINKS_READ,
+    PLAN_METRIC_PERMISSION_READ,
+    PLAN_PURCHASE_PERMISSION_READ_READ,
+    PLAN_PURCHASE_PERMISSION_WRITE_READ,
+    PLAN_ASSET_EXISTS_READ,
+    PLAN_WORK_EXISTS_READ,
+    PLAN_PLAN_EXISTS_READ,
+    PLAN_OWNER_SOURCE_READ,
+    PLAN_OWNER_FILE_SOURCE_READ,
+];
+pub const GUARDS: &[ReadPlan] = &[
+    PLAN_FILE_AUTHORITY_GUARD_READ,
+    PLAN_OWNER_SOURCE_GUARD_READ,
+    PLAN_OWNER_FILE_SOURCE_GUARD_READ,
+];
+pub const LOCKS: &[ReadPlan] = &[
+    PLAN_ASSIGNMENT_LOCK,
+    PLAN_ATTACHMENT_READ_LOCK,
+    PLAN_PACKAGE_OBLIGATION_LOCK,
+    PLAN_PURCHASE_LOCK,
+    PLAN_FINANCE_ASSET_LOCK,
 ];
 
 pub fn plan(kind: &str) -> Option<&'static ReadPlan> {
-    PLANS.iter().find(|entry| entry.kind == kind)
+    PLANS
+        .iter()
+        .chain(GUARDS)
+        .chain(LOCKS)
+        .find(|entry| entry.kind == kind)
 }
 
 pub fn is_owner_read(kind: &str) -> bool {
-    plan(kind).is_some()
+    PLANS.iter().any(|entry| entry.kind == kind)
+}
+
+pub fn is_owner_guard(kind: &str) -> bool {
+    GUARDS.iter().any(|entry| entry.kind == kind)
+}
+
+pub fn is_owner_lock(kind: &str) -> bool {
+    LOCKS.iter().any(|entry| entry.kind == kind)
 }
 
 pub fn kinds() -> impl Iterator<Item = &'static str> {
     PLANS.iter().map(|entry| entry.kind)
+}
+
+pub fn guard_kinds() -> impl Iterator<Item = &'static str> {
+    GUARDS.iter().map(|entry| entry.kind)
+}
+
+pub fn lock_kinds() -> impl Iterator<Item = &'static str> {
+    LOCKS.iter().map(|entry| entry.kind)
 }
 
 pub fn invalid() -> BusinessError {
@@ -332,20 +744,52 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closed_registry_of_eight_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 8);
-        assert_eq!(kinds().count(), 8);
-        assert_eq!(
-            kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            8,
-            "read kinds must be unique"
-        );
+    fn closed_registry_has_unique_read_guard_and_lock_kinds() {
+        assert_eq!(PLANS.len(), 19);
+        assert_eq!(kinds().count(), 19);
+        assert_eq!(GUARDS.len(), 3);
+        assert_eq!(LOCKS.len(), 5);
+        let all = kinds()
+            .chain(guard_kinds())
+            .chain(lock_kinds())
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(all.len(), 27, "kinds must be unique");
         for kind in kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_read(kind), "{kind}");
+            assert!(!is_owner_guard(kind), "{kind}");
+            assert!(!is_owner_lock(kind), "{kind}");
+        }
+        for kind in guard_kinds() {
+            assert!(is_owner_guard(kind), "{kind}");
+            assert!(!is_owner_read(kind), "{kind}");
+        }
+        for kind in lock_kinds() {
+            assert!(is_owner_lock(kind), "{kind}");
+            assert!(!is_owner_read(kind), "{kind}");
         }
         assert_eq!(plan("bogus.read"), None);
         assert!(!is_owner_read("asset-write"));
+    }
+
+    #[test]
+    fn retired_guards_and_locks_keep_their_exact_bytes() {
+        assert_eq!(
+            plan(GD_FILE_AUTHORITY).unwrap().sql,
+            PLAN_FILE_AUTHORITY_GUARD
+        );
+        assert!(PLAN_FILE_AUTHORITY_GUARD.starts_with("(SELECT EXISTS("));
+        assert!(PLAN_OWNER_SOURCE_GUARD.ends_with(")=?"));
+        assert_eq!(PLAN_OWNER_SOURCE_GUARD.matches('?').count(), 7);
+        assert_eq!(PLAN_OWNER_FILE_SOURCE_GUARD.matches('?').count(), 7);
+        assert_eq!(
+            plan(LK_ASSIGNMENT).unwrap().sql,
+            "SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE"
+        );
+        for entry in LOCKS.iter().filter(|entry| entry.kind != LK_ASSIGNMENT) {
+            assert!(entry.sql.starts_with("LOCK TABLE "), "{}", entry.kind);
+            assert!(entry.binds.is_empty(), "{}", entry.kind);
+        }
     }
 
     #[test]
@@ -395,6 +839,19 @@ mod tests {
             "SELECT to_jsonb(source)::text image FROM operational_assets source WHERE source.id=$1 AND source.company_id=$2"
         );
         assert_eq!(PLAN_FS_IMAGE_READ.binds, [BindField::AssetId, BindField::CompanyId]);
+    }
+
+
+    #[test]
+    fn retired_read_guard_and_source_plans_are_byte_exact() {
+        assert_eq!(PLAN_FINANCIAL_PHYSICAL_SOURCE, "WITH physical AS MATERIALIZED(SELECT a.* FROM operational_assets a WHERE a.company_id=? AND a.finance_asset_id=?)\n SELECT jsonb_build_object('assets',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM physical a),'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM operational_asset_events e JOIN physical a ON a.id=e.asset_id),'links',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM operational_asset_finance_links l WHERE l.finance_asset_id=?),'work',(SELECT jsonb_agg(to_jsonb(w) ORDER BY w.id) FROM maintenance_work_orders w JOIN physical a ON a.id=w.asset_id))::text image,\n  EXISTS(SELECT 1 FROM operational_asset_finance_links l LEFT JOIN physical a ON a.id=l.asset_id WHERE l.finance_asset_id=? AND a.id IS NULL)\n  OR EXISTS(SELECT 1 FROM maintenance_work_orders w JOIN physical a ON a.id=w.asset_id WHERE w.company_id<>a.company_id) invalid");
+        assert_eq!(PLAN_FINANCIAL_PHYSICAL_LINKS, "SELECT id,code,name,lifecycle_status status,version FROM operational_assets WHERE company_id=? AND finance_asset_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) ORDER BY id");
+        assert_eq!(PLAN_ATTACHMENT_DESCRIPTOR, "SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM operational_assets WHERE id=? AND company_id=?");
+        assert_eq!(PLAN_METRIC_PERMISSION, "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) asset_metric_scope");
+        assert_eq!(PLAN_PURCHASE_PERMISSION_WRITE, "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=assets_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.write')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=assets_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=assets_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) assets_scope");
+        assert_eq!(PLAN_OWNER_SOURCE, "SELECT jsonb_build_object('asset',to_jsonb(r),'finance',to_jsonb(f),'links',(SELECT jsonb_agg(to_jsonb(link) ORDER BY link.id) FROM operational_asset_finance_links link WHERE link.asset_id=r.id))::text image FROM operational_assets r LEFT JOIN finance_assets f ON f.id=r.finance_asset_id AND f.company_id=r.company_id WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)");
+        assert_eq!(PLAN_OWNER_FILE_SOURCE, "SELECT jsonb_build_object('asset',to_jsonb(r)-'version'-'updated_at','finance',to_jsonb(f),'links',(SELECT jsonb_agg(to_jsonb(link) ORDER BY link.id) FROM operational_asset_finance_links link WHERE link.asset_id=r.id))::text image FROM operational_assets r LEFT JOIN finance_assets f ON f.id=r.finance_asset_id AND f.company_id=r.company_id WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)");
+        assert_eq!(PLAN_FILE_AUTHORITY_GUARD, "(SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_file_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.write')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_file_scope.department_id)) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) asset_file_scope)");
     }
 
     #[test]
