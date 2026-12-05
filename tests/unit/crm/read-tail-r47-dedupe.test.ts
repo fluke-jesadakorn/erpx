@@ -80,12 +80,14 @@ describe('crm read-tail r47 byte-identical MATERIALIZED and owned-source heads',
     const s = src('sales-package-obligations.ts');
     const r34 = src('read-tail-r34-sql.ts');
     const r37 = src('read-tail-r37-sql.ts');
-    for (const [name, text] of [['purchases', p], ['marketing', m], ['sales', s]] as const) {
-      expect(text).toContain('read-tail-r47-sql');
-      expect(text).toContain('crmMaterializedScopeSql(');
-      expect(text).not.toContain('AS MATERIALIZED(SELECT ');
-      void name;
-    }
+    expect(p).toContain('read-tail-r47-sql');
+    expect(p).toContain('crmMaterializedScopeSql(');
+    expect(p).not.toContain('AS MATERIALIZED(SELECT ');
+    // The Marketing and Sales package-obligation scans are native owner reads.
+    expect(m).toContain('CRM_RD_MARKETING_PACKAGE_OBLIGATIONS');
+    expect(s).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+    expect(m).not.toContain('crmMaterializedScopeSql(');
+    expect(s).not.toContain('crmMaterializedScopeSql(');
     for (const [name, text] of [['r34', r34], ['r37', r37]] as const) {
       expect(text).toContain("from './read-tail-r47-sql'");
       expect(text).toContain('crmOwnedListSql(');
@@ -93,8 +95,6 @@ describe('crm read-tail r47 byte-identical MATERIALIZED and owned-source heads',
       void name;
     }
     expect(p).toContain('export const crmClockCteSql=` ${crmMaterializedScopeSql(`${packageClockSql} now_ms`)}`;');
-    expect(m).toContain('candidates ${crmMaterializedScopeSql(`candidate.* FROM (${marketing.candidates})');
-    expect(s).toContain("leads ${crmMaterializedScopeSql('l.* FROM crm_leads l,scope WHERE l.company_id=scope.company_id')}");
     expect(r34).toContain('crmOwnedListSql(projection, source, alias, `id=? AND company_id=?${tail}`)');
     expect(r37).toContain('crmOwnedListSql(projection, source, alias, `company_id=?${tail}`)');
     expect((r34.match(/SELECT /g) ?? []).length).toBe(0);
@@ -107,9 +107,7 @@ describe('crm read-tail r47 byte-identical MATERIALIZED and owned-source heads',
     expect(src('read-tail-r46-sql.ts')).toContain('crmProjectionFromSql = (projection: string, from: string)');
     expect(src('read-tail-r46-sql.ts')).toContain('crmSelectBodySql(`${projection} FROM ${from}`)');
     expect(src('purchases.ts')).toContain('crmLeadActivityExists=crmSalesOpportunitySql(');
-    expect(src('sales-package-obligations.ts')).toContain(
-      'LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE MODE',
-    );
+    expect(src('sales-package-obligations.ts')).toContain('CRM_LOCK_SALES_PACKAGE_OBLIGATIONS');
     expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(src('purchases.ts')).toContain('@erpx/pms-server/public/crm-purchase-sources');
     expect(src('marketing-package-obligations.ts')).toContain('@erpx/marketing-server/public/package-obligations');
@@ -125,7 +123,7 @@ describe('crm read-tail r47 byte-identical MATERIALIZED and owned-source heads',
   });
 
   test('retirement:ts-statements folds the MATERIALIZED head (37 -> 36)', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(37);
   });
 });

@@ -92,6 +92,13 @@ describe('crm read-tail r45 byte-identical SELECT 1 probe reuse', () => {
   test('each source body is verbatim and its inline literal is retired', () => {
     for (const { file, prefix, body, rendered, old } of retired) {
       const text = src(file);
+      // The Sales package-obligation scan is a native owner read now; the
+      // remaining purchase probes stay byte-identical TS renderers.
+      if (file === 'sales-package-obligations.ts') {
+        expect(text).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+        expect(text).not.toContain('crmSelectOneSql(');
+        continue;
+      }
       expect(bodyAt(text, prefix)).toBe(body);
       expect(text).toContain(prefix + body + '`)');
       expect(text).not.toContain(old);
@@ -112,11 +119,11 @@ describe('crm read-tail r45 byte-identical SELECT 1 probe reuse', () => {
 
   test('keeps caller tails, the trailing || and every bind order verbatim', () => {
     const sales = src('sales-package-obligations.ts');
-    expect(sales).toContain("EXISTS(${crmCaseEventReceiptWitnessSql}'-lead' AND receipt.record_id=l.id AND receipt.operation='crm.lead.disqualify'");
-    expect(sales).toContain("EXISTS(${crmCaseEventReceiptWitnessSql}'-deal' AND receipt.record_id=l.id AND receipt.actor_id=event.actor_id");
-    expect(sales).toContain('EXISTS(${crmHotelReservationProbeSql} JOIN crm_guest_links guest ON guest.guest_id=reservation.guest_id');
-    expect(src('marketing-package-obligations.ts')).toContain('EXISTS(${crmHotelReservationProbeSql} JOIN crm_opportunities opportunity');
-    expect(sales).toContain('.bind(input.companyId).all<{kind:string;id:string;fact:unknown;pending:boolean}>()).results;');
+    expect(sales).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+    expect(sales).not.toContain('crmCaseEventReceiptWitnessSql');
+    expect(sales).not.toContain('crmHotelReservationProbeSql');
+    expect(src('marketing-package-obligations.ts')).toContain('CRM_RD_MARKETING_PACKAGE_OBLIGATIONS');
+    expect(sales).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(CRM_RD_SALES_PACKAGE_OBLIGATIONS,[input.companyId],database)');
     expect(src('purchases.ts')).toContain('(kind===\'lead\'?` AND (NOT EXISTS(${crmSelectOneSql(');
   });
 
@@ -125,13 +132,14 @@ describe('crm read-tail r45 byte-identical SELECT 1 probe reuse', () => {
     expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
   });
 
-  test('reuses the one renderer at every retired call site', () => {
+  test('reuses the one renderer at every retained call site', () => {
     expect((src('purchases.ts').match(/crmSelectOneSql\(/g) ?? []).length).toBe(6);
-    expect((src('sales-package-obligations.ts').match(/crmSelectOneSql\(/g) ?? []).length).toBe(4);
+    expect((src('sales-package-obligations.ts').match(/crmSelectOneSql\(/g) ?? []).length).toBe(0);
+    expect(src('sales-package-obligations.ts')).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
   });
 
   test('retirement:ts-statements drops from the r44 AFTER=61 to 57', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(61);
   });
 });

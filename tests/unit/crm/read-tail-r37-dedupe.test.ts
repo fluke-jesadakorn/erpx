@@ -74,9 +74,10 @@ describe('crm read-tail r37 byte-identical read heads', () => {
     expect(metrics).not.toContain('`SELECT ${label} label,');
 
     const sales = src('sales-projection.ts');
-    expect(sales.match(/crmSalesOpportunitySql\(/g)).toHaveLength(2);
+    expect(sales.match(/crmSalesOpportunitySql\(/g)).toHaveLength(1);
     expect(sales).toContain("crmSalesOpportunitySql('v.customer_id,COUNT(*) count','crm_opportunities v JOIN crm_leads l ON l.id=v.lead_id',");
-    expect(sales).toContain("crmSalesOpportunitySql('l.id,l.title,l.due_date,v.stage,v.close_date,v.expected_minor,v.currency','crm_leads l JOIN crm_opportunities v ON v.lead_id=l.id',");
+    expect(sales).toContain('CRM_RD_SALES_OPEN_OPPORTUNITIES');
+    expect(sales).not.toContain("crmSalesOpportunitySql('l.id,l.title,l.due_date,v.stage,v.close_date,v.expected_minor,v.currency'");
     expect(sales).not.toContain('`SELECT v.customer_id,COUNT(*) count FROM');
     expect(sales).not.toContain('`SELECT l.id,l.title,l.due_date,v.stage');
   });
@@ -87,11 +88,11 @@ describe('crm read-tail r37 byte-identical read heads', () => {
     expect(leads).toContain('nativeCrmReadAll<{id:string;name:string}>(CRM_RD_LEAD_RECIPIENT_OWNERS,[a.companyId,a.companyId,id],write)');
     expect(metrics).toContain('sourceDb.prepare(sql).bind(...values)');
     expect(sales).toContain('.bind(...lead.args,...purchase.args, ...ids)');
-    expect(sales).toContain('.bind(...lead.args,...purchase.args, id)');
+    expect(sales).toContain('nativeCrmReadAll<Row>(kind,[...lead.args,...purchase.args,id],write)');
   });
 
   test('leaves locks, command receipts, native kinds and r8-r36 helpers untouched', () => {
-    expect(src('purchases.ts')).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('purchases.ts')).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(src('leads.ts')).toContain(kind);
     for (const [file, token] of [
@@ -124,7 +125,7 @@ describe('crm read-tail r37 byte-identical read heads', () => {
   });
 
   test('retirement:ts-statements folds the option-projection head (31 -> 30)', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(31);
   });
 });

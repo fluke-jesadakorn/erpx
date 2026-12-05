@@ -4,6 +4,10 @@ import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 const workflow = vi.hoisted(() => ({ assertion: vi.fn(), assertionPlan: vi.fn() }));
 vi.mock('@erpx/workflow-server/public/command-assertions', () => ({ assertion: workflow.assertion, assertionPlan: workflow.assertionPlan }));
+vi.mock('@erpx/commercial-server/public/purchase-command-boundary', async importOriginal => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return { ...actual, commercePackageEnforcementMode: async () => 'enforced' };
+});
 import { purchasedCapabilityPredicate } from '@erpx/commercial-server/public/purchased-capability-sql';
 import { assignmentReadSql } from '@erpx/identity-access-server/public/record-source-authority';
 import { salesRecipientEligibility } from '@erpx/sales-server/public/sales-recipient';
@@ -18,6 +22,14 @@ import {
   CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION,
   CRM_RD_ANALYTICS_PROPERTY_OPTIONS,
   CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED,
+  CRM_RD_ANALYTICS_OWNER_OPTIONS,
+  CRM_RD_ANALYTICS_OWNER_OPTIONS_SCOPED,
+  CRM_RD_ANALYTICS_EVENTS,
+  CRM_RD_ANALYTICS_EVENTS_SCOPED,
+  CRM_RD_ANALYTICS_OVERDUE,
+  CRM_RD_ANALYTICS_OVERDUE_SCOPED,
+  CRM_RD_ANALYTICS_QUALIFICATION_EVENTS,
+  CRM_RD_ANALYTICS_QUALIFICATION_EVENTS_SCOPED,
   CRM_RD_ATTACHMENT_ACCOUNT_IMAGE,
   CRM_RD_ATTACHMENT_ACCOUNT_SOURCE,
   CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE,
@@ -88,13 +100,16 @@ import { crmOpportunityProbeSql } from '../../../modules/crm/server/src/adapters
 import { crmAccountAttachmentSourceSql, crmAccountImageReadSql, crmAccountPolicyReadSql, crmAccountVersionGuardSql } from '../../../modules/crm/server/src/adapters/read-tail-r29-sql';
 import { crmOwnedSourceRowSql } from '../../../modules/crm/server/src/adapters/read-tail-r34-sql';
 import { crmCreatorLeadScopeSql } from '../../../modules/crm/server/src/adapters/read-tail-r24-sql';
-import { crmLeadRowSourceSql } from '../../../modules/crm/server/src/adapters/read-tail-r40-sql';
+import { crmDistinctOwnerSql, crmLeadRowSourceSql } from '../../../modules/crm/server/src/adapters/read-tail-r40-sql';
 import { crmUnionAllSql } from '../../../modules/crm/server/src/adapters/read-tail-r44-sql';
 import { crmOpportunitySourceAnchorSql } from '../../../modules/crm/server/src/adapters/read-tail-r36-sql';
 import { crmScalarSubquerySql } from '../../../modules/crm/server/src/adapters/read-tail-r43-sql';
 import { crmSelectExprSql } from '../../../modules/crm/server/src/adapters/read-tail-r50-sql';
 import { crmHotelReservationSources } from '@erpx/pms-server/public/crm-purchase-sources';
 import { crmCommerceOrderSources } from '@erpx/commerce-server/public/crm-purchase-sources';
+import { crmCaseEventLeadReadSql } from '../../../modules/crm/server/src/adapters/read-tail-r26-sql';
+import { crmLeadProjectionScope } from '../../../modules/crm/server/src/adapters/record-purchases';
+import { audit } from '../../../scripts/testing/ts-sql-execution-audit';
 
 const owner = resolve(__dirname, '../../../modules/crm/server/src');
 const src = (name: string) => readFileSync(resolve(owner, 'adapters', name), 'utf8');
@@ -553,4 +568,92 @@ describe('native CRM access-guard read registry', () => {
     expect(purchases).not.toContain('crmAssignmentAllowedSql');
     expect(purchases).not.toContain('crmSourceExistsSql');
   });
+});
+
+/* ------------------------------------------------------------------------- *
+ * Analytics owner-scope read family (owner options, events, overdue, qualify)
+ * ------------------------------------------------------------------------- */
+
+const analyticsRust = src('native_read_analytics_sql.rs');
+const analyticsScopeMacro = analyticsRust.match(/macro_rules! crm_projection_scope \{\s*\(\) => \{\s*r#"([\s\S]*?)"#\s*\};\s*\}/)?.[1] ?? '';
+const analyticsLegacyLiteral = (suffix: string) =>
+  analyticsRust.match(new RegExp(`const SQL_ANALYTICS_${suffix}: &str = r#"([\\s\\S]*?)"#;`))?.[1] ?? '';
+const analyticsScopedLiteral = (suffix: string) => {
+  const match = analyticsRust.match(new RegExp(`const SQL_ANALYTICS_${suffix}_SCOPED: &str = concat!\\(\\s*r#"([\\s\\S]*?)"#,\\s*crm_projection_scope!\\(\\),\\s*r#"([\\s\\S]*?)"#,?\\s*\\);`));
+  return match ? match[1] + analyticsScopeMacro + match[2] : '';
+};
+const HR_PEOPLE = 'SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people';
+const ownerScopeSql = (where: string) =>
+  crmDistinctOwnerSql(`l.owner_id id,COALESCE(person.legal_name,l.owner_id) name FROM crm_leads l LEFT JOIN (${HR_PEOPLE}) person ON person.user_id=l.owner_id AND person.company_id=l.company_id AND person.merged_into_id IS NULL WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND ${where} ORDER BY name`);
+const eventScopeSql = (where: string) =>
+  crmCaseEventLeadReadSql('event.lead_id,event.opportunity_id,event.action,event.snapshot_json,event.created_at', 'event.created_at<=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?)', where, ' ORDER BY event.created_at,event.id');
+const overdueScopeSql = (where: string) =>
+  `SELECT activity.id,activity.lead_id FROM crm_lead_activities activity JOIN crm_leads l ON l.id=activity.lead_id AND l.company_id=activity.company_id WHERE activity.company_id=? AND activity.status='open' AND activity.due_date<? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR activity.owner_id=?) AND ${where}`;
+const qualificationScopeSql = (where: string) =>
+  crmCaseEventLeadReadSql('DISTINCT event.lead_id', "event.action='qualify' AND event.created_at<=?", where);
+
+const analyticsReads = [
+  ['OWNER_OPTIONS', CRM_RD_ANALYTICS_OWNER_OPTIONS, CRM_RD_ANALYTICS_OWNER_OPTIONS_SCOPED, 3, 6, ownerScopeSql],
+  ['EVENTS', CRM_RD_ANALYTICS_EVENTS, CRM_RD_ANALYTICS_EVENTS_SCOPED, 6, 9, eventScopeSql],
+  ['OVERDUE', CRM_RD_ANALYTICS_OVERDUE, CRM_RD_ANALYTICS_OVERDUE_SCOPED, 6, 9, overdueScopeSql],
+  ['QUALIFICATION_EVENTS', CRM_RD_ANALYTICS_QUALIFICATION_EVENTS, CRM_RD_ANALYTICS_QUALIFICATION_EVENTS_SCOPED, 2, 5, qualificationScopeSql],
+] as const;
+
+describe('native CRM analytics scope read registry', () => {
+  it('registers every analytics scope kind with its exact bind count', () => {
+    for (const [suffix, kind, scopedKind, binds, scopedBinds] of analyticsReads) {
+      expect(analyticsRust).toMatch(new RegExp(`pub const CRM_RD_ANALYTICS_${suffix}: &str\\s*=\\s*"${kind}";`));
+      expect(analyticsRust).toMatch(new RegExp(`pub const CRM_RD_ANALYTICS_${suffix}_SCOPED: &str\\s*=\\s*"${scopedKind}";`));
+      expect(analyticsRust).toMatch(new RegExp(`kind: CRM_RD_ANALYTICS_${suffix},\\s*sql: SQL_ANALYTICS_${suffix},\\s*bind_count: ${binds},`));
+      expect(analyticsRust).toMatch(new RegExp(`kind: CRM_RD_ANALYTICS_${suffix}_SCOPED,\\s*sql: SQL_ANALYTICS_${suffix}_SCOPED,\\s*bind_count: ${scopedBinds},`));
+      expect(analyticsLegacyLiteral(suffix).split('?').length - 1).toBe(binds);
+      expect(analyticsScopedLiteral(suffix).split('?').length - 1).toBe(scopedBinds);
+    }
+    expect(analyticsRust).toContain('pub const READS: &[NativeReadStatement]');
+  });
+
+  it('keeps both closed scope variants byte-identical to the retired renderers', async () => {
+    const actor = {
+      companyId: 'company', branchId: 'branch', departmentId: 'department', assignmentId: 'assignment',
+      userId: 'user', role: 'owner', permissions: ['commerce.read'], modules: ['crm'],
+    } as never;
+    const crm = await crmLeadProjectionScope({} as never, actor, 'l');
+    expect(crm.args).toEqual(['assignment', 'user', 'owner']);
+    expect(analyticsScopeMacro).toBe(crm.where);
+    for (const [suffix, , , , , render] of analyticsReads) {
+      expect(analyticsLegacyLiteral(suffix), suffix).toBe(render('TRUE'));
+      expect(analyticsScopedLiteral(suffix), suffix).toBe(render(crm.where));
+    }
+  });
+
+  it('routes the retired analytics reads through the closed variants', () => {
+    const analytics = src('analytics.ts');
+    expect(analytics).toContain('crm.args.length===0?CRM_RD_ANALYTICS_OWNER_OPTIONS:CRM_RD_ANALYTICS_OWNER_OPTIONS_SCOPED');
+    expect(analytics).toContain('crm.args.length===0?CRM_RD_ANALYTICS_EVENTS:CRM_RD_ANALYTICS_EVENTS_SCOPED');
+    expect(analytics).toContain('crm.args.length===0?CRM_RD_ANALYTICS_OVERDUE:CRM_RD_ANALYTICS_OVERDUE_SCOPED');
+    expect(analytics).toContain('crm.args.length===0?CRM_RD_ANALYTICS_QUALIFICATION_EVENTS:CRM_RD_ANALYTICS_QUALIFICATION_EVENTS_SCOPED');
+    expect(analytics).not.toContain('crmDistinctOwnerSql');
+    expect(analytics).not.toContain('crmCaseEventLeadReadSql');
+    expect(analytics).not.toContain('peopleProjectionSources');
+  });
+
+  it('leaves only the closed dynamic cross-owner residuals', () => {
+    const findings = audit().filter(finding => finding.path.startsWith('modules/crm/'));
+    expect(findings).toHaveLength(11);
+    const counts = Object.fromEntries([...new Set(findings.map(finding => finding.path))].sort().map(path => [
+      path.replace('modules/crm/server/src/adapters/', ''),
+      findings.filter(finding => finding.path === path).length,
+    ]));
+    expect(counts).toEqual({
+      'analytics.ts': 6,
+      'attachment-read.ts': 1,
+      'attachments-service-facts.ts': 1,
+      'executive-metric-projections.ts': 1,
+      'record-purchases.ts': 1,
+      'sales-projection.ts': 1,
+    });
+    for (const finding of findings) {
+      expect(finding.snippet).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
+    }
+  }, 180_000);
 });

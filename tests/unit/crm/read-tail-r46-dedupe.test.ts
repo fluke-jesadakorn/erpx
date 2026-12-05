@@ -131,10 +131,9 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
   test('leaves crmSelectOneSql/crmUnionAllSql, locks, receipts and cross-owner exports untouched', () => {
     expect(src('read-tail-r42-sql.ts')).toContain('export const crmSelectOneSql = (body: string) => `SELECT 1 FROM ${body}`');
     expect(src('read-tail-r44-sql.ts')).toContain('export const crmUnionAllSql = (body: string) => `UNION ALL ${crmSelectBodySql(body)}`');
-    expect(src('sales-package-obligations.ts')).toContain('crm_lead_activity_events event JOIN command_receipts receipt');
-    expect(src('purchases.ts')).toContain(
-      'LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE',
-    );
+    expect(src('sales-package-obligations.ts')).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+    expect(src('sales-package-obligations.ts')).not.toContain('crm_lead_activity_events event JOIN command_receipts receipt');
+    expect(src('purchases.ts')).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(src('purchases.ts')).toContain('@erpx/pms-server/public/crm-purchase-sources');
   });
@@ -149,16 +148,16 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
     expect(crmProjectionFromSql(projection, from)).toBe(`SELECT ${projection} FROM ${from}`);
   });
 
-  test('the lead records reader routes its former inline head through the one renderer', () => {
+  test('the lead records reader is a native owner read', () => {
     const leads = src('leads.ts');
-    expect(leads).toContain("import { crmSelectBodySql } from './read-tail-r46-sql';");
-    expect(leads).toContain('db.prepare(crmSelectBodySql(`l.*,v.id opportunity_id,');
-    expect(leads).not.toContain('db.prepare(`SELECT l.*,v.id opportunity_id,');
+    expect(leads).toContain('CRM_RD_LEAD_RECORDS');
+    expect(leads).not.toContain('db.prepare(');
+    expect(leads).not.toContain('crmSelectBodySql(');
     expect((leads.match(/SELECT /g) ?? []).length).toBe(0);
   });
 
   test('retirement:ts-statements folds the projection/FROM head (40 -> 39)', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(40);
   });
 });

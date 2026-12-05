@@ -104,7 +104,7 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
 
   test('leaves locks, command receipts, native kinds and r8-r40 helpers untouched', () => {
     const p = src('purchases.ts'), l = src('leads.ts');
-    expect(p).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(p).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(p).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(l).toContain(kind);
     for (const [file, token] of [
@@ -128,7 +128,7 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
   });
 
   test('retirement:ts-statements drops from the r40 AFTER=95 to 91', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(95);
   });
 });

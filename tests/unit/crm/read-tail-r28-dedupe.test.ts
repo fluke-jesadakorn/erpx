@@ -66,13 +66,16 @@ describe('crm read-tail r28 byte-identical read families', () => {
 
   test('leaves locks, command receipts, r8-r27 helpers and native kinds untouched', () => {
     const leads = src('leads.ts'), purchases = src('purchases.ts'), analytics = src('analytics.ts');
-    for (const token of ['CRM_RD_LEAD_GUEST_RESERVATIONS', 'CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'leadOwnerNameSql', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
+    for (const token of ['CRM_RD_LEAD_GUEST_RESERVATIONS', 'CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
       expect(leads).toContain(token);
     }
-    expect(analytics.match(/crmCaseEventLeadReadSql\(/g)).toHaveLength(2);
+    expect(leads).not.toContain('leadOwnerNameSql');
+    expect(analytics.match(/crmCaseEventLeadReadSql\(/g) ?? []).toHaveLength(0);
+    expect(analytics).toContain('CRM_RD_ANALYTICS_EVENTS');
+    expect(analytics).toContain('CRM_RD_ANALYTICS_QUALIFICATION_EVENTS');
     expect(purchases).toContain('read-tail-r24-sql');
     expect(purchases).toContain('read-tail-r25-sql');
-    expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(purchases).toContain('crmCaseEventReceiptWitnessSql');
     expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
@@ -85,7 +88,7 @@ describe('crm read-tail r28 byte-identical read families', () => {
   });
 
   test('retirement:ts-statements stays strictly below the r28 BEFORE=132 baseline', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(132);
   });
 });

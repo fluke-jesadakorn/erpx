@@ -71,9 +71,7 @@ describe('crm read-tail r48 byte-identical company-scope read head', () => {
     expect(src('attachment-read.ts')).toContain('`SELECT 1 FROM${actorScopeSql}workforce_actor_scope WHERE ${current.where}`');
     expect(src('attachment-purchases.ts')).toContain('CRM_GUARD_ATTACHMENT_FILE_AUTHORITY');
     expect(src('attachment-purchases.ts')).not.toContain('crmScalarSubquerySql(assignmentReadSql("crm_file_scope"');
-    expect(src('sales-package-obligations.ts')).toContain(
-      'LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE MODE',
-    );
+    expect(src('sales-package-obligations.ts')).toContain('CRM_LOCK_SALES_PACKAGE_OBLIGATIONS');
     expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(src('purchases.ts')).toContain('@erpx/finance-server/public/crm-purchase-sources');
     expect(src('marketing-package-obligations.ts')).toContain('@erpx/marketing-server/public/package-obligations');
@@ -89,7 +87,7 @@ describe('crm read-tail r48 byte-identical company-scope read head', () => {
   });
 
   test('retirement:ts-statements folds the company-scope head (34 -> 33)', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(34);
   });
 });

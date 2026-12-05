@@ -58,7 +58,7 @@ describe('crm read-tail r32 byte-identical commerce-order read-head family', () 
     const purchases = src('purchases.ts'), analytics = src('analytics.ts'), ledger = src('leads.ts');
     expect(purchases).toContain('scopeReadKind(currentScopeReads,permission)');
     expect(purchases).toContain('scopeReadKind(referenceReads,permission)');
-    expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
     expect(purchases).toContain('export const crmAssignmentModuleExists=');
@@ -77,7 +77,7 @@ describe('crm read-tail r32 byte-identical commerce-order read-head family', () 
   });
 
   test('retirement:ts-statements stays strictly below the recorded BEFORE=122', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(122);
   });
 });

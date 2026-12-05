@@ -112,7 +112,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
 
   test('leaves locks, receipt reads, native kinds, the stay aggregate and r8-r42 helpers untouched (r45 routes the three purchase probes)', () => {
     const p = src('purchases.ts');
-    expect(p).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(p).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(p).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(p).toContain('EXISTS(${crmSelectOneSql(`crm_guest_links guest_link WHERE guest_link.contact_id=');
     expect(p).toContain('export const crmHotelReservationProbeSql=crmSelectOneSql(`(${crmHotelReservationSources}) reservation`);');
@@ -153,7 +153,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   });
 
   test('retirement:ts-statements folds the scalar-subquery head (33 -> 32)', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(33);
   });
 });

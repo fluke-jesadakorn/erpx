@@ -108,12 +108,15 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
       ['purchases.ts', 6],
       ['record-purchases.ts', 2],
       ['analytics.ts', 2],
-      ['marketing-package-obligations.ts', 2],
-      ['sales-package-obligations.ts', 4],
     ] as const) {
       const text = src(file);
       expect(text).toContain("read-tail-r42-sql");
       expect((text.match(/crmSelectOneSql\(/g) ?? []).length).toBe(count);
+    }
+    // The Marketing and Sales package-obligation scans are native owner reads.
+    for (const file of ['marketing-package-obligations.ts', 'sales-package-obligations.ts']) {
+      expect(src(file)).not.toContain('crmSelectOneSql(');
+      expect(src(file)).toMatch(/CRM_RD_(?:MARKETING|SALES)_PACKAGE_OBLIGATIONS/);
     }
     /** Only the fourteen retired literals are gone; excluded families remain. */
     const retiredSites: Array<[string, string[]]> = [
@@ -164,18 +167,19 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
     expect(a).toContain('.bind(...sales.args,...hotel.args,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,f.branchId??null,f.branchId??null,f.ownerId??null,f.ownerId??null,f.propertyId??null,f.propertyId??null,f.campaignId??null,...touch.args,f.campaignId??null,...crm.args)');
     expect(s).toContain('[targetId, companyId, version, actor.userId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId]');
     expect(s).toContain('[targetId, companyId, version, actor.branchId, actor.userId, actor.branchId, actor.departmentId, actor.departmentId]');
-    expect(m).toContain('.bind(input.companyId).all<{kind:string;id:string;fact:unknown;pending:boolean}>()).results;');
-    expect(sales).toContain('.bind(input.companyId).all<{kind:string;id:string;fact:unknown;pending:boolean}>()).results;');
+    expect(m).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(CRM_RD_MARKETING_PACKAGE_OBLIGATIONS,[input.companyId],database)');
+    expect(sales).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(CRM_RD_SALES_PACKAGE_OBLIGATIONS,[input.companyId],database)');
   });
 
   test('leaves locks, receipt reads, native kinds, no-space probe and r8-r41 helpers untouched (r45 routes the four probes)', () => {
     const p = src('purchases.ts'), r = src('attachment-read.ts');
-    expect(p).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(p).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(p).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(p).toContain('EXISTS(${crmSelectOneSql(`crm_guest_links guest_link WHERE guest_link.contact_id=');
     expect(p).toContain('export const crmHotelReservationProbeSql=crmSelectOneSql(`(${crmHotelReservationSources}) reservation`);');
     expect(p).toContain('export const crmCaseEventReceiptWitnessSql=crmSelectOneSql(`crm_case_events event JOIN command_receipts receipt ON');
-    expect(src('sales-package-obligations.ts')).toContain('NOT EXISTS(${crmSelectOneSql(`crm_lead_activity_events event JOIN command_receipts receipt ON');
+    expect(src('sales-package-obligations.ts')).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+    expect(src('sales-package-obligations.ts')).not.toContain('crmSelectOneSql(');
     expect(r).toContain('`SELECT 1 FROM${actorScopeSql}workforce_actor_scope WHERE ${current.where}`');
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
@@ -198,7 +202,7 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
   });
 
   test('retirement:ts-statements drops from the r42 AFTER=61 to 57 (r45)', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(61);
   });
 });

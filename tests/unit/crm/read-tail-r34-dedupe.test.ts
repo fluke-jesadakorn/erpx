@@ -75,12 +75,13 @@ describe('crm read-tail r34 byte-identical owned-source row-head family', () => 
 
   test('leaves locks, command receipts, native kinds and r8-r33 helpers untouched', () => {
     const purchases = src('purchases.ts'), analytics = src('analytics.ts'), rp = src('record-purchases.ts');
-    expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('crmCaseEventReceiptWitnessSql');
     expect(rp).toContain('crmWorkLeadOwnerProbeSql');
     expect(rp).toContain('crmAssignmentScopeExistsSql');
-    expect(analytics).toContain('crmCaseEventLeadReadSql');
+    expect(analytics).toContain('CRM_RD_ANALYTICS_EVENTS');
+    expect(analytics).toContain('CRM_RD_ANALYTICS_QUALIFICATION_EVENTS');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(src('leads.ts')).toContain(kind);
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
@@ -97,7 +98,7 @@ describe('crm read-tail r34 byte-identical owned-source row-head family', () => 
   });
 
   test('retirement:ts-statements stays strictly below the recorded BEFORE=119', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(114);
   });
 });

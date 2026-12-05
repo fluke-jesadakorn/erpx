@@ -97,7 +97,7 @@ describe('crm read-tail r38 byte-identical head composition', () => {
 
   test('leaves locks, command receipts, native kinds and r8-r37 helpers untouched', () => {
     const p = src('purchases.ts');
-    expect(p).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(p).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(p).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
@@ -118,7 +118,7 @@ describe('crm read-tail r38 byte-identical head composition', () => {
   });
 
   test('retirement:ts-statements stays strictly below the r37 AFTER=110 baseline', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(110);
   });
 });

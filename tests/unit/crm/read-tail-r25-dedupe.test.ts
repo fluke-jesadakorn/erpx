@@ -54,7 +54,7 @@ describe('crm read-tail r25 purchase row projection family', () => {
       'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql', 'crmBranchOptionsSql',
       'CRM_RD_MARKETING_CANDIDATE_EXISTS', 'CRM_RD_MARKETING_CANDIDATE', 'crmLeadActivityExists',
     ]) expect(purchases).toContain(token);
-    expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
     const policy = src('attachments-policy-facts.ts');
     expect(policy).toContain('CRM_RD_ATTACHMENT_ACCOUNT_POLICY');
     expect(policy).not.toMatch(/EXISTS\(\s*SELECT 1 FROM crm_leads lead/);
@@ -75,7 +75,7 @@ describe('crm read-tail r25 purchase row projection family', () => {
   });
 
   test('retirement:ts-statements folds the purchase-row prefix (29 -> 28)', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThanOrEqual(99);
     expect(totalSelects()).toBeLessThan(141);
   });

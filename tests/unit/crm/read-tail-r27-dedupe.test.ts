@@ -69,10 +69,13 @@ describe('crm read-tail r27 byte-identical read families', () => {
     const leads = src('leads.ts'), analytics = src('analytics.ts'), policy = src('attachments-policy-facts.ts');
     const service = src('attachments-service-facts.ts'), purchases = src('purchases.ts');
     expect(leads).toContain('CRM_RD_LEAD_GUEST_RESERVATIONS');
-    expect(analytics.match(/crmCaseEventLeadReadSql\(/g)).toHaveLength(2);
-    for (const token of ['CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'leadOwnerNameSql', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
+    expect(analytics.match(/crmCaseEventLeadReadSql\(/g) ?? []).toHaveLength(0);
+    expect(analytics).toContain('CRM_RD_ANALYTICS_EVENTS');
+    expect(analytics).toContain('CRM_RD_ANALYTICS_QUALIFICATION_EVENTS');
+    for (const token of ['CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
       expect(leads).toContain(token);
     }
+    expect(leads).not.toContain('leadOwnerNameSql');
     expect(purchases).toContain('crmCreatorLeadScopeSql');
     expect(policy).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY');
     expect(service).toContain('nativeCrmGuard(');
@@ -87,7 +90,7 @@ describe('crm read-tail r27 byte-identical read families', () => {
     expect(service).toContain('CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION');
     expect(service).toContain('UPDATE ${descriptor.table} SET version=version+1');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(leads).toContain(kind);
-    expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
   });
 
   test('retirement:ts-statements stays strictly below the r26 BEFORE=134 baseline', () => {

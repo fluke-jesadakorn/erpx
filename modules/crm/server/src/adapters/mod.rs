@@ -22,6 +22,7 @@ pub mod native_command_sql;
 pub mod native_guard_sql;
 pub mod native_lock_sql;
 pub mod native_read_access_sql;
+pub mod native_read_analytics_sql;
 pub mod native_read_identity_sql;
 pub mod native_read_lead_sql;
 pub mod native_read_records_sql;

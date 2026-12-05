@@ -117,12 +117,12 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const i = src('identities.ts');
-    expect(i.match(/crmScopedDescListSql\(/g)).toHaveLength(2);
-    expect(i).toContain('import {crmScopedDescListSql} from "./read-tail-r40-sql";');
-    expect(i).toContain('crmNativeReadFilter(\'account\',\'a\')');
-    expect(i).toContain('crmNativeReadFilter(\'guest-link\',\'g\')');
-    expect(i).toContain("accountOrContactLeadScopeSql('account_id','a.id','a.company_id')");
-    expect(i).toContain('${contactScopeSql}`,\'g.created_at DESC LIMIT 200\')');
+    // The identity account and guest-link lists are native owner reads now.
+    expect(i.match(/crmScopedDescListSql\(/g) ?? []).toHaveLength(0);
+    expect(i).not.toContain('crmNativeReadFilter(');
+    expect(i).not.toContain('accountOrContactLeadScopeSql(');
+    expect(i).toContain('CRM_RD_IDENTITY_ACCOUNTS');
+    expect(i).toContain('CRM_RD_IDENTITY_GUEST_LINKS');
     expect(i).not.toContain('`SELECT a.id,a.kind');
     expect(i).not.toContain('`SELECT g.id,g.contact_id');
 
@@ -136,8 +136,9 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
     expect(l).not.toContain('`SELECT g.id,g.data_json');
 
     const a = src('analytics.ts');
-    expect(a.match(/crmDistinctOwnerSql\(/g)).toHaveLength(1);
-    expect(a).toContain("import {crmDistinctOwnerSql,crmScopedDescListSql} from './read-tail-r40-sql';");
+    expect(a.match(/crmDistinctOwnerSql\(/g) ?? []).toHaveLength(0);
+    expect(a).toContain("import {crmScopedDescListSql} from './read-tail-r40-sql';");
+    expect(a).toContain('CRM_RD_ANALYTICS_OWNER_OPTIONS');
     expect(a).not.toContain('`SELECT DISTINCT l.owner_id');
 
     const m = src('metric-purchases.ts');
@@ -155,16 +156,16 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
 
   test('keeps every caller bind order unchanged', () => {
     const i = src('identities.ts'), l = src('leads.ts'), a = src('analytics.ts');
-    expect(i).toContain("'a.updated_at DESC LIMIT 200')).bind(a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId)");
-    expect(i).toContain("'g.created_at DESC LIMIT 200'))\n  .bind(a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId)");
+    expect(i).toContain('filtered?CRM_RD_IDENTITY_ACCOUNTS_FILTERED:CRM_RD_IDENTITY_ACCOUNTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
+    expect(i).toContain('filtered?CRM_RD_IDENTITY_GUEST_LINKS_FILTERED:CRM_RD_IDENTITY_GUEST_LINKS,[a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
     expect(l).toContain('nativeCrmReadAll<{id:string;name:string}>(CRM_RD_LEAD_RECIPIENT_OWNERS,[a.companyId,a.companyId,id],write)');
     expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_GUEST_CANDIDATES,[a.companyId,a.branchId,a.branchId],write)');
     expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_SOURCE_FOLLOWUPS,[a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId],write)');
-    expect(a).toContain("ORDER BY name`)).bind(a.companyId,a.branchId,a.branchId,...crm.args)");
+    expect(a).toContain('CRM_RD_ANALYTICS_OWNER_OPTIONS_SCOPED,[a.companyId,a.branchId,a.branchId,...crm.args],write)');
   });
 
   test('leaves locks, command receipts, native kinds and r8-r39 helpers untouched', () => {
-    expect(src('purchases.ts')).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('purchases.ts')).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(src('leads.ts')).toContain(kind);
     for (const [file, token] of [
@@ -187,7 +188,7 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
   });
 
   test('retirement:ts-statements drops from the r39 AFTER=99 to 91 after r41 reuse', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(95);
   });
 });

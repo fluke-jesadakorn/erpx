@@ -47,11 +47,14 @@ describe('crm read-tail r35 byte-identical read heads', () => {
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const identities = src('identities.ts');
-    // The single-contact read moved to the native owner; only the contacts
-    // list still composes the TS renderer.
-    expect(identities.match(/crmContactAccountReadSql\(/g)).toHaveLength(1);
-    expect(identities).toContain("crmContactAccountReadSql('c.id,c.account_id,c.name,c.detail,c.version','a',");
+    // The account, contact and guest-link identity reads are native owner
+    // reads; the TS renderer remains the byte-parity authority only.
+    expect(identities.match(/crmContactAccountReadSql\(/g) ?? []).toHaveLength(0);
+    expect(identities).not.toContain("crmContactAccountReadSql('c.id,c.account_id,c.name,c.detail,c.version','a',");
     expect(identities).not.toContain("crmContactAccountReadSql('c.id,c.name,c.account_id','acc',");
+    expect(identities).toContain('CRM_RD_IDENTITY_ACCOUNTS');
+    expect(identities).toContain('CRM_RD_IDENTITY_CONTACTS');
+    expect(identities).toContain('CRM_RD_IDENTITY_GUEST_LINKS');
     expect(identities).not.toContain('SELECT c.id,c.account_id,c.name,c.detail,c.version FROM crm_contacts');
     expect(identities).not.toContain('SELECT c.id,c.name,c.account_id FROM crm_contacts');
     const native = src('guest_history_postgres.rs');
@@ -66,7 +69,9 @@ describe('crm read-tail r35 byte-identical read heads', () => {
 
   test('keeps bind order unchanged at every retained site', () => {
     const identities = src('identities.ts'), metric = src('metric-purchases.ts'), purchases = src('purchases.ts');
-    expect(identities).toContain('.bind(a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId).all<Row>()');
+    expect(identities).toContain('filtered?CRM_RD_IDENTITY_ACCOUNTS_FILTERED:CRM_RD_IDENTITY_ACCOUNTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
+    expect(identities).toContain('filtered?CRM_RD_IDENTITY_CONTACTS_FILTERED:CRM_RD_IDENTITY_CONTACTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
+    expect(identities).toContain('filtered?CRM_RD_IDENTITY_GUEST_LINKS_FILTERED:CRM_RD_IDENTITY_GUEST_LINKS,[a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
     expect(identities).not.toContain('.bind(contactId,a.companyId');
     expect(metric).toContain('[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId],database)');
     expect(metric).toContain("${crmAssignmentModuleExists}'crm'::text)))");
@@ -76,7 +81,7 @@ describe('crm read-tail r35 byte-identical read heads', () => {
 
   test('leaves locks, command receipts, native kinds and r8-r34 helpers untouched', () => {
     const purchases = src('purchases.ts'), analytics = src('analytics-purchases.ts');
-    expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(analytics).toContain('CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(src('leads.ts')).toContain(kind);
@@ -107,7 +112,7 @@ describe('crm read-tail r35 byte-identical read heads', () => {
   });
 
   test('retirement:ts-statements folds the assignment EXISTS head (39 -> 38)', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThan(39);
   });
 });

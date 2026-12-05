@@ -61,7 +61,9 @@ describe('crm read-tail r26 byte-identical read families', () => {
     // the Rust STAYS_SQL keeps the retired projection verbatim.
     expect(src('identities.ts')).not.toContain('crmGuestLinkReservationSourceSql(');
     expect(src('guest_history_postgres.rs')).toContain('SELECT g.guest_id,r.id reservation_id');
-    expect(src('analytics.ts').match(/crmCaseEventLeadReadSql\(/g)).toHaveLength(2);
+    expect(src('analytics.ts').match(/crmCaseEventLeadReadSql\(/g) ?? []).toHaveLength(0);
+    expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_EVENTS');
+    expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_QUALIFICATION_EVENTS');
     expect(src('leads.ts')).not.toContain('SELECT r.id,r.data_json::jsonb->>\'number\'');
     expect(src('analytics.ts')).not.toContain('SELECT DISTINCT event.lead_id FROM crm_case_events');
   });
@@ -69,9 +71,9 @@ describe('crm read-tail r26 byte-identical read families', () => {
   test('leaves r8-r25 helpers, locks and native kinds untouched', () => {
     const leads = src('leads.ts'), identities = src('identities.ts'), analytics = src('analytics.ts');
     expect(identities).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
-    for (const token of ['crmCreatorLeadScopeSql', 'leadOwnerNameSql', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
-      expect(leads + identities).toContain(token);
-    }
+    expect(leads).toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
+    expect(leads).not.toContain('leadOwnerNameSql');
+    expect(src('purchases.ts')).toContain('crmCreatorLeadScopeSql');
     for (const token of ['crmLeadProjectionScope', 'crmClockCteSql', 'crmAssignmentScopeExistsSql']) {
       expect(analytics).toContain(token);
     }
@@ -81,8 +83,9 @@ describe('crm read-tail r26 byte-identical read families', () => {
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(leads).toContain(kind);
     for (const kind of ['crm_stmt_9', 'crm_stmt_11', 'crm_stmt_12', 'crm_stmt_15']) expect(identities).toContain(kind);
     for (const file of ['purchases.ts', 'marketing-package-obligations.ts', 'sales-package-obligations.ts']) {
-      expect(src(file)).toContain('LOCK TABLE');
+      expect(src(file)).toMatch(/CRM_LOCK_[A-Z_]+/);
     }
+    expect(src('native_lock_sql.rs')).toContain('LOCK TABLE');
   });
 
   test('both source heads fold into the owner select-body plan', () => {
@@ -94,7 +97,7 @@ describe('crm read-tail r26 byte-identical read families', () => {
   });
 
   test('retirement:ts-statements folds both r26 heads (25 -> 23)', () => {
-    expect(totalSelects()).toBe(22);
+    expect(totalSelects()).toBe(16);
     expect(totalSelects()).toBeLessThanOrEqual(132);
     expect(totalSelects()).toBeLessThan(136);
   });
