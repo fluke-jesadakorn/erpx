@@ -76,6 +76,139 @@ const READ_ATTACHMENT_ELECTION_SOURCE: NativeBenefitReadStatement = NativeBenefi
     bind_count: 2,
 };
 
+/// Native successors of the attachment purchase policy re-check. The caller
+/// binds the source identity, the optional manager role/company pair, the
+/// optional employee self identity, then the optional branch/department scope.
+/// Each kind keeps the byte-identical rendering of the retired TypeScript
+/// policy expression for one target, permission and self-state combination.
+pub const RD_ATTACHMENT_POLICY_PLAN_READ_SELF: &str = "benefits_rd_attachment_policy_plan_read_self";
+const SQL_ATTACHMENT_POLICY_PLAN_READ_SELF: &str = r#"SELECT 1 FROM (SELECT r.company_id,NULL::text branch_id,NULL::text department_id,r.status,NULL::text person_user_id,(to_jsonb(r)-'version'-'updated_at')::text image FROM benefit_plans r WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (FALSE OR (benefit_file_source.status IN ('published','retired') AND EXISTS(SELECT 1 FROM (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=benefit_file_source.company_id AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active'))) AND TRUE"#;
+const READ_ATTACHMENT_POLICY_PLAN_READ_SELF: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_PLAN_READ_SELF,
+    sql: SQL_ATTACHMENT_POLICY_PLAN_READ_SELF,
+    bind_count: 3,
+};
+
+pub const RD_ATTACHMENT_POLICY_PLAN_READ_MANAGER: &str = "benefits_rd_attachment_policy_plan_read_manager";
+const SQL_ATTACHMENT_POLICY_PLAN_READ_MANAGER: &str = r#"SELECT 1 FROM (SELECT r.company_id,NULL::text branch_id,NULL::text department_id,r.status,NULL::text person_user_id,(to_jsonb(r)-'version'-'updated_at')::text image FROM benefit_plans r WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (iam_role_allows(?,?,'benefits.documents.read') OR (benefit_file_source.status IN ('published','retired') AND EXISTS(SELECT 1 FROM (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=benefit_file_source.company_id AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active'))) AND TRUE"#;
+const READ_ATTACHMENT_POLICY_PLAN_READ_MANAGER: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_PLAN_READ_MANAGER,
+    sql: SQL_ATTACHMENT_POLICY_PLAN_READ_MANAGER,
+    bind_count: 5,
+};
+
+pub const RD_ATTACHMENT_POLICY_PLAN_MANAGE_SELF: &str = "benefits_rd_attachment_policy_plan_manage_self";
+const SQL_ATTACHMENT_POLICY_PLAN_MANAGE_SELF: &str = r#"SELECT 1 FROM (SELECT r.company_id,NULL::text branch_id,NULL::text department_id,r.status,NULL::text person_user_id,(to_jsonb(r)-'version'-'updated_at')::text image FROM benefit_plans r WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (FALSE OR FALSE) AND TRUE"#;
+const READ_ATTACHMENT_POLICY_PLAN_MANAGE_SELF: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_PLAN_MANAGE_SELF,
+    sql: SQL_ATTACHMENT_POLICY_PLAN_MANAGE_SELF,
+    bind_count: 2,
+};
+
+pub const RD_ATTACHMENT_POLICY_PLAN_MANAGE_MANAGER: &str = "benefits_rd_attachment_policy_plan_manage_manager";
+const SQL_ATTACHMENT_POLICY_PLAN_MANAGE_MANAGER: &str = r#"SELECT 1 FROM (SELECT r.company_id,NULL::text branch_id,NULL::text department_id,r.status,NULL::text person_user_id,(to_jsonb(r)-'version'-'updated_at')::text image FROM benefit_plans r WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (iam_role_allows(?,?,'benefits.documents.manage') OR FALSE) AND TRUE"#;
+const READ_ATTACHMENT_POLICY_PLAN_MANAGE_MANAGER: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_PLAN_MANAGE_MANAGER,
+    sql: SQL_ATTACHMENT_POLICY_PLAN_MANAGE_MANAGER,
+    bind_count: 4,
+};
+
+pub const RD_ATTACHMENT_POLICY_DEPENDENT_READ_SELF: &str = "benefits_rd_attachment_policy_dependent_read_self";
+const SQL_ATTACHMENT_POLICY_DEPENDENT_READ_SELF: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_dependents r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id LEFT JOIN LATERAL(SELECT x.* FROM (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status='active' THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) e ON TRUE WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND TRUE)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_DEPENDENT_READ_SELF: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_DEPENDENT_READ_SELF,
+    sql: SQL_ATTACHMENT_POLICY_DEPENDENT_READ_SELF,
+    bind_count: 7,
+};
+
+pub const RD_ATTACHMENT_POLICY_DEPENDENT_READ_MANAGER: &str = "benefits_rd_attachment_policy_dependent_read_manager";
+const SQL_ATTACHMENT_POLICY_DEPENDENT_READ_MANAGER: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_dependents r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id LEFT JOIN LATERAL(SELECT x.* FROM (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status='active' THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) e ON TRUE WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (iam_role_allows(?,?,'benefits.documents.read') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND TRUE)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_DEPENDENT_READ_MANAGER: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_DEPENDENT_READ_MANAGER,
+    sql: SQL_ATTACHMENT_POLICY_DEPENDENT_READ_MANAGER,
+    bind_count: 9,
+};
+
+pub const RD_ATTACHMENT_POLICY_DEPENDENT_MANAGE_SELF: &str = "benefits_rd_attachment_policy_dependent_manage_self";
+const SQL_ATTACHMENT_POLICY_DEPENDENT_MANAGE_SELF: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_dependents r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id LEFT JOIN LATERAL(SELECT x.* FROM (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status='active' THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) e ON TRUE WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status='pending')) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_DEPENDENT_MANAGE_SELF: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_DEPENDENT_MANAGE_SELF,
+    sql: SQL_ATTACHMENT_POLICY_DEPENDENT_MANAGE_SELF,
+    bind_count: 7,
+};
+
+pub const RD_ATTACHMENT_POLICY_DEPENDENT_MANAGE_MANAGER: &str = "benefits_rd_attachment_policy_dependent_manage_manager";
+const SQL_ATTACHMENT_POLICY_DEPENDENT_MANAGE_MANAGER: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_dependents r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id LEFT JOIN LATERAL(SELECT x.* FROM (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status='active' THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) e ON TRUE WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (iam_role_allows(?,?,'benefits.documents.manage') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status='pending')) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_DEPENDENT_MANAGE_MANAGER: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_DEPENDENT_MANAGE_MANAGER,
+    sql: SQL_ATTACHMENT_POLICY_DEPENDENT_MANAGE_MANAGER,
+    bind_count: 9,
+};
+
+pub const RD_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_SELF: &str = "benefits_rd_attachment_policy_election_read_document_self";
+const SQL_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_SELF: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_elections r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) e ON e.id=r.engagement_id AND e.company_id=r.company_id WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND TRUE)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_SELF: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_SELF,
+    sql: SQL_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_SELF,
+    bind_count: 7,
+};
+
+pub const RD_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_MANAGER: &str = "benefits_rd_attachment_policy_election_read_document_manager";
+const SQL_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_MANAGER: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_elections r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) e ON e.id=r.engagement_id AND e.company_id=r.company_id WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (iam_role_allows(?,?,'benefits.documents.read') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND TRUE)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_MANAGER: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_MANAGER,
+    sql: SQL_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_MANAGER,
+    bind_count: 9,
+};
+
+pub const RD_ATTACHMENT_POLICY_ELECTION_READ_OTHER_SELF: &str = "benefits_rd_attachment_policy_election_read_other_self";
+const SQL_ATTACHMENT_POLICY_ELECTION_READ_OTHER_SELF: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_elections r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) e ON e.id=r.engagement_id AND e.company_id=r.company_id WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('acknowledged','released'))) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_ELECTION_READ_OTHER_SELF: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_ELECTION_READ_OTHER_SELF,
+    sql: SQL_ATTACHMENT_POLICY_ELECTION_READ_OTHER_SELF,
+    bind_count: 7,
+};
+
+pub const RD_ATTACHMENT_POLICY_ELECTION_READ_OTHER_MANAGER: &str = "benefits_rd_attachment_policy_election_read_other_manager";
+const SQL_ATTACHMENT_POLICY_ELECTION_READ_OTHER_MANAGER: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_elections r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) e ON e.id=r.engagement_id AND e.company_id=r.company_id WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (iam_role_allows(?,?,'benefits.documents.read') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('acknowledged','released'))) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_ELECTION_READ_OTHER_MANAGER: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_ELECTION_READ_OTHER_MANAGER,
+    sql: SQL_ATTACHMENT_POLICY_ELECTION_READ_OTHER_MANAGER,
+    bind_count: 9,
+};
+
+pub const RD_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_SELF: &str = "benefits_rd_attachment_policy_election_manage_document_self";
+const SQL_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_SELF: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_elections r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) e ON e.id=r.engagement_id AND e.company_id=r.company_id WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('elected','submitted'))) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_SELF: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_SELF,
+    sql: SQL_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_SELF,
+    bind_count: 7,
+};
+
+pub const RD_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_MANAGER: &str = "benefits_rd_attachment_policy_election_manage_document_manager";
+const SQL_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_MANAGER: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_elections r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) e ON e.id=r.engagement_id AND e.company_id=r.company_id WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (iam_role_allows(?,?,'benefits.documents.manage') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('elected','submitted'))) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_MANAGER: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_MANAGER,
+    sql: SQL_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_MANAGER,
+    bind_count: 9,
+};
+
+pub const RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_SELF: &str = "benefits_rd_attachment_policy_election_manage_other_self";
+const SQL_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_SELF: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_elections r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) e ON e.id=r.engagement_id AND e.company_id=r.company_id WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND FALSE)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_SELF: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_SELF,
+    sql: SQL_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_SELF,
+    bind_count: 7,
+};
+
+pub const RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_MANAGER: &str = "benefits_rd_attachment_policy_election_manage_other_manager";
+const SQL_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_MANAGER: &str = r#"SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM benefit_elections r JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=r.person_id AND p.company_id=r.company_id JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) e ON e.id=r.engagement_id AND e.company_id=r.company_id WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (iam_role_allows(?,?,'benefits.documents.manage') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND FALSE)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"#;
+const READ_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_MANAGER: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_MANAGER,
+    sql: SQL_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_MANAGER,
+    bind_count: 9,
+};
+
 /// Native successor of the plan attachment read image. The caller binds
 /// `[target_id, company_id]`.
 pub const RD_ATTACHMENT_PLAN_IMAGE: &str = "benefits_rd_attachment_plan_image";
@@ -244,6 +377,22 @@ const STATEMENTS: &[NativeBenefitReadStatement] = &[
     READ_ATTACHMENT_PLAN_SOURCE,
     READ_ATTACHMENT_DEPENDENT_SOURCE,
     READ_ATTACHMENT_ELECTION_SOURCE,
+    READ_ATTACHMENT_POLICY_PLAN_READ_SELF,
+    READ_ATTACHMENT_POLICY_PLAN_READ_MANAGER,
+    READ_ATTACHMENT_POLICY_PLAN_MANAGE_SELF,
+    READ_ATTACHMENT_POLICY_PLAN_MANAGE_MANAGER,
+    READ_ATTACHMENT_POLICY_DEPENDENT_READ_SELF,
+    READ_ATTACHMENT_POLICY_DEPENDENT_READ_MANAGER,
+    READ_ATTACHMENT_POLICY_DEPENDENT_MANAGE_SELF,
+    READ_ATTACHMENT_POLICY_DEPENDENT_MANAGE_MANAGER,
+    READ_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_SELF,
+    READ_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_MANAGER,
+    READ_ATTACHMENT_POLICY_ELECTION_READ_OTHER_SELF,
+    READ_ATTACHMENT_POLICY_ELECTION_READ_OTHER_MANAGER,
+    READ_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_SELF,
+    READ_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_MANAGER,
+    READ_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_SELF,
+    READ_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_MANAGER,
     READ_ATTACHMENT_PLAN_IMAGE,
     READ_ATTACHMENT_DEPENDENT_IMAGE,
     READ_ATTACHMENT_ELECTION_IMAGE,
@@ -442,8 +591,43 @@ mod tests {
     }
 
     #[test]
+    fn attachment_policy_reads_keep_the_retired_policy_expressions() {
+        let cases = [
+            (RD_ATTACHMENT_POLICY_PLAN_READ_SELF, 3, "(FALSE OR (benefit_file_source.status IN ('published','retired')"),
+            (RD_ATTACHMENT_POLICY_PLAN_READ_MANAGER, 5, "(iam_role_allows(?,?,'benefits.documents.read') OR (benefit_file_source.status IN ('published','retired')"),
+            (RD_ATTACHMENT_POLICY_PLAN_MANAGE_SELF, 2, "(FALSE OR FALSE) AND TRUE"),
+            (RD_ATTACHMENT_POLICY_PLAN_MANAGE_MANAGER, 4, "(iam_role_allows(?,?,'benefits.documents.manage') OR FALSE) AND TRUE"),
+            (RD_ATTACHMENT_POLICY_DEPENDENT_READ_SELF, 7, "(FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND TRUE))"),
+            (RD_ATTACHMENT_POLICY_DEPENDENT_READ_MANAGER, 9, "(iam_role_allows(?,?,'benefits.documents.read') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND TRUE))"),
+            (RD_ATTACHMENT_POLICY_DEPENDENT_MANAGE_SELF, 7, "(FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status='pending'))"),
+            (RD_ATTACHMENT_POLICY_DEPENDENT_MANAGE_MANAGER, 9, "(iam_role_allows(?,?,'benefits.documents.manage') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status='pending'))"),
+            (RD_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_SELF, 7, "(FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND TRUE))"),
+            (RD_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_MANAGER, 9, "(iam_role_allows(?,?,'benefits.documents.read') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND TRUE))"),
+            (RD_ATTACHMENT_POLICY_ELECTION_READ_OTHER_SELF, 7, "(FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('acknowledged','released')))"),
+            (RD_ATTACHMENT_POLICY_ELECTION_READ_OTHER_MANAGER, 9, "(iam_role_allows(?,?,'benefits.documents.read') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('acknowledged','released')))"),
+            (RD_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_SELF, 7, "(FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('elected','submitted')))"),
+            (RD_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_MANAGER, 9, "(iam_role_allows(?,?,'benefits.documents.manage') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('elected','submitted')))"),
+            (RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_SELF, 7, "(FALSE OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND FALSE))"),
+            (RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_MANAGER, 9, "(iam_role_allows(?,?,'benefits.documents.manage') OR (iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND FALSE))"),
+        ];
+        for (kind, binds, policy) in cases {
+            let statement = read_statement(kind).expect("registered attachment policy read");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.bind_count, binds, "{kind}");
+            assert_eq!(statement.sql.matches('?').count(), binds, "{kind}");
+            assert!(statement.sql.starts_with("SELECT 1 FROM (SELECT r.company_id,"), "{kind}");
+            assert!(statement.sql.contains(policy), "{kind}");
+            assert!(statement.sql.ends_with("AND TRUE") || statement.sql.ends_with("department_id=?)"), "{kind}");
+        }
+        assert_eq!(
+            read_statement(RD_ATTACHMENT_POLICY_PLAN_MANAGE_SELF).map(|item| item.sql),
+            Some("SELECT 1 FROM (SELECT r.company_id,NULL::text branch_id,NULL::text department_id,r.status,NULL::text person_user_id,(to_jsonb(r)-'version'-'updated_at')::text image FROM benefit_plans r WHERE r.id=? AND r.company_id=?) benefit_file_source WHERE (FALSE OR FALSE) AND TRUE")
+        );
+    }
+
+    #[test]
     fn owner_reads_are_select_only_without_locks_or_writes() {
-        assert_eq!(STATEMENTS.len(), 15);
+        assert_eq!(STATEMENTS.len(), 31);
         for statement in STATEMENTS {
             let sql = statement.sql.to_ascii_lowercase();
             assert!(!statement.sql.contains(';'));

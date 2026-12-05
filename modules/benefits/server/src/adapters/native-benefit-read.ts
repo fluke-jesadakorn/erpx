@@ -25,6 +25,36 @@ export const GUARD_PAYROLL_INPUT_ROW = 'benefits_guard_payroll_input_row';
 export const GUARD_ATTACHMENT_PLAN_VERSION = 'benefits_guard_attachment_plan_version';
 export const GUARD_ATTACHMENT_DEPENDENT_VERSION = 'benefits_guard_attachment_dependent_version';
 export const GUARD_ATTACHMENT_ELECTION_VERSION = 'benefits_guard_attachment_election_version';
+export const RD_ATTACHMENT_POLICY_PLAN_READ_SELF = 'benefits_rd_attachment_policy_plan_read_self';
+export const RD_ATTACHMENT_POLICY_PLAN_READ_MANAGER = 'benefits_rd_attachment_policy_plan_read_manager';
+export const RD_ATTACHMENT_POLICY_PLAN_MANAGE_SELF = 'benefits_rd_attachment_policy_plan_manage_self';
+export const RD_ATTACHMENT_POLICY_PLAN_MANAGE_MANAGER = 'benefits_rd_attachment_policy_plan_manage_manager';
+export const RD_ATTACHMENT_POLICY_DEPENDENT_READ_SELF = 'benefits_rd_attachment_policy_dependent_read_self';
+export const RD_ATTACHMENT_POLICY_DEPENDENT_READ_MANAGER = 'benefits_rd_attachment_policy_dependent_read_manager';
+export const RD_ATTACHMENT_POLICY_DEPENDENT_MANAGE_SELF = 'benefits_rd_attachment_policy_dependent_manage_self';
+export const RD_ATTACHMENT_POLICY_DEPENDENT_MANAGE_MANAGER = 'benefits_rd_attachment_policy_dependent_manage_manager';
+export const RD_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_SELF = 'benefits_rd_attachment_policy_election_read_document_self';
+export const RD_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_MANAGER = 'benefits_rd_attachment_policy_election_read_document_manager';
+export const RD_ATTACHMENT_POLICY_ELECTION_READ_OTHER_SELF = 'benefits_rd_attachment_policy_election_read_other_self';
+export const RD_ATTACHMENT_POLICY_ELECTION_READ_OTHER_MANAGER = 'benefits_rd_attachment_policy_election_read_other_manager';
+export const RD_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_SELF = 'benefits_rd_attachment_policy_election_manage_document_self';
+export const RD_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_MANAGER = 'benefits_rd_attachment_policy_election_manage_document_manager';
+export const RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_SELF = 'benefits_rd_attachment_policy_election_manage_other_self';
+export const RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_MANAGER = 'benefits_rd_attachment_policy_election_manage_other_manager';
+
+/** One owner-planned policy re-check per target, permission and self state.
+ * `self` lacks the manager permission; `manager` carries role/company binds. */
+export const BENEFIT_ATTACHMENT_POLICY_KINDS = {
+  plan_read: { self: RD_ATTACHMENT_POLICY_PLAN_READ_SELF, manager: RD_ATTACHMENT_POLICY_PLAN_READ_MANAGER },
+  plan_manage: { self: RD_ATTACHMENT_POLICY_PLAN_MANAGE_SELF, manager: RD_ATTACHMENT_POLICY_PLAN_MANAGE_MANAGER },
+  dependent_read: { self: RD_ATTACHMENT_POLICY_DEPENDENT_READ_SELF, manager: RD_ATTACHMENT_POLICY_DEPENDENT_READ_MANAGER },
+  dependent_manage: { self: RD_ATTACHMENT_POLICY_DEPENDENT_MANAGE_SELF, manager: RD_ATTACHMENT_POLICY_DEPENDENT_MANAGE_MANAGER },
+  election_read_document: { self: RD_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_SELF, manager: RD_ATTACHMENT_POLICY_ELECTION_READ_DOCUMENT_MANAGER },
+  election_read_other: { self: RD_ATTACHMENT_POLICY_ELECTION_READ_OTHER_SELF, manager: RD_ATTACHMENT_POLICY_ELECTION_READ_OTHER_MANAGER },
+  election_manage_document: { self: RD_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_SELF, manager: RD_ATTACHMENT_POLICY_ELECTION_MANAGE_DOCUMENT_MANAGER },
+  election_manage_other: { self: RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_SELF, manager: RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_MANAGER },
+} as const;
+export type BenefitAttachmentPolicyVariant = keyof typeof BENEFIT_ATTACHMENT_POLICY_KINDS;
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
 export type BenefitOwnerReadConfig = Readonly<{

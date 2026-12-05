@@ -16,7 +16,7 @@ import {requirePeopleCurrentAuthority} from "@erpx/people-payroll-server/public/
 import {benefitAttachmentPeopleSources as people} from "@erpx/people-payroll-server/public/benefits-owner-facts";
 import {benefitSourceReadLocks} from "@erpx/benefits-server/adapters/purchases";
 import {benefitAttachmentSourceSelect,benefitSourceProbe,workforceActorScopeProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
-import {nativeBenefitReadFirst,RD_ATTACHMENT_DEPENDENT_SOURCE,RD_ATTACHMENT_ELECTION_SOURCE,RD_ATTACHMENT_PLAN_SOURCE} from "@erpx/benefits-server/adapters/native-benefit-read";
+import {nativeBenefitReadFirst,BENEFIT_ATTACHMENT_POLICY_KINDS,type BenefitAttachmentPolicyVariant,RD_ATTACHMENT_DEPENDENT_SOURCE,RD_ATTACHMENT_ELECTION_SOURCE,RD_ATTACHMENT_PLAN_SOURCE} from "@erpx/benefits-server/adapters/native-benefit-read";
 const tables={benefit_plan:"benefit_plans",benefit_dependent:"benefit_dependents",benefit_election:"benefit_elections"} as const;
 type Target=keyof typeof tables;
 const scopeReads={benefit_plan:RD_ATTACHMENT_PLAN_SOURCE,benefit_dependent:RD_ATTACHMENT_DEPENDENT_SOURCE,benefit_election:RD_ATTACHMENT_ELECTION_SOURCE} as const;
@@ -30,15 +30,21 @@ function source(type:Target){
 /** Byte-identical owner-local source probe shared by the purchase-scope read
  * and the command-boundary source assertion; generated SQL is unchanged. */
 const benefitFileSourceProbe = (type: Target) => `${benefitSourceProbe(source(type),'benefit_file_source')} WHERE`;
+function accessVariant(type:Target,purposeKey:string,read:boolean):BenefitAttachmentPolicyVariant{
+ if(type==="benefit_plan")return read?"plan_read":"plan_manage";
+ if(type==="benefit_dependent")return read?"dependent_read":"dependent_manage";
+ return read?(purposeKey==="election_document"?"election_read_document":"election_read_other"):(purposeKey==="election_document"?"election_manage_document":"election_manage_other");
+}
 function access(actor:WorkContext,type:Target,purposeKey:string,read=false){
- const permission=read?"benefits.documents.read":"benefits.documents.manage",manager=hasPermission(actor,permission)?`iam_role_allows(?,?,'${permission}')`:"FALSE",args:(string|number|null)[]=hasPermission(actor,permission)?[actor.role,actor.companyId]:[];
+ const variant=accessVariant(type,purposeKey,read),permission=read?"benefits.documents.read":"benefits.documents.manage",manager=hasPermission(actor,permission),managerSql=manager?`iam_role_allows(?,?,'${permission}')`:"FALSE",args:(string|number|null)[]=manager?[actor.role,actor.companyId]:[];
  let self="FALSE";
- if(type==="benefit_plan"&&read){self=`(benefit_file_source.status IN ('published','retired') AND EXISTS(${benefitSourceProbe(people.people,'p')} JOIN (${people.engagements}) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=benefit_file_source.company_id AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active'))`;args.push(actor.userId);}
- if(type!=="benefit_plan"){
-  const phase=type==="benefit_dependent"?(read?"TRUE":"benefit_file_source.status='pending'"):purposeKey==="election_document"?(read?"TRUE":"benefit_file_source.status IN ('elected','submitted')"):read?"benefit_file_source.status IN ('acknowledged','released')":"FALSE";
-  self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND ${phase})`;args.push(actor.userId);
- }
- return {where:`(${manager} OR ${self})`,args};
+ if(variant==="plan_read")self=`(benefit_file_source.status IN ('published','retired') AND EXISTS(${benefitSourceProbe(people.people,'p')} JOIN (${people.engagements}) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=benefit_file_source.company_id AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active'))`;
+ if(variant==="dependent_read"||variant==="election_read_document")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND TRUE)`;
+ if(variant==="dependent_manage")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status='pending')`;
+ if(variant==="election_read_other")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('acknowledged','released'))`;
+ if(variant==="election_manage_document")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('elected','submitted'))`;
+ if(variant!=="plan_manage")args.push(actor.userId);
+ return {where:`(${managerSql} OR ${self})`,args,kind:BENEFIT_ATTACHMENT_POLICY_KINDS[variant][manager?"manager":"self"]};
 }
 export async function benefitAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,policy:Pick<AttachmentPolicy,"targetType"|"purposeKey">,targetId:string):Promise<BenefitAttachmentPurchase|null>{
  if(!target(policy.targetType)||await peoplePackageEnforcementMode()==="disabled")return null;
@@ -50,7 +56,7 @@ export async function authorizeBenefitAttachmentPurchase(database:SqlDatabase,ac
  const scope=await benefitAttachmentPurchaseScope(database,actor,policy,targetId);if(!scope)return;
  await requirePeopleCurrentAuthority(database,actor,`benefit-file-read:${randomUUID()}`);
  const allowed=access(actor,scope.targetType,scope.purposeKey,operation==="read"),placement=scope.targetType==="benefit_plan"?{where:"TRUE",args:[]}:{where:"(?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)",args:[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]};
- if(!await database.prepare(`${benefitFileSourceProbe(scope.targetType)} ${allowed.where} AND ${placement.where}`).bind(scope.targetId,scope.companyId,...allowed.args,...placement.args).first())throw new ApiError(404,"BENEFIT_ATTACHMENT_CHANGED","The current Benefits evidence policy no longer permits this source.");
+ if(!await nativeBenefitReadFirst(allowed.kind,[scope.targetId,scope.companyId,...allowed.args,...placement.args],database))throw new ApiError(404,"BENEFIT_ATTACHMENT_CHANGED","The current Benefits evidence policy no longer permits this source.");
  await checkPurchasedCapability(database,await peoplePackageEnforcementMode(),{companyId:scope.companyId,capability:scope.capability,purpose:operation==="read"?"history":scope.purpose});
 }
 /** Standalone binding advances the actual owner version. Writer leases are
