@@ -1,15 +1,13 @@
 import {manufacturingPostingProfileSchema,manufacturingPostingProfileDecisionSchema} from '@erpx/manufacturing-server/domain/posting-profiles';
 import {nativeManufacturingProfile} from '@erpx/manufacturing-server/adapters/native-accounting-profile';
 import {ownerWrite,flushOwnerWrites,isOwnerWrite} from '@erpx/manufacturing-server/adapters/native-owner-write';
-import {manufacturingAccountingProfileSelect} from './manufacturing-read-tail-r19-sql';
-import {manufacturingExistsGuard} from './manufacturing-read-tail-r20-sql';
+import {nativeManufacturingReadFirst,nativeManufacturingGuard,MANUFACTURING_RD_ACCOUNTING_PROFILE_APPROVED,MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE} from './native-manufacturing-read';
 import "server-only";
 
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {Row} from '@erpx/commerce-server/public/commerce';
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeManufacturingCommit} from "@erpx/manufacturing-server/adapters/native-command-commit";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
@@ -21,9 +19,8 @@ import {manufacturingAccountingSources as owner1} from '@erpx/finance-server/pub
 async function exposed<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 // Accounting-profile create/review is native-only (accounting_profile_wave3);
 // no TypeScript writer, fallback or profile read remains for that capability.
-function application(db:SqlDatabase,boundRequest?:unknown){const repository:ManufacturingAccountingRepository<SqlStatement>={async approvedProfile(companyId:string){return db.prepare(manufacturingAccountingProfileSelect("*","","company_id=? AND status='approved'"))
-    .bind(companyId).first<Row>();},
-guardApprovedProfile(key:string,value:"production-accounting-profile",value2:string,companyId:string,value3:number){return assertion(db, key, value, manufacturingExistsGuard("manufacturing_accounting_profiles","id=? AND company_id=? AND status='approved' AND version=?"), [value2, companyId, value3]);},
+function application(db:SqlDatabase,boundRequest?:unknown){const repository:ManufacturingAccountingRepository<SqlStatement>={async approvedProfile(companyId:string){return nativeManufacturingReadFirst<Row>(MANUFACTURING_RD_ACCOUNTING_PROFILE_APPROVED,{companyId},db);},
+guardApprovedProfile(key:string,value:"production-accounting-profile",value2:string,companyId:string,value3:number){return nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE,{id:value2,companyId,version:value3});},
 preparePostingEvidence(value:string,companyId:string,orderId:string,orderVersion:number,phase:"output" | "issue" | "report" | "scrap",id:string | number | null,version:string | number | null,id2:string,total:number,value2:string,userId:string,now:number){return ownerWrite('production.posting',[value,companyId,orderId,orderVersion,phase,id,version,id2,total,value2,userId,now],String(value));},
 prepareCostMovement(id:string,companyId:string,orderId:string,kind:string,value:number,amount:number,sourceId:string,id2:string,entryDate:string,userId:string,now:number){return ownerWrite('production.cost-movement',[id,companyId,orderId,kind,value,amount,sourceId,id2,entryDate,userId,now],String(id));},...owner0(db),...owner1(db)};return createManufacturingAccountingApplication({repository,clock:{now:()=>Date.now()},requirePermission:(...args)=>{try{return requirePermission(...args);}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}},commands:{replay:(...args)=>{if(boundRequest!==undefined)args[4]=boundRequest;return inward(()=>replayCommand(db,...args));},commit:async(...args)=>{if(boundRequest!==undefined)args[3]=boundRequest;const a=args as unknown[],b=(a[9] as object|undefined)??{},actor=args[0] as WorkContext,key=String(args[1]);a[9]={...b,companyId:actor.companyId,native:(effect:SqlStatement)=>isOwnerWrite(effect),flush:(effects:SqlStatement[])=>flushOwnerWrites(effects,actor,key)};return inward(()=>nativeManufacturingCommit(db,...args));}},prepareJournal:(...args)=>inward(()=>prepareJournal(db,...args)),snapshotMoney:(...args)=>inward(()=>snapshotMoney(db,...args))});}
 export async function prepareManufacturingPosting(db: SqlDatabase,a: WorkContext,input: {

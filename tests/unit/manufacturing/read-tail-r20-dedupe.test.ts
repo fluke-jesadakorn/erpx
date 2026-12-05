@@ -34,10 +34,12 @@ const FAMILY: readonly { args: readonly [string, string]; original: string }[] =
   },
 ];
 
-/** Per-caller expected number of manufacturingExistsGuard(...) call sites. */
+/** Per-caller expected number of manufacturingExistsGuard(...) call sites.
+ * The approved-profile, approved-specification, independent-QC, order-version
+ * and current-reservation guards now plan through the native owner registry. */
 const CALLERS: readonly { file: string; calls: number }[] = [
-  { file: 'accounting.ts', calls: 1 },
-  { file: 'production-command-sources.ts', calls: 4 },
+  { file: 'accounting.ts', calls: 0 },
+  { file: 'production-command-sources.ts', calls: 0 },
 ];
 
 describe('manufacturing read-tail r20 EXISTS-guard family', () => {

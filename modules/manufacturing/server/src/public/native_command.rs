@@ -56,6 +56,23 @@ pub const RD_ORDER_OPERATIONS: &str = "order-operations";
 pub const RD_LOT_GENEALOGY: &str = "lot-genealogy";
 pub const RD_PRODUCT_GENEALOGY: &str = "product-genealogy";
 pub const RD_ACCOUNTING_PROFILES: &str = "accounting-profiles";
+pub const RD_SPECIFICATIONS: &str = "specifications";
+pub const RD_OPEN_ORDERS: &str = "open-orders";
+pub const RD_MATERIAL_RESERVATION: &str = "material-reservation";
+pub const RD_SPECIFICATION_OPERATION: &str = "specification-operation";
+pub const RD_COST_SNAPSHOT: &str = "cost-snapshot";
+pub const RD_ACCOUNTING_PROFILE_APPROVED: &str = "accounting-profile-approved";
+pub const RD_ACCOUNTING_PROFILES_SOURCE: &str = "accounting-profiles-source";
+pub const RD_REPORT_ACTOR_LATEST: &str = "report-actor-latest";
+pub const RD_REPORT_ACTOR_VERSION: &str = "report-actor-version";
+
+// Closed caller-unit guard kinds. A guard plans one exact read-only condition
+// that the Workflow assertion writer records and executes on the caller's unit.
+pub const GUARD_APPROVED_SPECIFICATION: &str = "guard-approved-specification";
+pub const GUARD_INDEPENDENT_QC: &str = "guard-independent-qc";
+pub const GUARD_ORDER_VERSION: &str = "guard-order-version";
+pub const GUARD_CURRENT_MATERIAL_RESERVATION: &str = "guard-current-material-reservation";
+pub const GUARD_APPROVED_ACCOUNTING_PROFILE: &str = "guard-approved-accounting-profile";
 
 /// A bind position in a planned statement, in wire order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -68,6 +85,10 @@ pub enum BindField {
     SpecificationId,
     OrderId,
     Version,
+    ProductId,
+    Status,
+    UserId,
+    Now,
 }
 
 /// Fields a kind needs from the caller unit before its plan can be bound.
@@ -353,6 +374,248 @@ pub const PLAN_ACCOUNTING_PROFILES: ReadPlan = ReadPlan {
     cross_owner: &[],
 };
 
+/// Exact live SQL for `productionCommandSources.specifications`.
+pub const PLAN_SPECIFICATIONS: ReadPlan = ReadPlan {
+    kind: RD_SPECIFICATIONS,
+    caller: "manufacturing.workspace",
+    sql: "SELECT * FROM manufacturing_specifications WHERE company_id=? ORDER BY updated_at DESC",
+    binds: &[BindField::CompanyId],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact live SQL for `productionCommandSources.openOrders`.
+pub const PLAN_OPEN_ORDERS: ReadPlan = ReadPlan {
+    kind: RD_OPEN_ORDERS,
+    caller: "manufacturing.workspace",
+    sql: "SELECT o.*,s.name specification_name FROM manufacturing_orders o JOIN manufacturing_specifications s ON s.id=o.specification_id WHERE o.company_id=? AND o.status NOT IN ('completed','cancelled') AND (?::text IS NULL OR o.branch_id=?) ORDER BY o.updated_at DESC",
+    binds: &[
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+    ],
+    scope: ScopeRequirement {
+        company: true,
+        branch: true,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact live SQL for `productionCommandSources.materialReservation`.
+pub const PLAN_MATERIAL_RESERVATION: ReadPlan = ReadPlan {
+    kind: RD_MATERIAL_RESERVATION,
+    caller: "production.detail",
+    sql: "SELECT * FROM manufacturing_material_reservations WHERE order_id=? AND product_id=?",
+    binds: &[BindField::OrderId, BindField::ProductId],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: true,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact live SQL for `productionCommandSources.operation`.
+pub const PLAN_SPECIFICATION_OPERATION: ReadPlan = ReadPlan {
+    kind: RD_SPECIFICATION_OPERATION,
+    caller: "production.detail",
+    sql: "SELECT * FROM manufacturing_specification_operations WHERE id=? AND specification_id=?",
+    binds: &[BindField::Id, BindField::SpecificationId],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: false,
+        specification: true,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact live SQL for `productionCommandSources.costSnapshot`.
+pub const PLAN_COST_SNAPSHOT: ReadPlan = ReadPlan {
+    kind: RD_COST_SNAPSHOT,
+    caller: "production.detail",
+    sql: "SELECT * FROM manufacturing_cost_snapshots WHERE order_id=?",
+    binds: &[BindField::OrderId],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: true,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact live SQL for `accounting.approvedProfile`.
+pub const PLAN_ACCOUNTING_PROFILE_APPROVED: ReadPlan = ReadPlan {
+    kind: RD_ACCOUNTING_PROFILE_APPROVED,
+    caller: "production.accounting",
+    sql: "SELECT * FROM manufacturing_accounting_profiles WHERE company_id=? AND status='approved'",
+    binds: &[BindField::CompanyId],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact live SQL for `posting-profiles.profiles`.
+pub const PLAN_ACCOUNTING_PROFILES_SOURCE: ReadPlan = ReadPlan {
+    kind: RD_ACCOUNTING_PROFILES_SOURCE,
+    caller: "posting.setup|costing.setup",
+    sql: "SELECT p.*,to_jsonb(p)::text source FROM manufacturing_accounting_profiles p WHERE company_id=? ORDER BY id",
+    binds: &[BindField::CompanyId],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact live SQL for `productionCommandSources.lastReportActor`.
+pub const PLAN_REPORT_ACTOR_LATEST: ReadPlan = ReadPlan {
+    kind: RD_REPORT_ACTOR_LATEST,
+    caller: "production.report|production.qc",
+    sql: "SELECT actor_id FROM manufacturing_order_events WHERE order_id=? AND action='report' ORDER BY version DESC LIMIT 1",
+    binds: &[BindField::OrderId],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: true,
+        specification: false,
+        version: false,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
+
+/// Exact live SQL for `productionCommandSources.currentReportActor`.
+pub const PLAN_REPORT_ACTOR_VERSION: ReadPlan = ReadPlan {
+    kind: RD_REPORT_ACTOR_VERSION,
+    caller: "production.qc",
+    sql: "SELECT actor_id FROM manufacturing_order_events WHERE order_id=? AND action='report' AND version=?",
+    binds: &[BindField::OrderId, BindField::Version],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: true,
+        specification: false,
+        version: true,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
+
+/// Exact assertion condition for the approved-specification purchase guard.
+pub const GUARD_PLAN_APPROVED_SPECIFICATION: ReadPlan = ReadPlan {
+    kind: GUARD_APPROVED_SPECIFICATION,
+    caller: "planning.scenarios|manufacturing.release",
+    sql: "EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=? AND status='approved')",
+    binds: &[BindField::Id, BindField::CompanyId, BindField::Version],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: true,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
+
+/// Exact assertion condition for the independent-QC witness.
+pub const GUARD_PLAN_INDEPENDENT_QC: ReadPlan = ReadPlan {
+    kind: GUARD_INDEPENDENT_QC,
+    caller: "production.qc",
+    sql: "EXISTS(SELECT 1 FROM manufacturing_order_events WHERE order_id=? AND action='report' AND version=? AND actor_id<>?)",
+    binds: &[BindField::OrderId, BindField::Version, BindField::UserId],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: true,
+        specification: false,
+        version: true,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
+
+/// Exact assertion condition for the current-order version witness.
+pub const GUARD_PLAN_ORDER_VERSION: ReadPlan = ReadPlan {
+    kind: GUARD_ORDER_VERSION,
+    caller: "production.transition",
+    sql: "EXISTS(SELECT 1 FROM manufacturing_orders WHERE id=? AND version=? AND status=?)",
+    binds: &[BindField::Id, BindField::Version, BindField::Status],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: false,
+        specification: false,
+        version: true,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
+
+/// Exact assertion condition for the current-material-reservation witness.
+pub const GUARD_PLAN_CURRENT_MATERIAL_RESERVATION: ReadPlan = ReadPlan {
+    kind: GUARD_CURRENT_MATERIAL_RESERVATION,
+    caller: "production.issue",
+    sql: "EXISTS(SELECT 1 FROM manufacturing_material_reservations WHERE id=? AND consumed_milli=0 AND released_milli=0 AND expires_at>?)",
+    binds: &[BindField::Id, BindField::Now],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
+
+/// Exact assertion condition for the approved-accounting-profile witness.
+pub const GUARD_PLAN_APPROVED_ACCOUNTING_PROFILE: ReadPlan = ReadPlan {
+    kind: GUARD_APPROVED_ACCOUNTING_PROFILE,
+    caller: "production.accounting",
+    sql: "EXISTS(SELECT 1 FROM manufacturing_accounting_profiles WHERE id=? AND company_id=? AND status='approved' AND version=?)",
+    binds: &[BindField::Id, BindField::CompanyId, BindField::Version],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: true,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
+
 /// The closed registry, in stable wire order.
 pub const PLANS: &[ReadPlan] = &[
     PLAN_SPECIFICATION,
@@ -368,6 +631,25 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_LOT_GENEALOGY,
     PLAN_PRODUCT_GENEALOGY,
     PLAN_ACCOUNTING_PROFILES,
+    PLAN_SPECIFICATIONS,
+    PLAN_OPEN_ORDERS,
+    PLAN_MATERIAL_RESERVATION,
+    PLAN_SPECIFICATION_OPERATION,
+    PLAN_COST_SNAPSHOT,
+    PLAN_ACCOUNTING_PROFILE_APPROVED,
+    PLAN_ACCOUNTING_PROFILES_SOURCE,
+    PLAN_REPORT_ACTOR_LATEST,
+    PLAN_REPORT_ACTOR_VERSION,
+];
+
+/// Closed caller-unit guard registry. Guard plans are read-only conditions
+/// executed by the Workflow assertion writer, never projections.
+pub const GUARDS: &[ReadPlan] = &[
+    GUARD_PLAN_APPROVED_SPECIFICATION,
+    GUARD_PLAN_INDEPENDENT_QC,
+    GUARD_PLAN_ORDER_VERSION,
+    GUARD_PLAN_CURRENT_MATERIAL_RESERVATION,
+    GUARD_PLAN_APPROVED_ACCOUNTING_PROFILE,
 ];
 
 /// Resolve a registered read kind. Unknown kinds are rejected at planning time;
@@ -380,8 +662,21 @@ pub fn is_owner_read(kind: &str) -> bool {
     plan(kind).is_some()
 }
 
+/// Resolve a registered caller-unit guard kind.
+pub fn guard_plan(kind: &str) -> Option<&'static ReadPlan> {
+    GUARDS.iter().find(|entry| entry.kind == kind)
+}
+
+pub fn is_owner_guard(kind: &str) -> bool {
+    guard_plan(kind).is_some()
+}
+
 pub fn kinds() -> impl Iterator<Item = &'static str> {
     PLANS.iter().map(|entry| entry.kind)
+}
+
+pub fn guard_kinds() -> impl Iterator<Item = &'static str> {
+    GUARDS.iter().map(|entry| entry.kind)
 }
 
 /// Invalid-kind validation error for a future native owner-read transport.
@@ -397,20 +692,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closed_registry_of_thirteen_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 13);
-        assert_eq!(kinds().count(), 13);
+    fn closed_registry_of_caller_unit_reads_and_guards() {
+        assert_eq!(PLANS.len(), 22);
+        assert_eq!(kinds().count(), 22);
+        assert_eq!(GUARDS.len(), 5);
+        assert_eq!(guard_kinds().count(), 5);
         for kind in kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_read(kind), "{kind}");
         }
+        for kind in guard_kinds() {
+            assert!(guard_plan(kind).is_some(), "{kind}");
+            assert!(is_owner_guard(kind), "{kind}");
+        }
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            13,
+            22,
             "read kinds must be unique"
+        );
+        assert_eq!(
+            guard_kinds()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            5,
+            "guard kinds must be unique"
         );
         assert_eq!(plan("bogus.read"), None);
         assert!(!is_owner_read("specification-prune"));
+        assert!(!is_owner_guard("bogus.guard"));
     }
 
     #[test]
@@ -424,6 +733,37 @@ mod tests {
                 "UPDATE ",
                 "DELETE",
                 "FOR UPDATE",
+                "503",
+                "UNAVAILABLE",
+                "fail closed",
+            ] {
+                assert!(!sql.contains(banned), "{} contains {banned}", entry.kind);
+            }
+            assert_eq!(
+                sql.matches('?').count(),
+                entry.binds.len(),
+                "{} bind count",
+                entry.kind
+            );
+        }
+    }
+
+    #[test]
+    fn guards_are_read_only_conditions_without_fail_closed_markers() {
+        for entry in GUARDS {
+            let sql = entry.sql;
+            assert!(
+                sql.starts_with("EXISTS(") || sql.starts_with("NOT EXISTS("),
+                "{}",
+                entry.kind
+            );
+            assert!(!sql.contains(';'), "{}", entry.kind);
+            for banned in [
+                "INSERT",
+                "UPDATE ",
+                "DELETE",
+                "FOR UPDATE",
+                "LOCK TABLE",
                 "503",
                 "UNAVAILABLE",
                 "fail closed",
@@ -509,6 +849,62 @@ mod tests {
         assert_eq!(
             plan(RD_ACCOUNTING_PROFILES).unwrap().sql,
             "SELECT id,status,version,currency,chart_id,inventory_account_id,wip_account_id,labor_account_id,overhead_account_id FROM manufacturing_accounting_profiles WHERE company_id=? ORDER BY updated_at DESC"
+        );
+        assert_eq!(
+            plan(RD_SPECIFICATIONS).unwrap().sql,
+            "SELECT * FROM manufacturing_specifications WHERE company_id=? ORDER BY updated_at DESC"
+        );
+        assert_eq!(
+            plan(RD_OPEN_ORDERS).unwrap().sql,
+            "SELECT o.*,s.name specification_name FROM manufacturing_orders o JOIN manufacturing_specifications s ON s.id=o.specification_id WHERE o.company_id=? AND o.status NOT IN ('completed','cancelled') AND (?::text IS NULL OR o.branch_id=?) ORDER BY o.updated_at DESC"
+        );
+        assert_eq!(
+            plan(RD_MATERIAL_RESERVATION).unwrap().sql,
+            "SELECT * FROM manufacturing_material_reservations WHERE order_id=? AND product_id=?"
+        );
+        assert_eq!(
+            plan(RD_SPECIFICATION_OPERATION).unwrap().sql,
+            "SELECT * FROM manufacturing_specification_operations WHERE id=? AND specification_id=?"
+        );
+        assert_eq!(
+            plan(RD_COST_SNAPSHOT).unwrap().sql,
+            "SELECT * FROM manufacturing_cost_snapshots WHERE order_id=?"
+        );
+        assert_eq!(
+            plan(RD_ACCOUNTING_PROFILE_APPROVED).unwrap().sql,
+            "SELECT * FROM manufacturing_accounting_profiles WHERE company_id=? AND status='approved'"
+        );
+        assert_eq!(
+            plan(RD_ACCOUNTING_PROFILES_SOURCE).unwrap().sql,
+            "SELECT p.*,to_jsonb(p)::text source FROM manufacturing_accounting_profiles p WHERE company_id=? ORDER BY id"
+        );
+        assert_eq!(
+            plan(RD_REPORT_ACTOR_LATEST).unwrap().sql,
+            "SELECT actor_id FROM manufacturing_order_events WHERE order_id=? AND action='report' ORDER BY version DESC LIMIT 1"
+        );
+        assert_eq!(
+            plan(RD_REPORT_ACTOR_VERSION).unwrap().sql,
+            "SELECT actor_id FROM manufacturing_order_events WHERE order_id=? AND action='report' AND version=?"
+        );
+        assert_eq!(
+            guard_plan(GUARD_APPROVED_SPECIFICATION).unwrap().sql,
+            "EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=? AND status='approved')"
+        );
+        assert_eq!(
+            guard_plan(GUARD_INDEPENDENT_QC).unwrap().sql,
+            "EXISTS(SELECT 1 FROM manufacturing_order_events WHERE order_id=? AND action='report' AND version=? AND actor_id<>?)"
+        );
+        assert_eq!(
+            guard_plan(GUARD_ORDER_VERSION).unwrap().sql,
+            "EXISTS(SELECT 1 FROM manufacturing_orders WHERE id=? AND version=? AND status=?)"
+        );
+        assert_eq!(
+            guard_plan(GUARD_CURRENT_MATERIAL_RESERVATION).unwrap().sql,
+            "EXISTS(SELECT 1 FROM manufacturing_material_reservations WHERE id=? AND consumed_milli=0 AND released_milli=0 AND expires_at>?)"
+        );
+        assert_eq!(
+            guard_plan(GUARD_APPROVED_ACCOUNTING_PROFILE).unwrap().sql,
+            "EXISTS(SELECT 1 FROM manufacturing_accounting_profiles WHERE id=? AND company_id=? AND status='approved' AND version=?)"
         );
     }
 }

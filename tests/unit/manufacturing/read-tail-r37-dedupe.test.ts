@@ -127,9 +127,9 @@ const PURCHASED: readonly {
 const SETTLEMENT_HELPER_SHA256 = '6148599099b4f976ed67ce0b00159ace964e446d550ad4bc2d4ee3c2a8b7a846';
 const SCOPED_HELPER_SHA256 = 'adff1bbe57ae0038ac67e0fef8cd0bfcf3d43fd00f256828c0e01e57318b2baa';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r37. */
-const NATIVE_COMMAND_SHA256 = 'b5ed8997662d18b2b6f3d1c69de7c3f9967c59d04fd0bd9250850dc0d3cbd0a8';
+const NATIVE_COMMAND_SHA256 = 'cd5cf076df281c98c33cb12793234e718179213af997e6577f79179ddb358dfb';
 const FINANCE_RECORD_SHA256 = '53b040fae5a76bcba6ddf155d9e131105c448de908b5cbe63928d20536da843d';
-const COMMAND_CALLER_SHA256 = '4db6bd865e14bef27dfe7bfa8dc8086e4de27525ff479dd6fe5b63dd18e72454';
+const COMMAND_CALLER_SHA256 = 'a7578860bf5703d02737dc9baec97840025807fdb14d544a72f7d073746938cb';
 const OBLIGATIONS_CALLER_SHA256 = '9c8af89973e5cc6df0dee2fecc6de87916220787a3b37d299fe070db7d6c37ba';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
@@ -249,7 +249,7 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(34); // purchased-production source heads 42->34.
+    expect(total).toBe(33); // purchased-production source heads 42->34.
     expect(total).toBeLessThan(42);
   });
 });

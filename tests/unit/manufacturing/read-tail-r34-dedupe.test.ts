@@ -47,7 +47,7 @@ const FAMILY: readonly {
 /** sha256 of the post-cutover `production-command-sources.ts`; pinning the
  * whole caller proves the two retained r15 call sites and their binds are
  * byte-unchanged after `orders`/`detailedOrder` moved to the native plan. */
-const CALLER_SHA256 = '4db6bd865e14bef27dfe7bfa8dc8086e4de27525ff479dd6fe5b63dd18e72454';
+const CALLER_SHA256 = 'a7578860bf5703d02737dc9baec97840025807fdb14d544a72f7d073746938cb';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];
@@ -99,7 +99,7 @@ describe('manufacturing read-tail r34 r15/r23 head-fold dedupe', () => {
 
   it('leaves the two retained r15 callers and their binds byte-unchanged', async () => {
     const caller = await readFile(adapter('production-command-sources.ts'), 'utf8');
-    expect(caller.split('manufacturingOrderJoinSelect(').length - 1).toBe(2);
+    expect(caller.split('manufacturingOrderJoinSelect(').length - 1).toBe(1);
     expect(caller).toContain('MANUFACTURING_RD_ORDERS');
     expect(caller).toContain('MANUFACTURING_RD_ORDER_DETAIL');
     expect(createHash('sha256').update(caller).digest('hex')).toBe(CALLER_SHA256);
@@ -121,7 +121,7 @@ describe('manufacturing read-tail r34 r15/r23 head-fold dedupe', () => {
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(34); // purchased-source heads 42->34.
+    expect(total).toBe(33); // purchased-source heads 42->34.
     expect(total).toBeLessThan(50);
   });
 });

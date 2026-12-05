@@ -4,7 +4,10 @@ import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 import {
   nativeManufacturingPlan,
+  nativeManufacturingGuardPlan,
   nativeManufacturingReadAll,
+  MANUFACTURING_GUARD_APPROVED_SPECIFICATION,
+  MANUFACTURING_RD_SPECIFICATIONS,
   MANUFACTURING_RD_ORDERS,
   MANUFACTURING_RD_SPECIFICATION,
   MANUFACTURING_RD_ORDER_EVENTS,
@@ -191,6 +194,37 @@ describe('native Manufacturing read-plan transport', () => {
     expect(caller).not.toContain('manufacturingRowsSelect("manufacturing_specification_lines"');
     expect(caller).not.toContain('manufacturingRowsSelect("manufacturing_order_events"');
     expect(caller).not.toContain('manufacturingRowsSelect("manufacturing_genealogy"');
+  });
+
+  it('plans owner guard conditions through the same closed route and rejects non-guard SQL', async () => {
+    const sql = "EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=? AND status='approved')";
+    let body: unknown;
+    vi.stubGlobal('fetch', vi.fn(async (_u: URL, i: RequestInit) => {
+      body = JSON.parse(String(i.body));
+      return ok({
+        data: {
+          kind: MANUFACTURING_GUARD_APPROVED_SPECIFICATION,
+          caller: 'planning.scenarios',
+          statement: { sql, values: ['spec-1', 'company-1', '3'] },
+        },
+      });
+    }));
+    const planned = await nativeManufacturingGuardPlan(MANUFACTURING_GUARD_APPROVED_SPECIFICATION, {
+      id: 'spec-1', companyId: 'company-1', version: 3,
+    });
+    expect(planned.sql).toBe(sql);
+    expect(planned.values).toEqual(['spec-1', 'company-1', '3']);
+    expect(body).toEqual({
+      kind: MANUFACTURING_GUARD_APPROVED_SPECIFICATION,
+      scope: { id: 'spec-1', companyId: 'company-1', version: 3 },
+    });
+    await expect(nativeManufacturingGuardPlan('bogus.guard'))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_GUARD_PLAN_INVALID' });
+    vi.stubGlobal('fetch', vi.fn(async () => ok({
+      data: { kind: MANUFACTURING_RD_SPECIFICATIONS, caller: 'manufacturing.workspace', statement },
+    })));
+    await expect(nativeManufacturingGuardPlan(MANUFACTURING_GUARD_APPROVED_SPECIFICATION))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_NATIVE_READ_UNAVAILABLE' });
   });
 
   it('rejects malformed configuration before any fetch', async () => {

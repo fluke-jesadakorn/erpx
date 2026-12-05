@@ -45,13 +45,18 @@ describe('manufacturing read-tail r19 accounting-profile select family', () => {
     expect(helper).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
     for (const file of CALLERS) {
       const text = src(file);
-      expect(text.split('manufacturingAccountingProfileSelect(').length - 1).toBe(1);
+      const calls = file === 'purchases.ts' ? 1 : 0;
+      expect(text.split('manufacturingAccountingProfileSelect(').length - 1).toBe(calls);
       for (const { original } of FAMILY) expect(text).not.toContain(original);
     }
-    // accountingProfiles was cut to the native RD_ACCOUNTING_PROFILES plan.
+    // accountingProfiles, the approved profile read and the posting-setup
+    // source are cut to native owner kinds; only the purchased-source row
+    // projection remains on the caller.
     const caller = src('production-command-sources.ts');
     expect(caller).not.toContain('manufacturingAccountingProfileSelect');
     expect(caller).toContain('MANUFACTURING_RD_ACCOUNTING_PROFILES');
+    expect(src('accounting.ts')).toContain('MANUFACTURING_RD_ACCOUNTING_PROFILE_APPROVED');
+    expect(src('posting-profiles.ts')).toContain('MANUFACTURING_RD_ACCOUNTING_PROFILES_SOURCE');
   });
 
   it('leaves r11/r4/r15-r18 helpers and all Manufacturing source locks untouched', () => {

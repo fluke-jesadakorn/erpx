@@ -6,8 +6,8 @@
 //! accepted from the wire and no TypeScript fallback exists. The returned
 //! statement is executed by the caller on its own unit, so caller filters and
 //! the caller's single SQL snapshot stay inside the caller's transaction.
-use crate::adapters::native_command_sql::{ReadScope, bind};
-use crate::public::native_command::{is_owner_read, invalid};
+use crate::adapters::native_command_sql::{ReadScope, bind, bind_guard};
+use crate::public::native_command::{invalid, is_owner_guard, is_owner_read};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
@@ -34,6 +34,10 @@ pub struct NativeReadPlanScope {
     pub specification_id: Option<String>,
     pub order_id: Option<String>,
     pub version: Option<i64>,
+    pub product_id: Option<String>,
+    pub status: Option<String>,
+    pub user_id: Option<String>,
+    pub now: Option<i64>,
 }
 
 impl NativeReadPlanScope {
@@ -45,6 +49,10 @@ impl NativeReadPlanScope {
             specification_id: self.specification_id.as_deref(),
             order_id: self.order_id.as_deref(),
             version: self.version,
+            product_id: self.product_id.as_deref(),
+            status: self.status.as_deref(),
+            user_id: self.user_id.as_deref(),
+            now: self.now,
         }
     }
 }
@@ -143,6 +151,9 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
         scope.branch_id.as_deref(),
         scope.specification_id.as_deref(),
         scope.order_id.as_deref(),
+        scope.product_id.as_deref(),
+        scope.status.as_deref(),
+        scope.user_id.as_deref(),
     ]
     .into_iter()
     .flatten()
@@ -157,11 +168,14 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
 /// Plan a closed read kind on the owner registry. The caller receives the exact
 /// static SQL and its ordered binds; the owner never sees a live row.
 pub fn plan(kind: &str, scope: &NativeReadPlanScope) -> Result<serde_json::Value, BusinessError> {
-    if !is_owner_read(kind) {
-        return Err(invalid());
-    }
     bounded_scope(scope)?;
-    let bound = bind(kind, &scope.as_scope())?;
+    let bound = if is_owner_read(kind) {
+        bind(kind, &scope.as_scope())?
+    } else if is_owner_guard(kind) {
+        bind_guard(kind, &scope.as_scope())?
+    } else {
+        return Err(invalid());
+    };
     Ok(serde_json::json!({
         "kind": bound.kind,
         "caller": bound.caller,
@@ -269,8 +283,7 @@ async fn read_plan(
         let bytes = to_bytes(request.into_body(), BODY_LIMIT)
             .await
             .map_err(|_| invalid())?;
-        let envelope: PlanEnvelope =
-            serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        let envelope: PlanEnvelope = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
         if envelope.kind.is_empty() || envelope.kind.len() > 120 {
             return Err(invalid());
         }
@@ -305,6 +318,10 @@ mod tests {
             specification_id: Some("spec-1".into()),
             order_id: Some("order-1".into()),
             version: Some(3),
+            product_id: Some("product-1".into()),
+            status: Some("released".into()),
+            user_id: Some("user-1".into()),
+            now: Some(1000),
         }
     }
 
@@ -318,23 +335,36 @@ mod tests {
             let values = statement["values"].as_array().unwrap();
             assert_eq!(values.len(), sql.matches('?').count(), "{kind}");
         }
+        for kind in kinds::guard_kinds() {
+            let value = plan(kind, &scope()).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
+            let statement = &value["statement"];
+            let sql = statement["sql"].as_str().unwrap();
+            assert_eq!(sql, kinds::guard_plan(kind).unwrap().sql, "{kind}");
+            let values = statement["values"].as_array().unwrap();
+            assert_eq!(values.len(), sql.matches('?').count(), "{kind}");
+        }
     }
 
     #[test]
     fn branch_scope_binding_keeps_the_unscoped_predicate() {
-        let value = plan(kinds::RD_ORDERS, &NativeReadPlanScope {
-            company_id: Some("company-1".into()),
-            ..NativeReadPlanScope::default()
-        })
+        let value = plan(
+            kinds::RD_ORDERS,
+            &NativeReadPlanScope {
+                company_id: Some("company-1".into()),
+                ..NativeReadPlanScope::default()
+            },
+        )
         .unwrap();
         assert_eq!(
             value["statement"]["values"],
-            serde_json::json!([ "company-1", null, null ])
+            serde_json::json!(["company-1", null, null])
         );
-        assert!(value["statement"]["sql"]
-            .as_str()
-            .unwrap()
-            .contains("(?::text IS NULL OR o.branch_id=?)"));
+        assert!(
+            value["statement"]["sql"]
+                .as_str()
+                .unwrap()
+                .contains("(?::text IS NULL OR o.branch_id=?)")
+        );
     }
 
     #[test]
@@ -360,13 +390,30 @@ mod tests {
     }
 
     #[test]
+    fn guard_kinds_plan_the_exact_assertion_condition() {
+        let value = plan(kinds::GUARD_APPROVED_SPECIFICATION, &scope()).unwrap();
+        assert_eq!(
+            value["statement"]["sql"],
+            kinds::GUARD_PLAN_APPROVED_SPECIFICATION.sql
+        );
+        assert_eq!(
+            value["statement"]["values"],
+            serde_json::json!(["record-1", "company-1", "3"])
+        );
+        assert!(
+            plan(
+                kinds::GUARD_APPROVED_SPECIFICATION,
+                &NativeReadPlanScope::default()
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn route_configuration_requires_distinct_registered_targets() {
         struct Noop;
         impl NativeReadPlanBackend for Noop {
-            fn plan<'a>(
-                &'a self,
-                request: NativeReadPlanRequest<'a>,
-            ) -> NativeReadPlanFuture<'a> {
+            fn plan<'a>(&'a self, request: NativeReadPlanRequest<'a>) -> NativeReadPlanFuture<'a> {
                 let value = plan(request.kind, request.scope);
                 Box::pin(async move { value })
             }

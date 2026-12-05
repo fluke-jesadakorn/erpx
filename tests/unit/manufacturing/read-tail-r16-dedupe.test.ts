@@ -54,7 +54,7 @@ describe('manufacturing read-tail r16 parameterized family dedupe', () => {
     expect(await src('attachment-read-sources.ts')).toContain('manufacturingOrderLineageAgg');
     expect(await src('finance-record-sources.ts')).toContain('manufacturingJournalLineSum');
     const command = await src('production-command-sources.ts');
-    expect(command).toContain('approvedSpecGuardSql');
+    expect(command).toContain('MANUFACTURING_GUARD_APPROVED_SPECIFICATION');
     expect(command).toContain('operationEventDoneGuardSql');
     expect(command).toContain('manufacturingOrderJoinSelect(');
     expect(await src('manufacturing-read-tail-r15-sql.ts')).toContain('export const manufacturingOrderJoinSelect');

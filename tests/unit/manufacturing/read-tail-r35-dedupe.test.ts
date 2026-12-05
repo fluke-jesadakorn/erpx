@@ -54,8 +54,8 @@ const FAMILY: readonly {
  * surrounding SQL are byte-unchanged beyond the delegated sum subqueries. */
 const FINANCE_AFTER_SHA256 = '53b040fae5a76bcba6ddf155d9e131105c448de908b5cbe63928d20536da843d';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r35. */
-const NATIVE_COMMAND_SHA256 = 'b5ed8997662d18b2b6f3d1c69de7c3f9967c59d04fd0bd9250850dc0d3cbd0a8';
-const COMMAND_CALLER_SHA256 = '4db6bd865e14bef27dfe7bfa8dc8086e4de27525ff479dd6fe5b63dd18e72454';
+const NATIVE_COMMAND_SHA256 = 'cd5cf076df281c98c33cb12793234e718179213af997e6577f79179ddb358dfb';
+const COMMAND_CALLER_SHA256 = 'a7578860bf5703d02737dc9baec97840025807fdb14d544a72f7d073746938cb';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];
@@ -123,7 +123,7 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(34); // purchased-source heads 42->34.
+    expect(total).toBe(33); // purchased-source heads 42->34.
     expect(total).toBeLessThan(50);
   });
 });

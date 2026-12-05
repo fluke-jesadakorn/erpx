@@ -20,6 +20,10 @@ pub struct ReadScope<'a> {
     pub specification_id: Option<&'a str>,
     pub order_id: Option<&'a str>,
     pub version: Option<i64>,
+    pub product_id: Option<&'a str>,
+    pub status: Option<&'a str>,
+    pub user_id: Option<&'a str>,
+    pub now: Option<i64>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -40,26 +44,38 @@ fn scope_required(_kind: &str, field: BindField) -> BusinessError {
         BindField::SpecificationId => "The Manufacturing read needs a specification id.",
         BindField::OrderId => "The Manufacturing read needs an order id.",
         BindField::Version => "The Manufacturing read needs a specification version.",
+        BindField::ProductId => "The Manufacturing read needs a product id.",
+        BindField::Status => "The Manufacturing read needs a record status.",
+        BindField::UserId => "The Manufacturing read needs the current user.",
+        BindField::Now => "The Manufacturing read needs the current time.",
     };
     BusinessError::invalid("MANUFACTURING_READ_SCOPE_REQUIRED", message)
 }
 
-/// Bind `kind` using `scope`, preserving the exact registered SQL and order.
-pub fn bind(kind: &str, scope: &ReadScope<'_>) -> Result<BoundPlan, BusinessError> {
-    let plan: &'static ReadPlan = native_command::plan(kind).ok_or_else(native_command::invalid)?;
+fn bind_fields(plan: &'static ReadPlan, scope: &ReadScope<'_>) -> Result<BoundPlan, BusinessError> {
     let mut binds = Vec::with_capacity(plan.binds.len());
     for &field in plan.binds {
         let value = match field {
-            BindField::Version => scope.version.map(|version| version.to_string()),
+            BindField::Version => scope.version.map(|value| value.to_string()),
             BindField::BranchId => scope.branch_id.map(str::to_owned),
             BindField::Id => scope.id.map(str::to_owned),
             BindField::CompanyId => scope.company_id.map(str::to_owned),
             BindField::SpecificationId => scope.specification_id.map(str::to_owned),
             BindField::OrderId => scope.order_id.map(str::to_owned),
+            BindField::ProductId => scope.product_id.map(str::to_owned),
+            BindField::Status => scope.status.map(str::to_owned),
+            BindField::UserId => scope.user_id.map(str::to_owned),
+            BindField::Now => scope.now.map(|value| value.to_string()),
         };
         match value {
             Some(value) => binds.push(Some(value)),
-            None if field == BindField::BranchId => binds.push(None),
+            None if matches!(
+                field,
+                BindField::BranchId | BindField::ProductId | BindField::Status
+            ) =>
+            {
+                binds.push(None)
+            }
             None => return Err(scope_required(plan.kind, field)),
         }
     }
@@ -69,6 +85,19 @@ pub fn bind(kind: &str, scope: &ReadScope<'_>) -> Result<BoundPlan, BusinessErro
         sql: plan.sql,
         binds,
     })
+}
+
+/// Bind `kind` using `scope`, preserving the exact registered SQL and order.
+pub fn bind(kind: &str, scope: &ReadScope<'_>) -> Result<BoundPlan, BusinessError> {
+    let plan: &'static ReadPlan = native_command::plan(kind).ok_or_else(native_command::invalid)?;
+    bind_fields(plan, scope)
+}
+
+/// Bind a registered caller-unit guard condition on the caller's own unit.
+pub fn bind_guard(kind: &str, scope: &ReadScope<'_>) -> Result<BoundPlan, BusinessError> {
+    let plan: &'static ReadPlan =
+        native_command::guard_plan(kind).ok_or_else(native_command::invalid)?;
+    bind_fields(plan, scope)
 }
 
 #[cfg(test)]
@@ -84,6 +113,10 @@ mod tests {
             specification_id: Some("spec-1"),
             order_id: Some("order-1"),
             version: Some(3),
+            product_id: Some("product-1"),
+            status: Some("released"),
+            user_id: Some("user-1"),
+            now: Some(1000),
         }
     }
 
@@ -99,6 +132,17 @@ mod tests {
             assert!(
                 bound.binds.iter().all(Option::is_some),
                 "{kind}: full scope"
+            );
+        }
+        for kind in kinds::guard_kinds() {
+            let bound = bind_guard(kind, &full_scope()).expect("bindable guard");
+            let plan = kinds::guard_plan(kind).unwrap();
+            assert_eq!(bound.kind, kind);
+            assert_eq!(bound.sql, plan.sql);
+            assert_eq!(bound.binds.len(), bound.sql.matches('?').count(), "{kind}");
+            assert!(
+                bound.binds.iter().all(Option::is_some),
+                "{kind}: full guard scope"
             );
         }
     }
@@ -124,6 +168,30 @@ mod tests {
         .unwrap();
         assert_eq!(detail.binds.len(), 4);
         assert!(detail.binds[2].is_none() && detail.binds[3].is_none());
+        let reservation = bind(
+            kinds::RD_MATERIAL_RESERVATION,
+            &ReadScope {
+                order_id: Some("order-1"),
+                product_id: None,
+                ..ReadScope::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(reservation.binds, vec![Some("order-1".to_owned()), None]);
+        let version = bind_guard(
+            kinds::GUARD_ORDER_VERSION,
+            &ReadScope {
+                id: Some("order-1"),
+                version: Some(4),
+                status: None,
+                ..ReadScope::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            version.binds,
+            vec![Some("order-1".to_owned()), Some("4".to_owned()), None,]
+        );
     }
 
     #[test]
@@ -131,6 +199,16 @@ mod tests {
         assert_eq!(
             bind("bogus.read", &full_scope()).unwrap_err().code,
             "MANUFACTURING_READ_PLAN_INVALID"
+        );
+        assert_eq!(
+            bind_guard("bogus.guard", &full_scope()).unwrap_err().code,
+            "MANUFACTURING_READ_PLAN_INVALID"
+        );
+        assert_eq!(
+            bind_guard(kinds::GUARD_APPROVED_SPECIFICATION, &ReadScope::default())
+                .unwrap_err()
+                .code,
+            "MANUFACTURING_READ_SCOPE_REQUIRED"
         );
         assert_eq!(
             bind(kinds::RD_SPECIFICATION, &ReadScope::default())

@@ -2,7 +2,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict owner transport for the native Manufacturing `read-plan` route.
@@ -30,6 +31,23 @@ export const MANUFACTURING_RD_ORDER_OPERATIONS = 'order-operations';
 export const MANUFACTURING_RD_LOT_GENEALOGY = 'lot-genealogy';
 export const MANUFACTURING_RD_PRODUCT_GENEALOGY = 'product-genealogy';
 export const MANUFACTURING_RD_ACCOUNTING_PROFILES = 'accounting-profiles';
+export const MANUFACTURING_RD_SPECIFICATIONS = 'specifications';
+export const MANUFACTURING_RD_OPEN_ORDERS = 'open-orders';
+export const MANUFACTURING_RD_MATERIAL_RESERVATION = 'material-reservation';
+export const MANUFACTURING_RD_SPECIFICATION_OPERATION = 'specification-operation';
+export const MANUFACTURING_RD_COST_SNAPSHOT = 'cost-snapshot';
+export const MANUFACTURING_RD_ACCOUNTING_PROFILE_APPROVED = 'accounting-profile-approved';
+export const MANUFACTURING_RD_ACCOUNTING_PROFILES_SOURCE = 'accounting-profiles-source';
+export const MANUFACTURING_RD_REPORT_ACTOR_LATEST = 'report-actor-latest';
+export const MANUFACTURING_RD_REPORT_ACTOR_VERSION = 'report-actor-version';
+
+/** Caller-unit guard kinds. Each plans one exact read-only assertion condition
+ * through the owner registry and hands it to the Workflow assertion writer. */
+export const MANUFACTURING_GUARD_APPROVED_SPECIFICATION = 'guard-approved-specification';
+export const MANUFACTURING_GUARD_INDEPENDENT_QC = 'guard-independent-qc';
+export const MANUFACTURING_GUARD_ORDER_VERSION = 'guard-order-version';
+export const MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION = 'guard-current-material-reservation';
+export const MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE = 'guard-approved-accounting-profile';
 
 /** Wire order mirrors the Rust `BindField` registry. */
 export type NativeManufacturingReadScope = Readonly<{
@@ -40,6 +58,10 @@ export type NativeManufacturingReadScope = Readonly<{
   specificationId?: string;
   orderId?: string;
   version?: number;
+  productId?: string;
+  status?: string;
+  userId?: string;
+  now?: number;
 }>;
 
 export type NativeManufacturingPlan = Readonly<{
@@ -63,6 +85,23 @@ const KINDS = new Set<string>([
   MANUFACTURING_RD_LOT_GENEALOGY,
   MANUFACTURING_RD_PRODUCT_GENEALOGY,
   MANUFACTURING_RD_ACCOUNTING_PROFILES,
+  MANUFACTURING_RD_SPECIFICATIONS,
+  MANUFACTURING_RD_OPEN_ORDERS,
+  MANUFACTURING_RD_MATERIAL_RESERVATION,
+  MANUFACTURING_RD_SPECIFICATION_OPERATION,
+  MANUFACTURING_RD_COST_SNAPSHOT,
+  MANUFACTURING_RD_ACCOUNTING_PROFILE_APPROVED,
+  MANUFACTURING_RD_ACCOUNTING_PROFILES_SOURCE,
+  MANUFACTURING_RD_REPORT_ACTOR_LATEST,
+  MANUFACTURING_RD_REPORT_ACTOR_VERSION,
+]);
+
+const GUARDS = new Set<string>([
+  MANUFACTURING_GUARD_APPROVED_SPECIFICATION,
+  MANUFACTURING_GUARD_INDEPENDENT_QC,
+  MANUFACTURING_GUARD_ORDER_VERSION,
+  MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION,
+  MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE,
 ]);
 
 const unavailable = (): never => {
@@ -102,22 +141,24 @@ function configuration(): Settings {
   return { base: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Ask the owner to plan one exact registered read on the selected Holding. */
-export async function nativeManufacturingPlan(
+const invalidGuard = (): never => {
+  throw new ApiError(503, 'MANUFACTURING_GUARD_PLAN_INVALID', 'Review the Manufacturing owner guard plan.');
+};
+
+function validateScope(scope: NativeManufacturingReadScope, invalidScope: () => never): void {
+  for (const value of [scope.version, scope.now]) {
+    if (value !== undefined && !Number.isSafeInteger(value)) invalidScope();
+  }
+  for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId]) {
+    if (value !== undefined && (value.length === 0 || value.length > 200)) invalidScope();
+  }
+}
+
+/** Plan one statement through the owner route without accepting caller SQL. */
+async function transportPlan(
   kind: string,
-  scope: NativeManufacturingReadScope = {},
+  scope: NativeManufacturingReadScope,
 ): Promise<NativeManufacturingPlan> {
-  if (!KINDS.has(kind)) {
-    throw new ApiError(503, 'MANUFACTURING_READ_PLAN_INVALID', 'Review the Manufacturing owner read plan.');
-  }
-  if (scope.version !== undefined && !Number.isSafeInteger(scope.version)) {
-    throw new ApiError(503, 'MANUFACTURING_READ_PLAN_INVALID', 'Review the Manufacturing owner read plan.');
-  }
-  for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId]) {
-    if (value !== undefined && (value.length === 0 || value.length > 200)) {
-      throw new ApiError(503, 'MANUFACTURING_READ_PLAN_INVALID', 'Review the Manufacturing owner read plan.');
-    }
-  }
   const config = configuration();
   const holding = config.holdings[0]!;
   const key = 'mfg-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(scope)).digest('hex').slice(0, 32);
@@ -158,19 +199,46 @@ export async function nativeManufacturingPlan(
   const data = record(payload) && record(payload.data) ? payload.data : undefined;
   if (!data || typeof data.kind !== 'string' || typeof data.caller !== 'string') return unavailable();
   const statement = record(data.statement) ? data.statement : undefined;
-  if (!statement || typeof statement.sql !== 'string') return unavailable();
-  const sql = statement.sql;
-  // Guard the response without embedding owner query text in this transport.
-  if (!/^\s*[Ss][Ee][Ll][Ee][Cc][Tt]\s/.test(sql) || sql.length > 16 * 1024) return unavailable();
+  if (!statement || typeof statement.sql !== 'string' || statement.sql.length > 16 * 1024) return unavailable();
   const values = statement.values;
-  if (!Array.isArray(values) || values.length !== sql.split('?').length - 1) return unavailable();
+  if (!Array.isArray(values) || values.length !== statement.sql.split('?').length - 1) return unavailable();
   if (!values.every((v) => v === null || typeof v === 'string')) return unavailable();
   return {
     kind: data.kind,
     caller: data.caller,
-    sql,
+    sql: statement.sql,
     values: values as readonly (string | null)[],
   };
+}
+
+/** Ask the owner to plan one exact registered read on the selected Holding. */
+export async function nativeManufacturingPlan(
+  kind: string,
+  scope: NativeManufacturingReadScope = {},
+): Promise<NativeManufacturingPlan> {
+  if (!KINDS.has(kind)) {
+    throw new ApiError(503, 'MANUFACTURING_READ_PLAN_INVALID', 'Review the Manufacturing owner read plan.');
+  }
+  validateScope(scope, () => {
+    throw new ApiError(503, 'MANUFACTURING_READ_PLAN_INVALID', 'Review the Manufacturing owner read plan.');
+  });
+  const planned = await transportPlan(kind, scope);
+  // Guard the response without embedding owner query text in this transport.
+  if (!/^\s*[Ss][Ee][Ll][Ee][Cc][Tt]\s/.test(planned.sql)) return unavailable();
+  return planned;
+}
+
+/** Ask the owner to plan one exact caller-unit guard condition. */
+export async function nativeManufacturingGuardPlan(
+  kind: string,
+  scope: NativeManufacturingReadScope = {},
+): Promise<NativeManufacturingPlan> {
+  if (!GUARDS.has(kind)) invalidGuard();
+  validateScope(scope, invalidGuard);
+  const planned = await transportPlan(kind, scope);
+  // Guards are read-only assertion conditions; anything else fails closed.
+  if (!/^\s*(?:NOT\s+)?EXISTS\s*\(/i.test(planned.sql)) return unavailable();
+  return planned;
 }
 
 /** Plan on the owner, then execute on the caller's open unit. */
@@ -191,4 +259,40 @@ export async function nativeManufacturingReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativeManufacturingReadAll<T>(kind, scope, db);
   return result.results[0] ?? null;
+}
+
+type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; now?: number; key?: string }>;
+
+/** Plan one allow-listed owner guard and hand it to the Workflow assertion
+ * writer on the caller's open unit. Planning stays deferred until the returned
+ * descriptor runs, so retained synchronous guard lists keep their shape and no
+ * guard SQL is composed in TypeScript. */
+export function nativeManufacturingGuard(
+  db: SqlDatabase,
+  key: string,
+  step: string,
+  kind: string,
+  scope: NativeManufacturingReadScope = {},
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const planned = await nativeManufacturingGuardPlan(kind, scope);
+    const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, { sql: planned.sql, values: planned.values });
+    return (context ? guard.withContext(context) : guard).run();
+  };
+  const descriptor = {
+    __nativeWrite: true,
+    kind,
+    values: scope,
+    withContext(next: GuardContext) { context = next; return descriptor; },
+    bind() { return descriptor; },
+    run() { return execute(); },
+    async first<T>() { await execute(); return null as T | null; },
+    async all<T>() {
+      await execute();
+      return { results: [] as T[], success: true, meta: { changes: 0, duration: 0 } } as SqlResult<T>;
+    },
+    async raw<T>() { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }
