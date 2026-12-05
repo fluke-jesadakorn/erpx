@@ -5,6 +5,7 @@ import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http'
 import { executeNativeAll, executeNativeFirst, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { assertion } from '@erpx/workflow-server/public/command-assertions';
+import lockContract from './lock-plan-sources.json' with { type: 'json' };
 
 /**
  * Strict owner transport for the native Projects `command-plan` read route.
@@ -46,6 +47,7 @@ export const PROJECTS_RD_NATIVE_SOURCE_IDENTITY = 'projects_rd_native_source_ide
 export const PROJECTS_LOCK_ALERT_SOURCE = 'projects_lock_alert_source';
 export const PROJECTS_LOCK_PROJECT_SHARE = 'projects_lock_project_share';
 export const PROJECTS_LOCK_ASSIGNMENT_SHARE = 'projects_lock_assignment_share';
+export const PROJECTS_LOCK_PROJECT_MEMBERS_SHARE = 'projects_lock_project_members_share';
 export const PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE = 'projects_lock_project_members_share_exclusive';
 export const PROJECTS_LOCK_PACKAGE_OBLIGATIONS = 'projects_lock_package_obligations';
 export const PROJECTS_LOCK_TASK_SOURCE = 'projects_lock_task_source';
@@ -164,6 +166,21 @@ export async function nativeProjectLock(
 ): Promise<SqlStatement> {
   if (!/^projects_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
   return nativeStatement(db, await plan(kind, values));
+}
+
+/** Prepare one allow-listed lock synchronously from the owner JSON contract.
+ * Cross-owner callers batch these with their own statements and keep their
+ * synchronous exports, lock order and transaction scope; Rust binds the same
+ * bytes through `PROJECTS_LOCK_PLAN_SOURCES_JSON`. */
+export function nativeProjectLockStatement(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): SqlStatement {
+  if (!/^projects_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  const lockSql = (lockContract as Readonly<Record<string, string>>)[kind];
+  if (!lockSql || (lockSql.match(/\?/g) ?? []).length !== values.length) return unavailable();
+  return nativeStatement(db, { sql: lockSql, values });
 }
 
 /**

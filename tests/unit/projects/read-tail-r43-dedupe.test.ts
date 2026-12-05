@@ -74,7 +74,7 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
     expect(st).toContain('PROJECTS_LOCK_PROJECT_SHARE');
     expect(st).toContain('PROJECTS_LOCK_ALERT_SOURCE');
     expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
+    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
     // Cross-owner final-root projections delegate to r40 and do not import r43.
     expect(src('final-root-owner-projection-sources.ts')).toContain(
       'const quotedProjection = (columns: string, relation: string) => selectProjectionFrom(columns, relation);');

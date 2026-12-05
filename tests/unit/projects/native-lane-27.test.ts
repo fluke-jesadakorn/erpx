@@ -20,6 +20,11 @@ import {
 } from "../../../modules/projects/server/src/adapters/native-lane-27/client";
 
 import { nativeProjectCommand } from "../../../modules/projects/server/src/adapters/native-project-commands";
+import {
+  nativeProjectLockStatement,
+  PROJECTS_LOCK_PROJECT_MEMBERS_SHARE,
+  PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE,
+} from "../../../modules/projects/server/src/adapters/native-projects-read";
 
 const ENV = "ERPX_NATIVE_PROJECTS_CONFIG";
 
@@ -717,6 +722,46 @@ function nativeLiteral(source: string, name: string): string {
   expect(match, name).not.toBeNull();
   return match![1]!.replaceAll('\\\\', '\\').replaceAll('\\n', '\n');
 }
+
+describe("native Projects synchronous lock contract", () => {
+  const db = () => {
+    const prepared: Array<{ sql: string; values: unknown[] }> = [];
+    return {
+      prepared,
+      database: {
+        prepare(sql: string) {
+          const row = { sql, values: [] as unknown[] };
+          prepared.push(row);
+          return { bind(...values: unknown[]) { row.values = values; return row; } };
+        },
+      } as never,
+    };
+  };
+
+  it("prepares the exact owner lock bytes synchronously with zero binds", () => {
+    const share = db();
+    const exclusive = db();
+    nativeProjectLockStatement(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE, [], share.database);
+    nativeProjectLockStatement(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE, [], exclusive.database);
+    expect(share.prepared).toEqual([{
+      sql: "LOCK TABLE staff_projects,staff_project_members IN SHARE MODE",
+      values: [],
+    }]);
+    expect(exclusive.prepared).toEqual([{
+      sql: "LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE",
+      values: [],
+    }]);
+  });
+
+  it("fails closed for unregistered kinds and mismatched binds", () => {
+    const target = db();
+    expect(() => nativeProjectLockStatement("projects_lock_unknown", [], target.database))
+      .toThrowError(expect.objectContaining({ status: 503, code: "PROJECTS_NATIVE_READ_UNAVAILABLE" }));
+    expect(() => nativeProjectLockStatement(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE, ["extra"], target.database))
+      .toThrowError(expect.objectContaining({ status: 503, code: "PROJECTS_NATIVE_READ_UNAVAILABLE" }));
+    expect(target.prepared).toEqual([]);
+  });
+});
 
 describe("native Projects r9 read and lock cutover", () => {
   const root = resolve(__dirname, "../../../modules/projects/server/src/adapters");

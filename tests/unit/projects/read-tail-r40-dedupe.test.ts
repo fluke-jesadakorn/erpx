@@ -124,8 +124,8 @@ describe('Projects read-tail r40 universal projection head family', () => {
     expect(st).toContain('.first<{project_id:string|null;version:number;');
     expect(src('package-obligations.ts')).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
     expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
-    expect(src('people-evaluation-facts.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
+    expect(src('people-evaluation-facts.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     // Native source and lock kinds replaced the staffTaskPointHead renderers.
     expect(tp).not.toContain('staffTaskPointHead(');
     expect(st).not.toContain('staffTaskPointHead');

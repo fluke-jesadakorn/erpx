@@ -1,34 +1,21 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {nativeProjectGuard,PROJECTS_GUARD_ATTACHMENT_PROJECT_VERSION} from './native-projects-read';
-const allowedTargets = new Set<string>(["project"]);
-const recordVersionTables: Record<string, {
-    table: string;
-    extra?: string;
-}> = { "project": { "table": "staff_projects" } };
+/** Closed Projects attachment target. The former generic table/column lists
+ * only ever resolved to this single owner variant. */
+const projectTarget = "project";
 function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: string, targetId: string, actor: WorkContext, version: number, index: number) {
-    if (!allowedTargets.has(targetType))
+    if (targetType !== projectTarget)
         return null;
     const companyId = actor.companyId;
-    const aliases: Record<string, {
-        table: string;
-        extra?: string;
-    }> = { "project": { "table": "staff_projects" } };
-    const item = aliases[targetType];
-    if (!item)
-        throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
     return nativeProjectGuard(PROJECTS_GUARD_ATTACHMENT_PROJECT_VERSION, commandId, `attachment-owner-${index}`, [targetId, companyId, version], db, companyId);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
-    if (!allowedTargets.has(targetType))
+    if (targetType !== projectTarget)
         return null;
-    const descriptor = recordVersionTables[targetType];
-    if (!descriptor)
-        throw new ApiError(422, "RECORD_ATTACHMENT_BIND_UNSUPPORTED", "This record does not support standalone document binding.");
-    return db.prepare(`UPDATE ${descriptor.table} SET version=version+1${["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? "" : ",updated_at=?"} WHERE id=? AND version=?${descriptor.extra ? ` AND ${descriptor.extra}` : ""}`)
-        .bind(...(["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? [targetId, expectedVersion] : [now, targetId, expectedVersion]));
+    return db.prepare('UPDATE staff_projects SET version=version+1,updated_at=? WHERE id=? AND version=?')
+        .bind(now, targetId, expectedVersion);
 }
 export function attachmentServiceProjectsFacts(db: SqlDatabase) {
     return { versionGuard: (...args: Parameters<typeof ownerVersionGuard> extends [

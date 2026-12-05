@@ -64,8 +64,8 @@ describe('Projects read-tail r25 byte-identical FROM/JOIN family dedupe', () => 
     expect(sources).toContain('const projectDependencyBlockerLateral =');
     expect(sources).toContain("SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items");
     expect(src('executive-metric-projections.ts')).toContain('const groupedMetricSelect =');
-    expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
-    expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
+    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     expect(src('social-purchase-sources.ts')).toContain('projectSocialAttachmentSourceReadLocks');
     expect(src('collaboration-home-sources.ts')).toContain('projectsIdTitleOptions');
   });

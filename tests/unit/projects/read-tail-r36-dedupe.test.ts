@@ -92,9 +92,9 @@ describe('Projects read-tail r36 package-actual source and event-fact arm dedupe
     const obl = src('package-obligations.ts');
     expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
     expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
-    expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('people-evaluation-facts.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
+    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
+    expect(src('people-evaluation-facts.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     const scheduled = src('scheduled-tasks.ts');
     expect(scheduled).toContain('PROJECTS_LOCK_ALERT_SOURCE');
     expect(scheduled).toContain('PROJECTS_LOCK_PROJECT_SHARE');

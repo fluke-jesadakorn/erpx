@@ -3,6 +3,7 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {Row} from '@erpx/people-payroll-server/public/people-evaluation-contract';
 import contract from './evaluation-read-sources.json' with {type:'json'};
+import {nativeProjectLockStatement,PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE} from './native-projects-read';
 /** Native-owned fixed templates. The only substitution is the owner-built
  * visibility scope; an absent token fails closed instead of emitting SQL. */
 const fill=(template:string,values:Record<string,string>)=>{
@@ -16,7 +17,7 @@ const fill=(template:string,values:Record<string,string>)=>{
 };
 const evaluationProjectReadScope=async(database:SqlDatabase,actor:WorkContext,kind:'project'|'task')=>(await import('@erpx/projects-server/public/evaluation-source-policy')).evaluationProjectReadScope(database,actor,kind);
 export const peopleEvaluationProjectTaskReadScope=(database:SqlDatabase,actor:WorkContext)=>evaluationProjectReadScope(database,actor,'task');
-export function peopleEvaluationProjectSourceLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE')];}
+export function peopleEvaluationProjectSourceLocks(database:SqlDatabase){return [nativeProjectLockStatement(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE,[],database)];}
 export async function peopleEvaluationProjectSourceImage(database:SqlDatabase,actor:WorkContext){
  const scope=await evaluationProjectReadScope(database,actor,'project');return database.prepare(fill(contract.peopleSourceImage,{scope:scope.where})).bind(...scope.args,actor.companyId,actor.companyId).first<string>('image');
 }

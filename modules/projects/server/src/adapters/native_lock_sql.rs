@@ -14,6 +14,10 @@ pub struct NativeLockStatement {
     pub bind_count: usize,
 }
 
+/// Native lock-plan SQL contract shared with the synchronous TypeScript bridge
+/// used by cross-owner `batch([...])` consumers. Rust binds the same bytes.
+pub const PROJECTS_LOCK_PLAN_SOURCES_JSON: &str = include_str!("lock-plan-sources.json");
+
 pub const PROJECTS_LOCK_ALERT_SOURCE: &str = "projects_lock_alert_source";
 const SQL_PROJECTS_LOCK_ALERT_SOURCE: &str = "SELECT t.id,t.company_id,t.project_id,t.version,t.title,t.due_at,t.assignee_user_id,t.creator_user_id,t.state,(SELECT p.owner_user_id FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id) project_owner_id FROM staff_tasks t WHERE t.id=? AND t.company_id=? FOR UPDATE OF t";
 const LOCK_PROJECTS_LOCK_ALERT_SOURCE: NativeLockStatement = NativeLockStatement { kind: PROJECTS_LOCK_ALERT_SOURCE, sql: SQL_PROJECTS_LOCK_ALERT_SOURCE, bind_count: 2 };
@@ -25,6 +29,11 @@ const LOCK_PROJECTS_LOCK_PROJECT_SHARE: NativeLockStatement = NativeLockStatemen
 pub const PROJECTS_LOCK_ASSIGNMENT_SHARE: &str = "projects_lock_assignment_share";
 const SQL_PROJECTS_LOCK_ASSIGNMENT_SHARE: &str = "SELECT id FROM assignments WHERE id=? FOR SHARE";
 const LOCK_PROJECTS_LOCK_ASSIGNMENT_SHARE: NativeLockStatement = NativeLockStatement { kind: PROJECTS_LOCK_ASSIGNMENT_SHARE, sql: SQL_PROJECTS_LOCK_ASSIGNMENT_SHARE, bind_count: 1 };
+
+pub const PROJECTS_LOCK_PROJECT_MEMBERS_SHARE: &str = "projects_lock_project_members_share";
+const SQL_PROJECTS_LOCK_PROJECT_MEMBERS_SHARE: &str =
+    "LOCK TABLE staff_projects,staff_project_members IN SHARE MODE";
+const LOCK_PROJECTS_LOCK_PROJECT_MEMBERS_SHARE: NativeLockStatement = NativeLockStatement { kind: PROJECTS_LOCK_PROJECT_MEMBERS_SHARE, sql: SQL_PROJECTS_LOCK_PROJECT_MEMBERS_SHARE, bind_count: 0 };
 
 pub const PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE: &str = "projects_lock_project_members_share_exclusive";
 const SQL_PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE: &str = "LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE";
@@ -42,14 +51,36 @@ const LOCKS: &[NativeLockStatement] = &[
     LOCK_PROJECTS_LOCK_ALERT_SOURCE,
     LOCK_PROJECTS_LOCK_PROJECT_SHARE,
     LOCK_PROJECTS_LOCK_ASSIGNMENT_SHARE,
+    LOCK_PROJECTS_LOCK_PROJECT_MEMBERS_SHARE,
     LOCK_PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE,
     LOCK_PROJECTS_LOCK_PACKAGE_OBLIGATIONS,
     LOCK_PROJECTS_LOCK_TASK_SOURCE,
 ];
 
+static CONTRACT_LOCKS: std::sync::OnceLock<Vec<NativeLockStatement>> = std::sync::OnceLock::new();
+
+fn contract_locks() -> &'static [NativeLockStatement] {
+    CONTRACT_LOCKS.get_or_init(|| {
+        let parsed: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(PROJECTS_LOCK_PLAN_SOURCES_JSON)
+                .expect("Projects lock-plan SQL contract must be valid JSON");
+        parsed
+            .into_iter()
+            .map(|(kind, sql)| NativeLockStatement {
+                kind: Box::leak(kind.into_boxed_str()),
+                bind_count: sql.matches('?').count(),
+                sql: Box::leak(sql.into_boxed_str()),
+            })
+            .collect()
+    })
+}
+
 /// Resolve an owner lock kind. `None` for every unregistered discriminator.
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
-    LOCKS.iter().find(|statement| statement.kind == kind)
+    LOCKS
+        .iter()
+        .find(|statement| statement.kind == kind)
+        .or_else(|| contract_locks().iter().find(|statement| statement.kind == kind))
 }
 
 /// Whether a discriminator is an owner lock kind (never a read or guard kind).
@@ -63,7 +94,7 @@ mod tests {
 
     #[test]
     fn locks_are_fixed_caller_unit_selects_or_table_locks() {
-        assert_eq!(LOCKS.len(), 6);
+        assert_eq!(LOCKS.len(), 7);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             assert!(
@@ -105,6 +136,11 @@ mod tests {
                 1,
             ),
             (
+                PROJECTS_LOCK_PROJECT_MEMBERS_SHARE,
+                "LOCK TABLE staff_projects,staff_project_members IN SHARE MODE",
+                0,
+            ),
+            (
                 PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE,
                 "LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE",
                 0,
@@ -126,5 +162,25 @@ mod tests {
         assert_eq!(package.sql.len(), 409);
         assert!(package.sql.starts_with("LOCK TABLE staff_projects,staff_project_members,staff_project_milestones,staff_project_milestone_events,\n"));
         assert!(package.sql.ends_with("staff_project_handoffs,command_receipts IN SHARE MODE"));
+    }
+
+    #[test]
+    fn synchronous_contract_locks_match_the_owner_registry() {
+        let parsed: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(PROJECTS_LOCK_PLAN_SOURCES_JSON).expect("lock contract JSON");
+        assert_eq!(
+            parsed.keys().map(String::as_str).collect::<Vec<_>>(),
+            [PROJECTS_LOCK_PROJECT_MEMBERS_SHARE, PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE]
+        );
+        for (kind, sql) in parsed {
+            let lock = lock_statement(&kind).expect("contract lock kind");
+            assert_eq!(lock.sql, sql, "{kind}");
+            assert_eq!(lock.bind_count, 0, "{kind}");
+            assert!(is_lock(&kind), "{kind}");
+            let upper = lock.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("LOCK TABLE "), "{kind}");
+            assert!(!upper.contains("INSERT"), "{kind}");
+            assert!(!upper.contains("DELETE"), "{kind}");
+        }
     }
 }

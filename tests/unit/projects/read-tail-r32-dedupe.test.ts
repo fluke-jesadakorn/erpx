@@ -63,7 +63,7 @@ describe('Projects read-tail r32 purchase-source head dedupe', () => {
     expect(alert).not.toContain('SELECT 1 FROM staff_projects project_alert_source CROSS JOIN project_alert_clock');
     expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
     expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
+    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
     expect(src('package-obligations.ts')).toContain('projectReceiptEventProof');
     expect(src('project-read-projections.ts')).toContain('projectOwnerOrMemberColumnSql');
   });
