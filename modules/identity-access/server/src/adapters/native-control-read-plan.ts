@@ -176,6 +176,23 @@ export const PC_PAYROLL_CANCELLATION_LOCK = 'pc_payroll_cancellation_lock';
 export const PC_PRIVATE_START_SESSION_EMAIL = 'pc_private_start_session_email';
 export const PC_DEVICE_ACTIVE_SESSION = 'pc_device_active_session';
 export const PC_IAM_AUTH_DIRECTORY_IDENTITY = 'pc_iam_auth_directory_identity';
+export const PC_BEGIN_READ_COMMITTED = 'pc_begin_read_committed';
+export const PC_SET_LOCK_TIMEOUT = 'pc_set_lock_timeout';
+export const PC_LOCK_SESSION_EXCLUSIVE = 'pc_lock_session_exclusive';
+export const PC_LOCK_SSO_BINDINGS_SHARE = 'pc_lock_sso_bindings_share';
+export const PC_PLATFORM_CONTEXT_ASSIGNMENTS = 'pc_platform_context_assignments';
+export const PC_INSPECTOR_MEMBER_PERSON = 'pc_inspector_member_person';
+export const PC_INSPECTOR_MEMBER_ALIASES = 'pc_inspector_member_aliases';
+export const PC_BETA_ACCEPTED_ASSIGNMENT = 'pc_beta_accepted_assignment';
+export const PC_BETA_REVIEWED_INVITATION = 'pc_beta_reviewed_invitation';
+export const PC_BETA_INVITER_GUARD = 'pc_beta_inviter_guard';
+export const PC_BETA_REVIEWED_PARENT_GUARD = 'pc_beta_reviewed_parent_guard';
+export const PC_SAME_PERSON_PROBE = 'pc_same_person_probe';
+export const PC_ASSIGNMENT_VERSION_BY_COMPANY_USER = 'pc_assignment_version_by_company_user';
+export const PC_USER_EXTENDED_NAME_EMAIL = 'pc_user_extended_name_email';
+export const PC_ROLE_ALLOWS_QUERY = 'pc_role_allows_query';
+export const PC_IAM_PUBLISHED_ROLE = 'pc_iam_published_role';
+export const PC_DIRECTORY_MAPPING_PREVIEW = 'pc_directory_mapping_preview';
 
 export type ControlReadPlan = Readonly<{
   sql: string;
@@ -357,6 +374,23 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_PRIVATE_START_SESSION_EMAIL]: ['text'],
   [PC_DEVICE_ACTIVE_SESSION]: ['text'],
   [PC_IAM_AUTH_DIRECTORY_IDENTITY]: ['text', 'text', 'int'],
+  [PC_BEGIN_READ_COMMITTED]: [],
+  [PC_SET_LOCK_TIMEOUT]: [],
+  [PC_LOCK_SESSION_EXCLUSIVE]: [],
+  [PC_LOCK_SSO_BINDINGS_SHARE]: [],
+  [PC_PLATFORM_CONTEXT_ASSIGNMENTS]: ['text', 'int', 'int'],
+  [PC_INSPECTOR_MEMBER_PERSON]: ['text', 'text'],
+  [PC_INSPECTOR_MEMBER_ALIASES]: ['text', 'text'],
+  [PC_BETA_ACCEPTED_ASSIGNMENT]: ['text', 'text', 'int'],
+  [PC_BETA_REVIEWED_INVITATION]: ['text', 'text'],
+  [PC_BETA_INVITER_GUARD]: ['text', 'text', 'int', 'int'],
+  [PC_BETA_REVIEWED_PARENT_GUARD]: ['text', 'int', 'text', 'text', 'int'],
+  [PC_SAME_PERSON_PROBE]: ['text', 'text', 'text'],
+  [PC_ASSIGNMENT_VERSION_BY_COMPANY_USER]: ['text', 'text', 'text'],
+  [PC_USER_EXTENDED_NAME_EMAIL]: ['text'],
+  [PC_ROLE_ALLOWS_QUERY]: ['text', 'text', 'text'],
+  [PC_IAM_PUBLISHED_ROLE]: ['text', 'text'],
+  [PC_DIRECTORY_MAPPING_PREVIEW]: ['text', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -521,6 +555,23 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_PRIVATE_START_SESSION_EMAIL]: '585a6bf9592f8020c28b97116a22af768a206ca917b61994a5a41b99400a17a7',
   [PC_DEVICE_ACTIVE_SESSION]: '46240ed5f75f0a2c3c49b1ec7904e85b7a43ba44452218ce8704434da3c113a2',
   [PC_IAM_AUTH_DIRECTORY_IDENTITY]: '17db07d096727167133c17d25ef0576a8619a41fa0d2f1f2fddfc68d13f5c62d',
+  [PC_BEGIN_READ_COMMITTED]: '7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517',
+  [PC_SET_LOCK_TIMEOUT]: '7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957',
+  [PC_LOCK_SESSION_EXCLUSIVE]: 'a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230',
+  [PC_LOCK_SSO_BINDINGS_SHARE]: '1721fb2cf82b2bd06d651e5d63c4714893fef0ba3dc8b3322b727bc046d097f7',
+  [PC_PLATFORM_CONTEXT_ASSIGNMENTS]: '62f68336df820856249f60c30ed816cb814c8870162291fc93a039f2550f484d',
+  [PC_INSPECTOR_MEMBER_PERSON]: 'db743b927786c639963b388444195f72dca8924e9f14303d50051e34dd29e999',
+  [PC_INSPECTOR_MEMBER_ALIASES]: '567828eb4c50dcf468f1312042cc9801f59b912f65caf72ef845b5927d4eb298',
+  [PC_BETA_ACCEPTED_ASSIGNMENT]: 'ae5dc14bb1dd32167e26b70b57a5b9b29e6960a3d47b8c0f1c1b4b3a70868fef',
+  [PC_BETA_REVIEWED_INVITATION]: 'c4e5bf2576ef2a6a897286f43fbc852d359992d856b62fcdf3017b74762e3caa',
+  [PC_BETA_INVITER_GUARD]: '8af0075cb62a9daeb605d15bc6a360702ed24aeac1c20c700d70d17daae1660d',
+  [PC_BETA_REVIEWED_PARENT_GUARD]: 'fed6b50435d46dea1650eb384dcb5c4ad85e960ecdeda9458e948ba867b9a240',
+  [PC_SAME_PERSON_PROBE]: '89d25802d187f38145e4d5f333b8c38a937a9f8db32e3236028dcb52bfb2361e',
+  [PC_ASSIGNMENT_VERSION_BY_COMPANY_USER]: '79779c97d2fc6af808b3a726b504e12d476c6f05bab79ee40fe64d54f9df2ea0',
+  [PC_USER_EXTENDED_NAME_EMAIL]: '241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e',
+  [PC_ROLE_ALLOWS_QUERY]: 'f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55',
+  [PC_IAM_PUBLISHED_ROLE]: 'aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115',
+  [PC_DIRECTORY_MAPPING_PREVIEW]: 'a89f04cef3a8becc61558f86fd0ee937ef4d872290c3ff7298c3acf059ed5f48',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
@@ -617,7 +668,7 @@ function verified(plan: unknown, kind: string): ControlReadPlan {
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   if (new TextEncoder().encode(plan.sql).length > 1_048_576)
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  if (!/^(?:SELECT\s|UPDATE\s|EXISTS\(|NOT |BEGIN\s|COMMIT$|ROLLBACK$|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
+  if (!/^(?:SELECT\s|UPDATE\s|SET\s+LOCAL\s|LOCK\s+TABLE\s|EXISTS\(|NOT |BEGIN\s|COMMIT$|ROLLBACK$|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   const binds = BINDS[kind];
   if (!binds || !validBinds(binds, plan.values))

@@ -73,7 +73,7 @@ it('keeps one fixed People roster role-authorization projection for both facts r
     const { readFile } = await import("node:fs/promises");
     const source = await readFile(new URL("../../../modules/identity-access/server/src/adapters/people-roster-facts.ts", import.meta.url), "utf8");
     // r14: the roster projection now shares the owner's single role probe literal.
-    expect(source).toContain('import { roleAllowsSql } from "./iam-probe-sql";');
+    expect(source).toContain("import { PC_ROLE_ALLOWS_QUERY, planIdentityControlRead } from \"./native-control-read-plan\";");
     expect(source).not.toContain("SELECT 1 WHERE iam_role_allows(?,?,?)");
-    expect(source.split("database.prepare(roleAllowsSql)").length - 1).toBe(2);
+    expect(source.split("planIdentityControlRead(PC_ROLE_ALLOWS_QUERY").length - 1).toBe(2);
 });

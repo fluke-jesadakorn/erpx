@@ -26,7 +26,7 @@ describe('Identity access read-tail r21 extended single-id user attribute family
     expect((authSrc.match(/\buserAttributeByIdExtendedSql\(/g) ?? []).length).toBe(1);
     expect((recoverySrc.match(/\buserAttributeByIdExtendedSql\(/g) ?? []).length).toBe(0);
     expect(recoverySrc).toContain('nativeRecoveryAccountEmail');
-    expect((startupSrc.match(/\buserAttributeByIdExtendedSql\(/g) ?? []).length).toBe(1);
+    expect((startupSrc.match(/\buserAttributeByIdExtendedSql\(/g) ?? []).length).toBe(0);
     for (const inline of [
       'SELECT id FROM "user" WHERE id=?',
       'SELECT name,email FROM "user" WHERE id=?',

@@ -64,7 +64,7 @@ describe('Identity access read-tail r20 shared read helpers', () => {
     expect((apiSrc.match(/\bsessionByUserSql\(/g) ?? []).length).toBe(0);
     expect((apiSrc.match(/\bsessionExistsSql\(/g) ?? []).length).toBe(0);
     expect((readsSrc.match(/\bsessionByUserSql\(/g) ?? []).length).toBe(0);
-    expect((peopleSrc.match(/\bsamePersonColumnSql\(/g) ?? []).length).toBe(1);
+    expect((peopleSrc.match(/\bsamePersonColumnSql\(/g) ?? []).length).toBe(0);
     expect((pushSrc.match(/\bsessionExistsSql\(/g) ?? []).length).toBe(1);
     for (const literal of [oracle.samePg.sql, oracle.sameQmark.sql]) {
       expect(peopleSrc).not.toContain(literal);

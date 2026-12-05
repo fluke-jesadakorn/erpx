@@ -1,7 +1,9 @@
 import 'server-only';
 import { iamGroupProbeSql } from './read-tail-family-r28';
+import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_DIRECTORY_MAPPING_PREVIEW, planIdentityControlRead } from './native-control-read-plan';
 import { z } from 'zod';
-import type { PoolClient } from 'pg';
+import type { PoolClient, QueryResult } from 'pg';
 import type { PostgresDatabase } from '@erpx/platform-runtime-server/public/runtime/postgres';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { iamDb } from '@erpx/identity-access-server/public/iam-db';
@@ -22,10 +24,7 @@ async function knownGroup(c: PoolClient, actor: IamActor, input: z.infer<typeof 
 }
 
 async function previewGroups(c: PoolClient, actor: IamActor, input: z.infer<typeof mappingInput>) {
-  return (await c.query(
-    'SELECT p.snapshot_json FROM iam_connection_previews p JOIN iam_connections c ON c.id=p.connection_id AND c.version=p.version WHERE c.id=$1 AND c.company_id=$2',
-    [input.connectionId, actor.companyId],
-  )).rows[0] ?? null;
+  return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, await planIdentityControlRead(PC_DIRECTORY_MAPPING_PREVIEW, [input.connectionId, actor.companyId]))).rows[0] ?? null;
 }
 
 /** Propose one reviewed Directory group-to-role mapping. */

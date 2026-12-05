@@ -16,7 +16,7 @@ describe('Identity access read-tail r16 published-role family', () => {
     expect(publishedRoleSql('$1', '$2')).toBe(pgOrig);
   });
 
-  test('is one owner helper with one caller and no inline literal left behind', () => {
+  test('is one owner helper with no remaining caller and no inline literal left behind', () => {
     expect((sqlSrc.match(/export const publishedRoleSql =/g) ?? []).length).toBe(1);
     const callers = [
       'adapters/iam-store.ts',
@@ -28,7 +28,7 @@ describe('Identity access read-tail r16 published-role family', () => {
       uses += (s.match(/\bpublishedRoleSql\(/g) ?? []).length;
       expect(s).not.toContain(`SELECT r.*,v.${proj}`);
     }
-    expect(uses).toBe(1);
+    expect(uses).toBe(0);
   });
 
   test('introduces no write or lock and leaves earlier round helpers untouched', () => {

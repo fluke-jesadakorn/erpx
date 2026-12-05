@@ -1,5 +1,6 @@
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
-import { assignmentVersionSql } from './read-tail-family-r28';
+import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_ASSIGNMENT_VERSION_BY_COMPANY_USER, planIdentityControlRead } from './native-control-read-plan';
 import { createHmac } from "node:crypto";
 import { iamCommand } from "@erpx/identity-access-server/public/iam-transactions";
 import { requireFreshMfa } from "@erpx/identity-access-server/public/iam-mfa";
@@ -25,9 +26,9 @@ function service() {
     const environment = async () => env ??= await runtimeEnv();
     const workspace = async (actor: WorkContext) => { iam = iamActorFromWork(actor); write = (await holdingResources(actor.holdingId)).write; };
     return createAccountAccessService({ error: (...args) => new ApiError(...args), now: Date.now, owner: (actor) => { scope = actor; return requirePermission(actor, 'iam.manage'); }, person: directoryPerson, digest: hash, token: async (id) => createHmac('sha256', (await environment()).BETTER_AUTH_SECRET).update('invitation:' + id).digest('hex'), emailExists: async (email) => nativeEmailExists(email, scope), prepare: workspace, fresh: async (actor) => requireFreshMfa(iamActorFromWork(actor)),
-        grant: async (_actor, input, key) => grantIamAccess(write as PostgresDatabase, iam, grantInput.parse(input), key), target: async (actor, userId, assignmentId) => write.prepare(assignmentVersionSql('company_id=?')).bind(assignmentId, userId, actor.companyId).first<{
+        grant: async (_actor, input, key) => grantIamAccess(write as PostgresDatabase, iam, grantInput.parse(input), key), target: async (actor, userId, assignmentId) => executeNativeFirst<{
             version: number;
-        }>(), revoke: async (_actor, id, version, key) => revokeIamAssignment(write as PostgresDatabase, iam, id, version, 'Revoked from employee profile', key), reserve: async (_actor, key, operation, payload, id) => { await iamCommand(write as PostgresDatabase, iam, key, operation, payload, 'iam.manage', async () => ({ id })); },
+        }>(write, await planIdentityControlRead(PC_ASSIGNMENT_VERSION_BY_COMPANY_USER, [assignmentId, userId, actor.companyId])), revoke: async (_actor, id, version, key) => revokeIamAssignment(write as PostgresDatabase, iam, id, version, 'Revoked from employee profile', key), reserve: async (_actor, key, operation, payload, id) => { await iamCommand(write as PostgresDatabase, iam, key, operation, payload, 'iam.manage', async () => ({ id })); },
         store: async (actor, personId, person, input, id, tokenHash, expiry) => {
             await Promise.all([
                 nativePrepare("w_49035caf9839").bind(actor.holdingId, personId, id),

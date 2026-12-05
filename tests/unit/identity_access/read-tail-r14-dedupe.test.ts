@@ -47,7 +47,7 @@ describe('Identity access read-tail r14 byte-identical/parameterized families', 
       { name: 'verifiedEmail', decl: 'verifiedUserEmailSql', uses: 0, callers: [
         'adapters/private-session-read.ts',
       ] },
-      { name: 'sharedRoleAllows', decl: 'roleAllowsSql', uses: 2, callers: [
+      { name: 'sharedRoleAllows', decl: 'roleAllowsSql', uses: 0, callers: [
         'adapters/people-roster-facts.ts',
       ] },
     ];

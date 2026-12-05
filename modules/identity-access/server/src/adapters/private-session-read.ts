@@ -3,8 +3,8 @@ import {runtimeEnv} from "../../../../../platform/runtime/server/src/public/runt
 import {transactionDatabase,type PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assertAccountPreferenceSession} from "@erpx/identity-access-server/adapters/account-preference-session";
-import {executeNativeFirst} from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_PRIVATE_START_SESSION_EMAIL, planIdentityControlRead } from "./native-control-read-plan";
+import {executeNativeFirst,executeNativeQuery} from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_BEGIN_READ_COMMITTED, PC_COMMIT, PC_LOCK_SESSION_EXCLUSIVE, PC_LOCK_SSO_BINDINGS_SHARE, PC_PRIVATE_START_SESSION_EMAIL, PC_ROLLBACK, PC_SET_LOCK_TIMEOUT, planIdentityControlRead } from "./native-control-read-plan";
 
 type PrivateSessionActor={userId:string;sessionId:string;email:string;audience:string|null};
 /** Normal authentication must precede this lease. Control is read-only and is
@@ -15,13 +15,15 @@ type PrivateSessionActor={userId:string;sessionId:string;email:string;audience:s
 async function currentSessionLease<Result>(actor:PrivateSessionActor,run:(assertCurrent:()=>Promise<void>)=>Promise<Result>,verified:boolean){
  const owner=(await runtimeEnv()).CONTROL_DB as PostgresDatabase;
  if(!owner.pool)throw new ApiError(503,"SESSION_READ_TRANSACTION_REQUIRED","Private reads require the native current-session owner.");
- const client=await owner.pool.connect();let active=false;
+ const client=await owner.pool.connect();let active=false;let rollback:Awaited<ReturnType<typeof planIdentityControlRead>>|undefined;
  try{
-  await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");await client.query("SET LOCAL lock_timeout='5s'");
+  const [begin,timeout,sessionLock,bindingLock,commit,rb]=await Promise.all([planIdentityControlRead(PC_BEGIN_READ_COMMITTED,[]),planIdentityControlRead(PC_SET_LOCK_TIMEOUT,[]),planIdentityControlRead(PC_LOCK_SESSION_EXCLUSIVE,[]),planIdentityControlRead(PC_LOCK_SSO_BINDINGS_SHARE,[]),planIdentityControlRead(PC_COMMIT,[]),planIdentityControlRead(PC_ROLLBACK,[])]);
+  rollback=rb;
+  await executeNativeQuery(client,begin);await executeNativeQuery(client,timeout);
   // EXCLUSIVE precedes every snapshot and row lock. A family writer takes a
   // parent FOR UPDATE before DELETE; SHARE here could deadlock its upgrade.
-  await client.query("LOCK TABLE session IN EXCLUSIVE MODE");
-  await client.query("LOCK TABLE sso_session_bindings IN SHARE MODE");
+  await executeNativeQuery(client,sessionLock);
+  await executeNativeQuery(client,bindingLock);
   const database=transactionDatabase(client);active=true;
   const assertCurrent=async()=>{
    if(!active)throw new Error("PRIVATE_SESSION_READ_CLOSED");
@@ -29,8 +31,8 @@ async function currentSessionLease<Result>(actor:PrivateSessionActor,run:(assert
    const user=await executeNativeFirst<{email:string;verified:number}>(database, await planIdentityControlRead(PC_PRIVATE_START_SESSION_EMAIL,[actor.userId]));
    if(!user||verified&&!Number(user.verified)||user.email.toLowerCase()!==actor.email.toLowerCase())throw new ApiError(401,"SESSION_REVOKED","Sign in again to open this private document.");
   };
-  await assertCurrent();const result=await run(assertCurrent);await client.query("COMMIT");return result;
- }catch(error){await client.query("ROLLBACK").catch(()=>{});if(["55P03","40P01"].includes((error as {code?:string}).code??""))throw new ApiError(409,"SESSION_AUTHORITY_BUSY","Your sign-in is changing. Reload and try again.");throw error;
+  await assertCurrent();const result=await run(assertCurrent);await executeNativeQuery(client,commit);return result;
+ }catch(error){if(rollback)await executeNativeQuery(client,rollback).catch(()=>{});if(["55P03","40P01"].includes((error as {code?:string}).code??""))throw new ApiError(409,"SESSION_AUTHORITY_BUSY","Your sign-in is changing. Reload and try again.");throw error;
  }finally{active=false;client.release();}
 }
 export const withCurrentPrivateSessionRead=<Result>(actor:PrivateSessionActor,run:(assertCurrent:()=>Promise<void>)=>Promise<Result>)=>currentSessionLease(actor,run,true);

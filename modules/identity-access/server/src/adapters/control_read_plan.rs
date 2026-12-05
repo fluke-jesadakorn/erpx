@@ -174,6 +174,24 @@ pub const PC_PAYROLL_CANCELLATION_LOCK: &str = "pc_payroll_cancellation_lock";
 pub const PC_PRIVATE_START_SESSION_EMAIL: &str = "pc_private_start_session_email";
 pub const PC_DEVICE_ACTIVE_SESSION: &str = "pc_device_active_session";
 pub const PC_IAM_AUTH_DIRECTORY_IDENTITY: &str = "pc_iam_auth_directory_identity";
+pub const PC_BEGIN_READ_COMMITTED: &str = "pc_begin_read_committed";
+pub const PC_SET_LOCK_TIMEOUT: &str = "pc_set_lock_timeout";
+pub const PC_LOCK_SESSION_EXCLUSIVE: &str = "pc_lock_session_exclusive";
+pub const PC_LOCK_SSO_BINDINGS_SHARE: &str = "pc_lock_sso_bindings_share";
+pub const PC_PLATFORM_CONTEXT_ASSIGNMENTS: &str = "pc_platform_context_assignments";
+pub const PC_INSPECTOR_MEMBER_PERSON: &str = "pc_inspector_member_person";
+pub const PC_INSPECTOR_MEMBER_ALIASES: &str = "pc_inspector_member_aliases";
+pub const PC_BETA_ACCEPTED_ASSIGNMENT: &str = "pc_beta_accepted_assignment";
+pub const PC_BETA_REVIEWED_INVITATION: &str = "pc_beta_reviewed_invitation";
+pub const PC_BETA_INVITER_GUARD: &str = "pc_beta_inviter_guard";
+pub const PC_BETA_REVIEWED_PARENT_GUARD: &str = "pc_beta_reviewed_parent_guard";
+pub const PC_SAME_PERSON_PROBE: &str = "pc_same_person_probe";
+pub const PC_ASSIGNMENT_VERSION_BY_COMPANY_USER: &str = "pc_assignment_version_by_company_user";
+pub const PC_USER_EXTENDED_NAME_EMAIL: &str = "pc_user_extended_name_email";
+pub const PC_ROLE_ALLOWS_QUERY: &str = "pc_role_allows_query";
+pub const PC_IAM_PUBLISHED_ROLE: &str = "pc_iam_published_role";
+pub const PC_DIRECTORY_MAPPING_PREVIEW: &str = "pc_directory_mapping_preview";
+pub const PC_PLATFORM_REVOKED_SESSION: &str = "pc_platform_revoked_session";
 
 /// Byte-identical successors of the TypeScript statements pinned in the
 /// identity_access read-tail oracles. `?` markers are preserved for the
@@ -533,6 +551,35 @@ pub const SQL_DEVICE_ACTIVE_SESSION: &str =
     "SELECT b.active_session_id FROM account_device_accounts a\n    JOIN account_device_browsers b ON b.id=a.browser_id WHERE a.session_id=?";
 pub const SQL_IAM_AUTH_DIRECTORY_IDENTITY: &str =
     "SELECT i.user_id FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.company_id=i.company_id AND m.user_id=i.user_id WHERE i.connection_id=? AND i.external_id=? AND i.enabled=true AND i.observed_at>? AND m.status='active' AND m.login_policy='directory'";
+/// Retained private-session unit control and the remaining fixed IAM probes.
+pub const SQL_BEGIN_READ_COMMITTED: &str = "BEGIN ISOLATION LEVEL READ COMMITTED";
+pub const SQL_SET_LOCK_TIMEOUT: &str = "SET LOCAL lock_timeout='5s'";
+pub const SQL_LOCK_SESSION_EXCLUSIVE: &str = "LOCK TABLE session IN EXCLUSIVE MODE";
+pub const SQL_LOCK_SSO_BINDINGS_SHARE: &str = "LOCK TABLE sso_session_bindings IN SHARE MODE";
+pub const SQL_PLATFORM_CONTEXT_ASSIGNMENTS: &str =
+    "SELECT id,role,modules_json FROM platform_assignments\n     WHERE user_id=? AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,'platform',floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND revoked_at IS NULL AND valid_from<=? AND valid_until>?\n     ORDER BY valid_until ASC,id ASC";
+pub const SQL_INSPECTOR_MEMBER_PERSON: &str =
+    "SELECT person_id FROM iam_members WHERE company_id=? AND user_id=?";
+pub const SQL_INSPECTOR_MEMBER_ALIASES: &str =
+    "SELECT user_id FROM iam_members WHERE company_id=? AND person_id=?";
+pub const SQL_BETA_ACCEPTED_ASSIGNMENT: &str =
+    "SELECT 1 FROM assignments WHERE id=? AND user_id=? AND revoked_at IS NULL AND valid_until>?";
+pub const SQL_BETA_REVIEWED_INVITATION: &str =
+    "SELECT payload FROM iam_reviews WHERE company_id=? AND kind='beta.invitation' AND payload->>'invitationId'=? AND status='approved'";
+pub const SQL_BETA_INVITER_GUARD: &str =
+    "EXISTS(SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND iam_role_allows(role,company_id,'company.owner') AND scope_kind='holding' AND revoked_at IS NULL AND valid_from<=? AND valid_until>?)";
+pub const SQL_BETA_REVIEWED_PARENT_GUARD: &str =
+    "iam_assignment_active(?,?) AND iam_principal_active(?,?,?)";
+pub const SQL_SAME_PERSON_PROBE: &str = "SELECT iam_same_person(?,?,?) same";
+pub const SQL_ASSIGNMENT_VERSION_BY_COMPANY_USER: &str =
+    "SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=?";
+pub const SQL_USER_EXTENDED_NAME_EMAIL: &str =
+    "SELECT id,name,email,\"updatedAt\" FROM \"user\" WHERE id=?";
+pub const SQL_ROLE_ALLOWS_QUERY: &str = "SELECT 1 WHERE iam_role_allows(?,?,?)";
+pub const SQL_IAM_PUBLISHED_ROLE: &str =
+    "SELECT r.*,v.permissions_json,v.grantable_json,v.scopes_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',?) AND r.id=? AND r.status='active'";
+pub const SQL_DIRECTORY_MAPPING_PREVIEW: &str =
+    "SELECT p.snapshot_json FROM iam_connection_previews p JOIN iam_connections c ON c.id=p.connection_id AND c.version=p.version WHERE c.id=$1 AND c.company_id=$2";
 
 const BODY_LIMIT: usize = 8 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
@@ -1074,6 +1121,57 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_IAM_AUTH_DIRECTORY_IDENTITY => (
             SQL_IAM_AUTH_DIRECTORY_IDENTITY,
             &[Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_BEGIN_READ_COMMITTED => (SQL_BEGIN_READ_COMMITTED, &[]),
+        PC_SET_LOCK_TIMEOUT => (SQL_SET_LOCK_TIMEOUT, &[]),
+        PC_LOCK_SESSION_EXCLUSIVE => (SQL_LOCK_SESSION_EXCLUSIVE, &[]),
+        PC_LOCK_SSO_BINDINGS_SHARE => (SQL_LOCK_SSO_BINDINGS_SHARE, &[]),
+        PC_PLATFORM_CONTEXT_ASSIGNMENTS => (
+            SQL_PLATFORM_CONTEXT_ASSIGNMENTS,
+            &[Bind::Text, Bind::Int, Bind::Int],
+        ),
+        PC_INSPECTOR_MEMBER_PERSON => {
+            (SQL_INSPECTOR_MEMBER_PERSON, &[Bind::Text, Bind::Text])
+        }
+        PC_INSPECTOR_MEMBER_ALIASES => {
+            (SQL_INSPECTOR_MEMBER_ALIASES, &[Bind::Text, Bind::Text])
+        }
+        PC_BETA_ACCEPTED_ASSIGNMENT => (
+            SQL_BETA_ACCEPTED_ASSIGNMENT,
+            &[Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_BETA_REVIEWED_INVITATION => (
+            SQL_BETA_REVIEWED_INVITATION,
+            &[Bind::Text, Bind::Text],
+        ),
+        PC_BETA_INVITER_GUARD => (
+            SQL_BETA_INVITER_GUARD,
+            &[Bind::Text, Bind::Text, Bind::Int, Bind::Int],
+        ),
+        PC_BETA_REVIEWED_PARENT_GUARD => (
+            SQL_BETA_REVIEWED_PARENT_GUARD,
+            &[Bind::Text, Bind::Int, Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_SAME_PERSON_PROBE => (
+            SQL_SAME_PERSON_PROBE,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_ASSIGNMENT_VERSION_BY_COMPANY_USER => (
+            SQL_ASSIGNMENT_VERSION_BY_COMPANY_USER,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_USER_EXTENDED_NAME_EMAIL => (SQL_USER_EXTENDED_NAME_EMAIL, &[Bind::Text]),
+        PC_ROLE_ALLOWS_QUERY => (
+            SQL_ROLE_ALLOWS_QUERY,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_IAM_PUBLISHED_ROLE => (
+            SQL_IAM_PUBLISHED_ROLE,
+            &[Bind::Text, Bind::Text],
+        ),
+        PC_DIRECTORY_MAPPING_PREVIEW => (
+            SQL_DIRECTORY_MAPPING_PREVIEW,
+            &[Bind::Text, Bind::Text],
         ),
         _ => return Err(invalid()),
     };
@@ -2298,6 +2396,38 @@ mod tests {
         }
         assert!(plan(PC_USER_ID_NAME_EMAIL_JSON, &[Value::from("not-json")]).is_ok());
         assert!(plan(PC_ACTIVE_RECIPIENTS_JSON, &[Value::from("c1"), Value::from("[\"u1\"]")]).is_err());
+    }
+
+    #[test]
+    fn private_session_and_fixed_probe_plans_pin_closed_statements() {
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 17] = [
+            (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
+            (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
+            (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
+            (PC_LOCK_SSO_BINDINGS_SHARE, SQL_LOCK_SSO_BINDINGS_SHARE, "1721fb2cf82b2bd06d651e5d63c4714893fef0ba3dc8b3322b727bc046d097f7", 45, vec![]),
+            (PC_PLATFORM_CONTEXT_ASSIGNMENTS, SQL_PLATFORM_CONTEXT_ASSIGNMENTS, "62f68336df820856249f60c30ed816cb814c8870162291fc93a039f2550f484d", 361, vec![Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_INSPECTOR_MEMBER_PERSON, SQL_INSPECTOR_MEMBER_PERSON, "db743b927786c639963b388444195f72dca8924e9f14303d50051e34dd29e999", 66, vec![Value::from("c1"), Value::from("u1")]),
+            (PC_INSPECTOR_MEMBER_ALIASES, SQL_INSPECTOR_MEMBER_ALIASES, "567828eb4c50dcf468f1312042cc9801f59b912f65caf72ef845b5927d4eb298", 66, vec![Value::from("c1"), Value::from("p1")]),
+            (PC_BETA_ACCEPTED_ASSIGNMENT, SQL_BETA_ACCEPTED_ASSIGNMENT, "ae5dc14bb1dd32167e26b70b57a5b9b29e6960a3d47b8c0f1c1b4b3a70868fef", 91, vec![Value::from("a1"), Value::from("u1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_BETA_REVIEWED_INVITATION, SQL_BETA_REVIEWED_INVITATION, "c4e5bf2576ef2a6a897286f43fbc852d359992d856b62fcdf3017b74762e3caa", 130, vec![Value::from("c1"), Value::from("i1")]),
+            (PC_BETA_INVITER_GUARD, SQL_BETA_INVITER_GUARD, "8af0075cb62a9daeb605d15bc6a360702ed24aeac1c20c700d70d17daae1660d", 203, vec![Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_BETA_REVIEWED_PARENT_GUARD, SQL_BETA_REVIEWED_PARENT_GUARD, "fed6b50435d46dea1650eb384dcb5c4ad85e960ecdeda9458e948ba867b9a240", 58, vec![Value::from("a1"), Value::from(1_700_000_000_000_i64), Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_SAME_PERSON_PROBE, SQL_SAME_PERSON_PROBE, "89d25802d187f38145e4d5f333b8c38a937a9f8db32e3236028dcb52bfb2361e", 34, vec![Value::from("u1"), Value::from("u2"), Value::from("c1")]),
+            (PC_ASSIGNMENT_VERSION_BY_COMPANY_USER, SQL_ASSIGNMENT_VERSION_BY_COMPANY_USER, "79779c97d2fc6af808b3a726b504e12d476c6f05bab79ee40fe64d54f9df2ea0", 73, vec![Value::from("a1"), Value::from("u1"), Value::from("c1")]),
+            (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
+            (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
+            (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),
+            (PC_DIRECTORY_MAPPING_PREVIEW, SQL_DIRECTORY_MAPPING_PREVIEW, "a89f04cef3a8becc61558f86fd0ee937ef4d872290c3ff7298c3acf059ed5f48", 158, vec![Value::from("conn1"), Value::from("c1")]),
+        ];
+        for (kind, sql, sha, bytes, values) in &cases {
+            let planned = plan(kind, values).unwrap();
+            assert_eq!(planned.sql, *sql, "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+            assert_eq!(planned.sql.len(), *bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), *sha, "{kind}");
+        }
+        assert!(plan(PC_LOCK_SESSION_EXCLUSIVE, &[Value::from("extra")]).is_err());
+        assert!(plan(PC_BETA_REVIEWED_INVITATION, &[Value::from("c1")]).is_err());
     }
 
     fn post(path: &str, host: &str, origin: Option<&str>, body: &str) -> String {

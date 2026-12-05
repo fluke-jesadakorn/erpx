@@ -169,11 +169,11 @@ describe('Identity access read-tail r34 wiring', () => {
       ['adapters/read-tail-family-r34.ts', '95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be'],
       ['adapters/workflow-role-facts.ts', 'e5a885b0baaf234d8c8904cad00bff1a8487da20e30bca2e4a5e6979ecde7719'],
       ['adapters/iam-service-reads.ts', 'aaa07ae8dd1045fc48a6639771d96634229d6ae01ccef3d550fce82be7d421cc'],
-      ['adapters/iam-store.ts', '5e9e4b8fadb9d6cc121efa26b4a8bbc6dc79c347338c32718522983ffe57d4f3'],
+      ['adapters/iam-store.ts', 'dedc7812363985f51bc0133e1d8d86e3ca974691266053ea28bbb0650c95598a'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
       ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],
-      ['adapters/executive-report-sources.ts', '8043dd9b3fe9482699385e1e928905d91cf61cd48134f599ff89c8e9aa6f84dc'],
+      ['adapters/executive-report-sources.ts', '0e23d1cb2962e2ae9bd3759a50c03cb99a91a52c6e821b95400d38ec307ab7af'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
   });
@@ -191,6 +191,6 @@ describe('Identity access read-tail r34 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(468);
-    expect(total).toBe(276);
+    expect(total).toBe(273);
   });
 });

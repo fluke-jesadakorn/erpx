@@ -75,7 +75,7 @@ describe('Identity access read-tail r28 seven parameterized families', () => {
     expect(calls('adapters/legal-people-source.ts', 'peopleDistinctNameSql')).toBe(2);
     expect(calls('adapters/finance-delegation.ts', 'assignmentVersionSql')).toBe(2);
     expect(calls('adapters/iam-jobs.ts', 'assignmentVersionSql')).toBe(2);
-    expect(calls('adapters/account-access.ts', 'assignmentVersionSql')).toBe(2);
+    expect(calls('adapters/account-access.ts', 'assignmentVersionSql')).toBe(0);
     expect(calls('adapters/pos-stripe-facts.ts', 'assignmentRoleSql')).toBe(2);
 
     const inline = [PW, PA, MA, API_REVIEW, PLF_REVIEW, DM_GROUP, PLF_GROUP, API_MFA, MIG_MFA, RET_PEOPLE, LEGAL_PEOPLE, FIN_VERSION, JOBS_VERSION, ACC_VERSION, POS_ROLE];

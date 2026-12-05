@@ -10,15 +10,15 @@ import { requireFlowAccess } from "@erpx/workflow-server/public/flow-access";
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import {flowRecord} from '@erpx/workflow-server/public/flow-record';
 import { createIamInspector } from '@erpx/identity-access-server/application/inspector';
-import {memberByCompanyUserSql} from './read-tail-family-r27';
-import {iamMemberByCompanyPersonSql} from './read-tail-family-r41';
 import { inspectorInput } from '@erpx/identity-access-server/domain/inspector';
+import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_INSPECTOR_MEMBER_ALIASES, PC_INSPECTOR_MEMBER_PERSON, planIdentityControlRead } from './native-control-read-plan';
 export { inspectorInput } from '@erpx/identity-access-server/domain/inspector';
 export async function inspectIamAccess(raw: PostgresDatabase, admin: IamActor, input: z.infer<typeof inspectorInput>) {
     const db = iamDb(raw);
-    return createIamInspector({ error: (...args) => new ApiError(...args), apiError: (error) => error instanceof ApiError, overview: (admin) => iamOverview(db, admin), person: async (companyId, userId) => (await db.prepare(memberByCompanyUserSql('person_id')).bind(companyId, userId).first<{
+    return createIamInspector({ error: (...args) => new ApiError(...args), apiError: (error) => error instanceof ApiError, overview: (admin) => iamOverview(db, admin), person: async (companyId, userId) => (await executeNativeFirst<{
             person_id: string | null;
-        }>())?.person_id, aliases: async (companyId, person) => (await db.prepare(iamMemberByCompanyPersonSql()).bind(companyId, person).all<{
+        }>(db, await planIdentityControlRead(PC_INSPECTOR_MEMBER_PERSON, [companyId, userId])))?.person_id, aliases: async (companyId, person) => (await executeNativeAll<{
             user_id: string;
-        }>()).results, access: requireFlowAccess, record: (companyId, kind, id) => flowRecord(raw, companyId, kind, id), flow: (actor, kind, id) => resolveFlow(raw, actor, kind, id) })(admin, input);
+        }>(db, await planIdentityControlRead(PC_INSPECTOR_MEMBER_ALIASES, [companyId, person]))).results, access: requireFlowAccess, record: (companyId, kind, id) => flowRecord(raw, companyId, kind, id), flow: (actor, kind, id) => resolveFlow(raw, actor, kind, id) })(admin, input);
 }

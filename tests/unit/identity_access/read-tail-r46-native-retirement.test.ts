@@ -326,6 +326,14 @@ describe('Identity access lock and transaction-plan retirement', () => {
       'pc_assignment_share', 'pc_workflow_active_grant', 'pc_directory_refresh_member',
       'pc_payroll_cancellation_lock', 'pc_private_start_session_email',
       'pc_device_active_session', 'pc_iam_auth_directory_identity',
+      'pc_begin_read_committed', 'pc_set_lock_timeout', 'pc_lock_session_exclusive',
+      'pc_lock_sso_bindings_share', 'pc_platform_context_assignments',
+      'pc_inspector_member_person', 'pc_inspector_member_aliases',
+      'pc_beta_accepted_assignment', 'pc_beta_reviewed_invitation',
+      'pc_beta_inviter_guard', 'pc_beta_reviewed_parent_guard',
+      'pc_same_person_probe', 'pc_assignment_version_by_company_user',
+      'pc_user_extended_name_email', 'pc_role_allows_query',
+      'pc_iam_published_role', 'pc_directory_mapping_preview',
     ]) {
       expect(client, kind).toContain(`export const ${kind.toUpperCase()} = '${kind}';`);
       expect(client, kind).toContain(`[${kind.toUpperCase()}]:`);
@@ -552,6 +560,6 @@ describe('Identity access read-tail r46 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(356);
-    expect(total).toBe(276);
+    expect(total).toBe(273);
   });
 });

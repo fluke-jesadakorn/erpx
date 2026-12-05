@@ -5,9 +5,8 @@ import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/peo
 const peoplepayrollSources=peoplepayrollSnapshotSources();
 import { createIamAuthority, type IamAuthorityMember } from "@erpx/identity-access-server/application/authority";
 import { iamDb } from "@erpx/identity-access-server/public/iam-db";
-import { publishedRoleSql } from "./iam-probe-sql";
-import { executeNativeAll } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_IAM_ROLES_JSON, planIdentityControlRead } from "./native-control-read-plan";
+import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_IAM_PUBLISHED_ROLE, PC_IAM_ROLES_JSON, planIdentityControlRead } from "./native-control-read-plan";
 import { iamMemberVersionProbeSql } from "./read-tail-family-r34";
 import { revokedSessionHeadSql } from "./read-tail-family-r36";
 import "server-only";
@@ -16,10 +15,7 @@ import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/pu
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 export async function iamRole(db: SqlDatabase, companyId: string, id: string): Promise<RoleRevision | null> {
     db = iamDb(db);
-    const r = await db
-        .prepare(publishedRoleSql('?', '?'))
-        .bind(companyId, id)
-        .first<{
+    const r = await executeNativeFirst<{
         id: string;
         name: string;
         company_id: string;
@@ -29,7 +25,7 @@ export async function iamRole(db: SqlDatabase, companyId: string, id: string): P
         grantable_json: string[];
         scopes_json: string[];
         status: string;
-    }>();
+    }>(db, await planIdentityControlRead(PC_IAM_PUBLISHED_ROLE, [companyId, id]));
     return r
         ? {
             id: r.id,

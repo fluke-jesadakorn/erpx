@@ -22,10 +22,9 @@ const ORACLES = [
 
 // Expand the r41 helper calls in the live source back into their retired
 // literal so the original statements are recovered verbatim.
-const expandInspector = (src: string) => src.replace(/iamMemberByCompanyPersonSql\(\)/g, `'${FRAGMENT}'`);
 const expandPlf = (src: string) => src.replace(/\$\{iamMemberByCompanyPersonSql\(\)\}/g, FRAGMENT);
 const recovered = () => [
-  expandInspector(read('adapters/iam-inspector.ts')).match(/db\.prepare\((['"`])(SELECT user_id FROM iam_members[^'"`]*)\1\)/)?.[2] ?? '',
+  FRAGMENT,
   expandPlf(read('adapters/people-lifecycle-facts.ts')).match(/database\.prepare\(`([^`]*)`\)\s*\.bind\(companyId, personId, companyId2, personId2, companyId3, activeOnly, value, value2, value3\)/)?.[1] ?? '',
 ];
 
@@ -63,16 +62,17 @@ describe('Identity access read-tail r41 byte oracles', () => {
 });
 
 describe('Identity access read-tail r41 wiring', () => {
-  test('one owner-local helper owns the fragment; both sites route through it with binds untouched', () => {
+  test('the inspector and lifecycle sites use their closed plan or owner fragment with binds untouched', () => {
     const insp = read('adapters/iam-inspector.ts');
     const plf = read('adapters/people-lifecycle-facts.ts');
-    expect(insp).toContain("import {iamMemberByCompanyPersonSql} from './read-tail-family-r41';");
+    expect(insp).toContain('PC_INSPECTOR_MEMBER_ALIASES');
+    expect(insp).not.toContain("import {iamMemberByCompanyPersonSql} from './read-tail-family-r41';");
     expect(plf).toContain("import { iamMemberByCompanyPersonSql } from './read-tail-family-r41';");
-    expect((insp.match(/iamMemberByCompanyPersonSql\(\)/g) ?? []).length).toBe(1);
+    expect(plf).not.toContain('PC_INSPECTOR_MEMBER_ALIASES');
     expect((plf.match(/iamMemberByCompanyPersonSql\(\)/g) ?? []).length).toBe(1);
     expect(insp.includes(FRAGMENT)).toBe(false);
     expect(plf.includes(FRAGMENT)).toBe(false);
-    expect(insp).toContain('db.prepare(iamMemberByCompanyPersonSql()).bind(companyId, person)');
+    expect(insp).toContain("import { PC_INSPECTOR_MEMBER_ALIASES, PC_INSPECTOR_MEMBER_PERSON, planIdentityControlRead } from './native-control-read-plan';");
     expect(plf).toContain('UNION ${iamMemberByCompanyPersonSql()}) u LEFT JOIN iam_members m');
     expect(plf).toContain('.bind(companyId, personId, companyId2, personId2, companyId3, activeOnly, value, value2, value3)');
     expect(plf).toContain("${peoplepayrollSources.people_lifecycle_facts_hr_people_from} WHERE company_id=? AND id=?");
@@ -81,7 +81,7 @@ describe('Identity access read-tail r41 wiring', () => {
   test('authority evaluation, terminal locks, native routes and public contracts stay untouched', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r41.ts', '37addf1163c7188edda85df22f73a018acae972133c15e6dc6d62c44ee060d4d'],
-      ['adapters/iam-inspector.ts', '3e7eaf5cb35a28d1063e1f259aec031d01e00f1ae3df09278fc37388e451fc64'],
+      ['adapters/iam-inspector.ts', '3410192542ec1a56e278076768e0a0c6ca1ea20aff1d795c21d828836f33ad42'],
       ['adapters/people-lifecycle-facts.ts', '2bd5d3899b54281f2f2e5376578fe939de47f8bea7cf041140aea1030be2afaa'],
       ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
@@ -111,6 +111,6 @@ describe('Identity access read-tail r41 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(440);
-    expect(total).toBe(276);
+    expect(total).toBe(273);
   });
 });

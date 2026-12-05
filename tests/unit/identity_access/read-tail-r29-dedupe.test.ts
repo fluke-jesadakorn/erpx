@@ -93,8 +93,8 @@ describe('Identity access read-tail r29 assignment probe families', () => {
       // Lane 12 wave 2 moved this read to the native owner; the guard uses the user-scope head.
       ['adapters/workflow-approvals-facts.ts', 'assignmentActiveProbeSql', 0],
       ['adapters/workflow-approvals-facts.ts', 'assignmentUserScopeProbeSql', 2],
-      ['adapters/beta-invitation-sources.ts', 'assignmentActiveProbeSql', 2],
-      ['adapters/beta-invitation-sources.ts', 'assignmentUserScopeProbeSql', 2],
+      ['adapters/beta-invitation-sources.ts', 'assignmentActiveProbeSql', 0],
+      ['adapters/beta-invitation-sources.ts', 'assignmentUserScopeProbeSql', 0],
       ['adapters/pms-command-facts.ts', 'assignmentUserScopeProbeSql', 2],
       ['adapters/people-directory-facts.ts', 'assignmentUserScopeProbeSql', 2],
       ['adapters/operations-staff-policy-facts.ts', 'assignmentUserScopeProbeSql', 2],

@@ -30,7 +30,7 @@ const HEADS = [
     sha256: 'b2ef0d71f3174b1cbeb46ff4932e45c05620411a2e5fb8f40d426012d5a5369e',
     call: "revokedSessionHeadSql('?::text','?::text','?::text','unaliased-session-first')",
     args: ['?::text', '?::text', '?::text', 'unaliased-session-first'] as const,
-    bind: '.bind(companyId, id)',
+    bind: '[actor.authority?.sessionId ?? null,actor.companyId',
   },
   {
     name: 'grant-alias',
@@ -151,10 +151,10 @@ describe('Identity access read-tail r36 wiring', () => {
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r36.ts', 'c2d4f046bff69a0fc400d1bc07e5361f69d2fbe9a45c98c6ec8aa8b70485d9aa'],
-      ['adapters/iam-store.ts', '5e9e4b8fadb9d6cc121efa26b4a8bbc6dc79c347338c32718522983ffe57d4f3'],
+      ['adapters/iam-store.ts', 'dedc7812363985f51bc0133e1d8d86e3ca974691266053ea28bbb0650c95598a'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
       ['adapters/iam-directory-refresh.ts', 'd4502e223555c00a307db68bd69b59da11ce5935dd23cc77a9cbf338b83b942f'],
-      ['adapters/project-worker-startup-subject.ts', 'd0b598dae7a03fd2e66d5e82d7d58edbf091007a8779afd273efa41acb9b89dd'],
+      ['adapters/project-worker-startup-subject.ts', 'f2c96d34e3187dca9aea6aea5c7f4fa0805567eaf5b6abc199efec75f23a63a6'],
       ['adapters/queued-command-authority.ts', '97fe93b2547d30ba739b4e2ca8dc9b3e8613ec7df29eac3f52be448eda705146'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/collaboration-push-session.ts', '7885de7ab0de6438e0bb4f281ceffea7e7eaac06beec67e9f82e664bc630ff36'],
@@ -480,6 +480,6 @@ describe('Identity access read-tail r36 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(454);
-    expect(total).toBe(276);
+    expect(total).toBe(273);
   });
 });

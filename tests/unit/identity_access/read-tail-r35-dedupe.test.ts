@@ -156,7 +156,7 @@ describe('Identity access read-tail r35 wiring', () => {
       ['adapters/read-tail-family-r35.ts', '8067ca1ffbb2a9076808a97275b1659b592eafbc2b80915e1260ffd5e2f8d442'],
       ['adapters/account-authority-snapshot.ts', '8c6e64f550e59ede7609f9353e5d0fc8227d04ecaf9d404948261f9366c1147f'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
-      ['adapters/executive-report-sources.ts', '8043dd9b3fe9482699385e1e928905d91cf61cd48134f599ff89c8e9aa6f84dc'],
+      ['adapters/executive-report-sources.ts', '0e23d1cb2962e2ae9bd3759a50c03cb99a91a52c6e821b95400d38ec307ab7af'],
       ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
       ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
@@ -179,6 +179,6 @@ describe('Identity access read-tail r35 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(459);
-    expect(total).toBe(276);
+    expect(total).toBe(273);
   });
 });

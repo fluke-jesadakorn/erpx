@@ -48,8 +48,8 @@ export function executiveReportSources(database: SqlDatabase) {
             user_id: string;
             legal_name: string;
         })[]) {
-            return (await executeNativeAll<{
+            return executeNativeAll<{
                 assignment_id: string;
-            }>(database, await planIdentityControlRead(PC_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON, [companyId, now, JSON.stringify(value)]))).results;
+            }>(database, await planIdentityControlRead(PC_EXEC_ACTIVE_CONTEXT_ASSIGNMENTS_JSON, [companyId, now, JSON.stringify(value)]));
         }, guard33(key: string, value: "transfer-target", id: string, companyId: string, userId: string, role: string, value2: number, assignmentScope: import("@erpx/identity-access-server/public/authorization").AssignmentScopeKind, scopeNodeId: string | null, now: number, now2: number, now3: number, now4: number, value3: number, value4: number, assignmentScope2: import("@erpx/identity-access-server/public/authorization").AssignmentScopeKind) { return assertion(database, key, value, targetGuard, [id, companyId, userId, role, value2, assignmentScope, scopeNodeId, now, now2, now3, now4, value3, value4, assignmentScope2]); } };
 }

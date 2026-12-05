@@ -10,6 +10,8 @@ import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/orga
 const organizationSources=organizationSnapshotSources();
 import { measureReadPhase } from "@erpx/platform-runtime-server/public/runtime/read-metrics";
 import { loadIamAuthority, iamRoles } from "@erpx/identity-access-server/public/iam-store";
+import { executeNativeAll } from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_PLATFORM_CONTEXT_ASSIGNMENTS, planIdentityControlRead } from "./native-control-read-plan";
 import { revokedSessionProbeSql } from "./iam-probe-sql";
 import { cookieValue } from '@erpx/identity-access-server/domain/authorization';
 import { readWorkspacePreference } from "@erpx/work-projection-server/public/workspace-preferences";
@@ -94,15 +96,11 @@ export async function requirePlatformContext(): Promise<PlatformContext> {
     let env: Awaited<ReturnType<typeof runtimeEnv>>;
     // The revoked probe's company argument is the quoted literal "'platform'", not a bind:
     // company_id='platform' was literal in the original statement, preserved byte-for-byte.
-    return createPlatformContext({ session: currentSession, ready: async () => { env = await runtimeEnv(); }, now: Date.now, error: identityError, assignments: async (userId, now) => (await env.CONTROL_DB.prepare(`SELECT id,role,modules_json FROM platform_assignments
-     WHERE user_id=? AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,'platform',floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND revoked_at IS NULL AND valid_from<=? AND valid_until>?
-     ORDER BY valid_until ASC,id ASC`)
-            .bind(userId, now, now)
-            .all<{
+    return createPlatformContext({ session: currentSession, ready: async () => { env = await runtimeEnv(); }, now: Date.now, error: identityError, assignments: async (userId, now) => (await executeNativeAll<{
             id: string;
             role: string;
             modules_json: string;
-        }>()).results, revoked: async (sessionId, userId) => Boolean(await env.CONTROL_DB.prepare(revokedSessionProbeSql('?', "'platform'", '?')).bind(sessionId, userId).first()), preference: userId => readWorkspacePreference(env.CONTROL_DB, userId), selection: async (userId,sessionId,requestHeaders) => { if(productHostForHost(requestHeaders.get('host'))!=='admin')return null; const seed=await nativeProviderContextRead({userId,sessionId,publicHost:requestHeaders.get('host')??undefined,selectedCookie:cookieValue(requestHeaders.get('cookie'),'erpx_assignment_platform'),audience:ssoAudienceForHost(requestHeaders.get('host'))??undefined}); return seed.selectedId; }, authority: (userId, role, sessionId) => loadIamAuthority(env.CONTROL_DB, 'platform', userId, role, sessionId) })();
+        }>(env.CONTROL_DB, await planIdentityControlRead(PC_PLATFORM_CONTEXT_ASSIGNMENTS, [userId, now, now]))).results, revoked: async (sessionId, userId) => Boolean(await env.CONTROL_DB.prepare(revokedSessionProbeSql('?', "'platform'", '?')).bind(sessionId, userId).first()), preference: userId => readWorkspacePreference(env.CONTROL_DB, userId), selection: async (userId,sessionId,requestHeaders) => { if(productHostForHost(requestHeaders.get('host'))!=='admin')return null; const seed=await nativeProviderContextRead({userId,sessionId,publicHost:requestHeaders.get('host')??undefined,selectedCookie:cookieValue(requestHeaders.get('cookie'),'erpx_assignment_platform'),audience:ssoAudienceForHost(requestHeaders.get('host'))??undefined}); return seed.selectedId; }, authority: (userId, role, sessionId) => loadIamAuthority(env.CONTROL_DB, 'platform', userId, role, sessionId) })();
 }
 export async function canEnterManageErpx() {
     let write: SqlDatabase;
