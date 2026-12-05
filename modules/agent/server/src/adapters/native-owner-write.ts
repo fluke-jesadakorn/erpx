@@ -1,6 +1,7 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
 import { Readable } from 'node:stream';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { currentHoldingId } from '@erpx/platform-runtime-server/public/runtime/holding-scope';
 
@@ -11,11 +12,14 @@ export const nativeOwnerWriteNoopSql = "SELECT 1";
 
 const noops = new WeakSet<object>();
 
-/** A no-op statement returned after a native write. Marking it lets the native
- * commit keep every caller guard in TypeScript while excluding the already
- * committed write placeholders from the guard batch. */
+/** A no-op statement returned after a native write. The fixed bytes are
+ * prepared through the shared native-plan helper, so no owner write transport
+ * composes SQL; the caller's unit, batch position and statement shape are
+ * unchanged. Marking it lets the native commit keep every caller guard in
+ * TypeScript while excluding the already committed write placeholders from the
+ * guard batch. */
 export function nativeOwnerWriteNoop(db: { prepare(sql: string): SqlStatement }): SqlStatement {
-  const statement = db.prepare(nativeOwnerWriteNoopSql);
+  const statement = nativeStatement(db, { sql: nativeOwnerWriteNoopSql, values: [] });
   noops.add(statement);
   return statement;
 }
