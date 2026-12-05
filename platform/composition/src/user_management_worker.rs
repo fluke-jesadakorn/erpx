@@ -47,10 +47,7 @@ async fn open(url: &str) -> Result<DatabasePool, &'static str> {
     .map_err(|_| "USER_MANAGEMENT_DATABASE_UNAVAILABLE")
 }
 
-/// CLI entry: `user-management-worker --once --database-manifest <path>
-/// --company <id>`. The manifest is the reviewed jobs-role manifest already
-/// used by the TypeScript job process.
-pub async fn run_once_file(path: &Path, company: &str) -> Result<String, &'static str> {
+fn manifest(path: &Path) -> Result<DatabaseManifest, &'static str> {
     let document =
         std::fs::read_to_string(path).map_err(|_| "USER_MANAGEMENT_MANIFEST_UNREADABLE")?;
     let manifest: DatabaseManifest =
@@ -58,13 +55,24 @@ pub async fn run_once_file(path: &Path, company: &str) -> Result<String, &'stati
     if manifest.version != 1 {
         return Err("USER_MANAGEMENT_MANIFEST_VERSION");
     }
-    let writes: BTreeSet<&str> = manifest
+    Ok(manifest)
+}
+
+fn writes(manifest: &DatabaseManifest) -> BTreeSet<&str> {
+    manifest
         .slots
         .iter()
         .map(|slot| slot.write.as_str())
-        .collect();
+        .collect()
+}
+
+/// CLI entry: `user-management-worker --once --database-manifest <path>
+/// --company <id>`. The manifest is the reviewed jobs-role manifest already
+/// used by the TypeScript job process.
+pub async fn run_once_file(path: &Path, company: &str) -> Result<String, &'static str> {
+    let manifest = manifest(path)?;
     let mut applied = Vec::new();
-    for write in writes {
+    for write in writes(&manifest) {
         let Some(url) = manifest.databases.get(write) else {
             return Err("USER_MANAGEMENT_DATABASE_NOT_CONFIGURED");
         };
@@ -88,6 +96,52 @@ pub async fn run_once_file(path: &Path, company: &str) -> Result<String, &'stati
         }
     })
     .to_string())
+}
+
+/// Native jobs entry: reconcile every Company that owns a policy attachment in
+/// every reviewed Holding. The TypeScript worker used to enumerate
+/// `um_attachments` and spawn one CLI process per Company; this keeps the same
+/// bounded per-Holding scan without the extra processes.
+pub async fn run_all_file(path: &Path) -> Result<String, &'static str> {
+    let manifest = manifest(path)?;
+    let mut companies = Vec::new();
+    for write in writes(&manifest) {
+        let Some(url) = manifest.databases.get(write) else {
+            return Err("USER_MANAGEMENT_DATABASE_NOT_CONFIGURED");
+        };
+        let pool = open(url).await?;
+        let found: Result<Vec<String>, &'static str> = sqlx::query_scalar(
+            "SELECT DISTINCT company_id FROM um_attachments ORDER BY company_id",
+        )
+        .fetch_all(pool.raw())
+        .await
+        .map_err(|_| "USER_MANAGEMENT_PERSISTENCE_UNAVAILABLE");
+        let found = match found {
+            Ok(found) => found,
+            Err(error) => {
+                pool.close().await;
+                return Err(error);
+            }
+        };
+        for company in found {
+            if company.is_empty() {
+                continue;
+            }
+            match reconcile_company(&pool, &company, now()).await {
+                Ok(true) => companies.push(serde_json::json!({
+                    "companyId": company,
+                    "database": write,
+                })),
+                Ok(false) => {}
+                Err(error) => {
+                    pool.close().await;
+                    return Err(error);
+                }
+            }
+        }
+        pool.close().await;
+    }
+    Ok(serde_json::json!({"companies": companies}).to_string())
 }
 
 async fn reconcile_company(

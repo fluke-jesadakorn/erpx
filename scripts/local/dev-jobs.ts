@@ -1,9 +1,18 @@
+import { accessSync, constants } from "node:fs";
 import { copyFile, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pinnedNode } from "./app-task";
 
 // Use the production Node HTTPS implementation, including verified DNS pinning.
 const node = pinnedNode();
+const manifest = resolve(process.env.ERPX_JOBS_DATABASE_MANIFEST ?? ".runtime/local-test/config/databases-jobs.json");
+const candidates = [
+  process.env.ERPX_NATIVE_SERVER_BIN,
+  resolve("target/debug/erpx-server"),
+  "/run/erpx-native/bin/erpx-server",
+].filter((value): value is string => Boolean(value));
+const native = candidates.find(value => { try { accessSync(value, constants.X_OK); return true; } catch { return false; } });
+if (!native) throw new Error("DEV_JOBS_NATIVE_BINARY_REQUIRED");
 const outdir = resolve(".scratch/dev/worker");
 await mkdir(outdir, { recursive: true });
 const bundle = await Bun.build({
@@ -33,7 +42,8 @@ const child = Bun.spawn([node, resolve(outdir, "jobs.mjs")], {
   env: {
     ...process.env,
     ERPX_PROCESS_ROLE: "jobs",
-    ERPX_DATABASE_MANIFEST: resolve(process.env.ERPX_JOBS_DATABASE_MANIFEST ?? ".runtime/local-test/config/databases-jobs.json"),
+    ERPX_DATABASE_MANIFEST: manifest,
+    ERPX_NATIVE_SERVER_BIN: native,
   },
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const)

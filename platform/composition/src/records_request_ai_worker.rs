@@ -84,6 +84,19 @@ pub async fn run_once_file(
     holding: &str,
     request_id: Option<&str>,
 ) -> Result<String, String> {
+    let slug = worker_slug()?;
+    run_once_with_slug_file(path, holding, &slug, request_id).await
+}
+
+/// Same bounded cycle with an explicit reviewed Holding slug. The native jobs
+/// supervisor resolves the slug from Control `holding_bindings` instead of
+/// requiring one global `ERPX_REQUEST_AI_HOLDING_SLUG` for every Holding.
+pub async fn run_once_with_slug_file(
+    path: &Path,
+    holding: &str,
+    slug: &str,
+    request_id: Option<&str>,
+) -> Result<String, String> {
     let document = std::fs::read_to_string(path)
         .map_err(|_| "REQUEST_AI_WORKER_MANIFEST_UNREADABLE".to_owned())?;
     let manifest: DatabaseManifest = serde_json::from_str(&document)
@@ -91,8 +104,7 @@ pub async fn run_once_file(
     if manifest.version != 1 {
         return Err("REQUEST_AI_WORKER_MANIFEST_VERSION".to_owned());
     }
-    let slug = worker_slug()?;
-    let config = crate::records_request_ai_provider::RequestAiProviderConfig::from_env(&slug)
+    let config = crate::records_request_ai_provider::RequestAiProviderConfig::from_env(slug)
         .map_err(code)?;
     let url = holding_url(&manifest, holding)?;
     let pool = open(url).await?;

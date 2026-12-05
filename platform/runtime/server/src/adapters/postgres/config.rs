@@ -157,6 +157,19 @@ impl DatabaseManifest {
             .map_err(|_| PersistenceError::new("DATABASE_MANIFEST_UNAVAILABLE"))?;
         Self::parse(&json)
     }
+    /// Reviewed Holding slot ids in manifest order. Callers resolve each
+    /// explicit write/read binding through [`Self::database`]; nothing is
+    /// derived from the id.
+    pub fn holdings(&self) -> impl Iterator<Item = &str> {
+        self.slots.iter().map(|slot| slot.id.as_str())
+    }
+    /// Beta slots keep the retained active-slot gate for delivery workers.
+    pub fn holding_is_beta(&self, holding_id: &str) -> bool {
+        self.slots
+            .iter()
+            .find(|slot| slot.id == holding_id)
+            .is_some_and(|slot| slot.beta)
+    }
     pub fn database(&self, binding: DatabaseBinding) -> Result<DatabaseConfig, PersistenceError> {
         let name = match binding {
             DatabaseBinding::ControlWrite => "CONTROL_DB",

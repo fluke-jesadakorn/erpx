@@ -10,12 +10,13 @@ use std::fmt;
 
 const MAX_EVENT_TYPE_BYTES: usize = 256;
 
-/// Exact, reviewed customer-notification outbox labels. The native projection
-/// handler already owns their queue/retry side effects (`project_event`), and
-/// the native `sales-notification-worker` owns delivery; only the supervisor
-/// claim predicate kept them with the TypeScript `runOne` loop. Both this
-/// partition and composition must use these literals so the two predicates
-/// cannot drift and no event is claimed by both supervisors.
+/// Exact, reviewed customer-notification outbox labels. The native
+/// `sales-notification-worker` owns delivery, but the native Work projection
+/// has no receipt/checkpoint handler for these events yet. The projection
+/// supervisor therefore excludes them through
+/// [`projection_owned_predicate`]; [`owned_predicate`] keeps them only for the
+/// inventory/classification contract. Both this partition and composition use
+/// these literals so the two predicates cannot drift.
 pub const CUSTOMER_NOTIFICATION_QUEUE: &str = "commerce.customer-notification.queue";
 pub const CUSTOMER_NOTIFICATION_RETRY: &str = "commerce.customer-notification.retry";
 const CUSTOMER_NOTIFICATION_LABELS: [&str; 2] =
@@ -135,15 +136,21 @@ impl fmt::Display for FamilyPredicateError {
 }
 impl std::error::Error for FamilyPredicateError {}
 
-/// Build the static `owned` claim predicate for the native supervisor.
+/// Build the static predicate for the families the native projection handler
+/// can actually acknowledge today.
 ///
 /// `pms_social` are the exact, reviewed event labels from the workflow owner.
 /// Each is validated as a safe SQL literal; an empty, oversized or punctuated
 /// label is rejected so request data can never widen the claim set. This is the
-/// canonical family clause: composition must mount it verbatim as its `owned`
-/// predicate and apply the quarantine exclusion around it, so the native
+/// canonical projection clause: composition mounts it verbatim as its `owned`
+/// predicate and applies the quarantine exclusion around it, so the native
 /// supervisor and the TypeScript `runOne` loop never claim the same family.
-pub fn owned_predicate(pms_social: &[&str]) -> Result<String, FamilyPredicateError> {
+///
+/// Customer-notification delivery is native, but its Work projection has no
+/// native receipt/checkpoint handler yet, so those two labels are deliberately
+/// excluded here and stay with the TypeScript projector. Claiming them would
+/// dead-letter as `PROJECTION_UNHANDLED`.
+pub fn projection_owned_predicate(pms_social: &[&str]) -> Result<String, FamilyPredicateError> {
     for label in pms_social {
         if !valid_label(label) {
             return Err(FamilyPredicateError {
@@ -166,9 +173,17 @@ pub fn owned_predicate(pms_social: &[&str]) -> Result<String, FamilyPredicateErr
             .join(",");
         parts.push(format!("e.event_type IN ({labels})"));
     }
-    parts.push(format!(
-        "e.event_type IN ('{}','{}')",
-        CUSTOMER_NOTIFICATION_QUEUE, CUSTOMER_NOTIFICATION_RETRY
-    ));
     Ok(format!("({})", parts.join(" OR ")))
+}
+
+/// Full native-ready family predicate, including the two customer-notification
+/// labels whose delivery worker is native. Kept for inventory/tests; the
+/// projection supervisor must use [`projection_owned_predicate`] until the
+/// native projection handler acknowledges those events.
+pub fn owned_predicate(pms_social: &[&str]) -> Result<String, FamilyPredicateError> {
+    let projection = projection_owned_predicate(pms_social)?;
+    Ok(format!(
+        "({projection} OR e.event_type IN ('{}','{}'))",
+        CUSTOMER_NOTIFICATION_QUEUE, CUSTOMER_NOTIFICATION_RETRY
+    ))
 }

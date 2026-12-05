@@ -1,3 +1,4 @@
+import { spawn, type ChildProcess } from "node:child_process";
 import {fieldOutboxQuarantine as financeCustomerOutbox} from '@erpx/finance-server/public/field-outbox-predicate';
 import {fieldOutboxQuarantine as filesOutbox} from '@erpx/files-server/public/field-outbox-predicate';
 import {fieldOutboxQuarantine as fieldOutbox} from '@erpx/field-service-server/public/field-outbox-predicate';
@@ -7,11 +8,24 @@ import {serviceCountOutboxQuarantine} from '@erpx/inventory-server/public/servic
 import { getRuntime, closeRuntime } from "@erpx/platform-runtime-server/adapters/runtime/env";
 import { activeSlots, maintenance, runOne, scheduledWork, expenseAiWork, directoryWork, billingWork, pmsWork, posQueueWork, legalWork, customerNotificationWork,attachmentWork } from "@erpx/platform-runtime-server/adapters/runtime/jobs";
 import { attachmentRuntimeReadiness } from "@erpx/files-server/public/attachments/readiness";
+import { nativeProjectionPredicate } from "../../platform/runtime/server/src/domain/outbox-families";
 
-let stopping=false;
-for(const signal of ['SIGINT','SIGTERM'] as const) process.on(signal,()=>{stopping=true;});
+const nativeBinary=process.env.ERPX_NATIVE_SERVER_BIN,manifest=process.env.ERPX_DATABASE_MANIFEST;
+if(!nativeBinary||!manifest)throw new Error("NATIVE_JOBS_CONFIGURATION_REQUIRED");
 const env=getRuntime();
-const nativeOutboxQuarantine=`(${serviceCountOutboxQuarantine}) OR (${fieldOutbox}) OR (${operationsOutbox}) OR (${collaborationOutbox}) OR (${filesOutbox}) OR (${financeCustomerOutbox})`;
+// The native jobs supervisor owns every ported outbox family. This launcher
+// keeps only the still-TypeScript drains below and must never claim a native
+// family through the retained runOne loop.
+let stopping=false;
+const native: ChildProcess=spawn(nativeBinary,["jobs","--loop","--database-manifest",manifest],{stdio:["ignore","inherit","inherit"],env:process.env});
+let nativeFailure=false;
+const nativeExit=new Promise<void>(resolve=>{
+  native.once("error",error=>{nativeFailure=true;console.error(JSON.stringify({event:"native_jobs_error",code:error.message}));resolve();});
+  native.once("exit",(code,signal)=>{if(!stopping){nativeFailure=true;console.error(JSON.stringify({event:"native_jobs_exit",code:code??1,signal}));stopping=true;}resolve();});
+});
+const stop=()=>{stopping=true;if(native.exitCode===null&&native.signalCode===null)native.kill("SIGTERM");};
+for(const signal of ['SIGINT','SIGTERM'] as const) process.on(signal,stop);
+const nativeOutboxQuarantine=`(${serviceCountOutboxQuarantine}) OR (${fieldOutbox}) OR (${operationsOutbox}) OR (${collaborationOutbox}) OR (${filesOutbox}) OR (${financeCustomerOutbox}) OR (${nativeProjectionPredicate})`;
 async function heartbeat() {
   const attachments=await attachmentRuntimeReadiness();
   await env.CONTROL_DB.prepare(`INSERT INTO runtime_health(service,heartbeat_at,details_json) VALUES('jobs',?,?)
@@ -77,4 +91,5 @@ try {
     } catch(error) {console.error(JSON.stringify({event:'jobs_iteration_failed',code:error instanceof Error?`${error.name}: ${error.message}`:String(error),stack:error instanceof Error?(error.stack??'').split('\n').slice(0,6):[]}));}
     if(!stopping)await new Promise(resolve=>setTimeout(resolve,1000));
   }
-} finally {clearInterval(customerNotificationPulse);await customerNotificationRunning;clearInterval(legalPulse);await legalRunning;clearInterval(pmsPulse);await pmsRunning;clearInterval(posPulse);await posRunning;clearInterval(attachmentPulse);await attachmentRunning;clearInterval(billingPulse);await billingRunning;clearInterval(directoryPulse);clearInterval(aiPulse);clearInterval(pulse);await directoryRunning;await aiRunning;await closeRuntime();}
+} finally {clearInterval(customerNotificationPulse);await customerNotificationRunning;clearInterval(legalPulse);await legalRunning;clearInterval(pmsPulse);await pmsRunning;clearInterval(posPulse);await posRunning;clearInterval(attachmentPulse);await attachmentRunning;clearInterval(billingPulse);await billingRunning;clearInterval(directoryPulse);await directoryRunning;clearInterval(aiPulse);await aiRunning;clearInterval(pulse);stop();await nativeExit;await closeRuntime();}
+if(nativeFailure)process.exitCode=1;

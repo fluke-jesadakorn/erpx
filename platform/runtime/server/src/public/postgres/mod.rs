@@ -36,7 +36,7 @@ pub use crate::domain::jobs::{
 };
 pub use crate::domain::outbox_families::{
     CUSTOMER_NOTIFICATION_QUEUE, CUSTOMER_NOTIFICATION_RETRY, FamilyClass, FamilyPredicateError,
-    NativeFamily, classify, owned_predicate,
+    NativeFamily, classify, owned_predicate, projection_owned_predicate,
 };
 
 pub use crate::adapters::postgres::development_lease::LeasedDevelopmentDatabase;

@@ -1,7 +1,8 @@
 //! Native Workflow projection outbox handler and worker entrypoint.
 //!
 //! The native supervisor owns only the projection families that are ported
-//! (task/routine, leave, overtime, payroll); every other event family stays
+//! (task/routine, leave, overtime, payroll and the reviewed PMS social labels);
+//! every other event family, including customer-notification projection, stays
 //! with the retained TS supervisor through the static `owned` predicate.
 use erpx_operations_server::public::workflow_projection_source::task_projection_source;
 use erpx_people_payroll_server::public::workflow_projection_source::{
@@ -22,19 +23,17 @@ use erpx_workflow_server::public::job_projector::{
 use sqlx::{Connection, PgConnection, PgPool};
 use std::sync::Arc;
 
-pub(crate) fn owned_predicate() -> String {
-    let pms_social_types = PMS_SOCIAL_EVENTS
+pub(crate) fn projection_family_predicate() -> String {
+    let pms_social = PMS_SOCIAL_EVENTS
         .iter()
-        .map(|(event_type, _)| format!("'{event_type}'"))
-        .collect::<Vec<_>>()
-        .join(",");
-    let families = format!(
-        "(e.event_type LIKE 'task.%' OR e.event_type = 'routine.run' \
-         OR (e.event_type LIKE 'leave.%' AND e.event_type NOT LIKE 'leave.policy.%') \
-         OR (e.event_type LIKE 'overtime.%' AND e.event_type <> 'overtime.eligibility') \
-         OR e.event_type LIKE 'people.payroll.%' \
-         OR e.event_type IN ({pms_social_types}))"
-    );
+        .map(|(event_type, _)| *event_type)
+        .collect::<Vec<_>>();
+    erpx_platform_runtime_server::public::postgres::projection_owned_predicate(&pms_social)
+        .expect("reviewed PMS social labels are valid static SQL literals")
+}
+
+pub(crate) fn owned_predicate() -> String {
+    let families = projection_family_predicate();
     let quarantine = format!(
         "({}) OR ({}) OR ({}) OR ({}) OR ({}) OR ({})",
         erpx_field_service_server::public::field_outbox::QUARANTINE,
@@ -358,13 +357,9 @@ impl OutboxJobHandler for WorkflowProjectionHandler {
     }
 }
 
-/// Build and run the native projection supervisor for every registered
-/// Holding. The caller owns process supervision and restart policy.
-pub(crate) async fn run_workflow_projection_supervisor(
+pub(crate) fn build_workflow_projection_supervisor(
     holdings: Vec<(String, DatabasePool, OutboxAttestation)>,
-    clock: Arc<dyn Clock + Send + Sync>,
-    shutdown: impl std::future::Future<Output = ()> + Send,
-) -> Result<(), &'static str> {
+) -> Result<OutboxSupervisor, &'static str> {
     let owned = owned_predicate();
     let mut registry = OutboxHandlerRegistry::new();
     let mut targets = Vec::new();
@@ -382,8 +377,28 @@ pub(crate) async fn run_workflow_projection_supervisor(
                 .map_err(|_| "WORKFLOW_PROJECTION_ATTESTATION_INVALID")?,
         );
     }
-    let supervisor = OutboxSupervisor::new(targets, &registry, OutboxSupervisorPolicy::default())
-        .map_err(|_| "WORKFLOW_PROJECTION_SUPERVISOR_INVALID")?;
+    OutboxSupervisor::new(targets, &registry, OutboxSupervisorPolicy::default())
+        .map_err(|_| "WORKFLOW_PROJECTION_SUPERVISOR_INVALID")
+}
+
+/// One bounded projection pass for the native jobs `--once` entrypoint.
+pub(crate) async fn run_workflow_projection_once(
+    holdings: Vec<(String, DatabasePool, OutboxAttestation)>,
+    clock: Arc<dyn Clock + Send + Sync>,
+) -> Result<erpx_platform_runtime_server::public::postgres::OutboxPassReport, &'static str> {
+    Ok(build_workflow_projection_supervisor(holdings)?
+        .run_once(clock.now().get())
+        .await)
+}
+
+/// Build and run the native projection supervisor for every registered
+/// Holding. The caller owns process supervision and restart policy.
+pub(crate) async fn run_workflow_projection_supervisor(
+    holdings: Vec<(String, DatabasePool, OutboxAttestation)>,
+    clock: Arc<dyn Clock + Send + Sync>,
+    shutdown: impl std::future::Future<Output = ()> + Send,
+) -> Result<(), &'static str> {
+    let supervisor = build_workflow_projection_supervisor(holdings)?;
     run_outbox_supervisor(supervisor, clock, shutdown)
         .await
         .map_err(|_| "WORKFLOW_PROJECTION_WORKER_FAILED")?;
@@ -415,25 +430,7 @@ pub(crate) async fn record_projection_attestation(
     holdings: Vec<(String, DatabasePool, OutboxAttestation)>,
     clock: Arc<dyn Clock + Send + Sync>,
 ) -> Result<(), &'static str> {
-    let owned = owned_predicate();
-    let mut registry = OutboxHandlerRegistry::new();
-    let mut targets = Vec::new();
-    for (holding_id, pool, proof) in holdings {
-        registry
-            .register(
-                &holding_id,
-                Arc::new(WorkflowProjectionHandler {
-                    holding_id: holding_id.clone(),
-                }),
-            )
-            .map_err(|_| "WORKFLOW_PROJECTION_HANDLER_INVALID")?;
-        targets.push(
-            OutboxHolding::new(&holding_id, pool.raw().clone(), &owned, proof)
-                .map_err(|_| "WORKFLOW_PROJECTION_ATTESTATION_INVALID")?,
-        );
-    }
-    let supervisor = OutboxSupervisor::new(targets, &registry, OutboxSupervisorPolicy::default())
-        .map_err(|_| "WORKFLOW_PROJECTION_SUPERVISOR_INVALID")?;
+    let supervisor = build_workflow_projection_supervisor(holdings)?;
     record_outbox_attestation(
         control.raw(),
         "workflow-projection",

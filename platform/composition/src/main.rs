@@ -217,6 +217,28 @@ pub async fn run_cli(arguments: impl IntoIterator<Item = String>) -> Result<(), 
             .await
             .map_err(str::to_owned)
         }
+        #[cfg(feature = "private-field-api")]
+        [command, once, option, path]
+            if command == "jobs"
+                && once == "--once"
+                && option == "--database-manifest" =>
+        {
+            let outcome =
+                erpx_platform_composition::jobs::run_once_file(std::path::Path::new(path)).await?;
+            println!("{outcome}");
+            Ok(())
+        }
+        #[cfg(feature = "private-field-api")]
+        [command, loop_flag, option, path]
+            if command == "jobs" && loop_flag == "--loop" && option == "--database-manifest" =>
+        {
+            erpx_platform_composition::jobs::run_loop_file(
+                std::path::Path::new(path),
+                shutdown(),
+            )
+            .await
+            .map_err(str::to_owned)
+        }
         #[cfg(feature = "existing-business")]
         [command, once, option, path, holding_flag, holding]
             if command == "customer-portal-invitation-worker"
@@ -389,7 +411,7 @@ pub async fn run_cli(arguments: impl IntoIterator<Item = String>) -> Result<(), 
             }
             if cfg!(feature = "private-field-api") {
                 usage.push_str(
-                    " | erpx-server private-api --development-config /absolute/private.json | erpx-server private-api --test-config /absolute/private.json | erpx-server support-sla-drain --once --development-config /absolute/private.json",
+                    " | erpx-server private-api --development-config /absolute/private.json | erpx-server private-api --test-config /absolute/private.json | erpx-server support-sla-drain --once --development-config /absolute/private.json | erpx-server jobs --once --database-manifest /absolute/databases-jobs.json | erpx-server jobs --loop --database-manifest /absolute/databases-jobs.json",
                 );
             }
             if cfg!(feature = "existing-business") {

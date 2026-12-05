@@ -58,8 +58,9 @@ export async function directoryWork(env: JobEnv) {
   for(const slot of await activeSlots(env)) {
     const db=registeredResources(env,slot.id).write as PostgresDatabase;
     await withHolding(slot.id, async () => {
-      if (!slot.beta) { await drainDirectoryOperations(db); await drainProvisioning(db); await runNativePositionGpoWorker(slot.id); }
-      await (await import("@erpx/identity-access-server/public/user-management")).managementWork(db);
+      // Position GPO and user management reconciliation are owned by the
+      // native jobs supervisor (`erpx-server jobs`); no TS process spawns them.
+      if (!slot.beta) { await drainDirectoryOperations(db); await drainProvisioning(db); }
     });
   }
 }
@@ -102,7 +103,6 @@ export async function scheduledWork(env: JobEnv) {
     // Optional AI/agent drains must not abort the rest of a Holding sweep when
     // their native transport is not yet configured; each failure is named.
     for (const [event, task] of [
-      ["request_ai_failed", () => runNativeRequestAiWorker(slot.id)],
       ...(!slot.beta ? [[
         "evaluation_ai_failed",
         async () => withHolding(slot.id, async () => (await import("@erpx/people-payroll-server/public/people-evaluation-ai")).drainEvaluationAi(write, env)),
@@ -282,26 +282,6 @@ async function runNativeCustomerPortalInvitationWorker(holdingId:string):Promise
 }
 
 /**
- * Runs one bounded native Position GPO delivery cycle for one exact Holding.
- * The native worker takes the catalog and provider advisory locks, reconciles
- * desired mappings, applies the bounded connector effects and commits the unit;
- * this transport only supplies the reviewed manifest path. A missing worker is
- * a hard failure, never a TypeScript delivery.
- */
-async function runNativePositionGpoWorker(holdingId:string):Promise<void>{
- const binary=process.env.ERPX_NATIVE_SERVER_BIN,manifest=process.env.ERPX_DATABASE_MANIFEST;
- if(!binary||!manifest)throw Object.assign(new Error("The native Position GPO worker is not configured."),{code:"NATIVE_POSITION_GPO_WORKER_REQUIRED"});
- let stdout:string;
- try{({stdout}=await exec(binary,["position-gpo-worker","--once","--database-manifest",manifest,"--holding",holdingId],{timeout:120_000,maxBuffer:2*1024*1024,env:process.env,windowsHide:true}));}
- catch{throw Object.assign(new Error("The native Position GPO worker did not complete."),{code:"NATIVE_POSITION_GPO_WORKER_FAILED"});}
- let outcome:unknown;
- try{outcome=JSON.parse(stdout);}
- catch{throw Object.assign(new Error("The native Position GPO worker response is invalid."),{code:"NATIVE_POSITION_GPO_WORKER_RESPONSE_INVALID"});}
- const holdings=outcome&&typeof outcome==="object"&&!Array.isArray(outcome)?(outcome as {holdings?:unknown}).holdings:undefined;
- if(!Array.isArray(holdings)||holdings.length!==1||!holdings[0]||typeof holdings[0]!=="object"||(holdings[0] as {holdingId?:unknown}).holdingId!==holdingId)throw Object.assign(new Error("The native Position GPO worker target is invalid."),{code:"NATIVE_POSITION_GPO_WORKER_TARGET_MISMATCH"});
-}
-
-/**
  * Runs one bounded native Sales customer-notice cycle for one exact Holding.
  * The native worker owns claim, lease, authority, provider dispatch and the
  * terminal commit; this transport only supplies the reviewed manifest path.
@@ -318,26 +298,4 @@ async function runNativeSalesNotificationWorker(holdingId:string):Promise<void>{
  catch{throw Object.assign(new Error("The native Sales customer-notice worker response is invalid."),{code:"NATIVE_SALES_NOTIFICATION_WORKER_RESPONSE_INVALID"});}
  const holdings=outcome&&typeof outcome==="object"&&!Array.isArray(outcome)?(outcome as {holdings?:unknown}).holdings:undefined;
  if(!Array.isArray(holdings)||holdings.length!==1||!holdings[0]||typeof holdings[0]!=="object"||(holdings[0] as {holdingId?:unknown}).holdingId!==holdingId)throw Object.assign(new Error("The native Sales customer-notice worker target is invalid."),{code:"NATIVE_SALES_NOTIFICATION_WORKER_TARGET_MISMATCH"});
-}
-
-/**
- * Runs one bounded native Records `request.ai.prepare` drain cycle for one
- * exact Holding. The worker owns the adapter lock, provider config gate,
- * claim/lease, serializable unit and terminal commit; this transport only
- * supplies the reviewed manifest path and optional request filter. A missing
- * native worker is a hard failure, never a TypeScript AI drain.
- */
-export async function runNativeRequestAiWorker(holdingId: string, requestId?: string): Promise<void> {
-  const binary=process.env.ERPX_NATIVE_SERVER_BIN,manifest=process.env.ERPX_DATABASE_MANIFEST;
-  if(!binary||!manifest)throw Object.assign(new Error("The native request-AI drain worker is not configured."),{code:"NATIVE_REQUEST_AI_WORKER_REQUIRED"});
-  const args=["request-ai-drain-worker","--once","--database-manifest",manifest,"--holding",holdingId];
-  if(requestId)args.push("--request",requestId);
-  let stdout:string;
-  try{({stdout}=await exec(binary,args,{timeout:120_000,maxBuffer:2*1024*1024,env:process.env,windowsHide:true}));}
-  catch{throw Object.assign(new Error("The native request-AI drain worker did not complete."),{code:"NATIVE_REQUEST_AI_WORKER_FAILED"});}
-  let outcome:unknown;
-  try{outcome=JSON.parse(stdout);}
-  catch{throw Object.assign(new Error("The native request-AI drain worker response is invalid."),{code:"NATIVE_REQUEST_AI_WORKER_RESPONSE_INVALID"});}
-  const holdings=outcome&&typeof outcome==="object"&&!Array.isArray(outcome)?(outcome as {holdings?:unknown}).holdings:undefined;
-  if(!Array.isArray(holdings)||holdings.length!==1||!holdings[0]||typeof holdings[0]!=="object"||(holdings[0] as {holdingId?:unknown}).holdingId!==holdingId)throw Object.assign(new Error("The native request-AI drain worker target is invalid."),{code:"NATIVE_REQUEST_AI_WORKER_TARGET_MISMATCH"});
 }

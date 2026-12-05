@@ -52,6 +52,8 @@ pub mod leave_r3;
 pub mod platform_layouts_r3;
 #[cfg(feature = "private-field-api")]
 pub mod private_development_api;
+#[cfg(feature = "private-field-api")]
+pub mod jobs;
 #[cfg(all(feature = "private-field-api", feature = "existing-business"))]
 mod shared_link_content;
 #[cfg(feature = "private-field-api")]

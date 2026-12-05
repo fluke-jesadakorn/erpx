@@ -5,10 +5,14 @@
 
 use erpx_platform_runtime_server::public::postgres::{
     CUSTOMER_NOTIFICATION_QUEUE, CUSTOMER_NOTIFICATION_RETRY, FamilyClass, NativeFamily, classify,
-    owned_predicate,
+    owned_predicate, projection_owned_predicate,
 };
 
-const PMS: [&str; 3] = ["pms.reservation.create", "pms.stay.check_in", "pms.task.complete"];
+const PMS: [&str; 3] = [
+    "pms.reservation.create",
+    "pms.stay.check_in",
+    "pms.task.complete",
+];
 
 #[test]
 fn every_native_ready_family_is_classified_native() {
@@ -23,8 +27,14 @@ fn every_native_ready_family_is_classified_native() {
         ("pms.reservation.create", NativeFamily::PmsSocial),
         ("pms.stay.check_in", NativeFamily::PmsSocial),
         ("pms.task.complete", NativeFamily::PmsSocial),
-        (CUSTOMER_NOTIFICATION_QUEUE, NativeFamily::CustomerNotification),
-        (CUSTOMER_NOTIFICATION_RETRY, NativeFamily::CustomerNotification),
+        (
+            CUSTOMER_NOTIFICATION_QUEUE,
+            NativeFamily::CustomerNotification,
+        ),
+        (
+            CUSTOMER_NOTIFICATION_RETRY,
+            NativeFamily::CustomerNotification,
+        ),
     ];
     for (event_type, family) in cases {
         assert_eq!(
@@ -95,7 +105,10 @@ fn predicate_is_the_exact_static_native_family_clause() {
         "e.event_type IN ('pms.reservation.create','pms.stay.check_in','pms.task.complete')",
         "e.event_type IN ('commerce.customer-notification.queue','commerce.customer-notification.retry')",
     ] {
-        assert!(predicate.contains(fragment), "missing predicate fragment: {fragment}");
+        assert!(
+            predicate.contains(fragment),
+            "missing predicate fragment: {fragment}"
+        );
     }
     assert!(predicate.starts_with('(') && predicate.ends_with(')'));
     assert!(!predicate.contains("support."));
@@ -108,6 +121,40 @@ fn predicate_is_the_exact_static_native_family_clause() {
     assert!(!without_pms.contains("'pms.reservation.create'"));
     assert!(without_pms.contains("e.event_type LIKE 'people.payroll.%'"));
     assert!(without_pms.contains("'commerce.customer-notification.queue'"));
+}
+
+#[test]
+fn projection_predicate_never_claims_the_unported_customer_notification_rows() {
+    let projection = projection_owned_predicate(&PMS).unwrap();
+    for fragment in [
+        "e.event_type LIKE 'task.%'",
+        "e.event_type = 'routine.run'",
+        "(e.event_type LIKE 'leave.%' AND e.event_type NOT LIKE 'leave.policy.%')",
+        "(e.event_type LIKE 'overtime.%' AND e.event_type <> 'overtime.eligibility')",
+        "e.event_type LIKE 'people.payroll.%'",
+        "e.event_type IN ('pms.reservation.create','pms.stay.check_in','pms.task.complete')",
+    ] {
+        assert!(
+            projection.contains(fragment),
+            "missing predicate fragment: {fragment}"
+        );
+    }
+    for retained in [
+        CUSTOMER_NOTIFICATION_QUEUE,
+        CUSTOMER_NOTIFICATION_RETRY,
+        "commerce.customer-notification.reconcile",
+    ] {
+        assert!(
+            !projection.contains(retained),
+            "{retained} has no native projection handler and must stay with TS"
+        );
+    }
+    assert_eq!(
+        projection_owned_predicate(&["pms.x' OR 1=1 --"])
+            .unwrap_err()
+            .code,
+        "OUTBOX_FAMILY_PREDICATE_INVALID"
+    );
 }
 
 #[test]
