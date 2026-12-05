@@ -6,7 +6,6 @@ import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/publi
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeLegalCommandCommit} from "../native-legal-command";
 import {access,guards,eligible,personGuard,lock} from "@erpx/legal-server/adapters/legal/access";
@@ -14,14 +13,8 @@ import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {createLegalGovernanceApplication} from "@erpx/legal-server/application/governance";
 import { legalGovernance } from '@erpx/collaboration-server/public/native/native-legal-governance';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
-import {legalMembershipSql} from '../legal-members-read-sources';
 import {legalSignerAccessPrefix,legalSignerAccessSuffix} from '../legal-signer-access-sources';
-import {legalDocumentsItemPairSql} from '../legal-read-tail-r9-sources';
-import {legalVersionExistsSql} from '../legal-read-tail-r26-sources';
-import {legalByIdAndItemSql} from '../legal-read-tail-r27-sources';
-import {legalExistsPointGuardHeadSql} from '../legal-read-tail-r40-sources';
-import {legalStatePointSql} from '../legal-read-tail-r33-sources';
-import {legalByIdAndCompanySql} from '../legal-read-tail-r28-sources';
+import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_AUTHORITY_VERSION,LEGAL_GUARD_FORM_DRAFT,LEGAL_RD_AUTHORITY,LEGAL_RD_DOCUMENT_ITEM_PAIR,LEGAL_RD_INTAKE_FORM,LEGAL_RD_INTAKE_FORM_APPROVED,LEGAL_RD_MEMBER_PRESENT} from '../native-legal-read';
 /** Exact projection of the native `governance` auxiliary read; the transport accepts
  * every authoritative field and no SQL text remains in TypeScript. */
 type LegalGovernanceRead={forms:Record<string,unknown>[];authorities:Record<string,unknown>[];settings:(Record<string,unknown>&{enabled:boolean;ai_enabled:boolean;reminder_days:number})|null;};
@@ -31,19 +24,19 @@ forms:async()=>({results:view?.forms??[]}),
 authorities:async()=>({results:view?.authorities??[]}),
 settings:async()=>view?.settings??null,
 async createForm(facts){return stage(await nativeGov.createForm(facts));},
-form:(facts:{formId:string;companyId:string;})=>db.prepare(legalByIdAndCompanySql("legal_intake_forms")).bind(facts.formId,facts.companyId).first<{ created_by: string; state: string; version: number }>(),
+form:(facts:{formId:string;companyId:string;})=>nativeLegalReadFirst<{ created_by: string; state: string; version: number }>(LEGAL_RD_INTAKE_FORM,[facts.formId,facts.companyId],db),
 async approveForm(facts){return stage(await nativeGov.approveForm(facts));},
-approvedForm:(facts:{formId:string;companyId:string;})=>db.prepare(legalStatePointSql("fields,sla_days","legal_intake_forms","company_id","approved")).bind(facts.formId,facts.companyId).first<{ fields: string; sla_days: number }>(),
-escalationMember:(facts:{itemId:string;escalationOwner:string;})=>db.prepare(legalMembershipSql).bind(facts.itemId,facts.escalationOwner).first(),
+approvedForm:(facts:{formId:string;companyId:string;})=>nativeLegalReadFirst<{ fields: string; sla_days: number }>(LEGAL_RD_INTAKE_FORM_APPROVED,[facts.formId,facts.companyId],db),
+escalationMember:(facts:{itemId:string;escalationOwner:string;})=>nativeLegalReadFirst(LEGAL_RD_MEMBER_PRESENT,[facts.itemId,facts.escalationOwner],db),
 async applyIntake(facts){return stage(await nativeGov.applyIntake(facts));},
-authorityDocument:(facts:{documentId:string;itemId:string;})=>db.prepare(legalDocumentsItemPairSql).bind(facts.documentId,facts.itemId).first(),
+authorityDocument:(facts:{documentId:string;itemId:string;})=>nativeLegalReadFirst(LEGAL_RD_DOCUMENT_ITEM_PAIR,[facts.documentId,facts.itemId],db),
 signerAccess:(facts:{itemId:string;userId:string;itemId2:string;userId2:string;now:number;})=>db.prepare(legalSignerAccessPrefix+"user_id=?"+legalSignerAccessSuffix).bind(facts.itemId,facts.userId,facts.itemId2,facts.userId2,facts.now).first(),
 async createAuthority(facts){return stage(await nativeGov.createAuthority(facts));},
-authority:(facts:{authorityId:string;itemId:string;})=>db.prepare(legalByIdAndItemSql("legal_authorities")).bind(facts.authorityId,facts.itemId).first<{ created_by: string; state: string; version: number }>(),
+authority:(facts:{authorityId:string;itemId:string;})=>nativeLegalReadFirst<{ created_by: string; state: string; version: number }>(LEGAL_RD_AUTHORITY,[facts.authorityId,facts.itemId],db),
 async decideAuthority(facts){return stage(await nativeGov.decideAuthority(facts));},
 async advanceRecord(facts){return stage(await nativeGov.advanceRecord(facts));},
-requireFormCurrent:(key,values)=>stage(assertion(db,key,"form-current",`${legalExistsPointGuardHeadSql('legal_intake_forms','id')}version=? AND state='draft')`,values)),
-requireAuthorityCurrent:(key,values)=>stage(assertion(db,key,"authority-current",legalVersionExistsSql("legal_authorities"),values)),
+requireFormCurrent:(key,values)=>stage(nativeLegalGuard(LEGAL_GUARD_FORM_DRAFT,key,"form-current",values,db)),
+requireAuthorityCurrent:(key,values)=>stage(nativeLegalGuard(LEGAL_GUARD_AUTHORITY_VERSION,key,"authority-current",values,db)),
 guardChanges:(id,version,key,edit)=>guards(db,a,id,version,key,edit).map(stage),companyLock:()=>stage(lock(db,a.companyId)),personGuard:(key,id,item,permission)=>stage(personGuard(db,a,key,id,item,permission)),
 async event(id,action,note,version,identifier,now){return stage(await nativeGov.event({id,action,note,version,identifier,now}));},
 replay:(key,operation,id,input)=>replayCommand(db,a,key,operation,id,input),

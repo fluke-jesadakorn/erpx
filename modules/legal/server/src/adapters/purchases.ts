@@ -26,7 +26,7 @@ import {legalJsonbAggByItemSql} from './legal-read-tail-r25-sources';
 import {legalReleasedItemGuardSql,legalFactDataSql} from './legal-read-tail-r38-sources';
 import {legalItemsByIdCompanyHead} from './legal-read-tail-r45-sources';
 import contract from './legal-purchases-sources.json' with {type:'json'};
-import {nativeLegalReadFirst,LEGAL_RD_COMMAND_RECEIPT,LEGAL_RD_ITEM_IMAGE} from './native-legal-read';
+import {nativeLegalReadFirst,LEGAL_RD_COMMAND_RECEIPT,LEGAL_RD_CONFIGURATION_INTAKE_FORM,LEGAL_RD_CONFIGURATION_RETENTION_POLICY,LEGAL_RD_CONFIGURATION_SETTINGS,LEGAL_RD_ITEM_IMAGE} from './native-legal-read';
 import {requireQueuedCommandAuthority,requireQueuedAccountAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {legalKindCapability,type LegalPurchaseCapability,type LegalPurchaseControls} from '@erpx/legal-server/domain/purchases';
 export type {LegalPurchaseCapability,LegalPurchaseControls} from '@erpx/legal-server/domain/purchases';
@@ -57,7 +57,7 @@ export async function requireLegalItemPurchasedRead(database:SqlDatabase,actor:W
 const fileCommands=new WeakMap<SqlDatabase,{id:string;userId:string;purpose:CapabilityPurpose}>();
 export function legalOwnedAttachmentPurpose(database:SqlDatabase,actor:WorkContext,id:string){const command=fileCommands.get(database);return command?.id===id&&command.userId===actor.userId?command.purpose:null;}
 type ConfigurationSource={table:"legal_settings"|"legal_intake_forms"|"legal_retention_policies";id:string};
-async function configurationSource(database:SqlDatabase,actor:WorkContext,target:ConfigurationSource){return database.prepare(fill(contract.configurationImage,{table:target.table,key:target.table==='legal_settings'?'company_id':'id'})).bind(target.id,actor.companyId).first<string>("image");}
+async function configurationSource(database:SqlDatabase,actor:WorkContext,target:ConfigurationSource){const kind=target.table==='legal_settings'?LEGAL_RD_CONFIGURATION_SETTINGS:target.table==='legal_intake_forms'?LEGAL_RD_CONFIGURATION_INTAKE_FORM:LEGAL_RD_CONFIGURATION_RETENTION_POLICY,row=await nativeLegalReadFirst<{image:string}>(kind,[target.id,actor.companyId],database);return row?.image??null;}
 
 async function inLegalUnit<Result>(owner:SqlDatabase,companyId:string,run:(database:SqlDatabase)=>Promise<Result>,beforeSnapshot:((database:SqlDatabase)=>Promise<void>)|undefined,mapError:boolean){
  if(units.get(owner)?.companyId===companyId){if(beforeSnapshot)throw new ApiError(503,"LEGAL_FRESH_OWNER_UNIT_REQUIRED","This Legal operation requires its own fresh transaction.");return run(owner);}

@@ -1,10 +1,11 @@
 //! Native-owned Legal purchase/authority/read contract.
 //!
-//! The current-authority probe, configuration image, source witness, feature
-//! image and replay-receipt reads were the last TypeScript statement tokens in
-//! purchases.ts. The exact templates now live in this owner's JSON contract,
-//! bound into Rust with `include_str!` and imported by the TypeScript adapter.
-//! Callers supply only owner-built projections and trusted feature tables.
+//! The current-authority probe, source witness, feature image and replay-receipt
+//! reads were the last TypeScript statement tokens in purchases.ts. The exact
+//! templates now live in this owner's JSON contract, bound into Rust with
+//! `include_str!` and imported by the TypeScript adapter. Configuration images
+//! are native read kinds. Callers supply only owner-built projections and
+//! trusted feature tables.
 use serde::Deserialize;
 use std::sync::OnceLock;
 
@@ -14,8 +15,6 @@ pub const LEGAL_PURCHASES_SOURCES_JSON: &str = include_str!("legal-purchases-sou
 #[derive(Clone, Debug, Deserialize)]
 pub struct LegalPurchasesSources {
     pub authority: String,
-    #[serde(rename = "configurationImage")]
-    pub configuration_image: String,
     #[serde(rename = "sourceWitness")]
     pub source_witness: String,
     #[serde(rename = "featureImage")]
@@ -37,14 +36,6 @@ pub fn render_legal_authority(assignment: &str, actor_scope: &str) -> String {
         .authority
         .replace("{assignment}", assignment)
         .replace("{actorScope}", actor_scope)
-}
-
-/// Render the configuration image read for one trusted source table/key.
-pub fn render_legal_configuration_image(table: &str, key: &str) -> String {
-    legal_purchases_sources()
-        .configuration_image
-        .replace("{table}", table)
-        .replace("{key}", key)
 }
 
 /// Render the full source-witness projection from the contracted fragments.
@@ -93,15 +84,11 @@ mod tests {
     fn contract_is_byte_exact_and_read_only() {
         assert_eq!(
             digest(LEGAL_PURCHASES_SOURCES_JSON),
-            "c9ec11a983316eac5fe24c04563719d64b9575885b235a17339d8e95e995bbfe"
+            "f15fcfa3a5e258d4b36dfed2c0b5039e797a61da77ceef8f69f675a3bc69b10d"
         );
         assert_eq!(
             render_legal_authority("assignment_project", "actor_scope"),
             "SELECT assignment_project allowed FROM (actor_scope) legal_current_scope"
-        );
-        assert_eq!(
-            render_legal_configuration_image("legal_settings", "company_id"),
-            "SELECT to_jsonb(configuration)::text image FROM legal_settings configuration WHERE company_id=? AND company_id=?"
         );
         let witness = render_legal_source_witness(
             "data_fragment",
@@ -127,7 +114,6 @@ mod tests {
         );
         for sql in [
             render_legal_authority("a", "s"),
-            render_legal_configuration_image("legal_settings", "company_id"),
             witness,
             render_legal_feature_image("legal_matters"),
         ] {
@@ -151,10 +137,6 @@ mod tests {
         assert!(authority.contains("SELECT a.$& allowed FROM (s.$1)"));
         assert!(!authority.contains("{assignment}"));
         assert!(!authority.contains("{actorScope}"));
-        let config = render_legal_configuration_image("t.$&", "k.$1");
-        assert!(config.contains("FROM t.$& configuration WHERE k.$1=?"));
-        assert!(!config.contains("{table}"));
-        assert!(!config.contains("{key}"));
         let witness = render_legal_source_witness(
             "f.$&", "m.$1", "d.$2", "s.$3", "e.$4", "a.$5", "au.$6", "dx.$7", "ft.$8",
         );

@@ -106,9 +106,34 @@ pub const LEGAL_RD_RUNTIME_PRESERVATION: &str = "legal_rd_runtime_preservation";
 pub const LEGAL_RD_RUNTIME_MINIO_PRESERVATION: &str = "legal_rd_runtime_minio_preservation";
 pub const LEGAL_RD_SETTINGS_AI_ENABLED: &str = "legal_rd_settings_ai_enabled";
 pub const LEGAL_RD_SETTINGS_ENABLED_AI: &str = "legal_rd_settings_enabled_ai";
+pub const LEGAL_RD_FACT_REQUEST: &str = "legal_rd_fact_request";
+pub const LEGAL_RD_FACT_MATTER: &str = "legal_rd_fact_matter";
+pub const LEGAL_RD_FACT_CONTRACT: &str = "legal_rd_fact_contract";
+pub const LEGAL_RD_FACT_OBLIGATION: &str = "legal_rd_fact_obligation";
+pub const LEGAL_RD_FACT_COMPLIANCE: &str = "legal_rd_fact_compliance";
+pub const LEGAL_RD_FACT_LICENSE: &str = "legal_rd_fact_license";
+pub const LEGAL_RD_FACT_CORPORATE: &str = "legal_rd_fact_corporate";
+pub const LEGAL_RD_FACT_IP: &str = "legal_rd_fact_ip";
+pub const LEGAL_RD_FACT_PRIVACY: &str = "legal_rd_fact_privacy";
+pub const LEGAL_RD_FACT_COUNSEL: &str = "legal_rd_fact_counsel";
+pub const LEGAL_RD_FACT_TEMPLATE: &str = "legal_rd_fact_template";
+pub const LEGAL_RD_FACT_RULE: &str = "legal_rd_fact_rule";
+pub const LEGAL_RD_CONFIGURATION_SETTINGS: &str = "legal_rd_configuration_settings";
+pub const LEGAL_RD_CONFIGURATION_INTAKE_FORM: &str = "legal_rd_configuration_intake_form";
+pub const LEGAL_RD_CONFIGURATION_RETENTION_POLICY: &str = "legal_rd_configuration_retention_policy";
+pub const LEGAL_RD_MEMBER_PRESENT: &str = "legal_rd_member_present";
+pub const LEGAL_RD_DOCUMENT_ITEM_PAIR: &str = "legal_rd_document_item_pair";
+pub const LEGAL_RD_COUNSEL_CONFLICT: &str = "legal_rd_counsel_conflict";
+pub const LEGAL_RD_COUNSEL_FEES: &str = "legal_rd_counsel_fees";
+pub const LEGAL_RD_INTAKE_FORM: &str = "legal_rd_intake_form";
+pub const LEGAL_RD_INTAKE_FORM_APPROVED: &str = "legal_rd_intake_form_approved";
+pub const LEGAL_RD_AUTHORITY: &str = "legal_rd_authority";
+pub const LEGAL_RD_ITEM_KIND: &str = "legal_rd_item_kind";
+pub const LEGAL_RD_SETTINGS_ENABLED_FLAG: &str = "legal_rd_settings_enabled_flag";
+pub const LEGAL_RD_RETENTION_EXECUTION_SOURCE: &str = "legal_rd_retention_execution_source";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 56] = [
+pub const LEGAL_RD_KINDS: [&str; 81] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -165,6 +190,31 @@ pub const LEGAL_RD_KINDS: [&str; 56] = [
     LEGAL_RD_RUNTIME_MINIO_PRESERVATION,
     LEGAL_RD_SETTINGS_AI_ENABLED,
     LEGAL_RD_SETTINGS_ENABLED_AI,
+    LEGAL_RD_FACT_REQUEST,
+    LEGAL_RD_FACT_MATTER,
+    LEGAL_RD_FACT_CONTRACT,
+    LEGAL_RD_FACT_OBLIGATION,
+    LEGAL_RD_FACT_COMPLIANCE,
+    LEGAL_RD_FACT_LICENSE,
+    LEGAL_RD_FACT_CORPORATE,
+    LEGAL_RD_FACT_IP,
+    LEGAL_RD_FACT_PRIVACY,
+    LEGAL_RD_FACT_COUNSEL,
+    LEGAL_RD_FACT_TEMPLATE,
+    LEGAL_RD_FACT_RULE,
+    LEGAL_RD_CONFIGURATION_SETTINGS,
+    LEGAL_RD_CONFIGURATION_INTAKE_FORM,
+    LEGAL_RD_CONFIGURATION_RETENTION_POLICY,
+    LEGAL_RD_MEMBER_PRESENT,
+    LEGAL_RD_DOCUMENT_ITEM_PAIR,
+    LEGAL_RD_COUNSEL_CONFLICT,
+    LEGAL_RD_COUNSEL_FEES,
+    LEGAL_RD_INTAKE_FORM,
+    LEGAL_RD_INTAKE_FORM_APPROVED,
+    LEGAL_RD_AUTHORITY,
+    LEGAL_RD_ITEM_KIND,
+    LEGAL_RD_SETTINGS_ENABLED_FLAG,
+    LEGAL_RD_RETENTION_EXECUTION_SOURCE,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -210,9 +260,13 @@ pub const LEGAL_GUARD_LAW_REVIEW_RETIRING: &str = "legal_guard_law_review_retiri
 pub const LEGAL_GUARD_LAW_REVIEW_CURRENT: &str = "legal_guard_law_review_current";
 pub const LEGAL_GUARD_TEXT_REVIEW_RETIRING: &str = "legal_guard_text_review_retiring";
 pub const LEGAL_GUARD_TEXT_REVIEW_CURRENT: &str = "legal_guard_text_review_current";
+pub const LEGAL_GUARD_FORM_DRAFT: &str = "legal_guard_form_draft";
+pub const LEGAL_GUARD_AUTHORITY_VERSION: &str = "legal_guard_authority_version";
+pub const LEGAL_GUARD_TRUST_VERSION: &str = "legal_guard_trust_version";
+pub const LEGAL_GUARD_MEMBER_PRESENT: &str = "legal_guard_member_present";
 
 /// Every fixed guard kind in contract order.
-pub const LEGAL_GUARD_KINDS: [&str; 19] = [
+pub const LEGAL_GUARD_KINDS: [&str; 23] = [
     LEGAL_GUARD_LAW_SOURCE_CURRENT,
     LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,
     LEGAL_GUARD_SETTINGS_ENABLED,
@@ -232,6 +286,10 @@ pub const LEGAL_GUARD_KINDS: [&str; 19] = [
     LEGAL_GUARD_LAW_REVIEW_CURRENT,
     LEGAL_GUARD_TEXT_REVIEW_RETIRING,
     LEGAL_GUARD_TEXT_REVIEW_CURRENT,
+    LEGAL_GUARD_FORM_DRAFT,
+    LEGAL_GUARD_AUTHORITY_VERSION,
+    LEGAL_GUARD_TRUST_VERSION,
+    LEGAL_GUARD_MEMBER_PRESENT,
 ];
 
 static LEGAL_GUARDS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -420,7 +478,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "6316684a582eea4e93f98a42bb9882de94e361594cc386745f996845a8db999e"
+            "2961920d1a9faa42c1f32a9eab5554d7b650f856365e4863850846fe5dca956c"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -472,7 +530,7 @@ mod tests {
     fn guard_contract_is_exact_bounded_and_outside_the_read_registry() {
         assert_eq!(
             digest(LEGAL_GUARD_PLAN_SOURCES_JSON),
-            "2b91d2714bdcca9e6e52acc529db373c14fa08052b002f987c9cf8c09878b208"
+            "3d38fe4d8a0e16403fe991a21690d3a27d6576031ed06a28ee2ea932f0e17fc8"
         );
         let guards = legal_guards();
         assert_eq!(guards.len(), LEGAL_GUARD_KINDS.len());
@@ -509,11 +567,13 @@ mod tests {
                 "NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=? AND h.state!='released')"
             )
         );
-        assert!(plan_legal_read(
-            LEGAL_GUARD_LAW_SOURCE_CURRENT,
-            &values(json!(["x", "y", "z"]))
-        )
-        .is_err());
+        assert!(
+            plan_legal_read(
+                LEGAL_GUARD_LAW_SOURCE_CURRENT,
+                &values(json!(["x", "y", "z"]))
+            )
+            .is_err()
+        );
         assert!(legal_guard_plan_sql("legal_guard_unknown").is_none());
     }
 

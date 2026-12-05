@@ -16,7 +16,7 @@ import {nativeExecutedCopiesRead,nativeLane26Scope,type NativeExecutedCopyRead} 
 import type {ExecutedCopy} from "@erpx/legal-server/domain/model";
 import {createExecutedCopyApplication,type ExecutedCopySource} from "@erpx/legal-server/application/executed-copies";
 import { legalExecutedCopies } from '@erpx/collaboration-server/public/native/native-legal-executed-copies';
-import {legalMembershipExistsSql} from '../legal-members-read-sources';
+import {nativeLegalGuard,LEGAL_GUARD_MEMBER_PRESENT} from '../native-legal-read';
 function application(db:SqlDatabase,a:WorkContext){
  const nativeExec=legalExecutedCopies(db,a.companyId,a.userId);
  const scope=nativeLane26Scope(a),reads=new Map<string,Promise<NativeExecutedCopyRead>>(),reviewsByCopy=new Map<string,Record<string,unknown>[]>();
@@ -33,7 +33,7 @@ function application(db:SqlDatabase,a:WorkContext){
    return nativeLegalCommandCommit(db,a,key,"legal.executed.review",x,item.id,item.version+1,{id:item.id,version:item.version+1,state,executedCopyId:e.id,executedCopyState:x.decision==="confirm"?"confirmed":"changes_required"},[
      ...guards(db,a,item.id,item.version,key),
      personGuard(db,a,key,a.userId,item,"legal.approve"),
-     assertion(db,key,"legal-executed-reviewer",legalMembershipExistsSql,[item.id,a.userId]),
+     nativeLegalGuard(LEGAL_GUARD_MEMBER_PRESENT,key,"legal-executed-reviewer",[item.id,a.userId],db),
      ...authors.map((author,i)=>assertion(db,key,`legal-executed-independent-${i}`,"NOT iam_same_person(?,?,?)",[a.userId,author,a.companyId])),
      assertion(db,key,"legal-executed-current",`EXISTS(SELECT 1 FROM legal_executed_copies e JOIN legal_documents d ON d.id=e.document_id JOIN legal_documents p ON p.id=e.approved_document_id JOIN (${filesProjectionSources.attachments}) f ON f.id=d.attachment_source_id WHERE e.id=? AND e.version=? AND e.state!='confirmed' AND d.checksum=e.executed_hash AND p.checksum=e.approved_hash AND p.locked=true AND f.source_state='available') AND NOT EXISTS(${legalDisposedDocumentPrefix} IN (?,?)) AND ${legalLaterApprovalGuardSql}`,[e.id,e.version,e.document_id,e.approved_document_id,item.id,e.approved_cycle]),
      await nativeExec.review({ key, executedCopyId: e.id, itemVersion: item.version, decision: x.decision, checks: JSON.stringify(x.checks), reason: x.reason, now }),

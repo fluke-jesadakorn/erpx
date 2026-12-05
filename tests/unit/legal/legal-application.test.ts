@@ -602,7 +602,7 @@ it("keeps the approval reviewer-membership and current-route guards in the nativ
   };
   await walk(resolve(__dirname, "../../../modules/legal/server/src"));
   expect(total).toBeLessThan(41);
-  expect(total).toBe(30);
+  expect(total).toBe(29);
 });
 
 
@@ -771,17 +771,14 @@ it("keeps the purchase authority, configuration, witness and replay reads in the
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
   expect(shared).toContain("legal-purchases-sources.json");
   expect(shared).toContain("fill(contract.authority");
-  expect(shared).toContain("fill(contract.configurationImage");
   expect(shared).toContain("fill(contract.sourceWitness");
   expect(shared).toContain("fill(contract.featureImage");
+  expect(shared).toContain("LEGAL_RD_CONFIGURATION_SETTINGS");
   expect(shared).toContain("LEGAL_RD_ITEM_IMAGE");
   expect(shared).toContain("LEGAL_RD_COMMAND_RECEIPT");
   expect((shared.match(/legalItemsByIdCompanyHead\(/g) ?? [])).toHaveLength(1);
   expect(purchasesContract.authority).toBe(
     "SELECT {assignment} allowed FROM ({actorScope}) legal_current_scope",
-  );
-  expect(purchasesContract.configurationImage).toBe(
-    "SELECT to_jsonb(configuration)::text image FROM {table} configuration WHERE {key}=? AND company_id=?",
   );
   expect(purchasesContract.sourceWitness).toContain("'route',(SELECT to_jsonb(ar) FROM legal_approval_routes ar WHERE ar.item_id=i.id)");
   expect(purchasesContract.sourceWitness).toContain("(SELECT to_jsonb(rp) FROM legal_retention_policies rp WHERE rp.id=ra.policy_id)");
@@ -791,10 +788,9 @@ it("keeps the purchase authority, configuration, witness and replay reads in the
   );
   expect(rust).toContain('include_str!("legal-purchases-sources.json")');
   expect(rust).toContain('render_legal_authority');
-  expect(rust).toContain('render_legal_configuration_image');
   expect(rust).toContain('render_legal_source_witness');
   expect(rust).toContain('render_legal_feature_image');
-  expect(rust).toContain('c9ec11a983316eac5fe24c04563719d64b9575885b235a17339d8e95e995bbfe');
+  expect(rust).toContain('f15fcfa3a5e258d4b36dfed2c0b5039e797a61da77ceef8f69f675a3bc69b10d');
 });
 
 

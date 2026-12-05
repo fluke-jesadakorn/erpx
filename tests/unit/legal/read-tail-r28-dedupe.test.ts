@@ -30,7 +30,8 @@ describe('legal read-tail r28 parameterized family dedupe', () => {
       src('legal/trust.ts'),
     ]);
     expect(shared.match(/export const legalByIdAndCompanySql/g) ?? []).toHaveLength(1);
-    expect(governance).toContain('legalByIdAndCompanySql("legal_intake_forms")');
+    expect(governance).toContain('LEGAL_RD_INTAKE_FORM');
+    expect(governance).not.toContain('legalByIdAndCompanySql');
     // Lane 26 moved the trust-material point read to the native owner; the
     // TypeScript caller now transports only the bounded witness.
     expect(trust).toContain("from '../native-lane-26/client'");

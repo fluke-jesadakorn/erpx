@@ -112,8 +112,10 @@ describe('legal read-tail r56 law point-guard and counsel-entry dedupe', () => {
     expect(corpus).toContain('LEGAL_GUARD_TEXT_REVIEW_RETIRING');
     expect(corpus).toContain('LEGAL_GUARD_TEXT_REVIEW_CURRENT');
     expect(worker).toContain('LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED');
-    expect(features).toContain('legalCounselConflictClearedSql()');
-    expect(features).toContain('legalCounselApprovedFeesSql()');
+    expect(features).toContain('LEGAL_RD_COUNSEL_CONFLICT');
+    expect(features).toContain('LEGAL_RD_COUNSEL_FEES');
+    expect(features).not.toContain('legalCounselConflictClearedSql');
+    expect(features).not.toContain('legalCounselApprovedFeesSql');
   });
 
   it('keeps the portal billing subquery inline in the native image fields', async () => {

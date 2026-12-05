@@ -10,7 +10,7 @@ import {legalKindCapability} from "@erpx/legal-server/domain/purchases";
 import type {LegalKind} from "@erpx/legal-server/domain/model";
 import {visibility} from "@erpx/legal-server/adapters/legal/access";
 import {legalItemPurchasePredicate,legalReleasePredicate} from "@erpx/legal-server/adapters/purchases";
-import {legalPointByKeySql} from './legal-read-tail-r36-sources';
+import {nativeLegalReadFirst,LEGAL_RD_ITEM_KIND} from './native-legal-read';
 import contract from './legal-record-sources.json' with {type:'json'};
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
@@ -32,7 +32,7 @@ export async function legalSourceReadScope(database:SqlDatabase,actor:WorkContex
 }
 export async function requireLegalWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await legalPackageEnforcementMode();if(mode==="disabled"||moduleId!=="legal")return;
- const native=await database.prepare(legalPointByKeySql("kind","legal_items","id")).bind(id).first<{kind:LegalKind}>();if(!native)return;
+ const native=await nativeLegalReadFirst<{kind:LegalKind}>(LEGAL_RD_ITEM_KIND,[id],database);if(!native)return;
  const scope=nativeSource(actor,"workspace_records.id","workspace_records.company_id",false);if(!await database.prepare(fill(contract.workspaceGuard,{scope:scope.where})).bind(id,...scope.args).first())throw new ApiError(404,"LEGAL_SOURCE_NOT_FOUND","The actual Legal source is unavailable in this workspace.");
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:legalKindCapability(native.kind),purpose:"history"});
 }

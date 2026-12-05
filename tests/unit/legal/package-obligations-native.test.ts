@@ -71,6 +71,31 @@ import {
   LEGAL_RD_RUNTIME_MINIO_PRESERVATION,
   LEGAL_RD_SETTINGS_AI_ENABLED,
   LEGAL_RD_SETTINGS_ENABLED_AI,
+  LEGAL_RD_FACT_REQUEST,
+  LEGAL_RD_FACT_MATTER,
+  LEGAL_RD_FACT_CONTRACT,
+  LEGAL_RD_FACT_OBLIGATION,
+  LEGAL_RD_FACT_COMPLIANCE,
+  LEGAL_RD_FACT_LICENSE,
+  LEGAL_RD_FACT_CORPORATE,
+  LEGAL_RD_FACT_IP,
+  LEGAL_RD_FACT_PRIVACY,
+  LEGAL_RD_FACT_COUNSEL,
+  LEGAL_RD_FACT_TEMPLATE,
+  LEGAL_RD_FACT_RULE,
+  LEGAL_RD_CONFIGURATION_SETTINGS,
+  LEGAL_RD_CONFIGURATION_INTAKE_FORM,
+  LEGAL_RD_CONFIGURATION_RETENTION_POLICY,
+  LEGAL_RD_MEMBER_PRESENT,
+  LEGAL_RD_DOCUMENT_ITEM_PAIR,
+  LEGAL_RD_COUNSEL_CONFLICT,
+  LEGAL_RD_COUNSEL_FEES,
+  LEGAL_RD_INTAKE_FORM,
+  LEGAL_RD_INTAKE_FORM_APPROVED,
+  LEGAL_RD_AUTHORITY,
+  LEGAL_RD_ITEM_KIND,
+  LEGAL_RD_SETTINGS_ENABLED_FLAG,
+  LEGAL_RD_RETENTION_EXECUTION_SOURCE,
   LEGAL_GUARD_LAW_SOURCE_CURRENT,
   LEGAL_GUARD_SETTINGS_ENABLED,
   LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
@@ -88,6 +113,10 @@ import {
   LEGAL_GUARD_LAW_REVIEW_CURRENT,
   LEGAL_GUARD_TEXT_REVIEW_RETIRING,
   LEGAL_GUARD_TEXT_REVIEW_CURRENT,
+  LEGAL_GUARD_FORM_DRAFT,
+  LEGAL_GUARD_AUTHORITY_VERSION,
+  LEGAL_GUARD_TRUST_VERSION,
+  LEGAL_GUARD_MEMBER_PRESENT,
   nativeLegalGuard,
   nativeLegalReadAll,
   nativeLegalReadFirst,
@@ -312,7 +341,7 @@ describe('native Legal package-obligation cutover', () => {
     };
     await walk(resolve(__dirname, '../../../modules/legal/server/src'));
     expect(total).toBeLessThan(41);
-    expect(total).toBe(30);
+    expect(total).toBe(29);
   });
 });
 
@@ -373,6 +402,31 @@ const fixedKinds = [
   LEGAL_RD_RUNTIME_MINIO_PRESERVATION,
   LEGAL_RD_SETTINGS_AI_ENABLED,
   LEGAL_RD_SETTINGS_ENABLED_AI,
+  LEGAL_RD_FACT_REQUEST,
+  LEGAL_RD_FACT_MATTER,
+  LEGAL_RD_FACT_CONTRACT,
+  LEGAL_RD_FACT_OBLIGATION,
+  LEGAL_RD_FACT_COMPLIANCE,
+  LEGAL_RD_FACT_LICENSE,
+  LEGAL_RD_FACT_CORPORATE,
+  LEGAL_RD_FACT_IP,
+  LEGAL_RD_FACT_PRIVACY,
+  LEGAL_RD_FACT_COUNSEL,
+  LEGAL_RD_FACT_TEMPLATE,
+  LEGAL_RD_FACT_RULE,
+  LEGAL_RD_CONFIGURATION_SETTINGS,
+  LEGAL_RD_CONFIGURATION_INTAKE_FORM,
+  LEGAL_RD_CONFIGURATION_RETENTION_POLICY,
+  LEGAL_RD_MEMBER_PRESENT,
+  LEGAL_RD_DOCUMENT_ITEM_PAIR,
+  LEGAL_RD_COUNSEL_CONFLICT,
+  LEGAL_RD_COUNSEL_FEES,
+  LEGAL_RD_INTAKE_FORM,
+  LEGAL_RD_INTAKE_FORM_APPROVED,
+  LEGAL_RD_AUTHORITY,
+  LEGAL_RD_ITEM_KIND,
+  LEGAL_RD_SETTINGS_ENABLED_FLAG,
+  LEGAL_RD_RETENTION_EXECUTION_SOURCE,
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -503,6 +557,55 @@ describe('native Legal fixed read cutover', () => {
     expect(reads[LEGAL_RD_SETTINGS_ENABLED_AI]).toBe(
       'SELECT 1 FROM legal_settings WHERE company_id=? AND enabled AND ai_enabled',
     );
+    expect(reads[LEGAL_RD_FACT_REQUEST]).toBe('SELECT data FROM legal_requests WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_MATTER]).toBe('SELECT data FROM legal_matters WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_CONTRACT]).toBe('SELECT data FROM legal_contracts WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_OBLIGATION]).toBe('SELECT data FROM legal_obligations WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_COMPLIANCE]).toBe('SELECT data FROM legal_compliance WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_LICENSE]).toBe('SELECT data FROM legal_licenses WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_CORPORATE]).toBe('SELECT data FROM legal_corporate WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_IP]).toBe('SELECT data FROM legal_ip_assets WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_PRIVACY]).toBe('SELECT data FROM legal_privacy WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_COUNSEL]).toBe('SELECT data FROM legal_counsel WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_TEMPLATE]).toBe('SELECT data FROM legal_templates WHERE item_id=?');
+    expect(reads[LEGAL_RD_FACT_RULE]).toBe('SELECT data FROM legal_rules WHERE item_id=?');
+    expect(reads[LEGAL_RD_CONFIGURATION_SETTINGS]).toBe(
+      'SELECT to_jsonb(configuration)::text image FROM legal_settings configuration WHERE company_id=? AND company_id=?',
+    );
+    expect(reads[LEGAL_RD_CONFIGURATION_INTAKE_FORM]).toBe(
+      'SELECT to_jsonb(configuration)::text image FROM legal_intake_forms configuration WHERE id=? AND company_id=?',
+    );
+    expect(reads[LEGAL_RD_CONFIGURATION_RETENTION_POLICY]).toBe(
+      'SELECT to_jsonb(configuration)::text image FROM legal_retention_policies configuration WHERE id=? AND company_id=?',
+    );
+    expect(reads[LEGAL_RD_MEMBER_PRESENT]).toBe(
+      'SELECT 1 FROM legal_members WHERE item_id=? AND user_id=?',
+    );
+    expect(reads[LEGAL_RD_DOCUMENT_ITEM_PAIR]).toBe(
+      'SELECT 1 FROM legal_documents WHERE id=? AND item_id=?',
+    );
+    expect(reads[LEGAL_RD_COUNSEL_CONFLICT]).toBe(
+      "SELECT 1 FROM legal_counsel_entries WHERE item_id=? AND data->>'entryType'='conflict' AND state IN ('approved','closed')",
+    );
+    expect(reads[LEGAL_RD_COUNSEL_FEES]).toBe(
+      "SELECT coalesce(sum(coalesce(nullif(data->>'amount',''),'0')::bigint),0) amount FROM legal_counsel_entries WHERE item_id=? AND id<>? AND state IN ('approved','billed','closed') AND data->>'entryType' IN ('fee','invoice')",
+    );
+    expect(reads[LEGAL_RD_INTAKE_FORM]).toBe(
+      'SELECT * FROM legal_intake_forms WHERE id=? AND company_id=?',
+    );
+    expect(reads[LEGAL_RD_INTAKE_FORM_APPROVED]).toBe(
+      "SELECT fields,sla_days FROM legal_intake_forms WHERE id=? AND company_id=? AND state='approved'",
+    );
+    expect(reads[LEGAL_RD_AUTHORITY]).toBe(
+      'SELECT * FROM legal_authorities WHERE id=? AND item_id=?',
+    );
+    expect(reads[LEGAL_RD_ITEM_KIND]).toBe('SELECT kind FROM legal_items WHERE id=?');
+    expect(reads[LEGAL_RD_SETTINGS_ENABLED_FLAG]).toBe(
+      'SELECT 1 FROM legal_settings WHERE company_id=? AND enabled',
+    );
+    expect(reads[LEGAL_RD_RETENTION_EXECUTION_SOURCE]).toBe(
+      "SELECT x.id,x.item_id,i.company_id,i.kind,i.version item_version,x.requested_by,x.approved_by,jsonb_build_object('request',x.id,'item',i.id,'company',i.company_id,'branch',i.branch_id,'department',i.department_id,'kind',i.kind,'classification',i.classification,'state',i.state,'version',i.version,'requester',x.requested_by,'approver',x.approved_by,'manifest',x.manifest,'policyId',x.policy_id,'policyVersion',x.policy_version,'policy',to_jsonb(p))::text image FROM legal_destructions x JOIN legal_items i ON i.id=x.item_id JOIN legal_retention_policies p ON p.id=x.policy_id AND p.company_id=i.company_id WHERE x.id=?",
+    );
   });
 
   it('plans a caller-unit guard from the owner contract and rejects wrong arity', () => {
@@ -556,6 +659,18 @@ describe('native Legal fixed read cutover', () => {
     expect(guards.legal_guard_text_review_current).toBe(
       'EXISTS(SELECT 1 FROM legal_text_reviews WHERE id=? AND version=? AND state=? AND NOT iam_same_person(created_by,?,company_id))',
     );
+    expect(guards.legal_guard_form_draft).toBe(
+      "EXISTS(SELECT 1 FROM legal_intake_forms WHERE id=? AND version=? AND state='draft')",
+    );
+    expect(guards.legal_guard_authority_version).toBe(
+      'EXISTS(SELECT 1 FROM legal_authorities WHERE id=? AND version=?)',
+    );
+    expect(guards[LEGAL_GUARD_TRUST_VERSION]).toBe(
+      'EXISTS(SELECT 1 FROM legal_trust_material WHERE id=? AND version=?)',
+    );
+    expect(guards[LEGAL_GUARD_MEMBER_PRESENT]).toBe(
+      'EXISTS(SELECT 1 FROM legal_members WHERE item_id=? AND user_id=?)',
+    );
     const executed = nativeLegalGuard(
       LEGAL_GUARD_EXECUTED_APPROVAL,
       'key',
@@ -589,6 +704,31 @@ describe('native Legal fixed read cutover', () => {
     const first = await nativeLegalReadFirst(LEGAL_RD_PORTAL_ITEM, ['item-one'], database);
     expect(first).toEqual(rows[0]);
     expect(calls[1]).toEqual({ sql: reads[LEGAL_RD_PORTAL_ITEM], binds: ['item-one'] });
+
+    await nativeLegalReadFirst(LEGAL_RD_CONFIGURATION_SETTINGS, ['company-a', 'company-a'], database);
+    expect(calls[2]).toEqual({
+      sql: reads[LEGAL_RD_CONFIGURATION_SETTINGS],
+      binds: ['company-a', 'company-a'],
+    });
+    await nativeLegalReadFirst(LEGAL_RD_RETENTION_EXECUTION_SOURCE, ['destruction-one'], database);
+    expect(calls[3]).toEqual({
+      sql: reads[LEGAL_RD_RETENTION_EXECUTION_SOURCE],
+      binds: ['destruction-one'],
+    });
+    const guard = nativeLegalGuard(
+      LEGAL_GUARD_MEMBER_PRESENT,
+      'key',
+      'legal-executed-reviewer',
+      ['item-one', 'user-one'],
+      database,
+    ) as unknown as { values: unknown[] };
+    expect(guard.values).toEqual([
+      'key',
+      'legal-executed-reviewer',
+      'item-one',
+      'user-one',
+      guards[LEGAL_GUARD_MEMBER_PRESENT],
+    ]);
   });
 
   it('returns null for a missing first row without changing the statement', async () => {
@@ -685,6 +825,31 @@ describe('native Legal fixed read cutover', () => {
     expect(minio).toContain('LEGAL_RD_RUNTIME_MINIO_PRESERVATION');
     for (const kind of [LEGAL_GUARD_LAW_REVIEW_RETIRING, LEGAL_GUARD_LAW_REVIEW_CURRENT, LEGAL_GUARD_TEXT_REVIEW_RETIRING, LEGAL_GUARD_TEXT_REVIEW_CURRENT])
       expect(corpus).toContain(kind.toUpperCase());
+    const [features, governance, trust, executed, record, rollout, execution] = await Promise.all([
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/features.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/governance.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/trust.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/executed-copies.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/record-purchases.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/pms-rollout-facts.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/retention-execution.ts', import.meta.url), 'utf8'),
+    ]);
+    for (const kind of [LEGAL_RD_MEMBER_PRESENT, LEGAL_RD_DOCUMENT_ITEM_PAIR, LEGAL_RD_COUNSEL_CONFLICT, LEGAL_RD_COUNSEL_FEES])
+      expect(features).toContain(kind.toUpperCase());
+    for (const kind of [LEGAL_RD_INTAKE_FORM, LEGAL_RD_INTAKE_FORM_APPROVED, LEGAL_RD_MEMBER_PRESENT, LEGAL_RD_DOCUMENT_ITEM_PAIR, LEGAL_RD_AUTHORITY, LEGAL_GUARD_FORM_DRAFT, LEGAL_GUARD_AUTHORITY_VERSION])
+      expect(governance).toContain(kind.toUpperCase());
+    expect(trust).toContain('LEGAL_GUARD_TRUST_VERSION');
+    expect(executed).toContain('LEGAL_GUARD_MEMBER_PRESENT');
+    expect(record).toContain('LEGAL_RD_ITEM_KIND');
+    expect(rollout).toContain('LEGAL_RD_SETTINGS_ENABLED_FLAG');
+    expect(execution).toContain('LEGAL_RD_RETENTION_EXECUTION_SOURCE');
+    for (const kind of Object.values(reads))
+      expect(kind).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK TABLE|FOR\s+(?:UPDATE|SHARE)|pg_advisory/i);
+    const factCallers = await readFile(new URL('../../../modules/legal/server/src/adapters/legal/access.ts', import.meta.url), 'utf8');
+    expect(factCallers).toContain('factReads[kind]');
+    expect(factCallers).not.toContain('legalFactDataSql');
+    expect(purchases).not.toContain('contract.configurationImage');
+    expect(purchases).toContain('LEGAL_RD_CONFIGURATION_SETTINGS');
   });
 
   it('keeps the SQL contract in the native owner and out of TypeScript', async () => {
@@ -703,7 +868,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 56]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 81]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

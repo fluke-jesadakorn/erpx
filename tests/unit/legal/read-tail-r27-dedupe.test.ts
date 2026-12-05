@@ -32,13 +32,14 @@ describe('legal read-tail r27 parameterized family dedupe', () => {
       src('legal/features.ts'),
     ]);
     expect(shared.match(/export const legalByIdAndItemSql/g) ?? []).toHaveLength(1);
-    expect(governance).toContain('legalByIdAndItemSql("legal_authorities")');
+    expect(governance).toContain('LEGAL_RD_AUTHORITY');
     expect(approval).toContain('legalApprovalFacts');
     expect(retention).toContain('LEGAL_RD_RETENTION_DESTRUCTION');
     expect(features).toContain('legalByIdAndItemSql(featureSpecs[facts.capability].table)');
     for (const file of [governance, approval, retention, features]) {
       expect(file).not.toMatch(/SELECT \* FROM (legal_\w+|\$\{featureSpecs\[facts\.capability\]\.table\}) WHERE id=\? AND item_id=\?/);
     }
+    expect(governance).not.toContain('legalByIdAndItemSql');
   });
 
   it('leaves corpus/citation, locks and the r9/r16-r26 families untouched', async () => {

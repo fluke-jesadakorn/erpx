@@ -40,7 +40,8 @@ describe('legal read-tail r40 EXISTS point-guard head family', () => {
     expect(documents).toContain('LEGAL_GUARD_EXECUTED_APPROVAL');
     expect(documents).toContain('LEGAL_GUARD_EXECUTED_AUTHORITY');
     expect(documents).not.toContain('legalExistsPointGuardHeadSql');
-    expect(governance).toContain("legalExistsPointGuardHeadSql('legal_intake_forms','id')");
+    expect(governance).toContain('LEGAL_GUARD_FORM_DRAFT');
+    expect(governance).not.toContain('legalExistsPointGuardHeadSql');
     expect(signing).toContain('LEGAL_GUARD_SIGNING_ENVELOPE');
     expect(signing).not.toContain('legalExistsPointGuardHeadSql');
     expect(documents).not.toContain("EXISTS(SELECT 1 FROM legal_approvals WHERE item_id=? AND cycle=?");

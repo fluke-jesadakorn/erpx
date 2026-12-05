@@ -15,8 +15,9 @@ import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-avail
 import { legalRetentionAuthorization } from '@erpx/collaboration-server/public/native/native-legal-retention-authorization';
 import { legalHoldActiveSql } from './legal-read-tail-r23-sources';
 import { legalOrderedKeyHeadSql } from './legal-read-tail-r54-sources';
+import { nativeLegalReadFirst, LEGAL_RD_RETENTION_EXECUTION_SOURCE } from './native-legal-read';
 type Source={id:string;item_id:string;company_id:string;kind:LegalKind;item_version:number;requested_by:string;approved_by:string|null;image:string};
-async function source(database:SqlDatabase,id:string){return database.prepare(`SELECT x.id,x.item_id,i.company_id,i.kind,i.version item_version,x.requested_by,x.approved_by,jsonb_build_object('request',x.id,'item',i.id,'company',i.company_id,'branch',i.branch_id,'department',i.department_id,'kind',i.kind,'classification',i.classification,'state',i.state,'version',i.version,'requester',x.requested_by,'approver',x.approved_by,'manifest',x.manifest,'policyId',x.policy_id,'policyVersion',x.policy_version,'policy',to_jsonb(p))::text image FROM legal_destructions x JOIN legal_items i ON i.id=x.item_id JOIN legal_retention_policies p ON p.id=x.policy_id AND p.company_id=i.company_id WHERE x.id=?`).bind(id).first<Source>();}
+async function source(database:SqlDatabase,id:string){return nativeLegalReadFirst<Source>(LEGAL_RD_RETENTION_EXECUTION_SOURCE,[id],database);}
 const hash=(image:string)=>createHash('sha256').update(image).digest('hex');
 /** Byte-identical independent-review guard; both assertions prepare and run it. */
 const samePersonSql = 'SELECT iam_same_person(?,?,?) same';

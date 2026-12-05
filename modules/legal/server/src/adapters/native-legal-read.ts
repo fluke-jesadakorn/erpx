@@ -71,6 +71,31 @@ export const LEGAL_RD_RUNTIME_PRESERVATION = 'legal_rd_runtime_preservation';
 export const LEGAL_RD_RUNTIME_MINIO_PRESERVATION = 'legal_rd_runtime_minio_preservation';
 export const LEGAL_RD_SETTINGS_AI_ENABLED = 'legal_rd_settings_ai_enabled';
 export const LEGAL_RD_SETTINGS_ENABLED_AI = 'legal_rd_settings_enabled_ai';
+export const LEGAL_RD_FACT_REQUEST = 'legal_rd_fact_request';
+export const LEGAL_RD_FACT_MATTER = 'legal_rd_fact_matter';
+export const LEGAL_RD_FACT_CONTRACT = 'legal_rd_fact_contract';
+export const LEGAL_RD_FACT_OBLIGATION = 'legal_rd_fact_obligation';
+export const LEGAL_RD_FACT_COMPLIANCE = 'legal_rd_fact_compliance';
+export const LEGAL_RD_FACT_LICENSE = 'legal_rd_fact_license';
+export const LEGAL_RD_FACT_CORPORATE = 'legal_rd_fact_corporate';
+export const LEGAL_RD_FACT_IP = 'legal_rd_fact_ip';
+export const LEGAL_RD_FACT_PRIVACY = 'legal_rd_fact_privacy';
+export const LEGAL_RD_FACT_COUNSEL = 'legal_rd_fact_counsel';
+export const LEGAL_RD_FACT_TEMPLATE = 'legal_rd_fact_template';
+export const LEGAL_RD_FACT_RULE = 'legal_rd_fact_rule';
+export const LEGAL_RD_CONFIGURATION_SETTINGS = 'legal_rd_configuration_settings';
+export const LEGAL_RD_CONFIGURATION_INTAKE_FORM = 'legal_rd_configuration_intake_form';
+export const LEGAL_RD_CONFIGURATION_RETENTION_POLICY = 'legal_rd_configuration_retention_policy';
+export const LEGAL_RD_MEMBER_PRESENT = 'legal_rd_member_present';
+export const LEGAL_RD_DOCUMENT_ITEM_PAIR = 'legal_rd_document_item_pair';
+export const LEGAL_RD_COUNSEL_CONFLICT = 'legal_rd_counsel_conflict';
+export const LEGAL_RD_COUNSEL_FEES = 'legal_rd_counsel_fees';
+export const LEGAL_RD_INTAKE_FORM = 'legal_rd_intake_form';
+export const LEGAL_RD_INTAKE_FORM_APPROVED = 'legal_rd_intake_form_approved';
+export const LEGAL_RD_AUTHORITY = 'legal_rd_authority';
+export const LEGAL_RD_ITEM_KIND = 'legal_rd_item_kind';
+export const LEGAL_RD_SETTINGS_ENABLED_FLAG = 'legal_rd_settings_enabled_flag';
+export const LEGAL_RD_RETENTION_EXECUTION_SOURCE = 'legal_rd_retention_execution_source';
 
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row
@@ -94,6 +119,10 @@ export const LEGAL_GUARD_LAW_REVIEW_RETIRING = 'legal_guard_law_review_retiring'
 export const LEGAL_GUARD_LAW_REVIEW_CURRENT = 'legal_guard_law_review_current';
 export const LEGAL_GUARD_TEXT_REVIEW_RETIRING = 'legal_guard_text_review_retiring';
 export const LEGAL_GUARD_TEXT_REVIEW_CURRENT = 'legal_guard_text_review_current';
+export const LEGAL_GUARD_FORM_DRAFT = 'legal_guard_form_draft';
+export const LEGAL_GUARD_AUTHORITY_VERSION = 'legal_guard_authority_version';
+export const LEGAL_GUARD_TRUST_VERSION = 'legal_guard_trust_version';
+export const LEGAL_GUARD_MEMBER_PRESENT = 'legal_guard_member_present';
 
 const MAX_SQL = 20_000;
 const MAX_VALUE = 200;

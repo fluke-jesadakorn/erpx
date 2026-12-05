@@ -72,10 +72,11 @@ describe('legal read-tail r64 version-exists head reuse', () => {
       src('legal/governance.ts'), src('legal/trust.ts'), src('legal/retention.ts'),
       src('legal/access.ts'), src('legal/destruction-worker.ts'),
     ]);
-    expect(governance).toContain('legalVersionExistsSql("legal_authorities")');
-    expect(trust).toContain('legalVersionExistsSql("legal_trust_material")');
+    expect(governance).toContain('LEGAL_GUARD_AUTHORITY_VERSION');
+    expect(trust).toContain('LEGAL_GUARD_TRUST_VERSION');
     expect(retention).toContain('LEGAL_GUARD_RETENTION_POLICY_VERSION');
     for (const file of [governance, trust, retention]) {
+      expect(file).not.toContain('legalVersionExistsSql');
       expect(file).not.toMatch(/EXISTS\(SELECT 1 FROM legal_\w+ WHERE id=\? AND version=\?\)/);
     }
     expect(trust).toContain('await native.decision({ key, state, id: row.id, version: row.version })');
@@ -97,6 +98,6 @@ describe('legal read-tail r64 version-exists head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(135);
     expect(total).toBeLessThanOrEqual(134);
-    expect(total).toBe(30);
+    expect(total).toBe(29);
   });
 });

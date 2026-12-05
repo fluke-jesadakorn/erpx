@@ -14,22 +14,20 @@ import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {featureSpecs,featureKinds,type FeatureRow} from "@erpx/legal-ui/lib/legal/features";
 import {createLegalFeaturesApplication} from "@erpx/legal-server/application/features";
 import { legalFeatureStatements } from '@erpx/collaboration-server/public/native/native-legal-features';
-import {legalMembershipSql} from '../legal-members-read-sources';
-import {legalDocumentsItemPairSql} from '../legal-read-tail-r9-sources';
 import {legalByIdAndItemSql} from '../legal-read-tail-r27-sources';
 import {legalPointByIdAndKeySql} from '../legal-read-tail-r34-sources';
 import {legalFeatureSearchSql} from '../legal-read-tail-r42-sources';
-import {legalCounselConflictClearedSql,legalCounselApprovedFeesSql} from '../legal-read-tail-r56-sources';
+import {nativeLegalReadFirst,LEGAL_RD_COUNSEL_CONFLICT,LEGAL_RD_COUNSEL_FEES,LEGAL_RD_DOCUMENT_ITEM_PAIR,LEGAL_RD_MEMBER_PRESENT} from '../native-legal-read';
 function application(db:SqlDatabase,a:WorkContext){const nativeWrites=new WeakMap<LegalWrite,SqlStatement>();const nativeFeatures=legalFeatureStatements(db,a.companyId,a.userId);const stage=(statement:SqlStatement):LegalWrite=>{const write:LegalWrite={owner:"legal"};nativeWrites.set(write,statement);return write;};
 return createLegalFeaturesApplication({actor:a,access:(id,p)=>access(db,a,id,p),eligible:(id,item,p)=>eligible(db,a,id,item,p),samePerson:id=>samePerson(a,id),require:permission=>requirePermission(a,permission),clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},error:(status,code,message)=>new ApiError(status,code,message),repository:{
 featureCount:(facts:{id:string;search:string;search2:string;capability:(typeof featureKinds)[number];})=>db.prepare(legalFeatureSearchSql("count(*) n",featureSpecs[facts.capability].table)).bind(facts.id,facts.search,facts.search2).first("n"),
 features:(facts:{id:string;search:string;search2:string;fact3:number;capability:(typeof featureKinds)[number];})=>db.prepare(legalFeatureSearchSql("*",featureSpecs[facts.capability].table)+" ORDER BY updated_at DESC,id LIMIT 50 OFFSET ?").bind(facts.id,facts.search,facts.search2,facts.fact3).all<FeatureRow>(),
 feature:(facts:{featureId:string;itemId:string;capability:(typeof featureKinds)[number];})=>db.prepare(legalByIdAndItemSql(featureSpecs[facts.capability].table)).bind(facts.featureId,facts.itemId).first<FeatureRow>(),
-ownerMembership:(facts:{itemId:string;ownerId:string;})=>db.prepare(legalMembershipSql).bind(facts.itemId,facts.ownerId).first(),
-attachedDocument:(facts:{documentId:string;itemId:string;})=>db.prepare(legalDocumentsItemPairSql).bind(facts.documentId,facts.itemId).first(),
+ownerMembership:(facts:{itemId:string;ownerId:string;})=>nativeLegalReadFirst(LEGAL_RD_MEMBER_PRESENT,[facts.itemId,facts.ownerId],db),
+attachedDocument:(facts:{documentId:string;itemId:string;})=>nativeLegalReadFirst(LEGAL_RD_DOCUMENT_ITEM_PAIR,[facts.documentId,facts.itemId],db),
 async createFeature(facts){return stage(await nativeFeatures.createFeature({...facts,table:featureSpecs[facts.capability].table}));},
-conflictCleared:(facts:{itemId:string;})=>db.prepare(legalCounselConflictClearedSql()).bind(facts.itemId).first(),
-approvedFees:(facts:{itemId:string;id:string;})=>db.prepare(legalCounselApprovedFeesSql()).bind(facts.itemId,facts.id).first<{ amount: number }>(),
+conflictCleared:(facts:{itemId:string;})=>nativeLegalReadFirst(LEGAL_RD_COUNSEL_CONFLICT,[facts.itemId],db),
+approvedFees:(facts:{itemId:string;id:string;})=>nativeLegalReadFirst<{ amount: number }>(LEGAL_RD_COUNSEL_FEES,[facts.itemId,facts.id],db),
 async updateFeature(facts){return stage(await nativeFeatures.updateFeature({...facts,table:featureSpecs[facts.capability].table}));},
 async recordFeatureHistory(facts){return stage(await nativeFeatures.recordFeatureHistory(facts));},
 async advanceRecord(facts){return stage(await nativeFeatures.advanceRecord(facts));},

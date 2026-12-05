@@ -13,8 +13,8 @@ import { legalEvent } from '@erpx/collaboration-server/public/native/native-lega
 import {legalCompanyAdvisoryLockSql,legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';
 import {legalItemSelectSql} from '../legal-read-tail-r16-sources';
 import {legalMemberEditExistsSql} from '../legal-read-tail-r25-sources';
-import {legalReleasedItemGuardSql,legalFactDataSql} from '../legal-read-tail-r38-sources';
-import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_DESTRUCTION_ACTIVE,LEGAL_GUARD_ITEMS_PREPARATION,LEGAL_GUARD_SETTINGS_ENABLED_TRUE,LEGAL_RD_ELIGIBLE_PROBE,LEGAL_RD_MEMBER_EDIT_POINT,LEGAL_RD_SETTINGS_ENABLED} from '../native-legal-read';
+import {legalReleasedItemGuardSql} from '../legal-read-tail-r38-sources';
+import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_DESTRUCTION_ACTIVE,LEGAL_GUARD_ITEMS_PREPARATION,LEGAL_GUARD_SETTINGS_ENABLED_TRUE,LEGAL_RD_ELIGIBLE_PROBE,LEGAL_RD_FACT_COMPLIANCE,LEGAL_RD_FACT_CONTRACT,LEGAL_RD_FACT_CORPORATE,LEGAL_RD_FACT_COUNSEL,LEGAL_RD_FACT_IP,LEGAL_RD_FACT_LICENSE,LEGAL_RD_FACT_MATTER,LEGAL_RD_FACT_OBLIGATION,LEGAL_RD_FACT_PRIVACY,LEGAL_RD_FACT_REQUEST,LEGAL_RD_FACT_RULE,LEGAL_RD_FACT_TEMPLATE,LEGAL_RD_MEMBER_EDIT_POINT,LEGAL_RD_SETTINGS_ENABLED} from '../native-legal-read';
 import contract from '../legal-access-sources.json' with {type:'json'};
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
@@ -38,6 +38,21 @@ export const tables: Record<LegalKind, string> = {
   counsel: "legal_counsel",
   template: "legal_templates",
   rule: "legal_rules",
+};
+/** Fact-table data read; one registered owner statement per Legal kind. */
+const factReads: Record<LegalKind, string> = {
+  request: LEGAL_RD_FACT_REQUEST,
+  matter: LEGAL_RD_FACT_MATTER,
+  contract: LEGAL_RD_FACT_CONTRACT,
+  obligation: LEGAL_RD_FACT_OBLIGATION,
+  compliance: LEGAL_RD_FACT_COMPLIANCE,
+  license: LEGAL_RD_FACT_LICENSE,
+  corporate: LEGAL_RD_FACT_CORPORATE,
+  ip: LEGAL_RD_FACT_IP,
+  privacy: LEGAL_RD_FACT_PRIVACY,
+  counsel: LEGAL_RD_FACT_COUNSEL,
+  template: LEGAL_RD_FACT_TEMPLATE,
+  rule: LEGAL_RD_FACT_RULE,
 };
 export function fail(
   message: string,
@@ -69,7 +84,7 @@ function application(db:SqlDatabase,a:WorkContext){
   visible:id=>db.prepare(`${legalItemSelectSql}i.id=? AND ${scope.sql}`).bind(id,...scope.values).first<Omit<LegalItem,"data">>(),
   enabled:()=>enabled(db,a),
   editor:async id=>Boolean(await nativeLegalReadFirst(LEGAL_RD_MEMBER_EDIT_POINT,[id,a.userId],db)),
-  data:(id,kind)=>db.prepare(legalFactDataSql(tables[kind],'?')).bind(id).first<{data:LegalItem["data"]}>(),
+  data:(id,kind)=>nativeLegalReadFirst<{data:LegalItem["data"]}>(factReads[kind],[id],db),
   eligible:async(id,scope,permission)=>Boolean(await nativeLegalReadFirst(LEGAL_RD_ELIGIBLE_PROBE,[a.companyId,id,scope.branch_id,scope.department_id,permission],db)),
  }});
 }

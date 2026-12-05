@@ -68,7 +68,9 @@ describe('legal read-tail r38 fragment families', () => {
     expect(access).toContain("legalReleasedItemGuardSql('version')");
     expect(access).toContain('LEGAL_RD_MEMBER_EDIT_POINT');
     expect(access).not.toContain('legalMemberEditPointSql');
-    expect(access).toContain("legalFactDataSql(tables[kind],'?')");
+    expect(access).toContain('factReads[kind]');
+    expect(access).toContain('LEGAL_RD_FACT_REQUEST');
+    expect(access).not.toContain('legalFactDataSql');
     expect(attachmentPurchases).toContain("legalMemberEditPointSql('legal_file_source.id')");
     expect(metric).toContain("legalMetricCountPrefix(label,'s.id')");
     expect(metric).toContain("legalMetricCountPrefix(label,'h.id')");
@@ -171,6 +173,6 @@ describe('legal read-tail r38 fragment families', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(105);
-    expect(total).toBe(30);
+    expect(total).toBe(29);
   });
 });
