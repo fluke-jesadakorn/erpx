@@ -30,7 +30,7 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
 
   // payroll-statutory, people-payroll and payroll-readiness retired their local
   // pay-group projection reads to native People Payroll read kinds in earlier waves.
-  const native = new Set(['payroll-statutory.ts', 'people-payroll.ts', 'payroll-readiness.ts']);
+  const native = new Set(['payroll-statutory.ts', 'people-payroll.ts', 'payroll-readiness.ts', 'people-handoffs.ts']);
 
   test('each TypeScript caller keeps no local copy and uses the shared builder', () => {
     for (const [name, cols, call] of callers) {
@@ -54,7 +54,7 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     expect(src('pp-read-tail-r37-sources.ts')).toContain("EXISTS(SELECT 1 FROM ${table} WHERE id=? AND ${c2}=? AND status='${status}' AND ${c4}=? AND ${c5}=?)");
     expect(src('people-handoffs.ts')).toContain('"pp_guard_pay_group_currency"');
     expect(src('people-payroll.ts')).toContain('"pp_guard_pay_group_currency"');
-    expect(src('payroll-statutory.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
+    expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-handoffs.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
   });
 
@@ -71,6 +71,6 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1393);
-    expect(total).toBe(893);
+    expect(total).toBe(881);
   });
 });

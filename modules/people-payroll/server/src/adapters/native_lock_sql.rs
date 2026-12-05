@@ -33,6 +33,11 @@ pub const PP_LOCK_LIFECYCLE_GRANT_ROW: &str = "pp_lock_lifecycle_grant_row";
 pub const PP_LOCK_HOLDING_TEMPLATE_ROW: &str = "pp_lock_holding_template_row";
 pub const PP_LOCK_LIFECYCLE_SETTINGS_ROW: &str = "pp_lock_lifecycle_settings_row";
 
+pub const PP_LOCK_TECH_GRANT: &str = "pp_lock_tech_grant";
+pub const PP_LOCK_TECH_OPERATION: &str = "pp_lock_tech_operation";
+pub const PP_LOCK_TECH_PLACEMENT: &str = "pp_lock_tech_placement";
+pub const PP_LOCK_TECH_RETRY_OPERATION: &str = "pp_lock_tech_retry_operation";
+
 pub const PP_LOCK_ROSTER_ASSIGNMENTS: &str = "pp_lock_roster_assignments";
 pub const PP_LOCK_ROSTER_PERSON: &str = "pp_lock_roster_person";
 pub const PP_LOCK_ROSTER_SHIFTS: &str = "pp_lock_roster_shifts";
@@ -178,6 +183,26 @@ const LOCKS: &[NativeLockStatement] = &[
         sql: "SELECT * FROM people_lifecycle_settings WHERE company_id=? FOR UPDATE",
         bind_count: 1,
     },
+    NativeLockStatement {
+        kind: PP_LOCK_TECH_GRANT,
+        sql: "SELECT g.*,ap.person_id,ap.company_id,ap.ended_at,op.status FROM people_provision_grants g JOIN people_applied_packages ap ON ap.id=g.application_id JOIN people_provision_operations op ON op.id=g.operation_id WHERE g.id=? AND ap.company_id=? FOR UPDATE OF g",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TECH_OPERATION,
+        sql: "SELECT * FROM people_provision_operations WHERE id=? AND status IN ('queued','running','retry') FOR UPDATE SKIP LOCKED",
+        bind_count: 1,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TECH_PLACEMENT,
+        sql: "SELECT e.version,e.status,p.status person_status FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.id=? AND e.company_id=? FOR UPDATE OF e",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TECH_RETRY_OPERATION,
+        sql: "SELECT * FROM people_provision_operations WHERE id=? AND company_id=? FOR UPDATE",
+        bind_count: 2,
+    },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -190,7 +215,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_selects() {
-        assert_eq!(LOCKS.len(), 27);
+        assert_eq!(LOCKS.len(), 31);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT "));

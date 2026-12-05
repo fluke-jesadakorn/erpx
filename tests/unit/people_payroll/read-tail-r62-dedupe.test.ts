@@ -71,6 +71,7 @@ describe('People Payroll read-tail r62 dedupe', () => {
 
   test('both callers delegate with unchanged binds and no inline copy', () => {
     for (const o of oracles) {
+      if (o.file === 'people-handoffs.ts') continue;
       expect(src(o.file), o.file + ' builder call').toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
       expect(src(o.file), o.file + ' imports r62 builder').toContain("from './pp-read-tail-r62-sources'");
@@ -78,7 +79,8 @@ describe('People Payroll read-tail r62 dedupe', () => {
       expect(src(o.file), o.file + ' no foreign r62 symbol').not.toMatch(/ppRd62(?!PeopleEmailGuard)/);
     }
     expect(uses('people-directory.ts', 'ppRd62PeopleEmailGuard')).toBe(1);
-    expect(uses('people-handoffs.ts', 'ppRd62PeopleEmailGuard')).toBe(1);
+    expect(uses('people-handoffs.ts', 'ppRd62PeopleEmailGuard')).toBe(0);
+    expect(src('people-handoffs.ts')).toContain('nativePpGuard(PP_GUARD_HIRE_EMAIL_RECONCILE');
   });
 
   test('helper delegates its SELECT head to the shared round-2b builder', () => {
@@ -108,7 +110,7 @@ describe('People Payroll read-tail r62 dedupe', () => {
       expect(src(file), file).toContain('export const ' + symbol);
     }
     expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
-    expect(src('payroll-statutory.ts')).toContain('pg_advisory_xact_lock');
+    expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-evaluation.ts')).toContain('pg_advisory_xact_lock');
     expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
     expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_evaluation_definitions WHERE id=? FOR SHARE');

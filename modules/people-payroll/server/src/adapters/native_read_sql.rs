@@ -1675,6 +1675,83 @@ const READ_HIRE_MATCHES: NativeReadStatement = NativeReadStatement {
     sql: SQL_HIRE_MATCHES,
     bind_count: 2,
 };
+pub const RD_HIRE_PAY_GROUP: &str = "people_payroll_rd_hire_pay_group";
+const SQL_HIRE_PAY_GROUP: &str = "SELECT id,currency,frequency FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active'";
+const READ_HIRE_PAY_GROUP: NativeReadStatement = NativeReadStatement {
+    kind: RD_HIRE_PAY_GROUP,
+    sql: SQL_HIRE_PAY_GROUP,
+    bind_count: 2,
+};
+pub const RD_HIRE_PERSON: &str = "people_payroll_rd_hire_person";
+const SQL_HIRE_PERSON: &str = "SELECT id,version,status,merged_into_id FROM hr_people WHERE id=? AND company_id=?";
+const READ_HIRE_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_HIRE_PERSON,
+    sql: SQL_HIRE_PERSON,
+    bind_count: 2,
+};
+pub const RD_TECH_ACCESS_CUTOFF: &str = "people_payroll_rd_tech_access_cutoff";
+const SQL_TECH_ACCESS_CUTOFF: &str = "SELECT 1 FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL AND effective_at<=?";
+const READ_TECH_ACCESS_CUTOFF: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_ACCESS_CUTOFF,
+    sql: SQL_TECH_ACCESS_CUTOFF,
+    bind_count: 3,
+};
+pub const RD_TECH_EFFECTIVE_CUTOFF: &str = "people_payroll_rd_tech_effective_cutoff";
+const SQL_TECH_EFFECTIVE_CUTOFF: &str = "SELECT max(effective_at) at FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL AND effective_at<=?";
+const READ_TECH_EFFECTIVE_CUTOFF: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_EFFECTIVE_CUTOFF,
+    sql: SQL_TECH_EFFECTIVE_CUTOFF,
+    bind_count: 3,
+};
+pub const RD_RETIREMENT_TASKS: &str = "people_payroll_rd_retirement_tasks";
+const SQL_RETIREMENT_TASKS: &str = "SELECT t.*,p.legal_name,c.status case_status,e.branch_id,e.department_id FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id WHERE t.company_id=? AND t.clearance_type IS NOT NULL AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)";
+const READ_RETIREMENT_TASKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_TASKS,
+    sql: SQL_RETIREMENT_TASKS,
+    bind_count: 5,
+};
+pub const RD_RETIREMENT_CASE_ROW: &str = "people_payroll_rd_retirement_case_row";
+const SQL_RETIREMENT_CASE_ROW: &str = "SELECT c.id,c.status,c.effective_at,c.definition,p.legal_name FROM people_lifecycle_cases c JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id WHERE c.id=? AND c.company_id=?";
+const READ_RETIREMENT_CASE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_CASE_ROW,
+    sql: SQL_RETIREMENT_CASE_ROW,
+    bind_count: 2,
+};
+pub const RD_RETIREMENT_CASE_TASKS: &str = "people_payroll_rd_retirement_case_tasks";
+const SQL_RETIREMENT_CASE_TASKS: &str = "SELECT * FROM people_preparation_tasks WHERE case_id=? AND company_id=? ORDER BY id";
+const READ_RETIREMENT_CASE_TASKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_CASE_TASKS,
+    sql: SQL_RETIREMENT_CASE_TASKS,
+    bind_count: 2,
+};
+pub const RD_RETIREMENT_FINAL_PAYS: &str = "people_payroll_rd_retirement_final_pays";
+const SQL_RETIREMENT_FINAL_PAYS: &str = "SELECT fp.task_id,fp.id preparation_id,fp.run_id,fp.status,fp.version,r.pay_group_id,r.currency,r.period_start,r.period_end,r.pay_date,r.status run_status,r.version run_version\n   FROM hr_payroll_final_pay_preparations fp JOIN hr_payroll_runs r ON r.id=fp.run_id\n   WHERE fp.company_id=? AND fp.case_id=? ORDER BY fp.created_at DESC";
+const READ_RETIREMENT_FINAL_PAYS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_FINAL_PAYS,
+    sql: SQL_RETIREMENT_FINAL_PAYS,
+    bind_count: 2,
+};
+pub const RD_RETIREMENT_FINAL_PAY_OPTIONS: &str = "people_payroll_rd_retirement_final_pay_options";
+const SQL_RETIREMENT_FINAL_PAY_OPTIONS: &str = "SELECT t.id task_id,e.pay_group_id,e.currency,COALESCE(e.end_date,c.definition->>'lastWorkingDate') last_working_date\n   FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id\n   WHERE t.company_id=? AND t.case_id=? AND t.clearance_type='payroll'";
+const READ_RETIREMENT_FINAL_PAY_OPTIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_FINAL_PAY_OPTIONS,
+    sql: SQL_RETIREMENT_FINAL_PAY_OPTIONS,
+    bind_count: 2,
+};
+pub const RD_RETIREMENT_ACCESS_ENDED: &str = "people_payroll_rd_retirement_access_ended";
+const SQL_RETIREMENT_ACCESS_ENDED: &str = "SELECT 1 FROM people_access_cutoffs WHERE company_id=? AND case_id=? AND cancelled_at IS NULL AND effective_at<=? AND restored_at IS NULL";
+const READ_RETIREMENT_ACCESS_ENDED: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_ACCESS_ENDED,
+    sql: SQL_RETIREMENT_ACCESS_ENDED,
+    bind_count: 3,
+};
+pub const RD_RETIREMENT_COUNTRY_PACKS: &str = "people_payroll_rd_retirement_country_packs";
+const SQL_RETIREMENT_COUNTRY_PACKS: &str = "SELECT id,version,effective_from,effective_to FROM hr_country_packs WHERE country_code='TH' AND status='active' AND adapter_id='thai-payroll-v1' ORDER BY effective_from DESC,id";
+const READ_RETIREMENT_COUNTRY_PACKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_COUNTRY_PACKS,
+    sql: SQL_RETIREMENT_COUNTRY_PACKS,
+    bind_count: 0,
+};
 
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
@@ -1915,6 +1992,17 @@ const READS: &[NativeReadStatement] = &[
     READ_HOLDING_TEMPLATE,
     READ_LIFECYCLE_CASE_SOURCE_IMAGE,
     READ_HIRE_MATCHES,
+    READ_HIRE_PAY_GROUP,
+    READ_HIRE_PERSON,
+    READ_TECH_ACCESS_CUTOFF,
+    READ_TECH_EFFECTIVE_CUTOFF,
+    READ_RETIREMENT_TASKS,
+    READ_RETIREMENT_CASE_ROW,
+    READ_RETIREMENT_CASE_TASKS,
+    READ_RETIREMENT_FINAL_PAYS,
+    READ_RETIREMENT_FINAL_PAY_OPTIONS,
+    READ_RETIREMENT_ACCESS_ENDED,
+    READ_RETIREMENT_COUNTRY_PACKS,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -2254,7 +2342,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 238);
+        assert_eq!(READS.len(), 249);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2279,7 +2367,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 238);
+        assert_eq!(READS.len(), 249);
     }
 
     #[test]

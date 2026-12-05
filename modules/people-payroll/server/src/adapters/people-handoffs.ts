@@ -1,17 +1,12 @@
-import { ppRd62PeopleEmailGuard } from './pp-read-tail-r62-sources';
-import { PP_RD22_ACTIVE_PERSON_VERSION_GUARD } from './pp-read-tail-r22-sources';
-import { ppRd33FourColByIdCompany } from './pp-read-tail-r33-sources';
-import { ppRd34ActivePayGroupProjection } from './pp-read-tail-r34-sources';
 import { nativePeopleHandoffs } from "@erpx/collaboration-server/public/native/native-people-handoffs";
 import {withTalentPurchasedRead,withTalentHirePurchasedCommand} from "@erpx/talent-server/public/purchases";
 import "server-only";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativePpLedgerCommit} from './native-people-payroll-commit';
 import {nativePpGuard, nativePpLock} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import {PP_LOCK_ADVISORY, hireMatches} from './pp-read-tail-r67-native';
+import {PP_GUARD_HIRE_EMAIL_RECONCILE, PP_GUARD_HIRE_PERSON_VERSION, PP_LOCK_ADVISORY, hireMatches, hirePayGroup, hirePerson} from './pp-read-tail-r67-native';
 import {snapshotMoney} from '@erpx/finance-server/public/company-money';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -30,31 +25,31 @@ function application(provided?:SqlDatabase) {
     const repository: PeopleHandoffRepository<SqlStatement> = { readHireSourceRow(...args) { return peopleHireHandoffFacts(database).readHireSourceRow(...args); },
         readHireHandoffQueueEffect(...args) { return peopleHireHandoffFacts(database).readHireHandoffQueueEffect(...args); },
         readConsumeHireHandoffReceipt(...args) { return peopleHireHandoffFacts(database).readConsumeHireHandoffReceipt(...args); },
-        readConsumeHireHandoffGroup(payGroupId: string, companyId: string) { return database.prepare(ppRd34ActivePayGroupProjection('id,currency,frequency')).bind(payGroupId, companyId).first<{
+        readConsumeHireHandoffGroup(payGroupId: string, companyId: string) { return hirePayGroup<{
             id: string;
             currency: string;
             frequency: string;
-        }>(); },
+        }>(database, payGroupId, companyId); },
         readConsumeHireHandoffMatches(companyId: string, email: string) { return hireMatches<{
             id: string;
             version: number;
             status: string;
             merged_into_id: string | null;
         }>(database, companyId, email); },
-        readConsumeHireHandoffPerson(reconcilePersonId: string, companyId: string) { return database.prepare(ppRd33FourColByIdCompany('id,version,status,merged_into_id', 'hr_people')).bind(reconcilePersonId, companyId).first<{
+        readConsumeHireHandoffPerson(reconcilePersonId: string, companyId: string) { return hirePerson<{
             id: string;
             version: number;
             status: string;
             merged_into_id: string | null;
-        }>(); },
+        }>(database, reconcilePersonId, companyId); },
         stageConsumeHireHandoffEffect(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value]); },
         stageConsumeHireHandoffEffect2(...args) { return peopleHireHandoffFacts(database).stageConsumeHireHandoffEffect2(...args); },
         guard9(...args) { return peopleHireHandoffFacts(database).guard9(...args); },
         guard10(...args) { return peopleHireHandoffFacts(database).guard10(...args); },
-        guard11(key: string, value: "hire-email-reconcile", companyId: string, email: string, personId: string) { return assertion(database, key, value, ppRd62PeopleEmailGuard(" AND lower(email)=lower(?) AND id<>?"), [companyId, email, personId]); },
+        guard11(key: string, value: "hire-email-reconcile", companyId: string, email: string, personId: string) { return nativePpGuard(PP_GUARD_HIRE_EMAIL_RECONCILE, key, value, [companyId, email, personId]); },
         guard12(key: string, value: "hire-group", payGroupId: string, companyId: string, currency: string) { return nativePpGuard("pp_guard_pay_group_currency", key, value, [payGroupId, companyId, currency]); },
         guard13(...args) { return peopleHirePlacementFacts(database).guard13(...args); },
-        guard14(key: string, value: "hire-person", id: string, companyId: string, version: number) { return assertion(database, key, value, PP_RD22_ACTIVE_PERSON_VERSION_GUARD, [id, companyId, version]); },
+        guard14(key: string, value: "hire-person", id: string, companyId: string, version: number) { return nativePpGuard(PP_GUARD_HIRE_PERSON_VERSION, key, value, [id, companyId, version]); },
         stageConsumeHireHandoffEffect3(personId: string, companyId: string, legal_name: string, email: string, phone: string | null, countryCode: string, userId: string, now: number, now2: number) { return nativePeopleHandoffs(database).person(companyId,[personId,companyId,legal_name,email,phone,countryCode,userId,now,now2]); },
         stageConsumeHireHandoffEffect4(engagementId: string, personId: string, companyId: string, branch_id: string, department_id: string | null, start_date: string, job_title: string, currency: string, payGroupId: string, userId: string, now: number, now2: number) { return nativePeopleHandoffs(database).engagement(companyId,[engagementId,personId,companyId,branch_id,department_id,start_date,job_title,currency,payGroupId,userId,now,now2]); },
         stageConsumeHireHandoffEffect5(compensationId: string, engagementId: string, start_date: string, frequency: string, base_amount_minor: number, currency: string, userId: string, now: number, now2: number, companyId: string) { return nativePeopleHandoffs(database).compensation(companyId,[compensationId,engagementId,start_date,frequency,base_amount_minor,currency,userId,now,now2]); },

@@ -79,7 +79,7 @@ describe('People Payroll read-tail r56 dedupe', () => {
     expect(src('pp-read-tail-r54-sources.ts')).toContain('export const ppRd54RunEvidenceGuard');
     expect(src('pp-read-tail-r55-sources.ts')).toContain('export const ppRd55AttachmentPresenceV2');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
-    expect(src('payroll-statutory.ts')).toContain('pg_advisory_xact_lock');
+    expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     // The unique-payment-slip cross-owner projection tail remains inline at its caller.
@@ -100,6 +100,6 @@ describe('People Payroll read-tail r56 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1210);
-    expect(total).toBe(893);
+    expect(total).toBe(881);
   });
 });

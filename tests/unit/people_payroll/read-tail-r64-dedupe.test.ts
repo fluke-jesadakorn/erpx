@@ -90,7 +90,7 @@ describe('People Payroll read-tail r64 dedupe', () => {
       expect(src(file), file).toContain('export const ' + symbol);
     }
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
-    expect(src('payroll-statutory.ts')).toContain('pg_advisory_xact_lock');
+    expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');

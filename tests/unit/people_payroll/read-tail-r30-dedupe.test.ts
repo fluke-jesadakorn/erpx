@@ -62,7 +62,7 @@ describe('People Payroll read-tail r30 parameterized family dedupe', () => {
   test('lock-bearing reads in touched owners remain untouched', () => {
     expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
     expect(src('people-evaluation.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-    expect(src('payroll-statutory.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
   });
 
   test('worktree SELECT count is strictly lower than the recorded 1416 r29 baseline', () => {

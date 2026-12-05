@@ -28,7 +28,6 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
   ];
   const f4: Array<[string, string[], string, string]> = [
     ['calendar-commands-facts.ts', ['id', 'hr_people', 'company_id', 'user_id', ' AND merged_into_id IS NULL'], 'SELECT id FROM hr_people WHERE company_id=? AND user_id=? AND merged_into_id IS NULL', 'ppRd36TwoPredTail("id", "hr_people", "company_id", "user_id", " AND merged_into_id IS NULL")'],
-    ['retirement-clearance.ts', ['*', 'people_preparation_tasks', 'case_id', 'company_id', ' ORDER BY id'], 'SELECT * FROM people_preparation_tasks WHERE case_id=? AND company_id=? ORDER BY id', 'ppRd36TwoPredTail("*", "people_preparation_tasks", "case_id", "company_id", " ORDER BY id")'],
   ];
 
   test('the four shared builders own one byte-identical read-only literal each', () => {
@@ -65,7 +64,7 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
       'people-iam-purchases.ts': 5, 'leave-self-service.ts': 2,
       'people-evaluation-ai.ts': 1, 'people-evaluation-read.ts': 0,
       'project-worker-startup-state.ts': 1, 'expense-drafts.ts': 2,
-      'calendar-commands-facts.ts': 1, 'retirement-clearance.ts': 1,
+      'calendar-commands-facts.ts': 1,
     };
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
       const total = ['ppRd36SinglePred', 'ppRd36NumberedTwoPred', 'ppRd36ThreePred', 'ppRd36TwoPredTail']
@@ -80,7 +79,7 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     expect(src('pp-read-tail-r25-sources.ts')).toContain('export const ppRd25ByIdCompany');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
-    expect(src('payroll-statutory.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
+    expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-roster.ts')).toContain('nativePpLock("pp_lock_roster_person"');
   });
 
@@ -97,6 +96,6 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1387);
-    expect(total).toBe(893);
+    expect(total).toBe(881);
   });
 });

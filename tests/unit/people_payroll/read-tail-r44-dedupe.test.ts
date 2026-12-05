@@ -139,7 +139,7 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
   test('locks, native kinds, cross-owner projections and r1-r43 builders stay untouched', () => {
     expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
     expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
-    expect(src('payroll-statutory.ts')).toContain('pg_advisory_xact_lock');
+    expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('pp-read-tail-r49-sources.ts')).toContain('filesProjectionSources.attachments');
     expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
@@ -165,6 +165,6 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1295);
-    expect(total).toBe(893);
+    expect(total).toBe(881);
   });
 });

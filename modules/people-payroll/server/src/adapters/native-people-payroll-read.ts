@@ -258,6 +258,17 @@ export const PEOPLE_PAYROLL_RD_HOLDING_TEMPLATES_ADOPTED = 'people_payroll_rd_ho
 export const PEOPLE_PAYROLL_RD_HOLDING_TEMPLATE = 'people_payroll_rd_holding_template';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_SOURCE_IMAGE = 'people_payroll_rd_lifecycle_case_source_image';
 export const PEOPLE_PAYROLL_RD_HIRE_MATCHES = 'people_payroll_rd_hire_matches';
+export const PEOPLE_PAYROLL_RD_HIRE_PAY_GROUP = 'people_payroll_rd_hire_pay_group';
+export const PEOPLE_PAYROLL_RD_HIRE_PERSON = 'people_payroll_rd_hire_person';
+export const PEOPLE_PAYROLL_RD_TECH_ACCESS_CUTOFF = 'people_payroll_rd_tech_access_cutoff';
+export const PEOPLE_PAYROLL_RD_TECH_EFFECTIVE_CUTOFF = 'people_payroll_rd_tech_effective_cutoff';
+export const PEOPLE_PAYROLL_RD_RETIREMENT_TASKS = 'people_payroll_rd_retirement_tasks';
+export const PEOPLE_PAYROLL_RD_RETIREMENT_CASE_ROW = 'people_payroll_rd_retirement_case_row';
+export const PEOPLE_PAYROLL_RD_RETIREMENT_CASE_TASKS = 'people_payroll_rd_retirement_case_tasks';
+export const PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAYS = 'people_payroll_rd_retirement_final_pays';
+export const PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAY_OPTIONS = 'people_payroll_rd_retirement_final_pay_options';
+export const PEOPLE_PAYROLL_RD_RETIREMENT_ACCESS_ENDED = 'people_payroll_rd_retirement_access_ended';
+export const PEOPLE_PAYROLL_RD_RETIREMENT_COUNTRY_PACKS = 'people_payroll_rd_retirement_country_packs';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

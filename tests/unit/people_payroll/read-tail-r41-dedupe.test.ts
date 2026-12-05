@@ -110,7 +110,7 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
     expect(src('overtime.ts')).toContain('FOR UPDATE');
     expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
     expect(src('people-roster.ts')).toContain('FOR UPDATE');
-    expect(src('payroll-statutory.ts')).toContain('pg_advisory_xact_lock');
+    expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
   });
 
@@ -127,6 +127,6 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1341);
-    expect(total).toBe(893);
+    expect(total).toBe(881);
   });
 });

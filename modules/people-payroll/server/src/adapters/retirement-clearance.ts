@@ -1,4 +1,4 @@
-import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
+import {clearanceAccessEnded, clearanceCaseRow, clearanceCaseTasks, clearanceCountryPacks, clearanceFinalPayOptions, clearanceFinalPays, clearanceTasks} from './pp-read-tail-r67-native';
 import {withPeoplePurchasedRead} from "@erpx/people-payroll-server/adapters/people-purchases";
 import {filterPeopleLifecycleWork} from "@erpx/people-payroll-server/adapters/record-purchases";
 import "server-only";
@@ -16,25 +16,23 @@ export { canCompleteClearance, canReadClearanceEvidence } from '@erpx/people-pay
 function application(database: SqlDatabase) {
     const repository: RetirementClearanceRepository = { eligibleOwner(...args) { return retirementClearanceFacts(database).eligibleOwner(...args); },
         tasks(companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) {
-            return database.prepare(`SELECT t.*,p.legal_name,c.status case_status,e.branch_id,e.department_id FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id WHERE t.company_id=? AND t.clearance_type IS NOT NULL AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)`).bind(companyId, branchId, branchId2, departmentId, departmentId2).all<PreparationTask & {
+            return clearanceTasks<PreparationTask & {
                 legal_name: string;
                 case_status: string;
-            }>();
+            }>(database, companyId, branchId, branchId2, departmentId, departmentId2);
         },
         caseRow(id: string, companyId: string) {
-            return database.prepare(`SELECT c.id,c.status,c.effective_at,c.definition,p.legal_name FROM people_lifecycle_cases c JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id WHERE c.id=? AND c.company_id=?`).bind(id, companyId).first<{
+            return clearanceCaseRow<{
                 id: string;
                 status: string;
                 effective_at: number;
                 definition: string;
                 legal_name: string;
-            }>();
+            }>(database, id, companyId);
         },
-        caseTasks(id: string, companyId: string) { return database.prepare(ppRd36TwoPredTail("*", "people_preparation_tasks", "case_id", "company_id", " ORDER BY id")).bind(id, companyId).all<PreparationTask>(); },
+        caseTasks(id: string, companyId: string) { return clearanceCaseTasks<PreparationTask>(database, id, companyId); },
         finalPays(companyId: string, id: string) {
-            return database.prepare(`SELECT fp.task_id,fp.id preparation_id,fp.run_id,fp.status,fp.version,r.pay_group_id,r.currency,r.period_start,r.period_end,r.pay_date,r.status run_status,r.version run_version
-   FROM hr_payroll_final_pay_preparations fp JOIN hr_payroll_runs r ON r.id=fp.run_id
-   WHERE fp.company_id=? AND fp.case_id=? ORDER BY fp.created_at DESC`).bind(companyId, id).all<{
+            return clearanceFinalPays<{
                 task_id: string;
                 preparation_id: string;
                 run_id: string;
@@ -47,28 +45,26 @@ function application(database: SqlDatabase) {
                 pay_date: string;
                 run_status: string;
                 run_version: number;
-            }>();
+            }>(database, companyId, id);
         },
         finalPayOptions(companyId: string, id: string) {
-            return database.prepare(`SELECT t.id task_id,e.pay_group_id,e.currency,COALESCE(e.end_date,c.definition->>'lastWorkingDate') last_working_date
-   FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id
-   WHERE t.company_id=? AND t.case_id=? AND t.clearance_type='payroll'`).bind(companyId, id).all<{
+            return clearanceFinalPayOptions<{
                 task_id: string;
                 pay_group_id: string | null;
                 currency: string;
                 last_working_date: string | null;
-            }>();
+            }>(database, companyId, id);
         },
         source: (companyId, id, kind) => clearanceDocumentSource(database, companyId, id, kind),
-        accessEnded(companyId: string, id: string, now: number) { return database.prepare("SELECT 1 FROM people_access_cutoffs WHERE company_id=? AND case_id=? AND cancelled_at IS NULL AND effective_at<=? AND restored_at IS NULL").bind(companyId, id, now).first(); },
+        accessEnded(companyId: string, id: string, now: number) { return clearanceAccessEnded(database, companyId, id, now); },
         directoryEvidence(...args) { return retirementClearanceFacts(database).directoryEvidence(...args); },
         countryPacks() {
-            return database.prepare("SELECT id,version,effective_from,effective_to FROM hr_country_packs WHERE country_code='TH' AND status='active' AND adapter_id='thai-payroll-v1' ORDER BY effective_from DESC,id").all<{
+            return clearanceCountryPacks<{
                 id: string;
                 version: string;
                 effective_from: string;
                 effective_to: string | null;
-            }>();
+            }>(database);
         },
         owners(...args) { return retirementClearanceFacts(database).owners(...args); } };
     return createRetirementClearanceApplication({ repository, clock: { now: Date.now }, requireSourceAccess: async (actor, kind, id) => {

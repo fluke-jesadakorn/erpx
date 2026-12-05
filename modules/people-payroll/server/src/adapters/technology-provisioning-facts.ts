@@ -1,6 +1,6 @@
-import {ppRd43EffectiveCutoffProjection} from './pp-read-tail-r43-sources';
 import { nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { techApplications, techActiveApplications, techEngagement, techRestorationPlacement, techPositionPackage, techPackageRevision, techPersonInProgress, techReviewerIsPerson, techGrantUserIsPerson, techDueOperations, techRestoredPlacement } from './pp-read-tail-r66-native';
+import { PP_LOCK_TECH_GRANT, PP_LOCK_TECH_OPERATION, PP_LOCK_TECH_PLACEMENT, PP_LOCK_TECH_RETRY_OPERATION, ppLockRows, techAccessCutoff, techEffectiveCutoff } from './pp-read-tail-r67-native';
 import {transactionDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import 'server-only';import type {PoolClient} from 'pg';import type {TechnologyStore} from '@erpx/identity-access-server/public/technology-contracts';import type {TechnologyData,AppliedPackageFact,ProvisionEngagement,ProvisionGrant,ProvisionOperation} from '@erpx/identity-access-server/public/technology-contracts';
 import {technologyPendingReviewProjection} from '@erpx/identity-access-server/public/technology-provisioning-projection';export function technologyProvisioningFacts(c:PoolClient):Pick<TechnologyStore,'applications'|'operations'|'activeApplications'|'engagement'|'accessCutoff'|'restorationPlacement'|'positionPackage'|'packageRevision'|'personInProgress'|'createOperation'|'applyPackage'|'createGrant'|'saveSteps'|'lockedGrant'|'reviewerIsPerson'|'grantUserIsPerson'|'bindGrant'|'dueOperations'|'lockedOperation'|'recordChildrenState'|'lockedPlacement'|'effectiveCutoff'|'restoredPlacement'|'endPriorPackages'|'restoreCutoff'|'completeAccessPreparation'|'endNewApplication'|'endReplacedApplications'|'createPreparationTask'|'completeOperation'|'recordBlockedOperation'|'retryOperation'|'queueRetry'>{const database=transactionDatabase(c);return {applications:async(facts)=>{const{actor,observedNow}=facts;return (await techApplications<AppliedPackageFact>(database,actor.companyId,observedNow)).results;},
@@ -10,10 +10,7 @@ operations:async(facts)=>{const{actor}=facts;return (await c.query<TechnologyDat
     )).rows;},
 activeApplications:async(facts)=>{const{actor}=facts;return (await techActiveApplications<AppliedPackageFact>(database,actor.companyId)).results;},
 engagement:async(facts)=>{const{engagementId,actor}=facts;return (await techEngagement<ProvisionEngagement>(database,engagementId,actor.companyId)).results[0];},
-accessCutoff:async(facts)=>{const{actor,e,observedNow}=facts;return (await c.query(
-        ppRd43EffectiveCutoffProjection('1'),
-        [actor.companyId, e.person_id, observedNow],
-      )).rowCount;},
+accessCutoff:async(facts)=>{const{actor,e,observedNow}=facts;return (await techAccessCutoff<Record<string,unknown>>(database, actor.companyId, e.person_id, observedNow)).rowCount;},
 restorationPlacement:async(facts)=>{const{actor,e}=facts;return (await techRestorationPlacement<Record<string,unknown>>(database,actor.companyId,e.id,e.person_id)).results.length;},
 positionPackage:async(facts)=>{const{actor,e}=facts;return (await techPositionPackage<{package_id:string;revision:number}>(database,actor.companyId,e.position_id)).results[0];},
 packageRevision:async(facts)=>{const{actor,binding}=facts;return (await techPackageRevision<{definition:unknown}>(database,actor.companyId,binding.package_id,binding.revision)).results[0];},
@@ -58,33 +55,21 @@ createGrant:async(facts)=>{const{grantId,id,applicationId,grant,review}=facts;re
 saveSteps:async(facts)=>{const{id,steps}=facts;return void await nativePpQuery('tech_provision_stmt_4',
         [id, JSON.stringify(steps)],
       );},
-lockedGrant:async(facts)=>{const{p,actor}=facts;return (await c.query<ProvisionGrant>(
-      "SELECT g.*,ap.person_id,ap.company_id,ap.ended_at,op.status FROM people_provision_grants g JOIN people_applied_packages ap ON ap.id=g.application_id JOIN people_provision_operations op ON op.id=g.operation_id WHERE g.id=$1 AND ap.company_id=$2 FOR UPDATE OF g",
-      [p.grantId, actor.companyId],
-    )).rows[0];},
+lockedGrant:async(facts)=>{const{p,actor}=facts;return (await ppLockRows<ProvisionGrant>(PP_LOCK_TECH_GRANT, [p.grantId, actor.companyId], database, actor.companyId)).rows[0];},
 reviewerIsPerson:async(facts)=>{const{actor,g}=facts;return (await techReviewerIsPerson<{same:boolean}>(database,actor.companyId,g.person_id,actor.userId)).results[0];},
 grantUserIsPerson:async(facts)=>{const{actor,g,grant}=facts;return (await techGrantUserIsPerson<{ok:boolean}>(database,actor.companyId,g.person_id,grant.userId)).results[0];},
 bindGrant:async(facts)=>{const{g,assignment}=facts;return void await nativePpQuery('tech_provision_stmt_5',
     [g.id, assignment],
   );},
 dueOperations:async()=>{return (await techDueOperations<{id:string}>(database)).results;},
-lockedOperation:async(facts)=>{const{row}=facts;return (await c.query<ProvisionOperation>(
-          "SELECT * FROM people_provision_operations WHERE id=$1 AND status IN ('queued','running','retry') FOR UPDATE SKIP LOCKED",
-          [row.id],
-        )).rows[0];},
+lockedOperation:async(facts)=>{const{row}=facts;return (await ppLockRows<ProvisionOperation>(PP_LOCK_TECH_OPERATION, [row.id], database)).rows[0];},
 recordChildrenState:async(facts)=>{const{operationId,status,lastError,steps}=facts;return void await nativePpQuery('tech_provision_stmt_6',
           [
             operationId,status,JSON.stringify(steps),lastError,
           ],
         );},
-lockedPlacement:async(facts)=>{const{plan,op}=facts;return (await c.query<{version:number;status:string;person_status:string}>(
-            "SELECT e.version,e.status,p.status person_status FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.id=$1 AND e.company_id=$2 FOR UPDATE OF e",
-            [plan.id, op.company_id],
-          )).rows[0];},
-effectiveCutoff:async(facts)=>{const{op,plan,observedNow}=facts;return (await c.query<{at:number|null}>(
-            ppRd43EffectiveCutoffProjection('max(effective_at) at'),
-            [op.company_id, plan.personId, observedNow],
-          )).rows[0];},
+lockedPlacement:async(facts)=>{const{plan,op}=facts;return (await ppLockRows<{version:number;status:string;person_status:string}>(PP_LOCK_TECH_PLACEMENT, [plan.id, op.company_id], database, op.company_id)).rows[0];},
+effectiveCutoff:async(facts)=>{const{op,plan,observedNow}=facts;return (await techEffectiveCutoff<{at:number|null}>(database, op.company_id, plan.personId, observedNow)).rows[0];},
 restoredPlacement:async(facts)=>{const{op,plan,cutoff}=facts;return (await techRestoredPlacement<Record<string,unknown>>(database,op.company_id,plan.id,cutoff)).results.length;},
 endPriorPackages:async(facts)=>{const{op,plan,observedNow}=facts;return void await nativePpQuery('tech_provision_stmt_7',
             [op.company_id, plan.personId, observedNow, op.id],
@@ -122,10 +107,7 @@ recordBlockedOperation:async(facts)=>{const{row,reason,observedNow}=facts;return
           observedNow,
         ],
       );},
-retryOperation:async(facts)=>{const{id,actor}=facts;return (await c.query<ProvisionOperation>(
-          "SELECT * FROM people_provision_operations WHERE id=$1 AND company_id=$2 FOR UPDATE",
-          [id, actor.companyId],
-        )).rows[0];},
+retryOperation:async(facts)=>{const{id,actor}=facts;return (await ppLockRows<ProvisionOperation>(PP_LOCK_TECH_RETRY_OPERATION, [id, actor.companyId], database, actor.companyId)).rows[0];},
 queueRetry:async(facts)=>{const{id,actor,observedNow}=facts;return void await nativePpQuery('tech_provision_stmt_15',
         [id, actor.sessionId, observedNow],
       );}};}

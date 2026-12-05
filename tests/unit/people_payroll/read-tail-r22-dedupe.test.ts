@@ -44,7 +44,7 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
         ['attachment-read.ts', 1], ['self-service-product-entry.ts', 1],
       ] as [string, number][] },
       { name: 'PP_RD22_ACTIVE_PERSON_VERSION_GUARD', literal: PP_RD22_ACTIVE_PERSON_VERSION_GUARD, callers: [
-        ['payroll-adjustments.ts', 1], ['people-handoffs.ts', 1],
+        ['payroll-adjustments.ts', 1],
       ] as [string, number][] },
       { name: 'PP_RD22_ENGAGEMENT_VERSION_GUARD', literal: PP_RD22_ENGAGEMENT_VERSION_GUARD, callers: [
         ['people-evaluation.ts', 1], ['operations-staff-settings-facts.ts', 1],

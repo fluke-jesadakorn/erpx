@@ -12,7 +12,8 @@ import {
     thaiPayrollProfile,
 } from './pp-read-tail-r26-native';
 import { readRetainedPack, readStatutoryCountryPack, readStatutoryItems, readStatutoryPayGroup, readStatutoryRun } from './native-lane-8/client';
-import { nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpGuard, nativePpLock } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { PP_LOCK_ADVISORY } from './pp-read-tail-r67-native';
 import { payrollStatutory } from '@erpx/collaboration-server/public/native/native-payroll-statutory';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead } from "@erpx/people-payroll-server/adapters/payroll-purchases";
 import {payrollStatutoryDecisionEffects} from '@erpx/workflow-server/public/payroll-statutory-decision-effects';
@@ -44,7 +45,7 @@ function application(provided?: SqlDatabase) {
             return payrollStatutory(database).insertProfile({ id, companyId, engagementId, taxYear, effectiveFrom, effectiveTo, annualDeductionsMinor: verifiedAnnualDeductionsMinor, scheduledPaysInYear, socialSecurityEligible, exemptionEvidence: value, openingThroughDate, openingTaxableMinor, openingIrregularMinor, openingWithheldMinor, priorIncomeComplete, evidenceRef, userId, now, now2 });
         },
         profile(id: string, companyId: string) { return thaiPayrollProfile<Profile>(database, id, companyId).then(result => result.results[0] ?? null); },
-        lockProfile(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))").bind(value); },
+        lockProfile(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value]); },
         guardProfileVersion(key: string, value: "profile", id: string, companyId: string, status: "draft" | "approved", version: number) { return nativePpGuard(PP_GUARD_THAI_PROFILE_VERSION, key, value, [id, companyId, status, version]); },
         guardNonOverlappingApproval(key: string, value: "overlap", engagement_id: string, companyId: string, tax_year: number, effective_to: string, effective_from: string) { return nativePpGuard(PP_GUARD_THAI_PROFILE_OVERLAP, key, value, [engagement_id, companyId, tax_year, effective_to, effective_from]); },
         decideProfile(status: "approved" | "superseded", status2: "approved" | "superseded", userId: string, now: number, id: string, companyId: string) { return payrollStatutory(database).decideProfile({ status, status2, userId, now, id, companyId }); },
@@ -55,7 +56,7 @@ function application(provided?: SqlDatabase) {
         priorItems(company_id: string, engagementId: string, opening_through_date: string, pay_date: string | undefined, id: string, value: string) {
             return thaiPayrollPriorItems<PriorItem>(database, company_id, engagementId, opening_through_date, pay_date, id, value);
         },
-        lockYtd(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))").bind(value); },
+        lockYtd(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value]); },
         guardEffectivePack(key: string, value: string, id: string, recordVersion: number, sourceDigest: string, rulesJson: string) { return nativePpGuard(PP_GUARD_THAI_PACK_EFFECTIVE, key, value, [id, recordVersion, sourceDigest, rulesJson]); },
         guardApprovedProfile(key: string, value: string, id: string, company_id: string, engagementId: string, version: number) { return nativePpGuard(PP_GUARD_THAI_PROFILE_APPROVED, key, value, [id, company_id, engagementId, version]); },
         guardRetainedYtdCount(key: string, value: string, company_id: string, engagementId: string, opening_through_date: string, value2: string, id: string, value3: string, length: number) { return nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_COUNT, key, value, [company_id, engagementId, opening_through_date, value2, id, value3, length]); },

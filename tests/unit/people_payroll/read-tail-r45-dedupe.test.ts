@@ -181,7 +181,7 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     expect(src('payroll-other-remittance.ts')).toContain('SELECT id FROM hr_payroll_runs WHERE id=? AND company_id=? FOR UPDATE');
     expect(src('payroll-remittance.ts')).toContain('SELECT id FROM hr_payroll_runs WHERE id=? AND company_id=? FOR UPDATE');
     expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
-    expect(src('payroll-statutory.ts')).toContain('pg_advisory_xact_lock');
+    expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('pp-read-tail-r49-sources.ts')).toContain('filesProjectionSources.attachments');
     expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
@@ -211,6 +211,6 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1272);
-    expect(total).toBe(893);
+    expect(total).toBe(881);
   });
 });

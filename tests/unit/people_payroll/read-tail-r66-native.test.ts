@@ -120,9 +120,26 @@ import {
   PP_LOCK_PAY_GROUP_IMAGE_SCHEDULE,
   PP_LOCK_PAYROLL_PREVIEW_RUN,
   PP_LOCK_RECOVERY_ROW,
+  PP_LOCK_TECH_GRANT,
+  PP_LOCK_TECH_OPERATION,
+  PP_LOCK_TECH_PLACEMENT,
+  PP_LOCK_TECH_RETRY_OPERATION,
+  PP_GUARD_HIRE_EMAIL_RECONCILE,
+  PP_GUARD_HIRE_PERSON_VERSION,
+  clearanceAccessEnded,
+  clearanceCaseRow,
+  clearanceCaseTasks,
+  clearanceCountryPacks,
+  clearanceFinalPayOptions,
+  clearanceFinalPays,
+  clearanceTasks,
   drainScheduledEngagements,
   hireMatches,
+  hirePayGroup,
+  hirePerson,
   ppLockRows,
+  techAccessCutoff,
+  techEffectiveCutoff,
   drainScheduledIncomplete,
   evaluationAssessmentRow,
   evaluationDefinitionRow,
@@ -285,7 +302,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(registry.slice(start, start + 420), c.name + ' bind count').toContain(`bind_count: ${c.values.length},`);
       expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 238);');
+    expect(registry).toContain('assert_eq!(READS.len(), 249);');
   });
 
   test('the Rust guard registry owns each retired condition and bind arity', () => {
@@ -297,7 +314,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(start, g.rs).toBeGreaterThan(-1);
       expect(registry.slice(start, start + 500), g.rs).toContain(`bind_count: ${g.binds},`);
     }
-    expect(registry).toContain('assert_eq!(GUARDS.len(), 115);');
+    expect(registry).toContain('assert_eq!(GUARDS.len(), 117);');
     expect(registry).toContain('NativeGuardStatement');
   });
 
@@ -354,11 +371,14 @@ describe('People Payroll r66 native point reads and guards', () => {
     expect(tech).not.toContain('ppRd36NumberedTwoPred');
     expect(tech).not.toContain('PP_RD24_PEOPLE_PERSON_USER');
     expect(tech).toContain('transactionDatabase(c)');
-    expect(tech).toContain('FOR UPDATE OF g');
-    expect(tech).toContain('FOR UPDATE SKIP LOCKED');
-    expect(tech).toContain('FOR UPDATE OF e');
+    expect(tech).toContain('PP_LOCK_TECH_GRANT');
+    expect(tech).toContain('PP_LOCK_TECH_OPERATION');
+    expect(tech).toContain('PP_LOCK_TECH_PLACEMENT');
+    expect(tech).toContain('PP_LOCK_TECH_RETRY_OPERATION');
     expect(tech).toContain('technologyPendingReviewProjection()');
-    expect(tech).toContain('ppRd43EffectiveCutoffProjection');
+    expect(tech).toContain('techAccessCutoff<');
+    expect(tech).toContain('techEffectiveCutoff<');
+    expect(tech).not.toContain('ppRd43EffectiveCutoffProjection');
 
     const jobs = src('people-lifecycle-jobs.ts');
     for (const literal of [JOB_SAVED, JOB_COMPENSATION, JOB_POLICY, JOB_ACTIVE]) expect(jobs).not.toContain(literal);
@@ -386,7 +406,7 @@ describe('People Payroll r66 native point reads and guards', () => {
     expect(statutory).toContain('nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_COUNT');
     expect(statutory).toContain('nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_ITEM');
     expect(statutory).not.toContain("assertion(database");
-    expect(statutory).toContain('pg_advisory_xact_lock');
+    expect(statutory).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(statutory).toContain('ppRd59ThaiProfilesByCompanySql');
 
     const overtime = src('overtime.ts');
@@ -434,6 +454,17 @@ const R67_TEMPLATES = 'SELECT t.*,a.template_version adopted_version FROM people
 const R67_TEMPLATE = 'SELECT * FROM people_holding_templates WHERE id=? AND holding_id=?';
 const R67_SOURCE_IMAGE = "SELECT (to_jsonb(c)-'status'-'version'-'updated_at'-'attempts'-'last_error'-'next_attempt_at')::text image FROM people_lifecycle_cases c WHERE id=?";
 const R67_HIRE_MATCHES = 'SELECT id,version,status,merged_into_id FROM hr_people WHERE company_id=? AND lower(email)=lower(?)';
+const R67_HIRE_PAY_GROUP = "SELECT id,currency,frequency FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active'";
+const R67_HIRE_PERSON = 'SELECT id,version,status,merged_into_id FROM hr_people WHERE id=? AND company_id=?';
+const R67_TECH_ACCESS_CUTOFF = "SELECT 1 FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL AND effective_at<=?";
+const R67_TECH_EFFECTIVE_CUTOFF = "SELECT max(effective_at) at FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL AND effective_at<=?";
+const R67_RETIREMENT_TASKS = "SELECT t.*,p.legal_name,c.status case_status,e.branch_id,e.department_id FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id WHERE t.company_id=? AND t.clearance_type IS NOT NULL AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)";
+const R67_RETIREMENT_CASE_ROW = 'SELECT c.id,c.status,c.effective_at,c.definition,p.legal_name FROM people_lifecycle_cases c JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id WHERE c.id=? AND c.company_id=?';
+const R67_RETIREMENT_CASE_TASKS = 'SELECT * FROM people_preparation_tasks WHERE case_id=? AND company_id=? ORDER BY id';
+const R67_RETIREMENT_FINAL_PAYS = "SELECT fp.task_id,fp.id preparation_id,fp.run_id,fp.status,fp.version,r.pay_group_id,r.currency,r.period_start,r.period_end,r.pay_date,r.status run_status,r.version run_version\n   FROM hr_payroll_final_pay_preparations fp JOIN hr_payroll_runs r ON r.id=fp.run_id\n   WHERE fp.company_id=? AND fp.case_id=? ORDER BY fp.created_at DESC";
+const R67_RETIREMENT_FINAL_PAY_OPTIONS = "SELECT t.id task_id,e.pay_group_id,e.currency,COALESCE(e.end_date,c.definition->>'lastWorkingDate') last_working_date\n   FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id\n   WHERE t.company_id=? AND t.case_id=? AND t.clearance_type='payroll'";
+const R67_RETIREMENT_ACCESS_ENDED = 'SELECT 1 FROM people_access_cutoffs WHERE company_id=? AND case_id=? AND cancelled_at IS NULL AND effective_at<=? AND restored_at IS NULL';
+const R67_RETIREMENT_COUNTRY_PACKS = "SELECT id,version,effective_from,effective_to FROM hr_country_packs WHERE country_code='TH' AND status='active' AND adapter_id='thai-payroll-v1' ORDER BY effective_from DESC,id";
 const R67_PREVIEW_RUN = "SELECT r.id,r.company_id,r.pay_group_id,r.period_start,r.period_end,r.pay_date,r.currency,r.status,r.version,r.revision,g.timezone,\n          g.overtime_multiplier_bps,g.proration_method FROM hr_payroll_runs r JOIN hr_pay_groups g ON g.id=r.pay_group_id\n          WHERE r.id=? AND r.mode='preview' AND r.created_by='system:payroll-schedule' AND r.status IN ('draft','failed')\n            AND g.status='active' AND g.schedule_enabled=TRUE FOR UPDATE OF r SKIP LOCKED";
 const r67Locks = [
   { kind: PP_LOCK_LIFECYCLE_WORKER_TRY, sql: 'SELECT pg_try_advisory_xact_lock(821039320) AS available', values: [] },
@@ -451,6 +482,10 @@ const r67Locks = [
   { kind: PP_LOCK_LIFECYCLE_GRANT_ROW, sql: 'SELECT * FROM people_lifecycle_grants WHERE id=? AND company_id=? AND case_id=? FOR UPDATE', values: ['g', 'company', 'c'] },
   { kind: PP_LOCK_HOLDING_TEMPLATE_ROW, sql: 'SELECT * FROM people_holding_templates WHERE id=? AND holding_id=? FOR UPDATE', values: ['t', 'h'] },
   { kind: PP_LOCK_LIFECYCLE_SETTINGS_ROW, sql: 'SELECT * FROM people_lifecycle_settings WHERE company_id=? FOR UPDATE', values: ['company'] },
+  { kind: PP_LOCK_TECH_GRANT, sql: 'SELECT g.*,ap.person_id,ap.company_id,ap.ended_at,op.status FROM people_provision_grants g JOIN people_applied_packages ap ON ap.id=g.application_id JOIN people_provision_operations op ON op.id=g.operation_id WHERE g.id=? AND ap.company_id=? FOR UPDATE OF g', values: ['g', 'company'] },
+  { kind: PP_LOCK_TECH_OPERATION, sql: "SELECT * FROM people_provision_operations WHERE id=? AND status IN ('queued','running','retry') FOR UPDATE SKIP LOCKED", values: ['o'] },
+  { kind: PP_LOCK_TECH_PLACEMENT, sql: 'SELECT e.version,e.status,p.status person_status FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.id=? AND e.company_id=? FOR UPDATE OF e', values: ['e', 'company'] },
+  { kind: PP_LOCK_TECH_RETRY_OPERATION, sql: 'SELECT * FROM people_provision_operations WHERE id=? AND company_id=? FOR UPDATE', values: ['o', 'company'] },
 ];
 
 const r67Cases = [
@@ -476,6 +511,17 @@ const r67Cases = [
   { name: 'template', kind: 'people_payroll_rd_holding_template', rs: 'HOLDING_TEMPLATE', sql: R67_TEMPLATE, values: ['template-1', 'holding-1'], run: (db: never) => holdingTemplate(db, 'template-1', 'holding-1') },
   { name: 'source-image', kind: 'people_payroll_rd_lifecycle_case_source_image', rs: 'LIFECYCLE_CASE_SOURCE_IMAGE', sql: R67_SOURCE_IMAGE, values: ['case-1'], run: (db: never) => lifecycleCaseSourceImage(db, 'case-1') },
   { name: 'hire-matches', kind: 'people_payroll_rd_hire_matches', rs: 'HIRE_MATCHES', sql: R67_HIRE_MATCHES, values: ['company', 'a@b'], run: (db: never) => hireMatches(db, 'company', 'a@b') },
+  { name: 'hire-pay-group', kind: 'people_payroll_rd_hire_pay_group', rs: 'HIRE_PAY_GROUP', sql: R67_HIRE_PAY_GROUP, values: ['group-1', 'company'], run: (db: never) => hirePayGroup(db, 'group-1', 'company') },
+  { name: 'hire-person', kind: 'people_payroll_rd_hire_person', rs: 'HIRE_PERSON', sql: R67_HIRE_PERSON, values: ['person-1', 'company'], run: (db: never) => hirePerson(db, 'person-1', 'company') },
+  { name: 'tech-access-cutoff', kind: 'people_payroll_rd_tech_access_cutoff', rs: 'TECH_ACCESS_CUTOFF', sql: R67_TECH_ACCESS_CUTOFF, values: ['company', 'person-1', 1], run: (db: never) => techAccessCutoff(db, 'company', 'person-1', 1) },
+  { name: 'tech-effective-cutoff', kind: 'people_payroll_rd_tech_effective_cutoff', rs: 'TECH_EFFECTIVE_CUTOFF', sql: R67_TECH_EFFECTIVE_CUTOFF, values: ['company', 'person-1', 1], run: (db: never) => techEffectiveCutoff(db, 'company', 'person-1', 1) },
+  { name: 'retirement-tasks', kind: 'people_payroll_rd_retirement_tasks', rs: 'RETIREMENT_TASKS', sql: R67_RETIREMENT_TASKS, values: ['company', null, null, null, null], run: (db: never) => clearanceTasks(db, 'company', null, null, null, null) },
+  { name: 'retirement-case-row', kind: 'people_payroll_rd_retirement_case_row', rs: 'RETIREMENT_CASE_ROW', sql: R67_RETIREMENT_CASE_ROW, values: ['case-1', 'company'], run: (db: never) => clearanceCaseRow(db, 'case-1', 'company') },
+  { name: 'retirement-case-tasks', kind: 'people_payroll_rd_retirement_case_tasks', rs: 'RETIREMENT_CASE_TASKS', sql: R67_RETIREMENT_CASE_TASKS, values: ['case-1', 'company'], run: (db: never) => clearanceCaseTasks(db, 'case-1', 'company') },
+  { name: 'retirement-final-pays', kind: 'people_payroll_rd_retirement_final_pays', rs: 'RETIREMENT_FINAL_PAYS', sql: R67_RETIREMENT_FINAL_PAYS, values: ['company', 'case-1'], run: (db: never) => clearanceFinalPays(db, 'company', 'case-1') },
+  { name: 'retirement-final-pay-options', kind: 'people_payroll_rd_retirement_final_pay_options', rs: 'RETIREMENT_FINAL_PAY_OPTIONS', sql: R67_RETIREMENT_FINAL_PAY_OPTIONS, values: ['company', 'case-1'], run: (db: never) => clearanceFinalPayOptions(db, 'company', 'case-1') },
+  { name: 'retirement-access-ended', kind: 'people_payroll_rd_retirement_access_ended', rs: 'RETIREMENT_ACCESS_ENDED', sql: R67_RETIREMENT_ACCESS_ENDED, values: ['company', 'case-1', 1], run: (db: never) => clearanceAccessEnded(db, 'company', 'case-1', 1) },
+  { name: 'retirement-country-packs', kind: 'people_payroll_rd_retirement_country_packs', rs: 'RETIREMENT_COUNTRY_PACKS', sql: R67_RETIREMENT_COUNTRY_PACKS, values: [], run: (db: never) => clearanceCountryPacks(db) },
 ];
 
 const r67Guards = [
@@ -500,6 +546,8 @@ const r67Guards = [
   { kind: PP_GUARD_READINESS_TIME_ENTRY_ROW, rs: 'READINESS_TIME_ENTRY_ROW', condition: "EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND engagement_id=? AND version=? AND status='approved' AND work_date=? AND regular_hours=? AND overtime_hours=? AND cost_assignment_id IS NOT DISTINCT FROM ? AND cost_branch_id IS NOT DISTINCT FROM ? AND cost_department_id IS NOT DISTINCT FROM ?)", binds: 9 },
   { kind: PP_GUARD_READINESS_ADVANCE_REPAYMENT, rs: 'READINESS_ADVANCE_REPAYMENT', condition: "EXISTS(SELECT 1 FROM hr_payroll_advance_repayments WHERE id=? AND version=? AND status IN ('open','reserved'))", binds: 2 },
   { kind: PP_GUARD_READINESS_RUN_PREVIEW, rs: 'READINESS_RUN_PREVIEW', condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='preview' AND version=? AND input_digest=?)", binds: 4 },
+  { kind: PP_GUARD_HIRE_EMAIL_RECONCILE, rs: 'HIRE_EMAIL_RECONCILE', condition: "NOT EXISTS(SELECT 1 FROM hr_people WHERE company_id=? AND lower(email)=lower(?) AND id<>?)", binds: 3 },
+  { kind: PP_GUARD_HIRE_PERSON_VERSION, rs: 'HIRE_PERSON_VERSION', condition: "EXISTS(SELECT 1 FROM hr_people WHERE id=? AND company_id=? AND version=? AND status='active' AND merged_into_id IS NULL)", binds: 3 },
 ];
 
 describe('People Payroll r67 native point reads and guards', () => {
@@ -680,11 +728,28 @@ describe('People Payroll r67 native point reads and guards', () => {
     expect(expenses).not.toContain('ppRd56ExpenseClaimStatusGuard');
   });
 
-  test('the hire-handoff caller keeps no retired SQL and routes matches and its advisory lock natively', () => {
+  test('the hire-handoff caller keeps no retired SQL and routes reads, guards and its advisory lock natively', () => {
     const handoffs = src('people-handoffs.ts');
-    expect(handoffs).not.toContain(R67_HIRE_MATCHES);
+    for (const literal of [R67_HIRE_MATCHES, R67_HIRE_PAY_GROUP, R67_HIRE_PERSON]) expect(handoffs).not.toContain(literal);
     expect(handoffs).toContain('hireMatches<');
+    expect(handoffs).toContain('hirePayGroup<');
+    expect(handoffs).toContain('hirePerson<');
+    expect(handoffs).toContain('nativePpGuard(PP_GUARD_HIRE_EMAIL_RECONCILE');
+    expect(handoffs).toContain('nativePpGuard(PP_GUARD_HIRE_PERSON_VERSION');
     expect(handoffs).toContain('nativePpLock(PP_LOCK_ADVISORY');
+  });
+
+  test('the retirement-clearance caller routes its seven fixed reads natively', () => {
+    const retirement = src('retirement-clearance.ts');
+    for (const literal of [R67_RETIREMENT_TASKS, R67_RETIREMENT_CASE_ROW, R67_RETIREMENT_CASE_TASKS, R67_RETIREMENT_FINAL_PAYS, R67_RETIREMENT_FINAL_PAY_OPTIONS, R67_RETIREMENT_ACCESS_ENDED, R67_RETIREMENT_COUNTRY_PACKS]) expect(retirement).not.toContain(literal);
+    expect(retirement).toContain('clearanceTasks<');
+    expect(retirement).toContain('clearanceCaseRow<');
+    expect(retirement).toContain('clearanceCaseTasks<');
+    expect(retirement).toContain('clearanceFinalPays<');
+    expect(retirement).toContain('clearanceFinalPayOptions<');
+    expect(retirement).toContain('clearanceAccessEnded(');
+    expect(retirement).toContain('clearanceCountryPacks<');
+    expect(retirement).not.toContain('ppRd36TwoPredTail');
   });
 
   test('evaluation, template and lifecycle-job reads route through the native wrappers', () => {

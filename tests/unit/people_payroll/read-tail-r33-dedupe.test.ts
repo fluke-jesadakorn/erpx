@@ -22,12 +22,11 @@ describe('People Payroll read-tail r33 four-column and select-star family dedupe
     readOnly(reversed);
   });
 
-  test('each of the 8 callers keeps no local copy and uses a shared builder', () => {
+  test('each of the 7 callers keeps no local copy and uses a shared builder', () => {
     const callers: Array<[string, string, string]> = [
       ['project-worker-startup-jobs.ts', 'SELECT status,version,definition,review_snapshot FROM people_lifecycle_cases WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('status,version,definition,review_snapshot', 'people_lifecycle_cases')"],
       ['people-payroll.ts', 'SELECT source_type,source_id,status,version FROM hr_payment_batches WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('source_type,source_id,status,version', 'hr_payment_batches')"],
       ['payroll-readiness.ts', 'SELECT id,status,version,input_digest FROM hr_payroll_runs WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('id,status,version,input_digest', 'hr_payroll_runs')"],
-      ['people-handoffs.ts', 'SELECT id,version,status,merged_into_id FROM hr_people WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('id,version,status,merged_into_id', 'hr_people')"],
       ['overtime-read.ts', 'SELECT * FROM overtime_payroll_handoffs WHERE request_id=? AND company_id=?', "ppRd33StarByTwoPredicates('overtime_payroll_handoffs', 'request_id', 'company_id')"],
       ['payroll-adjustments.ts', 'SELECT * FROM hr_payroll_runs WHERE id=? AND company_id=?', "ppRd25ByIdCompany('hr_payroll_runs')"],
       ['payroll-recoveries.ts', 'SELECT * FROM hr_payroll_recoveries WHERE id=? AND company_id=?', "ppRd25ByIdCompany('hr_payroll_recoveries')"],
@@ -41,7 +40,6 @@ describe('People Payroll read-tail r33 four-column and select-star family dedupe
     expect(uses('project-worker-startup-jobs.ts', 'ppRd33FourColByIdCompany\\(')).toBe(1);
     expect(uses('people-payroll.ts', 'ppRd33FourColByIdCompany\\(')).toBe(1);
     expect(uses('payroll-readiness.ts', 'ppRd33FourColByIdCompany\\(')).toBe(1);
-    expect(uses('people-handoffs.ts', 'ppRd33FourColByIdCompany\\(')).toBe(1);
     expect(uses('overtime-read.ts', 'ppRd33StarByTwoPredicates\\(')).toBe(1);
     expect(uses('payroll-adjustments.ts', 'ppRd25ByIdCompany\\(')).toBe(1);
     expect(uses('payroll-recoveries.ts', 'ppRd25ByIdCompany\\(')).toBe(1);

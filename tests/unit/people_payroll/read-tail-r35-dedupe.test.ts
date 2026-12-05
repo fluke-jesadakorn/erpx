@@ -48,7 +48,7 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
     expect(src('pp-read-tail-r34-sources.ts')).toContain("export const ppRd34ActivePayGroupProjection = (cols: string) =>");
     expect(src('pp-read-tail-r33-sources.ts')).toContain('export const ppRd33FourColByIdCompany');
     expect(src('payroll-statutory.ts')).toContain('readStatutoryPayGroup(');
-    expect(src('payroll-statutory.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
+    expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('payroll-adjustments.ts')).toContain('ppRd25ByIdCompany(');
     expect(src('payroll-adjustments.ts')).toContain('"SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE"');
     expect(src('payroll-adjustments.ts')).toContain('"SELECT id FROM hr_time_entries WHERE id=? FOR SHARE"');
@@ -69,6 +69,6 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1390);
-    expect(total).toBe(893);
+    expect(total).toBe(881);
   });
 });

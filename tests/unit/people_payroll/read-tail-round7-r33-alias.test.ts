@@ -30,7 +30,7 @@ describe('People Payroll round-7 r33 id/company alias fold', () => {
     expect(s).toContain("from './pp-read-tail-round4-sources'");
     expect(s).toContain('ppRdRound4ByProjectionIdCompany(cols, table)');
     expect(s.includes('SELECT * FROM ${table} WHERE ${c1}=? AND ${c2}=?')).toBe(true);
-    for (const name of ['project-worker-startup-jobs.ts', 'people-payroll.ts', 'payroll-readiness.ts', 'people-handoffs.ts']) {
+    for (const name of ['project-worker-startup-jobs.ts', 'people-payroll.ts', 'payroll-readiness.ts']) {
       expect(src(name)).toContain('ppRd33FourColByIdCompany');
     }
   });

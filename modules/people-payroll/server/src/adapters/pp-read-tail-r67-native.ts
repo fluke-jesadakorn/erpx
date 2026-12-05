@@ -23,6 +23,17 @@ import {
   PEOPLE_PAYROLL_RD_HOLDING_TEMPLATE,
   PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_SOURCE_IMAGE,
   PEOPLE_PAYROLL_RD_HIRE_MATCHES,
+  PEOPLE_PAYROLL_RD_HIRE_PAY_GROUP,
+  PEOPLE_PAYROLL_RD_HIRE_PERSON,
+  PEOPLE_PAYROLL_RD_TECH_ACCESS_CUTOFF,
+  PEOPLE_PAYROLL_RD_TECH_EFFECTIVE_CUTOFF,
+  PEOPLE_PAYROLL_RD_RETIREMENT_TASKS,
+  PEOPLE_PAYROLL_RD_RETIREMENT_CASE_ROW,
+  PEOPLE_PAYROLL_RD_RETIREMENT_CASE_TASKS,
+  PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAYS,
+  PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAY_OPTIONS,
+  PEOPLE_PAYROLL_RD_RETIREMENT_ACCESS_ENDED,
+  PEOPLE_PAYROLL_RD_RETIREMENT_COUNTRY_PACKS,
   PEOPLE_PAYROLL_RD_TECH_REVIEWER_IS_PERSON,
   PEOPLE_PAYROLL_RD_TECH_GRANT_USER_IS_PERSON,
 } from './native-people-payroll-read';
@@ -53,6 +64,8 @@ export const PP_GUARD_READINESS_ENGAGEMENT_VERSION = 'pp_guard_readiness_engagem
 export const PP_GUARD_READINESS_TIME_ENTRY_ROW = 'pp_guard_readiness_time_entry_row';
 export const PP_GUARD_READINESS_ADVANCE_REPAYMENT = 'pp_guard_readiness_advance_repayment';
 export const PP_GUARD_READINESS_RUN_PREVIEW = 'pp_guard_readiness_run_preview';
+export const PP_GUARD_HIRE_EMAIL_RECONCILE = 'pp_guard_hire_email_reconcile';
+export const PP_GUARD_HIRE_PERSON_VERSION = 'pp_guard_hire_person_version';
 
 export const PP_LOCK_ADVISORY = 'pp_lock_advisory';
 export const PP_LOCK_LIFECYCLE_WORKER_TRY = 'pp_lock_lifecycle_worker_try';
@@ -70,6 +83,10 @@ export const PP_LOCK_LIFECYCLE_CASE_PENDING_REVIEW = 'pp_lock_lifecycle_case_pen
 export const PP_LOCK_LIFECYCLE_GRANT_ROW = 'pp_lock_lifecycle_grant_row';
 export const PP_LOCK_HOLDING_TEMPLATE_ROW = 'pp_lock_holding_template_row';
 export const PP_LOCK_LIFECYCLE_SETTINGS_ROW = 'pp_lock_lifecycle_settings_row';
+export const PP_LOCK_TECH_GRANT = 'pp_lock_tech_grant';
+export const PP_LOCK_TECH_OPERATION = 'pp_lock_tech_operation';
+export const PP_LOCK_TECH_PLACEMENT = 'pp_lock_tech_placement';
+export const PP_LOCK_TECH_RETRY_OPERATION = 'pp_lock_tech_retry_operation';
 
 /** QueryResult-compatible caller-unit lock helper. */
 export function ppLockRows<T>(
@@ -197,5 +214,60 @@ export function lifecycleCaseSourceImage(db: SqlDatabase, id: string) {
 
 export function hireMatches<T>(db: SqlDatabase, companyId: string, email: string) {
   return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_HIRE_MATCHES, [companyId, email], db)
+    .then(result => ({ results: result.results }));
+}
+
+export function hirePayGroup<T>(db: SqlDatabase, id: string, companyId: string) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_HIRE_PAY_GROUP, [id, companyId], db)
+    .then(result => result.results[0] ?? null);
+}
+
+export function hirePerson<T>(db: SqlDatabase, id: string, companyId: string) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_HIRE_PERSON, [id, companyId], db)
+    .then(result => result.results[0] ?? null);
+}
+
+export function techAccessCutoff<T>(db: SqlDatabase, companyId: string, personId: string, now: number) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_TECH_ACCESS_CUTOFF, [companyId, personId, now], db)
+    .then(result => ({ rows: result.results, rowCount: result.results.length }));
+}
+
+export function techEffectiveCutoff<T>(db: SqlDatabase, companyId: string, personId: string, now: number) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_TECH_EFFECTIVE_CUTOFF, [companyId, personId, now], db)
+    .then(result => ({ rows: result.results }));
+}
+
+export function clearanceTasks<T>(db: SqlDatabase, companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_TASKS, [companyId, branchId, branchId2, departmentId, departmentId2], db)
+    .then(result => ({ results: result.results }));
+}
+
+export function clearanceCaseRow<T>(db: SqlDatabase, id: string, companyId: string) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_CASE_ROW, [id, companyId], db)
+    .then(result => result.results[0] ?? null);
+}
+
+export function clearanceCaseTasks<T>(db: SqlDatabase, id: string, companyId: string) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_CASE_TASKS, [id, companyId], db)
+    .then(result => ({ results: result.results }));
+}
+
+export function clearanceFinalPays<T>(db: SqlDatabase, companyId: string, id: string) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAYS, [companyId, id], db)
+    .then(result => ({ results: result.results }));
+}
+
+export function clearanceFinalPayOptions<T>(db: SqlDatabase, companyId: string, id: string) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAY_OPTIONS, [companyId, id], db)
+    .then(result => ({ results: result.results }));
+}
+
+export function clearanceAccessEnded<T>(db: SqlDatabase, companyId: string, id: string, now: number) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_ACCESS_ENDED, [companyId, id, now], db)
+    .then(result => result.results[0] ?? null);
+}
+
+export function clearanceCountryPacks<T>(db: SqlDatabase) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_COUNTRY_PACKS, [], db)
     .then(result => ({ results: result.results }));
 }
