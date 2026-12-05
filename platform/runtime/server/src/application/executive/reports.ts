@@ -38,7 +38,7 @@ type PortResult<Value, Effect> = Value extends Promise<infer Result> ? Promise<P
 export interface ExecutiveReportRepository<Effect> {
     readReportAccessR(id: string, companyId: string): Promise<ReportRow | null>;
     readReportAccessShare(id: string, companyId: string, userId: string, now: number): Promise<ShareRow | null>;
-    readReportAccessEffect(companyId: string, userId: string): Promise<Record<string, unknown> | null>;
+    readReportAccessEffect(companyId: string, userId: string): Promise<boolean>;
     readReportViewShares(id: string): Promise<{
         results: (ShareRow)[];
     }>;
@@ -85,7 +85,7 @@ export interface ExecutiveReportRepository<Effect> {
     guard20(key: string, value: "share-report-version", id: string, userId: string, version: number): Effect;
     guard21(key: string, value: "share-recipient", recipientId: string, companyId: string, now: number, companyId2: string, recipientId2: string, now2: number, now3: number, now4: number): Effect;
     stageSaveShareEffect2(shareId: string, id: string, companyId: string, recipientId: string, legal_name: string, role: "viewer" | "editor", mode: "recipient" | "distribution", value: string, value2: string, value3: string, value4: string, expiresAt: number | null, now: number): Effect;
-    readRecipientPreviewAssignmentsEffect(companyId: string, recipientId: string, now: number): Promise<Record<string, unknown> | null>;
+    readRecipientPreviewAssignmentsEffect(companyId: string, recipientId: string, now: number): Promise<boolean>;
     readRecipientPreviewAssignmentsRows(companyId: string, recipientId: string, now: number, now2: number, now3: number, now4: number): Promise<{
         results: (PreviewAssignmentRow)[];
     }>;
