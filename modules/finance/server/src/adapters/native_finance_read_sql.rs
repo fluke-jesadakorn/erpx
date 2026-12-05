@@ -3045,6 +3045,39 @@ const READ_DOCUMENT_SOURCE_TYPE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the TypeScript `finance-collections` selected-book bank
+/// opening scalar. Same literal and `[companyId, chartId, asOf]` binds.
+pub const RD_COLLECTION_BANK_OPENING: &str = "finance_rd_collection_bank_opening";
+const SQL_RD_COLLECTION_BANK_OPENING: &str = "SELECT COALESCE(SUM(l.base_debit_minor-l.base_credit_minor),0) value FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id JOIN finance_accounts a ON a.id=l.account_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<=? AND a.control_kind='bank'";
+const READ_COLLECTION_BANK_OPENING: NativeReadStatement = NativeReadStatement {
+    kind: RD_COLLECTION_BANK_OPENING,
+    sql: SQL_RD_COLLECTION_BANK_OPENING,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `payroll-owner-facts` payment-batch bank
+/// transaction row. Same literal and `[bankTransactionId, companyId]` binds.
+pub const RD_PAYROLL_PAYMENT_BATCH_TRANSACTION: &str = "finance_rd_payroll_payment_batch_transaction";
+const SQL_RD_PAYROLL_PAYMENT_BATCH_TRANSACTION: &str = "SELECT t.id,t.version,t.amount_minor,t.currency,t.match_status,t.transaction_date,t.external_id,s.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=?";
+const READ_PAYROLL_PAYMENT_BATCH_TRANSACTION: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,
+    sql: SQL_RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `document-purchases` legacy Field journal
+/// fence. Same literal and `[id, companyId]` binds.
+pub const RD_DOCUMENT_LEGACY_FIELD_JOURNAL: &str = "finance_rd_document_legacy_field_journal";
+const SQL_RD_DOCUMENT_LEGACY_FIELD_JOURNAL: &str = "SELECT erpx_finance_field_journal_owned(?,?) AS native";
+const READ_DOCUMENT_LEGACY_FIELD_JOURNAL: NativeReadStatement = NativeReadStatement {
+    kind: RD_DOCUMENT_LEGACY_FIELD_JOURNAL,
+    sql: SQL_RD_DOCUMENT_LEGACY_FIELD_JOURNAL,
+    bind_count: 2,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -3348,6 +3381,9 @@ const READS: &[NativeReadStatement] = &[
     READ_REFUND_WORKSPACE_INSTRUCTIONS,
     READ_DOCUMENT_COMMAND_RECEIPT_EXISTS,
     READ_DOCUMENT_SOURCE_TYPE,
+    READ_COLLECTION_BANK_OPENING,
+    READ_PAYROLL_PAYMENT_BATCH_TRANSACTION,
+    READ_DOCUMENT_LEGACY_FIELD_JOURNAL,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -3464,6 +3500,49 @@ const GUARD_FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT: NativeFinanceGuard = NativeF
 pub const FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT: &str = "finance_guard_withholding_source_document";
 const GUARD_FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT, condition: "EXISTS(SELECT 1 FROM finance_issued_thai_documents d WHERE d.id=? AND d.export_sha256=? AND NOT EXISTS(SELECT 1 FROM finance_thai_document_events e WHERE e.document_id=d.id AND e.action IN ('cancelled','superseded')))", bind_count: 2 };
 
+/// Native successor of the collections tool-enable guard.
+pub const FINANCE_GUARD_COLLECTIONS_TOOL: &str = "finance_guard_collections_tool";
+const GUARD_FINANCE_GUARD_COLLECTIONS_TOOL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COLLECTIONS_TOOL, condition: "EXISTS(SELECT 1 FROM finance_company_tools WHERE company_id=? AND tool='collections' AND enabled=1)", bind_count: 1 };
+/// Native successor of the collections prepare invoice/party version guard.
+pub const FINANCE_GUARD_COLLECTION_INVOICE_PREPARE: &str = "finance_guard_collection_invoice_prepare";
+const GUARD_FINANCE_GUARD_COLLECTION_INVOICE_PREPARE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COLLECTION_INVOICE_PREPARE, condition: "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status IN ('posted','partially_paid') AND p.version=?)", bind_count: 5 };
+/// Native successor of the collections revise invoice/party version guard.
+pub const FINANCE_GUARD_COLLECTION_INVOICE_REVISE: &str = "finance_guard_collection_invoice_revise";
+const GUARD_FINANCE_GUARD_COLLECTION_INVOICE_REVISE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COLLECTION_INVOICE_REVISE, condition: "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status=? AND p.version=?)", bind_count: 6 };
+/// Native successor of the collections decision invoice/party version guard.
+pub const FINANCE_GUARD_COLLECTION_INVOICE_DECIDE: &str = "finance_guard_collection_invoice_decide";
+const GUARD_FINANCE_GUARD_COLLECTION_INVOICE_DECIDE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COLLECTION_INVOICE_DECIDE, condition: "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status=? AND p.version=?)", bind_count: 6 };
+/// Native successor of the commerce open-period pair guard.
+pub const FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN: &str = "finance_guard_commerce_journal_periods_open";
+const GUARD_FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN, condition: "NOT EXISTS(SELECT 1 FROM finance_journals j JOIN finance_periods p ON p.id=j.period_id WHERE j.id IN (?,?) AND (p.company_id!=? OR p.state!='open'))", bind_count: 3 };
+/// Native successor of the commerce chart/fx-rate invoice guard.
+pub const FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX: &str = "finance_guard_commerce_chart_invoice_fx";
+const GUARD_FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX, condition: "EXISTS(SELECT 1 FROM finance_charts WHERE id=? AND company_id=? AND base_currency=?) AND EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND fx_rate_micros=1000000)", bind_count: 4 };
+/// Native successor of the commerce outstanding-floor invoice guard.
+pub const FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING: &str = "finance_guard_commerce_invoice_outstanding";
+const GUARD_FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND outstanding_minor>=?)", bind_count: 2 };
+/// Native successor of the refund pending-obligation guard.
+pub const FINANCE_GUARD_REFUND_OBLIGATION_PENDING: &str = "finance_guard_refund_obligation_pending";
+const GUARD_FINANCE_GUARD_REFUND_OBLIGATION_PENDING: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_REFUND_OBLIGATION_PENDING, condition: "EXISTS(SELECT 1 FROM finance_refund_obligations WHERE id=? AND company_id=? AND status='pending' AND version=?)", bind_count: 3 };
+/// Native successor of the refund available-outstanding guard.
+pub const FINANCE_GUARD_REFUND_OBLIGATION_AVAILABLE: &str = "finance_guard_refund_obligation_available";
+const GUARD_FINANCE_GUARD_REFUND_OBLIGATION_AVAILABLE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_REFUND_OBLIGATION_AVAILABLE, condition: "EXISTS(SELECT 1 FROM finance_refund_obligations o WHERE o.id=? AND o.company_id=? AND o.status='approved' AND o.version=? AND o.outstanding_minor-COALESCE((SELECT SUM(i.amount_minor) FROM finance_refund_instructions i WHERE i.obligation_id=o.id AND i.status IN ('prepared','exported','unknown')),0)>=?)", bind_count: 4 };
+/// Native successor of the refund prepared-instruction guard.
+pub const FINANCE_GUARD_REFUND_INSTRUCTION_PREPARED: &str = "finance_guard_refund_instruction_prepared";
+const GUARD_FINANCE_GUARD_REFUND_INSTRUCTION_PREPARED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_REFUND_INSTRUCTION_PREPARED, condition: "EXISTS(SELECT 1 FROM finance_refund_instructions WHERE id=? AND company_id=? AND status='prepared' AND version=?)", bind_count: 3 };
+/// Native successor of the refund exported-instruction guard.
+pub const FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED: &str = "finance_guard_refund_instruction_exported";
+const GUARD_FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED, condition: "EXISTS(SELECT 1 FROM finance_refund_instructions WHERE id=? AND company_id=? AND version=? AND status IN ('exported','unknown'))", bind_count: 3 };
+/// Native successor of the payroll payment-batch confirmed supplier reservation.
+pub const FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION: &str = "finance_guard_payroll_supplier_instruction";
+const GUARD_FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION, condition: "NOT EXISTS(SELECT 1 FROM finance_supplier_instructions WHERE invoice_id=? AND status IN ('reserved','exported','unknown','confirmed'))", bind_count: 1 };
+/// Native successor of the withholding monthly source-assessment guard.
+pub const FINANCE_GUARD_WITHHOLDING_ASSESSMENT_SOURCE: &str = "finance_guard_withholding_assessment_source";
+const GUARD_FINANCE_GUARD_WITHHOLDING_ASSESSMENT_SOURCE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_ASSESSMENT_SOURCE, condition: "EXISTS(SELECT 1 FROM finance_withholding_assessments a JOIN finance_payments p ON p.id=a.payment_id JOIN finance_journals j ON j.id=p.journal_id WHERE a.id=? AND a.company_id=? AND a.status='consumed' AND a.version=? AND a.source_fingerprint=? AND a.tax_minor=? AND p.id=? AND p.version=? AND p.status='settled' AND j.id=? AND j.status='posted')", bind_count: 8 };
+/// Native successor of the withholding monthly pending-package guard.
+pub const FINANCE_GUARD_WITHHOLDING_PACKAGE_PENDING: &str = "finance_guard_withholding_package_pending";
+const GUARD_FINANCE_GUARD_WITHHOLDING_PACKAGE_PENDING: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_PACKAGE_PENDING, condition: "NOT EXISTS(SELECT 1 FROM finance_withholding_packages WHERE company_id=? AND month=? AND form_kind=? AND status IN ('draft','approved'))", bind_count: 3 };
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -3525,6 +3604,20 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ASSET_POLICY_RUN_VERSION,
     GUARD_FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT,
     GUARD_FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT,
+    GUARD_FINANCE_GUARD_COLLECTIONS_TOOL,
+    GUARD_FINANCE_GUARD_COLLECTION_INVOICE_PREPARE,
+    GUARD_FINANCE_GUARD_COLLECTION_INVOICE_REVISE,
+    GUARD_FINANCE_GUARD_COLLECTION_INVOICE_DECIDE,
+    GUARD_FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN,
+    GUARD_FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX,
+    GUARD_FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING,
+    GUARD_FINANCE_GUARD_REFUND_OBLIGATION_PENDING,
+    GUARD_FINANCE_GUARD_REFUND_OBLIGATION_AVAILABLE,
+    GUARD_FINANCE_GUARD_REFUND_INSTRUCTION_PREPARED,
+    GUARD_FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED,
+    GUARD_FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION,
+    GUARD_FINANCE_GUARD_WITHHOLDING_ASSESSMENT_SOURCE,
+    GUARD_FINANCE_GUARD_WITHHOLDING_PACKAGE_PENDING,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -3805,6 +3898,9 @@ mod tests {
             RD_BOOK_OPEN_PERIOD,
             RD_BOOK_ACCOUNTS,
             RD_BOOK_MAPPING_CHANGED,
+            RD_COLLECTION_BANK_OPENING,
+            RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,
+            RD_DOCUMENT_LEGACY_FIELD_JOURNAL,
         ] {
             assert!(is_read(kind), "{kind}");
             let read = read_statement(kind).expect("read kind");
@@ -3819,7 +3915,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 302);
+        assert_eq!(READS.len(), 305);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
@@ -4938,6 +5034,64 @@ mod tests {
                 "EXISTS(SELECT 1 FROM finance_issued_thai_documents d WHERE d.id=? AND d.export_sha256=? AND NOT EXISTS(SELECT 1 FROM finance_thai_document_events e WHERE e.document_id=d.id AND e.action IN ('cancelled','superseded')))",
                 2,
             ),
+        ] {
+            let guard = guard_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(guard.kind, kind, "{kind}: discriminator");
+            assert_eq!(guard.condition, condition, "{kind}: byte-identical condition");
+            assert_eq!(guard.bind_count, binds, "{kind}: bind count");
+            assert_eq!(guard.condition.matches('?').count(), binds, "{kind}: binds");
+        }
+    }
+
+    /// The next collection, commerce, refund, payroll and withholding batch
+    /// plans the exact retired literals. Caller locks and dynamic fragments stay
+    /// in TypeScript.
+    #[test]
+    fn finance_reads_next_family_match_retired_owner_statements() {
+        let expected: &[(&str, &str, usize)] = &[
+            (
+                RD_COLLECTION_BANK_OPENING,
+                "SELECT COALESCE(SUM(l.base_debit_minor-l.base_credit_minor),0) value FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id JOIN finance_accounts a ON a.id=l.account_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<=? AND a.control_kind='bank'",
+                3,
+            ),
+            (
+                RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,
+                "SELECT t.id,t.version,t.amount_minor,t.currency,t.match_status,t.transaction_date,t.external_id,s.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=?",
+                2,
+            ),
+            (
+                RD_DOCUMENT_LEGACY_FIELD_JOURNAL,
+                "SELECT erpx_finance_field_journal_owned(?,?) AS native",
+                2,
+            ),
+        ];
+        assert_eq!(expected.len(), 3);
+        for (kind, sql, binds) in expected {
+            let read = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(read.kind, *kind, "{kind}: discriminator");
+            assert_eq!(read.sql, *sql, "{kind}: byte-identical SQL");
+            assert_eq!(read.bind_count, *binds, "{kind}: bind count");
+            assert_eq!(read.sql.matches('?').count(), *binds, "{kind}: binds");
+            assert_eq!(read.scope, "holding", "{kind}: scope");
+            assert!(is_read(kind), "{kind}");
+            assert!(!read.sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!read.sql.contains("INSERT"), "{kind}");
+        }
+        for (kind, condition, binds) in [
+            (FINANCE_GUARD_COLLECTIONS_TOOL, "EXISTS(SELECT 1 FROM finance_company_tools WHERE company_id=? AND tool='collections' AND enabled=1)", 1),
+            (FINANCE_GUARD_COLLECTION_INVOICE_PREPARE, "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status IN ('posted','partially_paid') AND p.version=?)", 5),
+            (FINANCE_GUARD_COLLECTION_INVOICE_REVISE, "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status=? AND p.version=?)", 6),
+            (FINANCE_GUARD_COLLECTION_INVOICE_DECIDE, "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status=? AND p.version=?)", 6),
+            (FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN, "NOT EXISTS(SELECT 1 FROM finance_journals j JOIN finance_periods p ON p.id=j.period_id WHERE j.id IN (?,?) AND (p.company_id!=? OR p.state!='open'))", 3),
+            (FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX, "EXISTS(SELECT 1 FROM finance_charts WHERE id=? AND company_id=? AND base_currency=?) AND EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND fx_rate_micros=1000000)", 4),
+            (FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING, "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND outstanding_minor>=?)", 2),
+            (FINANCE_GUARD_REFUND_OBLIGATION_PENDING, "EXISTS(SELECT 1 FROM finance_refund_obligations WHERE id=? AND company_id=? AND status='pending' AND version=?)", 3),
+            (FINANCE_GUARD_REFUND_OBLIGATION_AVAILABLE, "EXISTS(SELECT 1 FROM finance_refund_obligations o WHERE o.id=? AND o.company_id=? AND o.status='approved' AND o.version=? AND o.outstanding_minor-COALESCE((SELECT SUM(i.amount_minor) FROM finance_refund_instructions i WHERE i.obligation_id=o.id AND i.status IN ('prepared','exported','unknown')),0)>=?)", 4),
+            (FINANCE_GUARD_REFUND_INSTRUCTION_PREPARED, "EXISTS(SELECT 1 FROM finance_refund_instructions WHERE id=? AND company_id=? AND status='prepared' AND version=?)", 3),
+            (FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED, "EXISTS(SELECT 1 FROM finance_refund_instructions WHERE id=? AND company_id=? AND version=? AND status IN ('exported','unknown'))", 3),
+            (FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION, "NOT EXISTS(SELECT 1 FROM finance_supplier_instructions WHERE invoice_id=? AND status IN ('reserved','exported','unknown','confirmed'))", 1),
+            (FINANCE_GUARD_WITHHOLDING_ASSESSMENT_SOURCE, "EXISTS(SELECT 1 FROM finance_withholding_assessments a JOIN finance_payments p ON p.id=a.payment_id JOIN finance_journals j ON j.id=p.journal_id WHERE a.id=? AND a.company_id=? AND a.status='consumed' AND a.version=? AND a.source_fingerprint=? AND a.tax_minor=? AND p.id=? AND p.version=? AND p.status='settled' AND j.id=? AND j.status='posted')", 8),
+            (FINANCE_GUARD_WITHHOLDING_PACKAGE_PENDING, "NOT EXISTS(SELECT 1 FROM finance_withholding_packages WHERE company_id=? AND month=? AND form_kind=? AND status IN ('draft','approved'))", 3),
         ] {
             let guard = guard_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
             assert_eq!(guard.kind, kind, "{kind}: discriminator");

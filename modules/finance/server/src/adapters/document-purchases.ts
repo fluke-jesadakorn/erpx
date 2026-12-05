@@ -3,7 +3,7 @@ import { clockProbeSql } from './finance-read-tail-r50-sql';
 import { ownedDocumentExistsSql } from './finance-read-tail-r40-sql';
 import {rootOwnerExistsSql, materializedClockCteSql} from './finance-read-tail-r19-sql';
 import { JOURNAL_SELECT_PREFIX } from './finance-read-tail-r30-sql';
-import {nativeFinanceReadFirst,FINANCE_RD_DOCUMENT_COMMAND_RECEIPT_EXISTS,FINANCE_RD_DOCUMENT_SOURCE_TYPE} from './native-finance-read';
+import {nativeFinanceReadFirst,FINANCE_RD_DOCUMENT_COMMAND_RECEIPT_EXISTS,FINANCE_RD_DOCUMENT_SOURCE_TYPE,FINANCE_RD_DOCUMENT_LEGACY_FIELD_JOURNAL} from './native-finance-read';
 import {serviceInitialStockJournalCapabilities,serviceInitialStockJournalMarked,serviceInitialStockJournalMarkedPredicate,serviceInitialStockJournalPredicate,serviceInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/service-initial-stock-journal-sources';
 import {posInitialStockJournalCapabilities,posInitialStockJournalMarked,posInitialStockJournalMarkedPredicate,posInitialStockJournalPredicate,posInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/pos-initial-stock-journal-sources';
 import {manufacturingInitialStockJournalCapabilities,manufacturingInitialStockJournalMarked,manufacturingInitialStockJournalMarkedPredicate,manufacturingInitialStockJournalPredicate,manufacturingInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/manufacturing-initial-stock-journal-sources';
@@ -270,6 +270,6 @@ export async function requireLegacyFinanceInvoiceFlow(database:SqlDatabase,actor
  * Inventory provenance, so a relabelled native Field journal cannot opt out.
  * Retire when the remaining journal owners use native journal ports. */
 export async function requireLegacyFinanceJournal(database:SqlDatabase,actor:Pick<WorkContext,'companyId'>,id:string){
- const row=await database.prepare("SELECT erpx_finance_field_journal_owned(?,?) AS native").bind(id,actor.companyId).first<{native:boolean|number}>();
+ const row=await nativeFinanceReadFirst<{native:boolean|number}>(FINANCE_RD_DOCUMENT_LEGACY_FIELD_JOURNAL,[id,actor.companyId],database);
  if(row?.native===true||row?.native===1)throw new ApiError(503,'NATIVE_FIELD_JOURNAL_FLOW_REQUIRED','Use the native Field journal workflow.');
 }

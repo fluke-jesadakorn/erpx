@@ -8,7 +8,7 @@ import { OPEN_PERIOD_LIST_SQL } from './finance-read-tail-r15-sql';
 import { financePayrollOwner } from '@erpx/collaboration-server/public/native/native-finance-payroll-owner';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_BOOK_ACTIVE_CHARTS,FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE,FINANCE_RD_PAYROLL_PAYABLES} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_BOOK_ACTIVE_CHARTS,FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE,FINANCE_RD_PAYROLL_PAYABLES,FINANCE_RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION} from './native-finance-read';
 export function payrollFinanceFacts(database: SqlDatabase) {
     return { readPayrollPostingOptionsChartsperiodsmappingsgroups(companyId: string) { return nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_BOOK_ACTIVE_CHARTS,[companyId],database); },
         readPayrollPostingOptionsChartsperiodsmappingsgroups2(companyId: string) { return database.prepare(OPEN_PERIOD_LIST_SQL).bind(companyId).all(); },
@@ -61,7 +61,7 @@ export function payrollFinanceFacts(database: SqlDatabase) {
             }>(FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE,[sourceId, companyId], database);
         },
         readCreatePaymentBatchBank(bankAccountId: string, companyId: string, currency: string) { return database.prepare(ACCOUNT_SELECT_PREFIX + "id=? AND company_id=? AND category='asset' AND currency=? AND status='active'").bind(bankAccountId, companyId, currency).first(); },
-        guard185(commandId: string, value: "supplier-payment-reservation", sourceId: string) { return assertion(database, commandId, value, "NOT EXISTS(SELECT 1 FROM finance_supplier_instructions WHERE invoice_id=? AND status IN ('reserved','exported','unknown','confirmed'))", [sourceId]); },
+        guard185(commandId: string, value: "supplier-payment-reservation", sourceId: string) { return nativeFinanceGuard(FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION, commandId, value, [sourceId]); },
         stageCreatePaymentBatchEffect(now: number, sourceId: string, companyId: string) { return financePayrollOwner(database, companyId).invoiceVersion({ now, sourceId, companyId }); },
         readConfirmPaymentBatchPosting(source_id: string, companyId: string) {
             return database.prepare(`SELECT p.journal_id,j.chart_id,r.pay_date ${financeSnapshotSources().payrollPostingSource} JOIN finance_journals j ON j.id=p.journal_id WHERE p.run_id=? AND r.company_id=? AND j.status='posted'`).bind(source_id, companyId).first<{
@@ -77,7 +77,7 @@ export function payrollFinanceFacts(database: SqlDatabase) {
         },
         readConfirmPaymentBatchBankAccount(bank_account_id: string | null, companyId: string, chart_id: string, currency: string) { return database.prepare(ACCOUNT_SELECT_PREFIX + "id=? AND company_id=? AND chart_id=? AND currency=? AND category='asset' AND status='active'").bind(bank_account_id, companyId, chart_id, currency).first(); },
         readConfirmPaymentBatchTransaction(bankTransactionId: string, companyId: string) {
-            return database.prepare("SELECT t.id,t.version,t.amount_minor,t.currency,t.match_status,t.transaction_date,t.external_id,s.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=?").bind(bankTransactionId, companyId).first<{
+            return nativeFinanceReadFirst<{
                 id: string;
                 version: number;
                 amount_minor: number;
@@ -86,7 +86,7 @@ export function payrollFinanceFacts(database: SqlDatabase) {
                 transaction_date: string;
                 external_id: string;
                 bank_account: string;
-            }>();
+            }>(FINANCE_RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,[bankTransactionId, companyId], database);
         },
         readConfirmPaymentBatchPeriods(companyId: string, transaction_date: string, transaction_date2: string) {
             return database.prepare(OPEN_PERIOD_IDS_SQL).bind(companyId, transaction_date, transaction_date2).all<{

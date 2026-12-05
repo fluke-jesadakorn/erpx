@@ -1,13 +1,12 @@
 import { bankMatchGuardSql } from './finance-read-tail-r56-sql';
 import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
-import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
 import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import {withRefundBankEvidenceConfirmation,withRefundBankEvidenceWorkspace,type RefundBankEvidenceReadScope} from '@erpx/finance-server/adapters/refund-bank-evidence';
 import { BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
 import { OPEN_PERIOD_LIST_ASC_SQL } from './finance-read-tail-r34-sql';
 import { nativeFinanceRefunds } from '@erpx/collaboration-server/public/native/native-finance-refunds';
-import {nativeFinanceReadFirst,nativeFinanceReadAll,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_REFUND_WORKSPACE_INSTRUCTIONS} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceReadAll,nativeFinanceGuard,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_REFUND_WORKSPACE_INSTRUCTIONS,FINANCE_GUARD_REFUND_OBLIGATION_PENDING,FINANCE_GUARD_REFUND_OBLIGATION_AVAILABLE,FINANCE_GUARD_REFUND_INSTRUCTION_PREPARED,FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED} from './native-finance-read';
 import {withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import {financeRefundHistoryPredicate} from "@erpx/finance-server/adapters/document-purchases";
 import {financePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -68,20 +67,20 @@ function refundService(provided?:SqlDatabase,presentation?:{historyOnly:boolean;
             const { actor, key, input, id, now } = facts;
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, 'finance.refund.approve', input, id, input.expectedVersion + 1, { id, status: 'approved', version: input.expectedVersion + 1 }, 'collab_refund_approve', [input.beneficiaryName, input.beneficiaryAccount, input.reason, actor.userId, now, now, id], [
-                assertion(write, key, 'obligation', idCompanyStatusVersionGuard("finance_refund_obligations", "pending"), [id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard(FINANCE_GUARD_REFUND_OBLIGATION_PENDING,key,'obligation',[id,actor.companyId,input.expectedVersion]),
             ]);
         }, commitPrepareRefundInstruction: async (facts) => {
             const { actor, key, commandInput, instructionId, id, input, amount, row, now } = facts;
             const write = await db(actor);
             const serviceCash=await cashScope?.capture(id,input.cashAccountId);
             return nativeFinanceCommit(write, actor, key, 'finance.refund.prepare', commandInput, instructionId, 1, { id: instructionId, obligationId: id, status: 'prepared', version: 1 }, 'collab_refund_prepare', [instructionId, id, actor.companyId, amount, input.plannedDate, input.bankAccount, input.cashAccountId, input.fxGainAccountId ?? null, input.fxLossAccountId ?? null, actor.userId, now, now, now, id], [
-                assertion(write, key, 'available', "EXISTS(SELECT 1 FROM finance_refund_obligations o WHERE o.id=? AND o.company_id=? AND o.status='approved' AND o.version=? AND o.outstanding_minor-COALESCE((SELECT SUM(i.amount_minor) FROM finance_refund_instructions i WHERE i.obligation_id=o.id AND i.status IN ('prepared','exported','unknown')),0)>=?)", [id, actor.companyId, input.expectedVersion, amount]),
+                nativeFinanceGuard(FINANCE_GUARD_REFUND_OBLIGATION_AVAILABLE,key,'available',[id,actor.companyId,input.expectedVersion,amount]),
                 refundCashAccountGuard(write, actor, key, { cashAccountId: input.cashAccountId, chartId: row.chart_id, balanceAccountId: row.balance_account_id, billingCorrectionId: row.billing_correction_id ?? null,serviceCash:serviceCash??undefined }),
             ]);
         }, commitExportRefundInstructions: async (facts) => {
             const { actor, key, input, content, sha256, rows, now } = facts;
             const write = await db(actor);
-            const exportSteps = rows.map(({ row }) => assertion(write, key, `instruction-${row.id}`, idCompanyStatusVersionGuard("finance_refund_instructions", "prepared"), [row.id, actor.companyId, row.version]));
+            const exportSteps = rows.map(({ row }) => nativeFinanceGuard(FINANCE_GUARD_REFUND_INSTRUCTION_PREPARED,key,`instruction-${row.id}`,[row.id,actor.companyId,row.version]));
             return nativeFinanceCommit(write, actor, key, 'finance.refund.export', input, key, 1, { id: key, format: 'csv', content, sha256, rows: rows.length, confirmationRequired: true }, 'collab_refund_export', [sha256, rows.length, ...rows.map(({ row }) => row.id)], exportSteps);
         }, commitRecordRefundException: async (facts) => {
             const { actor, key, input, id, row, now, owner } = facts;
@@ -96,7 +95,7 @@ function refundService(provided?:SqlDatabase,presentation?:{historyOnly:boolean;
             return nativeFinanceCommandCommit(write, actor, key, 'finance.refund.confirm', input, id, input.expectedVersion + 1, { id, status: 'confirmed', version: input.expectedVersion + 1, paymentId, journalId: journal.result.id, fxJournalId: fxJournal?.result.id ?? null, baseCarryingMinor: carrying, cashBaseMinor: cashBase, realizedFxMinor: gain - loss, bankTransactionId: input.bankTransactionId }, [
                 ...(attachmentBinding?.guards ?? []),
                 write.prepare('SELECT id FROM finance_refund_obligations WHERE id=? AND company_id=? FOR UPDATE').bind(owner.id, actor.companyId),
-                assertion(write, key, 'instruction', "EXISTS(SELECT 1 FROM finance_refund_instructions WHERE id=? AND company_id=? AND version=? AND status IN ('exported','unknown'))", [id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard(FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED,key,'instruction',[id,actor.companyId,input.expectedVersion]),
                 assertion(write, key, 'obligation', versionStatusGuardSql('finance_refund_obligations', "'approved'", ' AND outstanding_minor>=?'), [owner.id, actor.companyId, owner.version, amount]),
                 ...(foreignSource ? [refundForeignCreditGuard(write, key, owner.id, sourceBase)] : []),
                 assertion(write, key, 'bank', bankMatchGuardSql(" AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND t.amount_minor=? AND t.currency=? AND s.bank_account=?"), [input.bankTransactionId, actor.companyId, input.bankVersion, outgoing ? -amount : amount, owner.currency, row.bank_account]),

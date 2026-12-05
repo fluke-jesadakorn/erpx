@@ -1,8 +1,7 @@
 import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { primaryChartIdByRuleSql } from './finance-read-tail-r61-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead,requireFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import { COLLECTIONS_TOOL_GUARD_SQL } from './finance-read-tail-r18-sql';
-import {nativeFinanceReadFirst,FINANCE_RD_COLLECTION_INVOICE_ROW,FINANCE_RD_COLLECTION_EXISTING_STAGE,FINANCE_RD_COLLECTION_CASE_BY_ID,FINANCE_RD_COLLECTION_CASE_CHILD,FINANCE_RD_COLLECTION_CASE_DELIVERY,FINANCE_RD_FIN5_CHART_CURRENCY} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_COLLECTION_INVOICE_ROW,FINANCE_RD_COLLECTION_EXISTING_STAGE,FINANCE_RD_COLLECTION_CASE_BY_ID,FINANCE_RD_COLLECTION_CASE_CHILD,FINANCE_RD_COLLECTION_CASE_DELIVERY,FINANCE_RD_COLLECTION_BANK_OPENING,FINANCE_RD_FIN5_CHART_CURRENCY,FINANCE_GUARD_COLLECTIONS_TOOL,FINANCE_GUARD_COLLECTION_INVOICE_PREPARE,FINANCE_GUARD_COLLECTION_INVOICE_REVISE,FINANCE_GUARD_COLLECTION_INVOICE_DECIDE} from './native-finance-read';
 import { nativeFinanceCollections } from '@erpx/collaboration-server/public/native/native-finance-collections';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import type { z } from "zod";
@@ -27,26 +26,8 @@ export type {CollectionQuery} from '@erpx/finance-server/domain/collections';
 function nativeCollections(provided?:SqlDatabase){let write:SqlDatabase;return createFinanceCollections({error:(...args)=>new ApiError(...args),permission:requirePermission,samePerson,ready:async actor=>{write=provided??(await holdingResources(actor.holdingId)).write},now:Date.now,id:()=>crypto.randomUUID(),hash:sha256,tool:actor=>requireFinanceTool(write,actor.companyId,'collections'),replay:async(actor,key,op,input)=>{const r=await financeCommandReceipts(write).record(key);return r?replayCommand(write,actor,key,op,r.record_id,input):null},reviewReplay:(actor,key,op,id,input)=>replayCommand(write,actor,key,op,id,input),invoice:async(actor,id)=>nativeFinanceReadFirst<CollectionInvoice>(FINANCE_RD_COLLECTION_INVOICE_ROW,[id,actor.companyId],write),
 existingStage:async(actor,row,ageStage)=>nativeFinanceReadFirst(FINANCE_RD_COLLECTION_EXISTING_STAGE,[actor.companyId,row.id,row.version,ageStage],write),
 prepareCommit:async(facts)=>{const {actor,key,op,input,id,row,ageStage,message,hash}=facts;return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id, status: "draft", version: 1, message, stage: ageStage }, 'collab_finance_collection_prepare', [id, actor.companyId, row.id, row.version, input.asOf, ageStage, row.outstanding_minor, row.currency, message, hash, actor.userId, Date.now(), id], [
-      assertion(
-        write,
-        key,
-        "tool",
-        COLLECTIONS_TOOL_GUARD_SQL,
-        [actor.companyId],
-      ),
-      assertion(
-        write,
-        key,
-        "invoice",
-        "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status IN ('posted','partially_paid') AND p.version=?)",
-        [
-          row.id,
-          actor.companyId,
-          row.version,
-          row.outstanding_minor,
-          row.party_version,
-        ],
-      ),
+      nativeFinanceGuard(FINANCE_GUARD_COLLECTIONS_TOOL,key,"tool",[actor.companyId]),
+      nativeFinanceGuard(FINANCE_GUARD_COLLECTION_INVOICE_PREPARE,key,"invoice",[row.id,actor.companyId,row.version,row.outstanding_minor,row.party_version]),
     ]);},
 parent:async(actor,parentId)=>nativeFinanceReadFirst<{
       id: string;
@@ -70,9 +51,9 @@ reviseCommit:async(facts)=>{const {actor,key,op,parentId,input,id,parent,invoice
       message,
       stage: parent.stage,
     }, 'collab_finance_collection_revise', [parentId, id, actor.companyId, invoice.id, invoice.version, input.asOf, parent.stage, invoice.outstanding_minor, invoice.currency, message, sourceHash, actor.userId, now, parent.root_id, parent.revision_number + 1, parentId, parent.version + 1, input.reason], [
-      assertion(write, key, "tool", COLLECTIONS_TOOL_GUARD_SQL, [actor.companyId]),
+      nativeFinanceGuard(FINANCE_GUARD_COLLECTIONS_TOOL,key,"tool",[actor.companyId]),
       assertion(write, key, "parent", versionStatusGuardSql('finance_collection_cases', '?', ') AND NOT EXISTS(SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?)'), [parentId, actor.companyId, input.expectedVersion, parent.status, parentId, parent.root_id]),
-      assertion(write, key, "invoice", "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status=? AND p.version=?)", [invoice.id, actor.companyId, invoice.version, invoice.outstanding_minor, invoice.status, invoice.party_version]),
+      nativeFinanceGuard(FINANCE_GUARD_COLLECTION_INVOICE_REVISE,key,"invoice",[invoice.id,actor.companyId,invoice.version,invoice.outstanding_minor,invoice.status,invoice.party_version]),
     ]);},
 case:async(actor,id)=>nativeFinanceReadFirst<{
       status: string;
@@ -86,7 +67,7 @@ case:async(actor,id)=>nativeFinanceReadFirst<{
     }>(FINANCE_RD_COLLECTION_CASE_BY_ID,[id, actor.companyId],write),
 decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,row,invoice,status,now,payloadHash}=facts;
   const effects = [];
-  if (action !== "cancel") effects.push(assertion(write, key, "invoice", "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status=? AND p.version=?)", [invoice!.id, actor.companyId, invoice!.version, invoice!.outstanding_minor, invoice!.status, invoice!.party_version]));
+  if (action !== "cancel") effects.push(nativeFinanceGuard(FINANCE_GUARD_COLLECTION_INVOICE_DECIDE,key,"invoice",[invoice!.id,actor.companyId,invoice!.version,invoice!.outstanding_minor,invoice!.status,invoice!.party_version]));
   effects.push(assertion(write, key, "case-version", versionStatusGuardSql('finance_collection_cases', '?', ''), [id, actor.companyId, input.expectedVersion, row.status]));
   const deliver = action === "test-deliver";
   return nativeFinanceCommit(write, actor, key, op, input, id, row.version + 1, { id, status, version: row.version + 1, adapter: deliver ? "test" : null }, deliver ? 'collab_finance_collection_deliver' : 'collab_finance_collection_decide', deliver ? [id, actor.companyId, actor.userId, payloadHash, now, status, status, actor.userId, status, input.reason, status, now, id] : [status, status, actor.userId, status, input.reason, status, now, id], effects);},
@@ -136,12 +117,7 @@ exposures:async(actor,asOf,chartId)=>(await write
         historical_outstanding_minor: number;
         historical_base_outstanding_minor: number;
       }>()).results,
-opening:async(actor,chartId,asOf)=>write
-      .prepare(
-        "SELECT COALESCE(SUM(l.base_debit_minor-l.base_credit_minor),0) value FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id JOIN finance_accounts a ON a.id=l.account_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<=? AND a.control_kind='bank'",
-      )
-      .bind(actor.companyId, chartId, asOf)
-      .first("value")});}
+opening:async(actor,chartId,asOf)=>nativeFinanceReadScalarFirst<string|number>(FINANCE_RD_COLLECTION_BANK_OPENING,[actor.companyId,chartId,asOf],write,'value')});}
 export const prepareCollectionCase=(actor:WorkContext,input:z.infer<typeof collectionCaseSchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.collection.prepare",purpose:"settle-existing",capability:"finance.receivables"},tx=>nativeCollections(tx).prepareCollectionCase(actor,input,key));
 export const reviseCollectionCase=(actor:WorkContext,parentId:string,input:z.infer<typeof reviseCollectionCaseSchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.collection.revise",purpose:"settle-existing",capability:"finance.receivables"},tx=>nativeCollections(tx).reviseCollectionCase(actor,parentId,input,key));
 export const decideCollectionCase=(actor:WorkContext,id:string,input:z.infer<typeof financeReviewSchema>,action:'approve'|'cancel'|'test-deliver',key:string)=>withFinancePurchasedCommand(actor,{key,operation:`finance.collection.${action}`,purpose:"settle-existing",capability:"finance.receivables"},tx=>nativeCollections(tx).decideCollectionCase(actor,id,input,action,key));
