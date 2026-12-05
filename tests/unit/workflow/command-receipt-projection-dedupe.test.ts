@@ -1,7 +1,10 @@
+import { readFile } from 'node:fs/promises';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { commandReceiptByCommandSql } from '../../../modules/workflow/server/src/adapters/receipt-sql';
+import { commandReceiptByCommandSql, receiptRecordIdSql, exportReceiptResultSql } from '../../../modules/workflow/server/src/adapters/receipt-sql';
 import { departmentOverrideReceiptOperation } from '../../../modules/workflow/server/src/adapters/department-override-facts';
+import { financeCommandReceipts } from '../../../modules/workflow/server/src/adapters/finance-command-receipts';
+import { payrollWorkflowFacts } from '../../../modules/workflow/server/src/adapters/payroll-owner-facts';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
 const pointReadSql = (column: string) => `SELECT ${column} FROM command_receipts WHERE command_id=?`;
@@ -28,18 +31,34 @@ describe('workflow command-receipt projection generator family (r31)', () => {
     expect(await departmentOverrideReceiptOperation(db, 'key-1')).toBeNull();
     expect(calls).toEqual([{ sql: 'SELECT operation FROM command_receipts WHERE command_id=?', binds: ['key-1'] }]);
   });
-  it('keeps one generator definition and no inline point-read literals', async () => {
+  it('keeps one generator definition and moves the operation point read onto the native contract', async () => {
     const { readFile } = await import('node:fs/promises');
-    const [shared, facts, projections] = await Promise.all([
+    const [shared, facts, projections, contract] = await Promise.all([
       readFile(new URL('../../../modules/workflow/server/src/adapters/receipt-sql.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/workflow/server/src/adapters/department-override-facts.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/workflow/server/src/adapters/closed-projection-sources.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/workflow/server/src/adapters/native-workflow-read-sources.json', import.meta.url), 'utf8'),
     ]);
     expect(projections.match(/`\$\{selectHeadSql\}\$\{columns\.join\(separator\)\} FROM command_receipts\$\{tail\}`/g) ?? []).toHaveLength(1);
     expect(shared).toContain("commandReceiptsProjectionSql([column], ',', ' WHERE command_id=?')");
     expect(shared).not.toContain('`SELECT ${column} FROM command_receipts');
     expect(shared).toContain("commandReceiptByCommandSql('record_id')");
     expect(facts).not.toContain('SELECT operation FROM command_receipts');
-    expect(facts).toContain("commandReceiptByCommandSql('operation')");
+    expect(facts).not.toContain('commandReceiptByCommandSql(');
+    expect(facts).toContain("import contract from './native-workflow-read-sources.json'");
+    expect(facts).toContain('contract.commandReceiptOperation');
+    expect((JSON.parse(contract) as Record<string, string>).commandReceiptOperation).toBe(pointReadSql('operation'));
+  });
+  it('finance and payroll receipt point reads prepare the native contract with unchanged binds', async () => {
+    const contract = JSON.parse(await readFile(new URL('../../../modules/workflow/server/src/adapters/native-workflow-read-sources.json', import.meta.url), 'utf8')) as Record<string, string>;
+    const finance = capture();
+    const payroll = capture();
+    await financeCommandReceipts(finance.db).record('cmd-1');
+    await payrollWorkflowFacts(payroll.db).readCommandCurrent('cmd-2');
+    expect(finance.calls).toEqual([{ sql: contract.commandReceiptRecordId, binds: ['cmd-1'] }]);
+    expect(payroll.calls).toEqual([{ sql: contract.commandReceiptRecordId, binds: ['cmd-2'] }]);
+    expect(contract.commandReceiptRecordId).toBe(receiptRecordIdSql);
+    expect(contract.commandReceiptResultByOperation).toBe(exportReceiptResultSql);
+    expect(receiptRecordIdSql).toBe(pointReadSql('record_id'));
   });
 });

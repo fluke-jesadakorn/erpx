@@ -38,7 +38,7 @@ import { nativeStatement } from '@erpx/platform-runtime-server/public/native-pla
 import { nativeOwnerWriteStatement } from '@erpx/platform-runtime-server/public/native/owner-write';
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { FlowKind } from "@erpx/platform-shared-ui/lib/flow";
-import {assertion,assertionPlan} from "@erpx/workflow-server/public/command-assertions";
+import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";
 import { companyAuthority, authorityGuard, notification, type StaffActor } from "@erpx/operations-server/public/staff-policy";
 import { expenseRoleUsers, expenseRoute, expensePoolCandidates, expenseAuthoritySnapshot, spendingStepCandidates, spendingUsers } from "@erpx/people-payroll-server/public/expense-routing";
 import type {ApprovalInstance,ApprovalStep} from '@erpx/workflow-server/domain/approvals';
@@ -135,7 +135,7 @@ export function nativeFlowPlanningPorts(database: SqlDatabase): FlowPlanningPort
         async stageAssignFlowPrimaryEffect(userId: string, companyId: string, order_id: string) {
             return workflowWave3Statement(database, {kind:'system'}, 'wf_flow_stageassignflowprimaryeffect', [userId, companyId, order_id], String(companyId).slice(0,180), Date.now()); },
         readAssignFlowPrimaryAdministrator(companyId: string, userId: string) { return people_payroll_flow_routing(database).readAssignFlowPrimaryAdministrator(companyId, userId); },
-        guard34(key: string, value: "flow-document-version", companyId: string, id: string, recordVersion: number, kind: FlowKind) { return assertion(database, key, value, flowVersionGuardSql(kind), [companyId, id, recordVersion]); },
+        guard34(key: string, value: "flow-document-version", companyId: string, id: string, recordVersion: number, kind: FlowKind) { return assertionPlan(database, key, value, { sql: flowVersionGuardSql(kind), values: [companyId, id, recordVersion] }); },
         async stageAssignFlowPrimaryEffect2(value: string, companyId: string, kind: "expense" | "leave" | "staff_task" | "request" | "stock_count" | "transfer" | "order" | "invoice" | "journal" | "payroll" | "record", id: string) {
             return workflowWave3Statement(database, {kind:'system'}, 'wf_flow_stageassignflowprimaryeffect2', [value, companyId, kind, id], String(companyId).slice(0,180), Date.now()); },
         async stageAssignFlowPrimaryEffect3(companyId: string, kind: "expense" | "leave" | "staff_task" | "request" | "stock_count" | "transfer" | "order" | "invoice" | "journal" | "payroll" | "record", key: string, branch_id: string | null, department_id: string | null, userId: string, userId2: string, reason: string, now: number) {

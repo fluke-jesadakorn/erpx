@@ -18,7 +18,9 @@ import { fragments } from '../../../modules/workflow/server/src/adapters/read-fr
 import * as project from '../../../modules/workflow/server/src/adapters/approval-projection-sources';
 import { jsonEachSql, jsonEachApproverPoolSql, approverUnionProjectionSql } from '../../../modules/workflow/server/src/adapters/json-each-sources';
 import { participantSql } from '../../../modules/workflow/server/src/adapters/approval-participant-projection';
-import { workApprovalSettlementSources } from '../../../modules/workflow/server/src/adapters/work-package-obligation-sources';
+import { workApprovalSettlementSources, lockWorkApprovalSettlementSources, workTaskApprovalSourceLocks } from '../../../modules/workflow/server/src/adapters/work-package-obligation-sources';
+import { expenseNativeEffects } from '../../../modules/workflow/server/src/adapters/expense-native-effects';
+import { clearAssertionSql } from '../../../modules/workflow/server/src/adapters/native-command-assertion-sql';
 import { projectWorkerCommandEvidence } from '../../../modules/workflow/server/src/adapters/project-worker-startup-evidence';
 import { hospitalityOwnerProjectionSources } from '../../../modules/workflow/server/src/adapters/hospitality-owner-projection-sources';
 import { financeSourceRevisionSql } from '../../../modules/workflow/server/src/adapters/finance-ai-revision-sources';
@@ -209,5 +211,63 @@ describe('r55 owner-tail read-fragment contract consumers', () => {
       expect(recipient, kind).toBeDefined();
       check(recipient!, oracle);
     }
+  });
+});
+
+describe('native read-source contract consumers (retire.workflow.next-read-family-1)', () => {
+  const readJson = async (name: string) =>
+    JSON.parse(await readFile(resolve(srcRoot, `adapters/${name}`), 'utf8')) as Record<string, string>;
+  const capture = () => {
+    const calls: { sql: string; binds: unknown[] }[] = [];
+    const stmt = (sql: string) => ({
+      bind(...values: unknown[]) { calls.push({ sql, binds: values }); return this; },
+      first() { return undefined; },
+      all() { return { results: [] as unknown[] }; },
+      run() { return { changes: 0 }; },
+    });
+    return { db: { prepare: (sql: string) => stmt(sql) } as unknown as SqlDatabase, calls };
+  };
+
+  it('pins contract bytes to the retired generators and the override-independent condition literal', async () => {
+    const [contract, conditions] = await Promise.all([
+      readJson('native-workflow-read-sources.json'),
+      readJson('native-workflow-assertion-conditions.json'),
+    ]);
+    expect(contract.approvalStepsByInstance).toBe(project.approvalStepsByInstanceSql);
+    expect(contract.approvalStepByOrdinal).toBe(project.approvalStepByOrdinalSql('*'));
+    expect(contract.approvalStepApproverByOrdinal).toBe(project.approvalStepByOrdinalSql('approver_user_id'));
+    expect(conditions.overrideIndependent).toBe("NOT iam_same_person(?, ?, ?) AND (?::text IS NULL OR NOT iam_same_person(?, ?, ?)) AND NOT EXISTS(SELECT 1 FROM approval_steps s WHERE s.instance_id=? AND s.ordinal<? AND s.state='approved' AND iam_same_person(s.approver_user_id,?,?))");
+  });
+
+  it('executes the settlement and task-source locks through the native transport', () => {
+    const settlement = capture();
+    lockWorkApprovalSettlementSources(settlement.db);
+    expect(settlement.calls).toEqual([{ sql: 'LOCK TABLE approval_instances,approval_steps,approval_decisions,outbox_events IN SHARE MODE', binds: [] }]);
+    const task = capture();
+    const taskLocks = workTaskApprovalSourceLocks(task.db);
+    expect(task.calls).toEqual([{ sql: 'LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE', binds: [] }]);
+    expect(typeof taskLocks.first).toBe('function');
+    expect(typeof taskLocks.all).toBe('function');
+    expect(typeof taskLocks.run).toBe('function');
+  });
+
+  it('clears expense assertions through the native statement transport', () => {
+    const { db, calls } = capture();
+    expenseNativeEffects(db).clearAssertions({ commandId: 'cmd-3' });
+    expect(calls).toEqual([{ sql: clearAssertionSql(), binds: ['cmd-3'] }]);
+  });
+
+  it('leaves no lock literals or inline condition templates in the retired adapters', async () => {
+    const [settlement, expense, planning] = await Promise.all([
+      src('adapters/work-package-obligation-sources.ts'),
+      src('adapters/expense-native-effects.ts'),
+      src('adapters/approval-planning.ts'),
+    ]);
+    expect(settlement).not.toContain('LOCK TABLE');
+    expect(settlement).toContain('contract.workSettlementReadLock');
+    expect(settlement).toContain('contract.workTaskSourceLock');
+    expect(expense).toContain('nativeStatement');
+    expect(planning).toContain('assertionConditions.overrideIndependent');
+    expect(planning).not.toContain('iam_same_person(s.approver_user_id,?,?)');
   });
 });

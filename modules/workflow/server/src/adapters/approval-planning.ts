@@ -27,6 +27,7 @@ import {nativeWorkflowReadAll,nativeWorkflowReadFirst} from './native-workflow-r
 import {approverUnionProjectionSql} from './json-each-sources';
 import {tableExistsGuardSql} from './closed-projection-sources';
 import {fragments} from './read-fragments';
+import assertionConditions from './native-workflow-assertion-conditions.json' with { type: 'json' };
 /** Native-owned heads shared by the approval guards; callers keep their exact state tails and bind order. */
 const approvalInstanceStateExistsPrefix = fragments.approvalInstanceStatePrefix;
 const pendingInstanceExistsSql = `${approvalInstanceStateExistsPrefix}pending' AND current_step=?)`;
@@ -78,7 +79,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
         },
         guard17(key: string, value: "legacy-record", record_id: string, company_id: string, pendingState: "pending_approval" | "in_review", version: number, kind: ApprovalKind) {
             const { table, column } = nativeApprovalRecord(kind);
-            return assertion(database, key, value, approvalRecordVersionExists(table, column), [record_id, company_id, pendingState, version]);
+            return assertionPlan(database, key, value, { sql: approvalRecordVersionExists(table, column), values: [record_id, company_id, pendingState, version] });
         },
         guard18(key: string, value: string, check: NonNullable<ApprovalRoute["checks"]>[number]) { return assertion(database, key, value, check.query, check.args); },
         async stageInitializeLegacyApprovalEffect(value: string, id: string, ordinal: number, userId: string, authority: "named" | "department" | "hr_admin" | "holding_owner" | "people_manager") {
@@ -114,7 +115,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
         guard33(key: string, value: "appointed-approval-current", value2: (string | null)[], policyStep: boolean) { return organization_approvals(database).guard33(key, value, value2, policyStep); },
         guard34(key: string, value: "active-decision-role", assignmentId: string, value2: string) { return identity_access_approvals(database).guard34(key, value, assignmentId, value2); },
         guard35(key: string, value: "override-reporting-chain", companyId: string, approver_user_id: string, companyId2: string, companyId3: string, userId: string) { return people_payroll_approvals(database).guard35(key, value, companyId, approver_user_id, companyId2, companyId3, userId); },
-        guard36(key: string, value: "override-independent", userId: string, requester_user_id: string, company_id: string, assignee_user_id: string | null, userId2: string, assignee_user_id2: string | null, company_id2: string, id: string, ordinal: number, userId3: string, company_id3: string) { return assertion(database, key, value, `NOT iam_same_person(?, ?, ?) AND (?::text IS NULL OR NOT iam_same_person(?, ?, ?)) AND ${noApprovalStepExistsPrefix} s WHERE s.instance_id=? AND s.ordinal<? AND s.state='approved' AND iam_same_person(s.approver_user_id,?,?))`, [userId, requester_user_id, company_id, assignee_user_id, userId2, assignee_user_id2, company_id2, id, ordinal, userId3, company_id3]); },
+        guard36(key: string, value: "override-independent", userId: string, requester_user_id: string, company_id: string, assignee_user_id: string | null, userId2: string, assignee_user_id2: string | null, company_id2: string, id: string, ordinal: number, userId3: string, company_id3: string) { return assertionPlan(database, key, value, { sql: assertionConditions.overrideIndependent, values: [userId, requester_user_id, company_id, assignee_user_id, userId2, assignee_user_id2, company_id2, id, ordinal, userId3, company_id3] }); },
         guard37(key: string, value: "override-expense-preparer", id: string, company_id: string, userId: string, userId2: string) { return people_payroll_approvals(database).guard37(key, value, id, company_id, userId, userId2); },
         guard38(key: string, value: "expense-separation", id: string, userId: string, userId2: string, id2: string, ordinal: number, userId3: string) { return people_payroll_approvals(database).guard38(key, value, id, userId, userId2, id2, ordinal, userId3); },
         guard39(key: string, value: "expense-role", company_id: string, assignmentId: string, required_role: string, now: number, now2: number, branch_id: string | null, department_id: string | null) { return identity_access_approvals(database).guard39(key, value, company_id, assignmentId, required_role, now, now2, branch_id, department_id); },
@@ -143,7 +144,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
         },
         guard49(key: string, value: "route-version", id: string, instanceVersion: number, current_step: number, record_id: string, companyId: string, expectedVersion: number, state: "approved" | "pending_approval" | "in_review" | "pending_authorization" | "pending_hr" | "pending_verification" | "start_approval" | "completion_approval", kind: ApprovalKind) {
             const { table, column } = nativeApprovalRecord(kind);
-            return assertion(database, key, value, `${pendingInstanceExistsSql} AND ${approvalRecordVersionExists(table, column, true)}`, [
+            return assertionPlan(database, key, value, { sql: `${pendingInstanceExistsSql} AND ${approvalRecordVersionExists(table, column, true)}`, values: [
                 id,
                 instanceVersion,
                 current_step,
@@ -151,7 +152,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
                 companyId,
                 expectedVersion,
                 state,
-            ]);
+            ] });
         },
         async stageRerouteApprovalEffect2(approverUserId: string, value: string | null, authority: "named" | "department" | "hr_admin" | "holding_owner" | "people_manager", value2: string | null, id: string) {
             return workflowWave3Statement(database, {kind:'system'}, 'wf_rerouteapproval2', [approverUserId, value, authority, value2, id], String(approverUserId).slice(0,180), Date.now());

@@ -1,4 +1,6 @@
 pub mod agent_bootstrap_assertions;
+pub(crate) mod native_workflow_assertion_conditions;
+pub(crate) mod native_workflow_read_sources;
 pub mod native_command;
 pub mod command_guards;
 pub mod job_projector;

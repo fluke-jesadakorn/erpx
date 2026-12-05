@@ -878,7 +878,8 @@ describe('workflow export receipt result_json dedupe (r32)', () => {
         'utf8',
       ),
     ]);
-    expect(financeSource).toContain('exportReceiptResultSql');
+    expect(financeSource).toContain('contract.commandReceiptResultByOperation');
+    expect(financeSource).not.toContain('exportReceiptResultSql');
     expect(financeSource).not.toContain("AND operation='finance.refund.export'");
     expect(sharedSource).toContain("commandReceiptsProjectionSql(['result_json'], ',', ' WHERE command_id=? AND operation=?')");
     expect(sharedSource.match(/SELECT/g) ?? []).toHaveLength(0);

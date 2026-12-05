@@ -1,11 +1,12 @@
 import {workflowFinalOwnerProjections as peoplepayrollFinalOwnerProjections} from "@erpx/people-payroll-server/public/workflow-final-owner-projections";
 import {nativeWorkflowWrite} from './native-workflow-write';
-import {receiptRecordIdSql} from './receipt-sql';
+import {nativeStatement} from '@erpx/platform-runtime-server/public/native-plan';
+import contract from './native-workflow-read-sources.json' with { type: 'json' };
 const peoplepayrollFinalSources=peoplepayrollFinalOwnerProjections();
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 export function payrollWorkflowFacts(database: SqlDatabase) {
     return { readCommandCurrent(id: string) {
-            return database.prepare(receiptRecordIdSql).bind(id).first<{
+            return nativeStatement(database,{sql:contract.commandReceiptRecordId,values:[id]}).first<{
                 record_id: string;
             }>();
         },
