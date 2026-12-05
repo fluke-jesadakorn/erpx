@@ -68,8 +68,10 @@ describe('Organization read-tail r29 relation/predicate-parameterized families',
     expect(staffDefaults).not.toContain('(SELECT max(x.version) FROM level_leave_defaults x');
     expect(staffDefaults).not.toContain('(SELECT max(x.version) FROM position_pay_defaults x');
     expect(lifecycle).not.toContain('(SELECT max(x.version) FROM level_leave_defaults x');
-    expect(staffDefaults.split('maxVersionSubquery(').length - 1).toBe(1);
-    expect(lifecycle.split('maxVersionSubquery(').length - 1).toBe(1);
+    expect(staffDefaults.split('maxVersionSubquery(').length - 1).toBe(0);
+    expect(lifecycle.split('maxVersionSubquery(').length - 1).toBe(0);
+    expect(staffDefaults).toContain('organizationLeaveDefaultCatalog(db,actor.companyId)');
+    expect(lifecycle).toContain('organizationLevelPolicy(database, companyId, level_id)');
     for (const count of ['count(*) FROM organization_nodes', 'count(*) FROM organization_positions']) {
       expect(organization).not.toContain(`(SELECT ${count} WHERE company_id=?`);
     }

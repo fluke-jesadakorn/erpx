@@ -19,9 +19,6 @@ const ORACLE = (tail: string) =>
 // Exact delegated call expressions and preserved tail expressions at each
 // replaced call site (from the pre-r48 source).
 const SITES: [string, string, string][] = [
-  ['appointment-power',
-    'authoritySeatHolderGuard(people_payrollPlatformSources.hr_people,people_payrollPlatformSources.hr_engagements,`scope_id=? AND s.kind=? AND iam_same_person(p.user_id,?,s.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND p.status=\'active\' AND p.merged_into_id IS NULL`)',
-    "scope_id=? AND s.kind=? AND iam_same_person(p.user_id,?,s.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND p.status='active' AND p.merged_into_id IS NULL"],
   ['flow-publisher',
     'authoritySeatHolderGuard(people_payrollPlatformSources.hr_people,people_payrollPlatformSources.hr_engagements,`kind=? AND s.scope_id=? AND iam_same_person(p.user_id,?,s.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint`)',
     "kind=? AND s.scope_id=? AND iam_same_person(p.user_id,?,s.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint"],
@@ -71,8 +68,11 @@ describe('Organization read-tail r48 parameterized head', () => {
       expect(authority.split(call).length - 1).toBe(1);
       expect(authority).toContain(tail);
     }
-    // Bind arrays and the separate version guard stay byte-identical.
-    expect(authority).toContain('[actor.companyId,actor.companyId,power,actor.userId]');
+    // The appointment power guard is the published People Payroll holder guard
+    // on the caller's unit; the flow publisher keeps the local renderer. Binds
+    // and the separate version guard stay byte-identical.
+    expect(authority).toContain('organizationAuthorityHolderGuard(key,actor.companyId,actor.companyId,power,actor.userId)');
+    expect(authority).toContain('.withContext({db,companyId:actor.companyId,now:Date.now()})');
     expect(authority).toContain('[actor.companyId,authority,authority==="head"?input.departmentId:actor.companyId,actor.userId]');
     // The appointment and flow version guards are native caller-unit assertions.
     expect(authority).toContain("'dept_auth_guard_appointment_version'");
@@ -102,7 +102,7 @@ describe('Organization read-tail r48 parameterized head', () => {
     };
     walk(srcRoot);
     // r48 collapses two authority-seat holder guards into one shared source (-1).
-    expect(space).toBe(129);
+    expect(space).toBe(119);
     expect(space).toBeLessThan(238);
   });
 });

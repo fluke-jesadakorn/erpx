@@ -80615,7 +80615,7 @@
    },
    "ci": {
     "critical": true,
-    "reason": "Manage next head family must stay byte-identical."
+    "reason": "Manage AI-usage fixed read must stay on the closed native kind with byte parity."
    },
    "apps": [
     "admin"
@@ -80626,6 +80626,35 @@
    "id": "manage_erpx.read-tail-r17-dedupe.unit",
    "files": [
     "tests/unit/manage_erpx/read-tail-r17-dedupe.test.ts"
+   ],
+   "framework": "vitest"
+  },
+  {
+   "lane": "unit",
+   "owner": "manage_erpx",
+   "modules": [
+    "manage_erpx"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Fixed Manage SELECT, guard and lock sites must stay on closed native kinds with byte parity."
+   },
+   "apps": [
+    "admin"
+   ],
+   "packages": [
+    "@erpx/manage-erpx-server",
+    "@erpx/platform-runtime-server",
+    "@erpx/workflow-server"
+   ],
+   "id": "manage_erpx.read-tail-r7-retirement.unit",
+   "files": [
+    "tests/unit/manage_erpx/read-tail-r7-retirement.test.ts"
    ],
    "framework": "vitest"
   },
@@ -91765,6 +91794,37 @@
    "id": "organization.read-tail-r63-dedupe.unit",
    "files": [
     "tests/unit/organization/read-tail-r63-dedupe.test.ts"
+   ],
+   "framework": "vitest"
+  },
+  {
+   "lane": "unit",
+   "owner": "organization",
+   "modules": [
+    "organization"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Organization cross-owner consumers must delegate to the published People Payroll producer reads and guards with unchanged binds."
+   },
+   "apps": [
+    "admin"
+   ],
+   "packages": [
+    "@erpx/organization-server",
+    "@erpx/people-payroll-server",
+    "@erpx/platform-contracts",
+    "@erpx/platform-runtime-server",
+    "@erpx/workflow-server"
+   ],
+   "id": "organization.read-tail-r70-native-consumers.unit",
+   "files": [
+    "tests/unit/organization/read-tail-r70-native-consumers.test.ts"
    ],
    "framework": "vitest"
   },
@@ -143118,6 +143178,64 @@
     "@erpx/platform-runtime-server",
     "@erpx/platform-shared-server"
    ]
+  },
+  {
+   "id": "shared.runtime.jobs-projection-postgres.integration",
+   "lane": "integration",
+   "owner": "shared.runtime",
+   "modules": [
+    "sales"
+   ],
+   "files": [
+    "tests/integration/shared.runtime/rust-jobs-projection-postgres.test.rs"
+   ],
+   "fixture": "postgres",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native generic projection must write the retained customer-notification receipt/checkpoint and must never claim an AI family that still needs a TypeScript side-effect drain."
+   },
+   "framework": "cargo",
+   "cargo": {
+    "package": "erpx-platform-composition",
+    "targets": [
+     "jobs_projection_postgres"
+    ],
+    "features": [
+     "private-development-api"
+    ]
+   },
+   "verificationInputs": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "platform/composition/Cargo.toml"
+   ],
+   "apps": [
+    "apps"
+   ],
+   "packages": [
+    "@erpx/platform-runtime-server",
+    "@erpx/platform-shared-server",
+    "@erpx/workflow-server"
+   ],
+   "postgres": {
+    "mode": "raw",
+    "slots": [
+     "CONTROL_DB",
+     "CONTROL_READ_DB",
+     "H001_DB",
+     "H001_READ_DB",
+     "H002_DB",
+     "H002_READ_DB",
+     "H003_DB",
+     "H003_READ_DB"
+    ],
+    "migratedSlots": []
+   }
   },
   {
    "id": "shared.runtime.pipelined-transactions.integration",

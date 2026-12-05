@@ -13,21 +13,13 @@ import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createStaffDefaultApplication} from "@erpx/organization-server/application/staff-defaults";
 import {organizationMonthlyPayGroups} from "@erpx/people-payroll-server/public/organization-roster-facts";
 import { nativeOrgAll, nativeOrgStatement, nativeOrgOne } from './native-organization-owner-write';
-import {maxVersionSubquery} from './organization-column-alias-families-r29';
 import {leavePolicyVersionLookup} from './organization-column-alias-families-r37';
+import { organizationLeaveDefaultCatalog } from '@erpx/people-payroll-server/public/organization-authority-people';
 import type {PositionPayDefault,LevelLeaveDefault,DefaultRecommendation,PayDefaultFact,LeaveDefaultFact,ExistingLeaveFact} from "@erpx/organization-server/domain/staff-defaults";
 export {positionPayInput,levelLeaveInput} from "@erpx/organization-server/domain/staff-defaults";
 export const canSeeDefaultPay=(actor:WorkContext)=>hasPermission(actor,'people.compensation.read');
 async function catalog(db:SqlDatabase,actor:WorkContext){
-  const leave = (await db.prepare(`SELECT d.level_id,d.version,d.policy_version_id,p.name,p.effective_from,
-      max(CASE WHEN t.code='annual' THEN r.grant_units END) annual_days,
-      max(CASE WHEN t.code='sick' THEN r.grant_units END) sick_days
-    FROM level_leave_defaults d JOIN (${people_payrollPlatformSources.leave_policy_versions}) p ON p.id=d.policy_version_id
-    JOIN (${people_payrollPlatformSources.leave_policy_rules}) r ON r.policy_version_id=p.id JOIN (${people_payrollPlatformSources.leave_types}) t ON t.id=r.leave_type_id
-    WHERE d.company_id=? AND d.version=${maxVersionSubquery('level_leave_defaults','level_id')}
-    GROUP BY d.level_id,d.version,d.policy_version_id,p.name,p.effective_from`).bind(actor.companyId).all<{
-      level_id:string;version:number;policy_version_id:string;name:string;effective_from:string;annual_days:number;sick_days:number
-    }>()).results;
+  const leave = (await organizationLeaveDefaultCatalog(db,actor.companyId)).results;
   const pay = canSeeDefaultPay(actor) ? await (async()=>{
     const rows=await nativeOrgAll<{position_id:string;version:number;pay_group_id:string;currency:string;monthly_amount_minor:number}>(db,actor.companyId,'staff_default_catalog_pay',[actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]);
     const names=new Map((rows.length?await organizationMonthlyPayGroups(db,actor):[]).map(group=>[group.id,group.name]));

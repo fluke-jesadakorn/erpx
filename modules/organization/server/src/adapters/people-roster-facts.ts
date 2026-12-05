@@ -7,6 +7,7 @@ import "server-only";
 import { type RosterDepartment } from "@erpx/people-payroll-ui/lib/people-roster";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { RosterGap } from '@erpx/people-payroll-server/public/roster-worker-contract';
+import { organizationRosterEscalationDepartments } from '@erpx/people-payroll-server/public/organization-authority-people';
 export function rosterOrganizationFacts(database: SqlDatabase) {
     return { async readDepartments(fact0: string | null, fact1: string, fact2: string, fact3: string, fact4: string | null, fact5: string | null, fact6: string | null, fact7: boolean, fact8: string | null) {
             return nativeOrgAll<RosterDepartment>(database, fact1, 'roster_read_departments', [fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8]);
@@ -15,15 +16,7 @@ export function rosterOrganizationFacts(database: SqlDatabase) {
             return (await database.prepare(rosterCoverageGapSql('parameters')).bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7).all<RosterGap>()).results;
         },
         async readEscalateRosterCoverage() {
-            return (await database.prepare(`
-    SELECT DISTINCT e.company_id,e.department_id,d.branch_id FROM (${people_payrollPlatformSources.hr_engagements}) e
-    JOIN organization_positions p ON p.id=e.position_id AND p.company_id=e.company_id AND p.active=1 AND p.roster_required=1
-    JOIN organization_nodes d ON d.id=e.department_id AND d.company_id=e.company_id AND d.kind='department' AND d.status='active'
-    WHERE e.status='active'`).all<{
-                company_id: string;
-                department_id: string;
-                branch_id: string | null;
-            }>()).results;
+            return (await organizationRosterEscalationDepartments(database)).results;
         },
         async readNotifyManagers(fact0: string, fact1: string, fact2: string, fact3: string, fact4: number, fact5: number, fact6: string | null, fact7: string) {
             return (await database.prepare(`${nodeTreeCte('ancestors', 'id,parent_id', 'n.id,n.parent_id', 'c', 'n.id=c.parent_id')}

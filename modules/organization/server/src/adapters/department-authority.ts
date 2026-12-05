@@ -1,14 +1,14 @@
 import {nativeDepartmentReadPorts}from '@erpx/organization-server/adapters/department-authority-reads';
 import { platformOwnerProjectionSources as people_payrollPlatformSources } from "@erpx/people-payroll-server/public/platform-owner-projection-sources";
 import "server-only";
-import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
+import type {SqlDatabase,SqlStatement} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {nativeOrganizationCommandCommit} from './native-organization-command';
 
-import { stageOrganizationSelfCeo } from '@erpx/people-payroll-server/public/organization-authority-people';
+import { stageOrganizationSelfCeo, organizationAuthorityHolderGuard } from '@erpx/people-payroll-server/public/organization-authority-people';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import { createDepartmentAuthorityApplication } from '@erpx/organization-server/application/department-authority';
 import { nativeOrgGuard, nativeOrgStatement } from './native-organization-owner-write';
@@ -16,9 +16,10 @@ import { authoritySeatHolderGuard } from './organization-read-tail-sources-r48';
 
 export {appointmentInput,departmentFlowInput} from '@erpx/organization-server/domain/department-authority';
 export type {FlowSelector} from '@erpx/organization-server/domain/department-authority';
+type UnitGuard = SqlStatement & {withContext(next: {companyId?: string; now?: number; db?: SqlDatabase}): SqlStatement};
 function powerGuard(db:SqlDatabase,key:string,actor:WorkContext,power:string){
   if(power==="owner")return nativeOrgGuard('dept_auth_guard_owner_power',key,"owner-appointment-power",[actor.assignmentId,actor.userId,actor.companyId],db,actor.companyId);
-  return assertion(db,key,"appointment-power",authoritySeatHolderGuard(people_payrollPlatformSources.hr_people,people_payrollPlatformSources.hr_engagements,`scope_id=? AND s.kind=? AND iam_same_person(p.user_id,?,s.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND p.status='active' AND p.merged_into_id IS NULL`),[actor.companyId,actor.companyId,power,actor.userId]);
+  return (organizationAuthorityHolderGuard(key,actor.companyId,actor.companyId,power,actor.userId) as UnitGuard).withContext({db,companyId:actor.companyId,now:Date.now()});
 }
 
 function application(db:SqlDatabase,actor:WorkContext){return createDepartmentAuthorityApplication({...nativeDepartmentReadPorts(db,actor),replay:(key,operation,id,input)=>replayCommand(db,actor,key,operation,id,input),change:async(input,key,power,scopeId,selfCeo,effectiveAt,now)=>{const operation='authority.appointment.change',recordId=`${input.kind}:${scopeId}`,version=input.expectedVersion+1;

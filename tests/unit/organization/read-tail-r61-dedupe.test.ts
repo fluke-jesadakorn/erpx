@@ -65,20 +65,20 @@ describe('Organization read-tail r61 dedupe', () => {
     expect(CASES[1].binds).toBe(2);
   });
 
-  test('both call sites delegate with unchanged tails and binds', () => {
+  test('both call sites delegate to the published People Payroll position-package reads', () => {
     const src = read('people-lifecycle-facts.ts');
-    expect(src).toContain("import { positionPackageProjectionSql } from './organization-read-tail-sources-r61';");
-    expect(count(src, 'positionPackageProjectionSql(')).toBe(2);
+    expect(src).toContain("import { organizationLevelPolicy, organizationPositionPackagesByPackage, organizationPositionPackagesByPosition } from '@erpx/people-payroll-server/public/organization-authority-people';");
+    expect(count(src, 'positionPackageProjectionSql(')).toBe(0);
     for (const c of CASES) {
       expect(src).not.toContain(c.rendered);
     }
     expect(src).not.toContain('SELECT p.id,p.title,p.version,p.requirements');
     expect(src).not.toContain('SELECT p.id,p.title,p.version FROM (');
-    expect(src).toContain("positionPackageProjectionSql(`,p.requirements,p.branch_id,p.department_id,p.level_id,p.active,b.package_id,b.revision package_revision FROM organization_positions p LEFT JOIN (${people_payrollPlatformSources.people_position_packages})");
-    expect(src).toContain("positionPackageProjectionSql(` FROM (${people_payrollPlatformSources.people_position_packages}) b JOIN organization_positions p");
-    // Bind arguments stay at the call sites, in original order and arity.
-    expect(count(src, '.bind(companyId)')).toBe(1);
-    expect(count(src, '.bind(companyId, id)')).toBe(1);
+    expect(src).toContain('organizationPositionPackagesByPosition(database, companyId)');
+    expect(src).toContain('organizationPositionPackagesByPackage(database, companyId, id)');
+    // The published reads keep the owner bind order and arity.
+    expect(src).not.toContain('.bind(companyId)');
+    expect(src).not.toContain('.bind(companyId, id)');
   });
 
   test('helper owns one read-only head; locks, spaced joins and r48-r60 helpers stay untouched', () => {
@@ -114,7 +114,7 @@ describe('Organization read-tail r61 dedupe', () => {
     // r61 folds two position-package projection head literals into one
     // renderer (-2 literals, +1 declaration): 207 - 2 + 1 = 206.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(129);
+    expect(total).toBe(119);
     expect(total).toBeLessThan(207);
   });
 });

@@ -191,7 +191,7 @@ describe('Organization owner-local read tail', () => {
     await expect(collaborationHomeSources(handle).branches('company', 'branch', 'branch')).resolves.toEqual({results: rows});
     expect(all).toHaveBeenCalledWith(handle, 'company', 'org_read_active_branches', ['company', 'branch', 'branch']);
     all.mockResolvedValueOnce(rows);
-    await expect(betaManagementFacts(handle).branches('company', 'branch', 'branch')).resolves.toEqual({results: rows});
+    await expect(betaManagementFacts(handle).branches('company', 'branch', 'branch')).resolves.toEqual(rows);
     expect(all).toHaveBeenLastCalledWith(handle, 'company', 'org_read_active_branches', ['company', 'branch', 'branch']);
     expect(handle.prepare).not.toHaveBeenCalled();
     expect(ORG_ACTIVE_BRANCHES_SOURCE).toBe("SELECT id,display_name FROM organization_nodes WHERE kind='branch' AND company_id=? AND status='active' AND (?::text IS NULL OR id=?)");
@@ -550,11 +550,11 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
       }
     };
     walk(srcRoot);
-    expect(total).toBe(129);
+    expect(total).toBe(119);
     expect(total).toBeLessThan(189);
     // The worker-position cut deleted the shared r38 helper literal after both
     // former consumers moved to the native owner, so the KPI falls by one.
-    expect(read('people-lifecycle-facts.ts').split('SELECT ').length - 1).toBe(2);
+    expect(read('people-lifecycle-facts.ts').split('SELECT ').length - 1).toBe(1);
   });
 });
 

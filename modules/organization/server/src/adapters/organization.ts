@@ -27,7 +27,7 @@ import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {canReadOrganizationChanges} from '@erpx/organization-server/adapters/organization-work';
 import {nativeOrganizationChangeNotice} from './native-organization-change-notice';
 import { nativeOrgAll, nativeOrgGuard, nativeOrgOne, nativeOrgSql, nativeOrgStatement } from './native-organization-owner-write';
-import {organizationMemberSql} from '@erpx/organization-server/adapters/organization-channels';
+import { organizationChannelMemberIds } from '@erpx/people-payroll-server/public/organization-authority-people';
 import {canSeeDefaultPay,defaultCatalog} from '@erpx/organization-server/adapters/staff-defaults';
 import {createOrganizationApplication,type OrganizationPorts,type RelocationAuthority} from '@erpx/organization-server/application/organization';
 import type {ChangeFilters,NodeChangeInput,NodeDecisionInput} from '@erpx/organization-server/domain/organization';
@@ -64,7 +64,7 @@ clock:{now:()=>Date.now()},authorize:actor=>requirePermission(actor,'organizatio
  nodes:async(actor)=>nativeOrgAll<OrganizationNode>(db,actor.companyId,'org_read_visible_nodes',[actor.companyId,actor.branchId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]),
  levels:async(companyId)=>nativeOrgAll<{id:string;name:string;level_number:number}>(db,companyId,'org_access_read_levels',[companyId]),
  templates:async(companyId)=>nativeOrgAll<{id:string;name:string;version:number;positions_json:string}>(db,companyId,'org_access_read_templates',[companyId]),
- channelNodes:async(actor)=>(await db.prepare(`SELECT n.id FROM organization_nodes n WHERE n.company_id=? AND n.status='active' AND n.kind IN ('company','branch','department') AND ${organizationMemberSql('n','?')}`).bind(actor.companyId,actor.userId).all<{id:string}>()).results.map(n=>n.id),
+ channelNodes:async(actor)=>organizationChannelMemberIds(db,actor.companyId,actor.userId),
  managerGrants:async(companyId,from,to)=>nativeOrgAll<{user_id:string;scope_kind:string;scope_node_id:string|null}>(db,companyId,'org_read_spending_manager_grants',[companyId,from,to]),
  changeTotal:async(companyId,filters)=>{const {predicate,args}=changeSelection(companyId,filters);return Number((await db.prepare(`${organizationChangeRows('count(*) total')}${predicate}`).bind(...args).first<{total:number}>())?.total??0);},
  changes:async(actor,filters,page,pageSize)=>{const {predicate,args}=changeSelection(actor.companyId,filters);return (await db.prepare(`${organizationChangeRows('*,NOT iam_same_person(requested_by,?,company_id) independent_reviewer')}${predicate} ORDER BY updated_at DESC,id LIMIT ? OFFSET ?`).bind(actor.userId,...args,pageSize,(page-1)*pageSize).all<OrganizationNodeChange&{independent_reviewer:boolean}>()).results;},

@@ -55,8 +55,10 @@ describe('Organization read-tail r30 active-level engagement guard family', () =
     const inline = 'SELECT 1 FROM (${people_payrollPlatformSources.hr_engagements}) e LEFT JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id WHERE e.';
     expect(payroll).not.toContain(inline);
     expect(directory).not.toContain(inline);
-    expect(payroll.split('activeLevelAbsent(').length - 1).toBe(2);
-    expect(directory.split('activeLevelAbsent(').length - 1).toBe(1);
+    expect(payroll.split('activeLevelAbsent(').length - 1).toBe(1);
+    expect(directory.split('activeLevelAbsent(').length - 1).toBe(0);
+    expect(payroll).toContain('organizationActiveLevelEngagementGuard(key, engagementId)');
+    expect(directory).toContain('organizationPersonActiveLevelGuard(commandId, personId)');
   });
 });
 

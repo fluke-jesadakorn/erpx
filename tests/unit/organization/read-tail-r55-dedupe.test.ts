@@ -70,16 +70,7 @@ describe('Organization read-tail r55 dedupe', () => {
     }
   });
 
-  test('every replaced call site renders the same bytes and keeps its binds', () => {
-    const log: Fetch[] = [];
-    payrollOrganizationFacts(fakeDb(log)).readListPeopleRows('c', 'b', 'b2', 'd', 'd2', 'v', 'v2', 'v3', 'v4', 'v5');
-    peopleDirectoryOrganizationFacts(fakeDb(log)).readDirectoryPersonPerson('v', 'v2', 'p', 'c', 'v3', 'v4', 'b', 'b2', 'd', 'd2');
-    expect(log).toHaveLength(2);
-    expect(log[0].sql).toContain(`e.id=${latestOracle(EXTRA_BARE)}`);
-    expect(log[1].sql).toContain(`e.id=${latestOracle(EXTRA_EMPLOYEE)}`);
-    expect(log[0].binds).toEqual(['c', 'b', 'b2', 'd', 'd2', 'v', 'v2', 'v3', 'v4', 'v5']);
-    expect(log[1].binds).toEqual(['v', 'v2', 'p', 'c', 'v3', 'v4', 'b', 'b2', 'd', 'd2']);
-
+  test('the remaining r55 call site renders the same bytes and keeps its binds', () => {
     const queries: Query[] = [];
     lifecycleOrganizationFacts(fakeClient(queries)).applyEffect6('m', 'c', 7);
     expect(queries[0].sql).toBe(joinOracle(TAIL_EFFECT6));
@@ -99,18 +90,18 @@ describe('Organization read-tail r55 dedupe', () => {
 
     expect(helper.match(/export const latestEmployeeEngagementId =/g) ?? []).toHaveLength(1);
     expect(helper.match(/export const personEngagementJoin =/g) ?? []).toHaveLength(1);
-    expect(payroll.split('latestEmployeeEngagementId(').length - 1).toBe(1);
-    expect(directory.split('latestEmployeeEngagementId(').length - 1).toBe(1);
+    expect(payroll.split('latestEmployeeEngagementId(').length - 1).toBe(0);
+    expect(directory.split('latestEmployeeEngagementId(').length - 1).toBe(0);
     expect(lifecycle.split('personEngagementJoin(').length - 1).toBe(1);
     expect(approvals.split('personEngagementJoin(').length - 1).toBe(0);
 
-    expect(payroll).toContain("latestEmployeeEngagementId('')");
-    expect(directory).toContain("latestEmployeeEngagementId(\"AND x.worker_type='employee' AND (?::text IS NULL OR x.id=?) \")");
+    // The two former r55 consumers now use the published People Payroll
+    // producer reads; the local renderer remains for effect6 only.
+    expect(payroll).toContain('organizationPayrollPeopleRows(database, companyId, branchId, branchId2, departmentId, departmentId2, value, value2, value3, value4, value5)');
+    expect(directory).toContain('organizationDirectoryPerson(database, value, value2, personId, companyId, value3, value4, branchId, branchId2, departmentId, departmentId2)');
     expect(lifecycle).toContain('personEngagementJoin("JOIN staff_levels l ON l.id=e.level_id');
     expect(approvals).toContain("'org_guard_appointed_policy_person'");
     expect(approvals).toContain("'org_guard_appointed_policy_authority'");
-    expect(payroll).toContain('.bind(companyId, branchId, branchId2, departmentId, departmentId2, value, value2, value3, value4, value5).all()');
-    expect(directory).toContain('.bind(value, value2, personId, companyId, value3, value4, branchId, branchId2, departmentId, departmentId2)');
     expect(lifecycle).toContain('[manager, company_id, level_id]');
     expect(approvals).toContain('value2,database,value2[1]!');
 
@@ -158,7 +149,7 @@ describe('Organization read-tail r55 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     // No other owner path is touched.
-    expect(space).toBe(129);
+    expect(space).toBe(119);
     expect(space).toBeLessThan(218);
   });
 });
