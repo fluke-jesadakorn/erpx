@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28311,
+    "revision": 28325,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261205-g5-lead-p",
       "agentId": "g5-lead",
       "startedAt": "2026-12-05T05:08:37.434Z",
-      "heartbeatAt": "2026-12-05T06:27:07.594Z",
-      "expiresAt": "2026-12-05T06:57:07.594Z",
+      "heartbeatAt": "2026-12-05T06:36:45.539Z",
+      "expiresAt": "2026-12-05T07:06:45.539Z",
       "generation": 296,
       "tokenHash": "fcc5a6481ec7c5e6501c25087e886dfd5a61a517867deb1eac3336aaea1b7e84"
     },
@@ -17697,8 +17697,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T05:08:54.308Z",
-          "heartbeatAt": "2026-12-05T06:27:07.594Z",
-          "expiresAt": "2026-12-05T06:57:07.594Z",
+          "heartbeatAt": "2026-12-05T06:36:45.539Z",
+          "expiresAt": "2026-12-05T07:06:45.539Z",
           "generation": 296
         },
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
@@ -18381,8 +18381,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:25:56.603Z",
-          "heartbeatAt": "2026-12-05T06:27:07.594Z",
-          "expiresAt": "2026-12-05T06:57:07.594Z",
+          "heartbeatAt": "2026-12-05T06:36:45.539Z",
+          "expiresAt": "2026-12-05T07:06:45.539Z",
           "generation": 296
         },
         "baseSha": null,
@@ -18459,8 +18459,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:20:05.466Z",
-          "heartbeatAt": "2026-12-05T06:27:07.594Z",
-          "expiresAt": "2026-12-05T06:57:07.594Z",
+          "heartbeatAt": "2026-12-05T06:36:45.539Z",
+          "expiresAt": "2026-12-05T07:06:45.539Z",
           "generation": 296
         },
         "baseSha": null,
@@ -120669,7 +120669,7 @@
         "owner": "commerce",
         "title": "Commerce TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120681,17 +120681,10 @@
         "resources": [
           "owner:commerce"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-p",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T05:51:52.348Z",
-          "heartbeatAt": "2026-12-05T06:27:07.594Z",
-          "expiresAt": "2026-12-05T06:57:07.594Z",
-          "generation": 296
-        },
-        "baseSha": "52ad9342fafbc7c17251002caa7ed8a76ac508b5",
-        "implementedCommit": "d42cc94f3428e818fbfa6185c7960747f1efdeb8",
-        "lastPushedSha": "d42cc94f3428e818fbfa6185c7960747f1efdeb8",
+        "claim": null,
+        "baseSha": "ad3e5d014a9c0cc9ccff0ff555eb663a40c510be",
+        "implementedCommit": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+        "lastPushedSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -120761,18 +120754,38 @@
             "result": "passed",
             "sourceSha": "d42cc94f3428e818fbfa6185c7960747f1efdeb8",
             "detail": "Commerce lock kinds and route retired 67 sites; lib 121/121; 180/181 with pre-existing lane-14 brief pin."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+            "detail": "122 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "failed",
+            "sourceSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+            "detail": "180 passed; one pre-existing lane-14 brief failure."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+            "before": 69,
+            "after": 22,
+            "detail": "47 closed renderers and both dynamic locks retired."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Commerce dynamic projection wave at 9a95f046fa39a774137a31dce9714fb06c3edffc.",
+        "blocker": "handoff",
+        "nextAction": "Commerce residual 22: purchase boundary, cross-owner order reads, posting CTEs.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-n",
+          "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
-          "at": "2026-12-05T03:17:19.348Z",
+          "at": "2026-12-05T06:35:13.078Z",
           "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Commerce residual 69: dynamic cross-owner projections and variable table/state renderers."
+          "nextAction": "Commerce residual 22: purchase boundary, cross-owner order reads, posting CTEs."
         },
         "scopeRefinementRequired": false
       },
@@ -138058,7 +138071,7 @@
         "owner": "customer_360",
         "title": "customer_360 TS read tail native cutover (r1)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -138070,7 +138083,14 @@
         "resources": [
           "owner:customer_360"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-p",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-05T06:35:14.683Z",
+          "heartbeatAt": "2026-12-05T06:36:45.539Z",
+          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "generation": 296
+        },
         "baseSha": "6346a742155c4e86ba599f8161891cb0803a1bc1",
         "implementedCommit": "37585b1d7916b8c3569fadc048ab3a582c163538",
         "lastPushedSha": "37585b1d7916b8c3569fadc048ab3a582c163538",
@@ -138152,8 +138172,8 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Customer 360 residual 4: PMS release predicate, Finance customer-party kinds, timeline page plan.",
+        "blocker": null,
+        "nextAction": "Consumer rewire wave at 48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34.",
         "handoff": {
           "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
@@ -162698,7 +162718,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail native cutover (r27)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162710,17 +162730,10 @@
         "resources": [
           "owner:people_payroll"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-p",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T06:15:33.626Z",
-          "heartbeatAt": "2026-12-05T06:27:07.594Z",
-          "expiresAt": "2026-12-05T06:57:07.594Z",
-          "generation": 296
-        },
-        "baseSha": "65b40b7e2d863e4c77d3de4ed763b984586448db",
-        "implementedCommit": "543116ae60b3b280a238925e1ef533c0e460c343",
-        "lastPushedSha": "543116ae60b3b280a238925e1ef533c0e460c343",
+        "claim": null,
+        "baseSha": "ad3e5d014a9c0cc9ccff0ff555eb663a40c510be",
+        "implementedCommit": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+        "lastPushedSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-people_payroll/src/**/*.ts'",
@@ -162864,18 +162877,36 @@
             "result": "passed",
             "sourceSha": "543116ae60b3b280a238925e1ef533c0e460c343",
             "detail": "15 reads and 4 guards published with public wrappers; PP owner audit unchanged at 358."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+            "detail": "285 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit (r70/r71)",
+            "result": "passed",
+            "sourceSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+            "detail": "2 files, 10 tests."
+          },
+          {
+            "command": "pp producer port wave",
+            "result": "passed",
+            "sourceSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+            "detail": "13 reads and 3 guards published; PP audit unchanged at 358."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Producer and dynamic wave at 00abc60d5.",
+        "blocker": "handoff",
+        "nextAction": "PP residual 358: dynamic readers and batch-bound locks; consumer rewires are Organization/IA.",
         "handoff": {
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
-          "at": "2026-12-05T05:22:04.991Z",
+          "at": "2026-12-05T06:35:14.131Z",
           "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "PP residual 358: consumer rewire is Organization/IA; PP dynamic readers and batch-bound locks remain."
+          "nextAction": "PP residual 358: dynamic readers and batch-bound locks; consumer rewires are Organization/IA."
         },
         "scopeRefinementRequired": false
       },
@@ -212974,8 +213005,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T05:57:59.946Z",
-          "heartbeatAt": "2026-12-05T06:27:07.594Z",
-          "expiresAt": "2026-12-05T06:57:07.594Z",
+          "heartbeatAt": "2026-12-05T06:36:45.539Z",
+          "expiresAt": "2026-12-05T07:06:45.539Z",
           "generation": 296
         },
         "baseSha": "94018d5a18b3020eb3342057dc262e6f25d1eda7",
@@ -233863,8 +233894,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:15:35.585Z",
-          "heartbeatAt": "2026-12-05T06:27:07.594Z",
-          "expiresAt": "2026-12-05T06:57:07.594Z",
+          "heartbeatAt": "2026-12-05T06:36:45.539Z",
+          "expiresAt": "2026-12-05T07:06:45.539Z",
           "generation": 296
         },
         "baseSha": "bd93fefcca0d352e2e86a46d275970a1737d8c04",
@@ -235862,8 +235893,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:15:34.600Z",
-          "heartbeatAt": "2026-12-05T06:27:07.594Z",
-          "expiresAt": "2026-12-05T06:57:07.594Z",
+          "heartbeatAt": "2026-12-05T06:36:45.539Z",
+          "expiresAt": "2026-12-05T07:06:45.539Z",
           "generation": 296
         },
         "baseSha": "9e1704330e39338427822dc5777f344896331205",
@@ -239303,21 +239334,14 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261205-g5-lead-p",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T05:48:08.415Z",
-          "heartbeatAt": "2026-12-05T06:27:07.594Z",
-          "expiresAt": "2026-12-05T06:57:07.594Z",
-          "generation": 296
-        },
-        "baseSha": "12e46e22cc226a40c3475f378a531668739c6206",
-        "implementedCommit": "7979b7059770eefc949ce7400f3a9823d329f08b",
-        "lastPushedSha": "7979b7059770eefc949ce7400f3a9823d329f08b",
+        "claim": null,
+        "baseSha": "ad3e5d014a9c0cc9ccff0ff555eb663a40c510be",
+        "implementedCommit": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+        "lastPushedSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
         "checks": [
           {
             "command": "cargo test -p erpx-finance-server --lib",
@@ -239462,17 +239486,37 @@
             "before": 567,
             "after": 515,
             "detail": "52 fixed reads/guards retired; 36 batch-bound locks and dynamic aggregates remain."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+            "detail": "229 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/finance/*.test.ts",
+            "result": "failed",
+            "sourceSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+            "detail": "1396 passed; ten pre-existing pins."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+            "before": 515,
+            "after": 472,
+            "detail": "43 fixed reads/guards retired; customer-party reads published."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261205-g5-lead-o",
+          "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
-          "at": "2026-12-05T04:34:49.694Z",
+          "at": "2026-12-05T06:35:11.969Z",
           "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Finance residual 515: batch-bound locks, document-purchases/tax-register dynamics, Commerce joins."
+          "nextAction": "Finance residual 472: dynamic aggregates, cross-owner joins, batch locks."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-9",
@@ -239485,7 +239529,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Finance customer-party helper + read wave at cf53b9992fbf992d607189089ff3b029f9de7930."
+        "nextAction": "Finance residual 472: dynamic aggregates, cross-owner joins, batch locks."
       },
       {
         "goalId": "G4",
@@ -240098,11 +240142,18 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-p",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-05T06:35:15.805Z",
+          "heartbeatAt": "2026-12-05T06:36:45.539Z",
+          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "generation": 296
+        },
         "baseSha": "9c73c9d80e626d4e5ea86ac201a06a9970a2673b",
         "implementedCommit": "00abc60d5ac4d0596fafe88f44f0546c86434c6e",
         "lastPushedSha": "00abc60d5ac4d0596fafe88f44f0546c86434c6e",
@@ -240221,7 +240272,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
@@ -240241,7 +240292,7 @@
         "resources": [
           "owner:organization"
         ],
-        "nextAction": "Organization residual 24: 11 missing PP kinds, 3 other-owner joins, 9 dynamic composers."
+        "nextAction": "Consumer rewire wave at 48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34."
       },
       {
         "goalId": "G4",
@@ -293261,12 +293312,19 @@
         "resources": [
           "owner:identity_access"
         ],
-        "status": "ready_for_integration",
-        "nextAction": "IA residual 170: cross-owner Organization nodes, PP lifecycle kinds, dynamic table renderers.",
+        "status": "in_progress",
+        "nextAction": "Consumer rewire wave at 48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell.",
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-p",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-05T06:35:16.858Z",
+          "heartbeatAt": "2026-12-05T06:36:45.539Z",
+          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "generation": 296
+        },
         "baseSha": "68e425ea4f9a885738294568c701ed402e0a16c4",
         "implementedCommit": "3aa82c3c1e1d3e5bc790e2ce367c508ae2ffd3e8",
         "lastPushedSha": "3aa82c3c1e1d3e5bc790e2ce367c508ae2ffd3e8",
@@ -293293,7 +293351,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
@@ -293325,7 +293383,7 @@
       }
     },
     "lastCoordinatorGeneration": 296,
-    "updatedAt": "2026-12-05T06:27:07.602Z",
+    "updatedAt": "2026-12-05T06:36:45.546Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
