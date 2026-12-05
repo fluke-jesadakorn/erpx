@@ -146,7 +146,6 @@ describe('marketing read-tail r48 dedupe', () => {
   });
 
   it('leaves the protected r38/r40/r45/r46/r47 heads and tails untouched', async () => {
-    expect((await src('form-asset-read-head.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
     expect((await src('owner-point-read-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
     expect((await src('owner-projection-source.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
     expect(await src('owner-projection-source.ts')).toContain('marketingSelectHeadSql(');

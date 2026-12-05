@@ -1,4 +1,4 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {attachmentOwnerFactReadSql} from "./attachment-owner-fact-read-sql";
-export function policyMarketingFacts(db:SqlDatabase){return {readMarketingCampaign:(facts:{targetId:string;companyId:string;})=>{return db.prepare(attachmentOwnerFactReadSql('campaign')).bind(facts.targetId,facts.companyId).first<{ company_id: string; version: number; }>();}};}
+import {MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN,nativeMarketingReadFirst} from "./native-marketing-read";
+export function policyMarketingFacts(db:SqlDatabase){return {readMarketingCampaign:(facts:{targetId:string;companyId:string;})=>{return nativeMarketingReadFirst<{ company_id: string; version: number; }>(MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN,{recordId:facts.targetId,companyId:facts.companyId},db);}};}

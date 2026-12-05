@@ -48,6 +48,13 @@ pub const RD_FORM_IMAGE_FORM: &str = "public-form-image-form";
 pub const RD_FORM_IMAGE_CONTENT: &str = "public-form-image-content";
 pub const RD_FORM_IMAGE_RECEIPT: &str = "public-form-image-receipt";
 
+// Retired attachment image, attachment fact and selected-module point reads.
+pub const RD_ATTACHMENT_IMAGE_ASSET: &str = "marketing-attachment-image-asset";
+pub const RD_ATTACHMENT_IMAGE_CAMPAIGN: &str = "marketing-attachment-image-campaign";
+pub const RD_ATTACHMENT_FACT_ASSET: &str = "marketing-attachment-fact-asset";
+pub const RD_ATTACHMENT_FACT_CAMPAIGN: &str = "marketing-attachment-fact-campaign";
+pub const RD_MODULE_MEMBER_ALLOWED: &str = "marketing-module-member-allowed";
+
 /// A bind position in a planned statement, in wire order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BindField {
@@ -62,6 +69,8 @@ pub enum BindField {
     ActorId,
     /// Public form submission key for the receipt image snapshot.
     SubmissionKey,
+    /// Work assignment id for the selected Marketing module probe.
+    AssignmentId,
 }
 
 /// Scope facts a kind needs from its caller before its plan can be bound.
@@ -76,6 +85,7 @@ pub struct ScopeRequirement {
     pub record: bool,
     pub actor: bool,
     pub submission: bool,
+    pub assignment: bool,
 }
 
 /// One caller-unit read plan: exact SQL, ordered binds and the retained
@@ -130,6 +140,12 @@ const PLAN_FORM_IMAGE_RECEIPT: &str = concat!(
     " JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'\n",
     " WHERE receipt.key=?"
 );
+const PLAN_ATTACHMENT_IMAGE_ASSET: &str = "SELECT to_jsonb(source)::text image FROM marketing_assets source WHERE source.id=? AND source.company_id=?";
+const PLAN_ATTACHMENT_IMAGE_CAMPAIGN: &str = "SELECT to_jsonb(source)::text image FROM marketing_campaigns source WHERE source.id=? AND source.company_id=?";
+const PLAN_ATTACHMENT_FACT_ASSET: &str = "SELECT company_id,NULL::text branch_id,NULL::text department_id,version,kind FROM marketing_assets WHERE id=? AND company_id=?";
+const PLAN_ATTACHMENT_FACT_CAMPAIGN: &str = "SELECT company_id,version FROM marketing_campaigns WHERE id=? AND company_id=?";
+const PLAN_MODULE_MEMBER_ALLOWED: &str =
+    "SELECT (jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array('marketing'::text)) allowed FROM assignments WHERE id=?";
 
 // Verbatim cross-owner fragments from `crm-purchase-sources.ts` and
 // `package-obligations.ts`. Macros (not named consts) let `concat!` compose the
@@ -173,6 +189,7 @@ const NO_SCOPE: ScopeRequirement = ScopeRequirement {
     record: false,
     actor: false,
     submission: false,
+    assignment: false,
 };
 const COMPANY_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
@@ -184,6 +201,7 @@ const COMPANY_SCOPE: ScopeRequirement = ScopeRequirement {
     record: false,
     actor: false,
     submission: false,
+    assignment: false,
 };
 const ASSET_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: true,
@@ -195,6 +213,7 @@ const ASSET_SCOPE: ScopeRequirement = ScopeRequirement {
     record: false,
     actor: false,
     submission: false,
+    assignment: false,
 };
 const FORM_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: true,
@@ -206,6 +225,7 @@ const FORM_SCOPE: ScopeRequirement = ScopeRequirement {
     record: false,
     actor: false,
     submission: false,
+    assignment: false,
 };
 const PUBLIC_FORM_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: true,
@@ -217,6 +237,7 @@ const PUBLIC_FORM_SCOPE: ScopeRequirement = ScopeRequirement {
     record: false,
     actor: false,
     submission: false,
+    assignment: false,
 };
 const CAMPAIGN_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
@@ -228,6 +249,7 @@ const CAMPAIGN_SCOPE: ScopeRequirement = ScopeRequirement {
     record: false,
     actor: false,
     submission: false,
+    assignment: false,
 };
 const RECEIPT_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
@@ -239,6 +261,7 @@ const RECEIPT_SCOPE: ScopeRequirement = ScopeRequirement {
     record: true,
     actor: true,
     submission: false,
+    assignment: false,
 };
 const RECORD_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
@@ -250,6 +273,7 @@ const RECORD_SCOPE: ScopeRequirement = ScopeRequirement {
     record: true,
     actor: false,
     submission: false,
+    assignment: false,
 };
 const RECORD_ONLY_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
@@ -261,6 +285,19 @@ const RECORD_ONLY_SCOPE: ScopeRequirement = ScopeRequirement {
     record: true,
     actor: false,
     submission: false,
+    assignment: false,
+};
+const ASSIGNMENT_SCOPE: ScopeRequirement = ScopeRequirement {
+    asset: false,
+    company: false,
+    version: false,
+    campaign: false,
+    command: false,
+    operation: false,
+    record: false,
+    actor: false,
+    submission: false,
+    assignment: true,
 };
 const FORM_IMAGE_RECEIPT_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: true,
@@ -272,6 +309,7 @@ const FORM_IMAGE_RECEIPT_SCOPE: ScopeRequirement = ScopeRequirement {
     record: false,
     actor: false,
     submission: true,
+    assignment: false,
 };
 
 const ASSET_TABLES: &str = "marketing_assets";
@@ -510,6 +548,57 @@ pub const FORM_IMAGE_RECEIPT_READ: ReadPlan = ReadPlan {
     cross_owner: &[],
     authority: "marketing_public_receipts,marketing_lead_candidates,marketing_asset_events,marketing_engagement_events",
 };
+/// Exact former live read of the attachment image snapshot. Both admitted
+/// targets share one projection through distinct owner tables.
+pub const ATTACHMENT_IMAGE_ASSET_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_IMAGE_ASSET,
+    caller: "marketing.attachment-read.image",
+    sql: PLAN_ATTACHMENT_IMAGE_ASSET,
+    binds: &[BindField::RecordId, BindField::CompanyId],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: ASSET_TABLES,
+};
+pub const ATTACHMENT_IMAGE_CAMPAIGN_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_IMAGE_CAMPAIGN,
+    caller: "marketing.attachment-read.image",
+    sql: PLAN_ATTACHMENT_IMAGE_CAMPAIGN,
+    binds: &[BindField::RecordId, BindField::CompanyId],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_campaigns",
+};
+/// Exact former live reads of `attachmentOwnerFactReadSql`. The attachment
+/// operational and policy facts now plan these statements on the owner port.
+pub const ATTACHMENT_FACT_ASSET_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_FACT_ASSET,
+    caller: "marketing.attachment-facts.asset",
+    sql: PLAN_ATTACHMENT_FACT_ASSET,
+    binds: &[BindField::RecordId, BindField::CompanyId],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: ASSET_TABLES,
+};
+pub const ATTACHMENT_FACT_CAMPAIGN_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_FACT_CAMPAIGN,
+    caller: "marketing.attachment-facts.campaign",
+    sql: PLAN_ATTACHMENT_FACT_CAMPAIGN,
+    binds: &[BindField::RecordId, BindField::CompanyId],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_campaigns",
+};
+/// Exact former live read of `marketingModuleMemberSql("", "allowed")`; the
+/// current-authority check plans this statement on the owner port.
+pub const MODULE_MEMBER_ALLOWED_READ: ReadPlan = ReadPlan {
+    kind: RD_MODULE_MEMBER_ALLOWED,
+    caller: "marketing.purchase.module-member",
+    sql: PLAN_MODULE_MEMBER_ALLOWED,
+    binds: &[BindField::AssignmentId],
+    scope: ASSIGNMENT_SCOPE,
+    cross_owner: &[],
+    authority: "assignments",
+};
 
 /// The closed registry, in stable wire order.
 pub const PLANS: &[ReadPlan] = &[
@@ -534,6 +623,11 @@ pub const PLANS: &[ReadPlan] = &[
     FORM_IMAGE_FORM_READ,
     FORM_IMAGE_CONTENT_READ,
     FORM_IMAGE_RECEIPT_READ,
+    ATTACHMENT_IMAGE_ASSET_READ,
+    ATTACHMENT_IMAGE_CAMPAIGN_READ,
+    ATTACHMENT_FACT_ASSET_READ,
+    ATTACHMENT_FACT_CAMPAIGN_READ,
+    MODULE_MEMBER_ALLOWED_READ,
 ];
 
 pub fn plan(kind: &str) -> Option<&'static ReadPlan> {
@@ -560,12 +654,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closed_registry_of_twenty_one_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 21);
-        assert_eq!(kinds().count(), 21);
+    fn closed_registry_of_twenty_six_caller_unit_reads() {
+        assert_eq!(PLANS.len(), 26);
+        assert_eq!(kinds().count(), 26);
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            21,
+            26,
             "read kinds must be unique"
         );
         for kind in kinds() {
@@ -609,6 +703,10 @@ mod tests {
             assert_eq!(
                 scope.submission,
                 entry.binds.contains(&BindField::SubmissionKey)
+            );
+            assert_eq!(
+                scope.assignment,
+                entry.binds.contains(&BindField::AssignmentId)
             );
             for fragment in entry.cross_owner {
                 assert!(sql.contains(fragment), "{} missing {fragment}", entry.kind);
@@ -738,6 +836,33 @@ mod tests {
             ]
         );
         assert_eq!(receipt.sql.matches('?').count(), 3);
+    }
+
+    #[test]
+    fn attachment_and_module_plans_are_byte_identical_to_their_retired_sites() {
+        assert_eq!(
+            plan(RD_ATTACHMENT_IMAGE_ASSET).unwrap().sql,
+            "SELECT to_jsonb(source)::text image FROM marketing_assets source WHERE source.id=? AND source.company_id=?"
+        );
+        assert_eq!(
+            plan(RD_ATTACHMENT_IMAGE_CAMPAIGN).unwrap().sql,
+            "SELECT to_jsonb(source)::text image FROM marketing_campaigns source WHERE source.id=? AND source.company_id=?"
+        );
+        assert_eq!(
+            plan(RD_ATTACHMENT_FACT_ASSET).unwrap().sql,
+            "SELECT company_id,NULL::text branch_id,NULL::text department_id,version,kind FROM marketing_assets WHERE id=? AND company_id=?"
+        );
+        assert_eq!(
+            plan(RD_ATTACHMENT_FACT_CAMPAIGN).unwrap().sql,
+            "SELECT company_id,version FROM marketing_campaigns WHERE id=? AND company_id=?"
+        );
+        let member = plan(RD_MODULE_MEMBER_ALLOWED).unwrap();
+        assert_eq!(
+            member.sql,
+            "SELECT (jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array('marketing'::text)) allowed FROM assignments WHERE id=?"
+        );
+        assert_eq!(member.binds, &[BindField::AssignmentId]);
+        assert!(member.scope.assignment);
     }
 
     #[test]

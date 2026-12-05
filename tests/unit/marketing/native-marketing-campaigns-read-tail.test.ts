@@ -92,21 +92,21 @@ describe('Marketing owner-local campaign read tail', () => {
     const operational = await readFile(new URL('attachments-operational-facts.ts', base), 'utf8');
 
     const predicate = 'EXISTS(SELECT 1 FROM ${source} WHERE ${tail})';
-    // The shared point-existence head owns the single guard token; the wrappers
-    // now delegate to it with an owner table and a fixed where-tail.
+    // The shared point-existence head owns the single guard token; the fixed
+    // attachment version conditions now plan on the native owner guard port.
     expect(guard.match(/SELECT/g)).toBeNull();
-    expect(guard).toContain('export const attachmentOwnerVersionGuardSql');
+    expect(guard).not.toContain('attachmentOwnerVersionGuardSql');
     expect(guard).toContain('export const marketingSourceRowGuardSql');
     expect(guard).toContain('`EXISTS(${marketingPointExistsSql(source, tail)})`');
     expect(guard).not.toContain(predicate);
-    expect(guard).toContain('marketingSourceRowGuardSql(table, `id=? AND company_id=? AND version=?${extra ? ` AND ${extra}` : ""}`)');
+    expect(guard).toContain('marketingSourceRowGuardSql');
 
     for (const consumer of [service, operational]) {
-      expect(consumer).toContain('import { attachmentOwnerVersionGuardSql } from "./attachment-owner-version-guard"');
+      expect(consumer).toContain('nativeMarketingGuard');
       expect(consumer).not.toContain('EXISTS(SELECT 1 FROM ${');
     }
-    expect(service).toContain('attachmentOwnerVersionGuardSql(item.table, item.extra)');
-    expect(operational).toContain('attachmentOwnerVersionGuardSql(table)');
+    expect(service).toContain('MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION');
+    expect(operational).toContain('MARKETING_GUARD_ATTACHMENT_ASSET_VERSION');
   });
 
   it('keeps one fixed owner projection for the public-submission receipt witness', async () => {
@@ -133,58 +133,33 @@ describe('Marketing owner-local campaign read tail', () => {
     expect(form.match(/database\.prepare\(publicSubmissionReceiptWitness\)/g)).toHaveLength(1);
   });
 
-  it('keeps one fixed owner projection for attachment source-witness reads', async () => {
+  it('routes attachment source-witness and image reads through the native owner port', async () => {
     const { readFile } = await import('node:fs/promises');
     const base = new URL('../../../modules/marketing/server/src/adapters/', import.meta.url);
-    const witness = await readFile(new URL('attachment-source-witness.ts', base), 'utf8');
+    await expect(readFile(new URL('attachment-source-witness.ts', base), 'utf8')).rejects.toThrow();
     const purchases = await readFile(new URL('attachment-purchases.ts', base), 'utf8');
     const read = await readFile(new URL('attachment-read.ts', base), 'utf8');
 
-    const predicate = 'SELECT ${projection} FROM ${table} source WHERE source.id=? AND source.company_id=?';
-    // r40 moved the single source-witness SELECT into the shared point-read
-    // head; this wrapper only delegates with the qualifier flag.
-    const head = await readFile(new URL('owner-point-read-sql.ts', base), 'utf8');
-    const { marketingOwnerPointReadSql } = await import(
-      '../../../modules/marketing/server/src/adapters/owner-point-read-sql'
-    );
-    expect(marketingOwnerPointReadSql('${projection}', '${table} source', true)).toBe(predicate);
-    expect(head.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(head).toContain('marketingSelectHeadSql(');
-    expect(witness).not.toMatch(/SELECT/);
-    expect(witness).toContain('export const attachmentSourceWitnessSql');
-    expect(witness).toContain('marketingOwnerPointReadSql(projection, `${table} source`, true)');
-
     for (const consumer of [purchases, read]) {
       expect(consumer).not.toContain('FROM ${table} source WHERE source.id=?');
+      expect(consumer).toContain('nativeMarketingReadFirst');
     }
-    expect(purchases).not.toContain('attachmentSourceWitnessSql(');
     expect(purchases).toContain('MARKETING_RD_ATTACHMENT_SOURCE_ASSET');
     expect(purchases).toContain('MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN');
-    expect(read).toContain("attachmentSourceWitnessSql('to_jsonb(source)::text image'");
+    expect(read).toContain('MARKETING_RD_ATTACHMENT_IMAGE_ASSET');
+    expect(read).toContain('MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN');
   });
 
-  it('keeps one fixed owner projection for public-form content reads', async () => {
+  it('routes public-form content reads through the native guard and lane-40 owner', async () => {
     const { readFile } = await import('node:fs/promises');
     const base = new URL('../../../modules/marketing/server/src/adapters/', import.meta.url);
-    const helper = await readFile(new URL('public-form-content-source.ts', base), 'utf8');
-    const head = await readFile(new URL('form-asset-read-head.ts', base), 'utf8');
     const form = await readFile(new URL('public-form.ts', base), 'utf8');
 
-    const predicate = 'SELECT ${projection} FROM marketing_assets WHERE id=? AND company_id=? AND kind=\'content\' AND status=\'active\' AND version=?';
-    // r38 moved the single form-content SELECT into the shared form/content
-    // head; the wrapper only delegates. Corrects a stale assertion that still
-    // expected the old inline literal at HEAD.
-    expect(helper.match(/SELECT/g)).toBeNull();
-    expect(helper).toContain('export const marketingFormContentSql');
-    expect(helper).toContain("formAssetReadHead({ kind: 'content', projection })");
-    expect(head).toContain('FROM marketing_assets WHERE ${predicate}');
-
-    // The presentation assertion keeps the shared EXISTS helper; the content
-    // reader itself is now a closed native lane-40 owner read.
-    expect(form).toContain("const contentPredicate=`EXISTS(${marketingFormContentSql('1')})`");
+    // The presentation assertion now plans the exact content condition on the
+    // owner guard port; the content reader is a closed native lane-40 read.
+    expect(form).toContain('MARKETING_GUARD_FORM_CONTENT_EXISTS');
     expect(form).toContain('readMarketingLane40ForCompany(LANE40_FORM_CONTENT_ROW,companyId,');
-    expect(form).not.toContain("marketingFormContentSql('id,version,preview_json')");
-    expect(form).not.toContain("SELECT id,version,preview_json FROM marketing_assets");
+    expect(form).not.toContain('marketingFormContentSql');
     expect(form).not.toContain("SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND kind='content'");
   });
 

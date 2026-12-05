@@ -11,12 +11,12 @@ import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-d
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {attachmentSourceWitnessSql} from './attachment-source-witness';
 import {marketingActorScopeSql} from './marketing-actor-scope-sql';
 import {marketingPointExistsSql} from './marketing-point-exists-sql';
+import {MARKETING_RD_ATTACHMENT_IMAGE_ASSET,MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,nativeMarketingReadFirst} from './native-marketing-read';
 type Target='marketing_asset'|'marketing_campaign';
 export function isMarketingAttachmentReadTarget(target:string):target is Target{return target==='marketing_asset'||target==='marketing_campaign';}
-function image(database:SqlDatabase,companyId:string,target:Target,id:string){const table=target==='marketing_asset'?'marketing_assets':'marketing_campaigns';return database.prepare(attachmentSourceWitnessSql('to_jsonb(source)::text image',table)).bind(id,companyId).first<string>('image');}
+async function image(database:SqlDatabase,companyId:string,target:Target,id:string){const row=await nativeMarketingReadFirst<{image:string}>(target==='marketing_asset'?MARKETING_RD_ATTACHMENT_IMAGE_ASSET:MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,{recordId:id,companyId},database);return row?.image??null;}
 function changed(){return new ApiError(409,'MARKETING_FILE_READ_CHANGED','The original Marketing consent, creative source, private evidence or selected authority changed during its read.');}
 /** Actual native asset/campaign only. Original private source/consent and
  * publication policies stay distinct; no lead or public token is fabricated. */

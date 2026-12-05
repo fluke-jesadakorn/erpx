@@ -35,11 +35,7 @@ describe('marketing read-tail r65 point-read head cutover', () => {
     expect(head.match(/SELECT /g)).toBeNull();
     expect(head).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
     expect(head).toContain("marketingSelectHeadSql(projection, ` FROM ${source} WHERE ${q}id=? AND ${q}company_id=?`)");
-    for (const name of [
-      'attachment-owner-fact-read-sql.ts',
-      'attachment-source-witness.ts',
-      'record-purchases.ts',
-    ])
+    for (const name of ['record-purchases.ts'])
       expect(await src(name)).toContain('marketingOwnerPointReadSql(');
   });
 

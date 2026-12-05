@@ -1,9 +1,9 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { attachmentOwnerVersionGuardSql } from "./attachment-owner-version-guard";
+import { nativeMarketingGuard } from "./native-marketing-guard";
+import { MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION } from "./native-marketing-read";
 const allowedTargets = new Set<string>(["marketing_campaign"]);
 const recordVersionTables: Record<string, {
     table: string;
@@ -20,7 +20,7 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     const item = aliases[targetType];
     if (!item)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return assertion(db, commandId, `attachment-owner-${index}`, attachmentOwnerVersionGuardSql(item.table, item.extra), [targetId, companyId, version]);
+    return nativeMarketingGuard(db, commandId, `attachment-owner-${index}`, MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION, [targetId, companyId, version]);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))

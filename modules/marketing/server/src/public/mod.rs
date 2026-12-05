@@ -7,6 +7,7 @@ pub mod native_command;
 pub mod native_command_http;
 pub mod native_commit_http;
 pub mod native_commit_postgres;
+pub mod native_guard;
 pub mod native_read;
 pub mod native_read_http;
 pub use crate::adapters::native_read::{bind, BoundPlan, ReadScope};

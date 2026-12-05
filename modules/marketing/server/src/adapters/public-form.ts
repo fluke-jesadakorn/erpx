@@ -1,6 +1,5 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {marketingPresentationReferences as references} from "@erpx/marketing-server/domain/presentation";
@@ -10,16 +9,15 @@ import {commercePackageEnforcementMode,checkPurchasedCapability} from "@erpx/com
 import {publicSubmissionReceiptWitness} from "@erpx/marketing-server/adapters/crm-purchase-sources";
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {withPublicMarketingFormRead} from '@erpx/marketing-server/adapters/public-form-read';
-import {marketingFormContentSql} from './public-form-content-source';
-import {MARKETING_RD_FORM_LOCK,nativeMarketingPlan} from './native-marketing-read';
+import {MARKETING_GUARD_FORM_CONTENT_EXISTS,MARKETING_RD_FORM_LOCK,nativeMarketingPlan} from './native-marketing-read';
+import {nativeMarketingGuard} from './native-marketing-guard';
 import {readNativePublicFormSource} from './native-public-form-source';
 import { LANE40_FORM_CONTENT_ROW, readMarketingLane40ForCompany } from './native-lane-40/client';
 function translate(error:unknown):never{if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}
 export function marketingPresentationReferences(configuration:unknown){try{return references(configuration);}catch(error){return translate(error);}}
-const contentPredicate=`EXISTS(${marketingFormContentSql('1')})`;
 export async function marketingPresentationAssertions(db:SqlDatabase,key:string,companyId:string,configuration:unknown):Promise<SqlStatement[]>{
  const refs=marketingPresentationReferences(configuration),steps:SqlStatement[]=[];
- if(refs.contentAssetId){const lock=await nativeMarketingPlan(MARKETING_RD_FORM_LOCK);steps.push(db.prepare(`${lock.sql} FOR SHARE`).bind(refs.contentAssetId,companyId),assertion(db,key,'form-content',contentPredicate,[refs.contentAssetId,companyId,refs.contentVersion!]));}
+ if(refs.contentAssetId){const lock=await nativeMarketingPlan(MARKETING_RD_FORM_LOCK);steps.push(db.prepare(`${lock.sql} FOR SHARE`).bind(refs.contentAssetId,companyId),nativeMarketingGuard(db,key,'form-content',MARKETING_GUARD_FORM_CONTENT_EXISTS,[refs.contentAssetId,companyId,refs.contentVersion!]));}
  if(refs.mediaPublicationId)steps.push(...prepareMarketingCreativeGuards(db,key,companyId,refs.mediaPublicationId,refs.contentAssetId!));return steps;
 }
 function application(db:SqlDatabase,holdingSlug:string){return createMarketingPresentationApplication({

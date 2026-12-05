@@ -1,9 +1,8 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {TargetRow} from "@erpx/files-server/public/contracts/attachments-operational";
-import { attachmentOwnerVersionGuardSql } from "./attachment-owner-version-guard";
-import { attachmentOwnerFactReadSql } from "./attachment-owner-fact-read-sql";
+import { nativeMarketingGuard } from "./native-marketing-guard";
+import { MARKETING_GUARD_ATTACHMENT_ASSET_VERSION, MARKETING_RD_ATTACHMENT_FACT_ASSET, nativeMarketingReadFirst } from "./native-marketing-read";
 const versionOwners:Record<string,string>={"marketing_asset": "marketing_assets"};
 const allowedTargets=new Set<string>(["marketing_asset"]);
 function remainingOperationalAttachmentTargetVersionGuard(
@@ -18,11 +17,11 @@ function remainingOperationalAttachmentTargetVersionGuard(
 if(!allowedTargets.has(targetType))return null;
   const table = versionOwners[targetType];
   if (!table) return null;
-  return assertion(
+  return nativeMarketingGuard(
     db,
     commandId,
     `attachment-owner-${index}`,
-    attachmentOwnerVersionGuardSql(table),
+    MARKETING_GUARD_ATTACHMENT_ASSET_VERSION,
     [targetId, companyId, version],
   );
 }
@@ -43,5 +42,5 @@ if(!allowedTargets.has(targetType))return null;
     .bind(now, targetId, expectedVersion);
 }
 export function OperationalAttachmentMarketingFacts(db:SqlDatabase){return {
-readMarketingAssets1:(facts:{targetId:string;companyId:string;})=>db.prepare(attachmentOwnerFactReadSql('asset')).bind(facts.targetId,facts.companyId).first<TargetRow & { kind: string }>(),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>remainingOperationalAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>remainingOperationalAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
+readMarketingAssets1:(facts:{targetId:string;companyId:string;})=>nativeMarketingReadFirst<TargetRow & { kind: string }>(MARKETING_RD_ATTACHMENT_FACT_ASSET,{recordId:facts.targetId,companyId:facts.companyId},db),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>remainingOperationalAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>remainingOperationalAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
 };}

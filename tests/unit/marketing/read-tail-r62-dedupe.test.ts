@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { formAssetReadHead } from '../../../modules/marketing/server/src/adapters/form-asset-read-head';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -21,21 +20,21 @@ async function selectTokens(): Promise<number> {
 }
 
 describe('marketing read-tail r62 form-asset head cutover', () => {
-  it('emits byte-identical content and form-row statements', () => {
-    expect(formAssetReadHead({ kind: 'content', projection: '1' })).toBe(
+  it('stops consuming the TS form-asset head in favour of the native plans', async () => {
+    expect(await src('purchases.ts')).not.toContain('formAssetReadHead');
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain(
       "SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND kind='content' AND status='active' AND version=?",
     );
-    expect(formAssetReadHead({ kind: 'form-row' })).toBe(
+    expect(registry).toContain(
       "SELECT id,company_id,version,status,configuration_json FROM marketing_assets WHERE id=? AND company_id=? AND kind='form'",
     );
   });
 
-  it('deletes the local SELECT token and delegates to the shared head', async () => {
-    const head = await src('form-asset-read-head.ts');
-    expect(head.match(/SELECT /g)).toBeNull();
-    expect(head).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
-    expect(head).toContain("marketingSelectHeadSql(projection, ` FROM marketing_assets WHERE ${predicate}`)");
-    expect(await src('public-form-content-source.ts')).toContain("formAssetReadHead({ kind: 'content', projection })");
+  it('keeps the native form-row consumer wiring', async () => {
     expect(await src('purchases.ts')).toContain('MARKETING_RD_FORM_ASSET_ROW');
   });
 

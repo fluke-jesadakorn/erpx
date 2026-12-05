@@ -9,6 +9,7 @@ pub mod native_command_postgres;
 pub mod native_command_sql;
 pub mod native_commit_http;
 pub mod native_commit_postgres;
+pub mod native_guard;
 pub mod native_read;
 pub mod native_read_http;
 pub mod native_lane_40;

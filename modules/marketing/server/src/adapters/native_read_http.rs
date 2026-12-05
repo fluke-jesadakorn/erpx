@@ -6,6 +6,7 @@
 //! accepted from the wire and no TypeScript fallback exists. The returned
 //! statement is executed by the caller on its own unit, so caller filters and
 //! the caller's single SQL snapshot stay inside the caller's transaction.
+use crate::adapters::native_guard;
 use crate::adapters::native_read::{ReadScope, bind};
 use crate::public::native_read::{invalid, is_owner_read, plan as registry_plan};
 use erpx_platform_runtime_server::public::http_support::{
@@ -38,6 +39,7 @@ pub struct NativeReadPlanScope {
     pub record_id: Option<String>,
     pub actor_id: Option<String>,
     pub submission_key: Option<String>,
+    pub assignment_id: Option<String>,
 }
 
 impl NativeReadPlanScope {
@@ -52,6 +54,7 @@ impl NativeReadPlanScope {
             record_id: self.record_id.as_deref(),
             actor_id: self.actor_id.as_deref(),
             submission_key: self.submission_key.as_deref(),
+            assignment_id: self.assignment_id.as_deref(),
         }
     }
 }
@@ -153,6 +156,7 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
         scope.record_id.as_deref(),
         scope.actor_id.as_deref(),
         scope.submission_key.as_deref(),
+        scope.assignment_id.as_deref(),
     ]
     .into_iter()
     .flatten()
@@ -215,8 +219,9 @@ fn bounded_response(body: serde_json::Value) -> Response {
     response
 }
 
-/// Build the exact Holding-target read-plan router. Every target must be a
-/// distinct registered host/slug pair with a valid browser Origin.
+/// Build the exact Holding-target plan router. Every target must be a distinct
+/// registered host/slug pair with a valid browser Origin. The same route plans
+/// closed reads and fixed caller-unit guard conditions.
 pub fn native_marketing_read_router(
     targets: Vec<NativeReadPlanTarget>,
 ) -> Result<Router, BusinessError> {
@@ -245,6 +250,40 @@ pub fn native_marketing_read_router(
         })))
 }
 
+/// Resolve one exact registered target from the request host or Origin and the
+/// path slug. The Origin must match the registered application origin.
+fn resolve_target<'a>(
+    state: &'a AppState,
+    headers: &HeaderMap,
+    slug: &str,
+) -> Result<&'a NativeReadPlanTarget, BusinessError> {
+    let host = unique_header(headers, header::HOST)?
+        .filter(|v| !v.is_empty())
+        .ok_or_else(missing)?
+        .to_owned();
+    let origin = unique_header(headers, ORIGIN_HEADER)?.ok_or_else(forbidden)?;
+    // fetch() forbids overriding Host, so native loopback POSTs arrive with a
+    // loopback Host. Fall back to the validated Origin host; the exact Origin
+    // check below still applies to the selected target.
+    let target = state
+        .targets
+        .get(&(host, slug.to_owned()))
+        .or_else(|| {
+            origin
+                .strip_prefix("https://")
+                .and_then(|rest| match rest.rsplit_once(':') {
+                    Some((h, _)) => Some(h),
+                    None => Some(rest),
+                })
+                .and_then(|h| state.targets.get(&(h.to_owned(), slug.to_owned())))
+        })
+        .ok_or_else(missing)?;
+    if origin != target.origin {
+        return Err(forbidden());
+    }
+    Ok(target)
+}
+
 async fn read_plan(
     State(state): State<Arc<AppState>>,
     Path(slug): Path<String>,
@@ -252,30 +291,7 @@ async fn read_plan(
 ) -> Response {
     let result = async {
         let headers = request.headers().clone();
-        let host = unique_header(&headers, header::HOST)?
-            .filter(|v| !v.is_empty())
-            .ok_or_else(missing)?
-            .to_owned();
-        let origin = unique_header(&headers, ORIGIN_HEADER)?.ok_or_else(forbidden)?;
-        // fetch() forbids overriding Host, so native loopback POSTs arrive with a
-        // loopback Host. Fall back to the validated Origin host; the exact Origin
-        // check below still applies to the selected target.
-        let target = state
-            .targets
-            .get(&(host, slug.clone()))
-            .or_else(|| {
-                origin
-                    .strip_prefix("https://")
-                    .and_then(|rest| match rest.rsplit_once(':') {
-                        Some((h, _)) => Some(h),
-                        None => Some(rest),
-                    })
-                    .and_then(|h| state.targets.get(&(h.to_owned(), slug.clone())))
-            })
-            .ok_or_else(missing)?;
-        if origin != target.origin {
-            return Err(forbidden());
-        }
+        let target = resolve_target(&state, &headers, &slug)?;
         if request.uri().query().is_some() {
             return Err(invalid());
         }
@@ -285,6 +301,15 @@ async fn read_plan(
         let envelope: PlanEnvelope = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
         if envelope.kind.is_empty() || envelope.kind.len() > 120 {
             return Err(invalid());
+        }
+        if native_guard::is_guard(&envelope.kind) {
+            let guard = native_guard::plan(&envelope.kind)?;
+            return Ok(serde_json::json!({
+                "kind": guard.kind,
+                "caller": "marketing.owner-guard",
+                "condition": guard.condition,
+                "binds": guard.bind_count,
+            }));
         }
         target
             .backend
@@ -320,6 +345,7 @@ mod tests {
             record_id: Some("record-1".into()),
             actor_id: Some("actor-1".into()),
             submission_key: Some("submission-1".into()),
+            assignment_id: Some("assignment-1".into()),
         }
     }
 
@@ -392,6 +418,22 @@ mod tests {
         assert_eq!(
             plan(kinds::RD_ASSET_POINT, &long).unwrap_err().code,
             "MARKETING_READ_PLAN_INVALID"
+        );
+    }
+
+    #[test]
+    fn guard_plan_returns_the_exact_owner_condition() {
+        let guard = native_guard::plan(native_guard::GUARD_FORM_CONTENT_EXISTS).unwrap();
+        assert_eq!(
+            guard.condition,
+            "EXISTS(SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND kind='content' AND status='active' AND version=?)"
+        );
+        assert_eq!(guard.bind_count, 3);
+        assert_eq!(
+            native_guard::plan("marketing_guard_unknown")
+                .unwrap_err()
+                .code,
+            "MARKETING_GUARD_PLAN_INVALID"
         );
     }
 

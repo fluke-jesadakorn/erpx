@@ -1,6 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
+const workflow = vi.hoisted(() => {
+  const run = vi.fn(async () => ({ results: [], success: true, meta: { changes: 1, duration: 0 } }));
+  const withContext = vi.fn(() => ({ run }));
+  return { assertionPlan: vi.fn(() => ({ withContext, run })), run, withContext };
+});
+vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
+  assertionPlan: workflow.assertionPlan,
+}));
 import {
+  nativeMarketingGuardPlan,
   nativeMarketingPlan,
   nativeMarketingReadAll,
   MARKETING_RD_ASSET_POINT,
@@ -18,7 +27,14 @@ import {
   MARKETING_RD_FORM_IMAGE_FORM,
   MARKETING_RD_FORM_IMAGE_CONTENT,
   MARKETING_RD_FORM_IMAGE_RECEIPT,
+  MARKETING_RD_ATTACHMENT_IMAGE_ASSET,
+  MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,
+  MARKETING_RD_ATTACHMENT_FACT_ASSET,
+  MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN,
+  MARKETING_RD_MODULE_MEMBER_ALLOWED,
+  MARKETING_GUARD_FORM_CONTENT_EXISTS,
 } from '../../../modules/marketing/server/src/adapters/native-marketing-read';
+import { nativeMarketingGuard } from '../../../modules/marketing/server/src/adapters/native-marketing-guard';
 
 const CONFIG_KEY = 'ERPX_NATIVE_MARKETING_READ_CONFIG';
 const FALLBACK_KEY = 'ERPX_NATIVE_MARKETING_CONFIG';
@@ -142,6 +158,55 @@ describe('native Marketing read-plan transport', () => {
     expect(bodies).toEqual(cases.map(([kind, scope]) => ({ kind, scope })));
   });
 
+  it('plans the attachment and selected-module read kinds', async () => {
+    const cases = [
+      [MARKETING_RD_ATTACHMENT_IMAGE_ASSET, { recordId: 'asset-1', companyId: 'company-1' }],
+      [MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN, { recordId: 'campaign-1', companyId: 'company-1' }],
+      [MARKETING_RD_ATTACHMENT_FACT_ASSET, { recordId: 'asset-1', companyId: 'company-1' }],
+      [MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN, { recordId: 'campaign-1', companyId: 'company-1' }],
+      [MARKETING_RD_MODULE_MEMBER_ALLOWED, { assignmentId: 'assignment-1' }],
+    ] as const;
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      bodies.push(body);
+      return ok({ data: { kind: body.kind, caller: 'test.plan', statement: { sql: 'SELECT ?', values: ['x'] } } });
+    }));
+    for (const [kind, scope] of cases) {
+      expect((await nativeMarketingPlan(kind, scope)).kind).toBe(kind);
+    }
+    expect(bodies).toEqual(cases.map(([kind, scope]) => ({ kind, scope })));
+  });
+
+  it('plans one fixed guard condition and rejects a non-guard response', async () => {
+    let body: unknown;
+    vi.stubGlobal('fetch', vi.fn(async (url: URL, init: RequestInit) => {
+      expect(String(url)).toBe('http://127.0.0.1:44994/api/v1/holdings/acme/marketing/read-plan');
+      body = JSON.parse(String(init.body));
+      return ok({
+        data: {
+          kind: MARKETING_GUARD_FORM_CONTENT_EXISTS,
+          caller: 'marketing.owner-guard',
+          condition: "EXISTS(SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND kind='content' AND status='active' AND version=?)",
+          binds: 3,
+        },
+      });
+    }));
+    const planned = await nativeMarketingGuardPlan(MARKETING_GUARD_FORM_CONTENT_EXISTS);
+    expect(body).toEqual({ kind: MARKETING_GUARD_FORM_CONTENT_EXISTS });
+    expect(planned.condition).toBe(
+      "EXISTS(SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND kind='content' AND status='active' AND version=?)",
+    );
+    expect(planned.binds).toBe(3);
+    vi.stubGlobal('fetch', vi.fn(async () => ok({
+      data: { kind: MARKETING_GUARD_FORM_CONTENT_EXISTS, caller: 'x', condition: 'SELECT 1', binds: 0 },
+    })));
+    await expect(nativeMarketingGuardPlan(MARKETING_GUARD_FORM_CONTENT_EXISTS))
+      .rejects.toMatchObject({ code: 'MARKETING_NATIVE_READ_UNAVAILABLE' });
+    await expect(nativeMarketingGuardPlan('marketing_guard_unknown'))
+      .rejects.toMatchObject({ code: 'MARKETING_GUARD_PLAN_INVALID' });
+  });
+
   it('executes the owner statement on the caller unit, not on the transport', async () => {
     const prepares: string[] = [];
     const binds: unknown[][] = [];
@@ -211,5 +276,45 @@ describe('native Marketing read-plan transport', () => {
     });
     await expect(nativeMarketingPlan(MARKETING_RD_ASSET_POINT))
       .rejects.toMatchObject({ code: 'MARKETING_NATIVE_READ_CONFIG_INVALID' });
+  });
+
+  it('plans the owner guard and runs the assertion on the caller unit', async () => {
+    const condition =
+      "EXISTS(SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND kind='content' AND status='active' AND version=?)";
+    vi.stubGlobal('fetch', vi.fn(async () => ok({
+      data: { kind: MARKETING_GUARD_FORM_CONTENT_EXISTS, caller: 'marketing.owner-guard', condition, binds: 3 },
+    })));
+    workflow.assertionPlan.mockClear();
+    workflow.withContext.mockClear();
+    workflow.run.mockClear();
+    const db = { prepare: vi.fn() } as never;
+    const statement = nativeMarketingGuard(db, 'key-1', 'form-content', MARKETING_GUARD_FORM_CONTENT_EXISTS, [
+      'content-1', 'company-1', 2,
+    ]);
+    statement.withContext({ db, companyId: 'company-1' });
+    await statement.run();
+    expect(workflow.assertionPlan).toHaveBeenCalledWith(db, 'key-1', 'form-content', {
+      sql: condition,
+      values: ['content-1', 'company-1', 2],
+    });
+    expect(workflow.withContext).toHaveBeenCalledWith({ db, companyId: 'company-1', key: 'key-1' });
+    expect(workflow.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed when the owner guard bind count does not match', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ok({
+      data: {
+        kind: MARKETING_GUARD_FORM_CONTENT_EXISTS,
+        caller: 'marketing.owner-guard',
+        condition: 'EXISTS(SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND version=?)',
+        binds: 3,
+      },
+    })));
+    workflow.assertionPlan.mockClear();
+    const statement = nativeMarketingGuard({} as never, 'key-1', 'form-content', MARKETING_GUARD_FORM_CONTENT_EXISTS, [
+      'content-1', 'company-1',
+    ]);
+    await expect(statement.run()).rejects.toMatchObject({ code: 'MARKETING_NATIVE_GUARD_INVALID' });
+    expect(workflow.assertionPlan).not.toHaveBeenCalled();
   });
 });

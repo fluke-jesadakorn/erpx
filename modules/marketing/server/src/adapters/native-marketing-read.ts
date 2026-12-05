@@ -37,6 +37,17 @@ export const MARKETING_RD_SOURCE_EXISTS = 'marketing-source-exists';
 export const MARKETING_RD_FORM_IMAGE_FORM = 'public-form-image-form';
 export const MARKETING_RD_FORM_IMAGE_CONTENT = 'public-form-image-content';
 export const MARKETING_RD_FORM_IMAGE_RECEIPT = 'public-form-image-receipt';
+export const MARKETING_RD_ATTACHMENT_IMAGE_ASSET = 'marketing-attachment-image-asset';
+export const MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN = 'marketing-attachment-image-campaign';
+export const MARKETING_RD_ATTACHMENT_FACT_ASSET = 'marketing-attachment-fact-asset';
+export const MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN = 'marketing-attachment-fact-campaign';
+export const MARKETING_RD_MODULE_MEMBER_ALLOWED = 'marketing-module-member-allowed';
+
+/** Fixed owner guard kinds; the owner returns the exact boolean condition. */
+export const MARKETING_GUARD_ATTACHMENT_ASSET_VERSION = 'marketing_guard_attachment_asset_version';
+export const MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION = 'marketing_guard_attachment_campaign_version';
+export const MARKETING_GUARD_FORM_CONTENT_EXISTS = 'marketing_guard_form_content_exists';
+export const MARKETING_GUARD_MODULE_MEMBER_EXISTS = 'marketing_guard_module_member_exists';
 
 /** Wire order mirrors the owner `BindField` registry. */
 export type NativeMarketingReadScope = Readonly<{
@@ -49,6 +60,7 @@ export type NativeMarketingReadScope = Readonly<{
   recordId?: string;
   actorId?: string;
   submissionKey?: string;
+  assignmentId?: string;
 }>;
 
 export type NativeMarketingPlan = Readonly<{
@@ -79,6 +91,11 @@ const KINDS = new Set<string>([
   MARKETING_RD_FORM_IMAGE_FORM,
   MARKETING_RD_FORM_IMAGE_CONTENT,
   MARKETING_RD_FORM_IMAGE_RECEIPT,
+  MARKETING_RD_ATTACHMENT_IMAGE_ASSET,
+  MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,
+  MARKETING_RD_ATTACHMENT_FACT_ASSET,
+  MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN,
+  MARKETING_RD_MODULE_MEMBER_ALLOWED,
 ]);
 
 const unavailable = (): never => {
@@ -135,7 +152,7 @@ export async function nativeMarketingPlan(
   if (scope.version !== undefined && !Number.isSafeInteger(scope.version)) {
     throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
   }
-  for (const value of [scope.assetId, scope.companyId, scope.campaignId, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.submissionKey]) {
+  for (const value of [scope.assetId, scope.companyId, scope.campaignId, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.submissionKey, scope.assignmentId]) {
     if (value !== undefined && (value.length === 0 || value.length > 200)) {
       throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
     }
@@ -193,6 +210,74 @@ export async function nativeMarketingPlan(
     sql,
     values: values as readonly (string | null)[],
   };
+}
+
+export type NativeMarketingGuardPlan = Readonly<{
+  kind: string;
+  caller: string;
+  condition: string;
+  binds: number;
+}>;
+
+const GUARD_KINDS = new Set<string>([
+  MARKETING_GUARD_ATTACHMENT_ASSET_VERSION,
+  MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION,
+  MARKETING_GUARD_FORM_CONTENT_EXISTS,
+  MARKETING_GUARD_MODULE_MEMBER_EXISTS,
+]);
+
+/** Ask the owner for one fixed guard condition and validate its shape. */
+export async function nativeMarketingGuardPlan(kind: string): Promise<NativeMarketingGuardPlan> {
+  if (!GUARD_KINDS.has(kind)) {
+    throw new ApiError(503, 'MARKETING_GUARD_PLAN_INVALID', 'Review the Marketing owner guard plan.');
+  }
+  const config = configuration();
+  const holding = config.holdings[0]!;
+  const key = 'mkt-guard-' + createHash('sha256').update(kind).digest('hex').slice(0, 32);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/marketing/read-plan`, config.base);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: new Headers({
+        host: new URL(holding.origin).host,
+        origin: holding.origin,
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'cache-control': 'no-cache',
+        'idempotency-key': key,
+      }),
+      body: JSON.stringify({ kind }),
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(config.timeoutMs),
+    });
+  } catch { return unavailable(); }
+  if (response.status !== 200) {
+    const payload: unknown = await response.json().catch((): unknown => null);
+    const err = record(payload) && record(payload.error) ? payload.error : undefined;
+    if (response.status >= 400 && response.status < 500) {
+      throw new ApiError(
+        response.status,
+        typeof err?.code === 'string' ? err.code : 'MARKETING_NATIVE_GUARD_FAILED',
+        typeof err?.message === 'string' ? err.message : 'The native Marketing guard was rejected.',
+      );
+    }
+    return unavailable();
+  }
+  const payload: unknown = await response.json().catch((): unknown => null);
+  const data = record(payload) && record(payload.data) ? payload.data : undefined;
+  if (!data || typeof data.kind !== 'string' || typeof data.caller !== 'string') return unavailable();
+  const condition = data.condition;
+  if (
+    typeof condition !== 'string' ||
+    !/^\s*(?:NOT\s+)?EXISTS\(/.test(condition) ||
+    condition.length > 64 * 1024 ||
+    typeof data.binds !== 'number' ||
+    !Number.isSafeInteger(data.binds) ||
+    data.binds !== condition.split('?').length - 1
+  ) return unavailable();
+  return { kind: data.kind, caller: data.caller, condition, binds: data.binds };
 }
 
 /** Plan on the owner, then execute on the caller's open unit. */

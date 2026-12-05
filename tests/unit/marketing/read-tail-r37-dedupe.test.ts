@@ -46,17 +46,16 @@ describe("marketing module-membership probe dedupe (r37)", () => {
     expect(helper.match(/jsonb_build_array\('marketing'::text\)/g)).toHaveLength(1);
   });
 
-  it("removes the inline ALLOWED literal from purchases.ts and keeps its bind order", async () => {
+  it("routes the ALLOWED probe through the native owner read and keeps its bind", async () => {
     const purchases = await readFile(adapter("purchases.ts"), "utf8");
     expect(purchases).not.toContain(allowed);
-    expect(purchases).toContain('marketingModuleMemberSql("", "allowed")');
-    expect(purchases).toContain('.bind(actor.assignmentId).first<{allowed:boolean}>()');
+    expect(purchases).toContain('MARKETING_RD_MODULE_MEMBER_ALLOWED');
+    expect(purchases).toContain('{assignmentId:actor.assignmentId}');
   });
 
-  it("leaves the four EXISTS consumers and their aliases untouched", async () => {
+  it("keeps the three composed EXISTS consumers and their aliases", async () => {
     for (const name of [
       "analytics-sources.ts",
-      "attachment-purchases.ts",
       "metric-purchases.ts",
       "record-purchases.ts",
     ]) {

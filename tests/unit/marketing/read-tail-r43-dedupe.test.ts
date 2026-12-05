@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { marketingSourceRowGuardSql, attachmentOwnerVersionGuardSql } from '../../../modules/marketing/server/src/adapters/attachment-owner-version-guard';
+import { marketingSourceRowGuardSql } from '../../../modules/marketing/server/src/adapters/attachment-owner-version-guard';
 import { actorScopeAssignmentSql } from '../../../modules/marketing/server/src/adapters/marketing-actor-scope-guard';
 import { attachmentReviewerGuardSql } from '../../../modules/marketing/server/src/adapters/attachment-reviewer-guard';
 import { marketingSourceIdsSql } from '../../../modules/marketing/server/src/adapters/marketing-source-id-sql';
@@ -115,17 +115,23 @@ describe('marketing read-tail r43 dedupe', () => {
     }
   });
 
-  it('keeps one source-row guard head and preserves the version-guard wrapper', async () => {
+  it('keeps one source-row guard head and routes the version guard to the owner', async () => {
     const guard = await src('attachment-owner-version-guard.ts');
     expect(selectTokens(guard)).toBe(0);
     expect(guard).toContain('`EXISTS(${marketingPointExistsSql(source, tail)})`');
     expect(marketingSourceRowGuardSql('t', 'p')).toBe('EXISTS(SELECT 1 FROM t WHERE p)');
-    expect(attachmentOwnerVersionGuardSql('marketing_assets')).toBe(
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/adapters/native_guard.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain(
       'EXISTS(SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND version=?)',
     );
-    expect(attachmentOwnerVersionGuardSql('marketing_assets', 'extra')).toBe(
-      'EXISTS(SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND version=? AND extra)',
+    expect(registry).toContain(
+      'EXISTS(SELECT 1 FROM marketing_campaigns WHERE id=? AND company_id=? AND version=?)',
     );
+    expect(await src('attachments-operational-facts.ts')).toContain('MARKETING_GUARD_ATTACHMENT_ASSET_VERSION');
+    expect(await src('attachments-service-facts.ts')).toContain('MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION');
   });
 
   it('renders every retired actor-scope assignment guard byte-identically from HEAD', async () => {

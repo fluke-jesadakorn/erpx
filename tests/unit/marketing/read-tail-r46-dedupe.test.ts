@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { assignmentReadSql } from '@erpx/identity-access-server/public/record-source-authority';
-import { marketingSourceRowGuardSql, attachmentOwnerVersionGuardSql } from '../../../modules/marketing/server/src/adapters/attachment-owner-version-guard';
+import { marketingSourceRowGuardSql } from '../../../modules/marketing/server/src/adapters/attachment-owner-version-guard';
 import { marketingPointExistsSql } from '../../../modules/marketing/server/src/adapters/marketing-point-exists-sql';
 import { marketingSelectHeadSql } from '../../../modules/marketing/server/src/adapters/select-head-sql';
 import { marketingModuleMemberSql } from '../../../modules/marketing/server/src/adapters/module-membership';
@@ -60,7 +60,7 @@ const memberAllowed = (alias = '') =>
   `SELECT (jsonb_array_length(${alias ? `${alias}.` : ''}modules_json::jsonb)=0 OR ${alias ? `${alias}.` : ''}modules_json::jsonb @> jsonb_build_array('marketing'::text)) allowed FROM assignments WHERE id=?`;
 
 describe('marketing read-tail r46 dedupe', () => {
-  it(`folds the two point-existence heads byte-identically from ${HEAD}`, () => {
+  it(`folds the two point-existence heads byte-identically from ${HEAD}`, async () => {
     for (const [source, tail] of [
       ['t', 'p'],
       ['(S) a', 'a.id=?'],
@@ -80,12 +80,16 @@ describe('marketing read-tail r46 dedupe', () => {
     );
     expect(marketingSourceRowGuardSql('t', 'p').match(/\?/g)).toBeNull();
 
-    // The version-guard wrapper keeps every original bind and tail byte.
-    expect(attachmentOwnerVersionGuardSql('marketing_assets')).toBe(
-      guard('marketing_assets', 'id=? AND company_id=? AND version=?'),
+    // The version guard now plans its exact condition on the owner registry.
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/adapters/native_guard.rs', import.meta.url),
+      'utf8',
     );
-    expect(attachmentOwnerVersionGuardSql('marketing_assets', 'extra')).toBe(
-      guard('marketing_assets', 'id=? AND company_id=? AND version=? AND extra'),
+    expect(registry).toContain(
+      'EXISTS(SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND version=?)',
+    );
+    expect(registry).toContain(
+      'EXISTS(SELECT 1 FROM marketing_campaigns WHERE id=? AND company_id=? AND version=?)',
     );
     const rsa = marketingRecordScopeAuthoritySql('marketing_source', 'marketing_authority');
     expect(rsa).toBe(guard(
@@ -128,7 +132,6 @@ describe('marketing read-tail r46 dedupe', () => {
 
   it('leaves the protected r38/r40/r45 heads, native reads and settlement untouched', async () => {
     // Protected helper bodies: exactly one terminal token, unchanged text.
-    expect((await src('form-asset-read-head.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
     expect((await src('owner-point-read-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
     expect((await src('owner-projection-source.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
     expect(await src('owner-projection-source.ts')).toContain('marketingSelectHeadSql(');
