@@ -134,7 +134,7 @@ describe('legal read-tail r48 compound corpus source-clean and members/settings 
     expect(knowledge).toContain('export const legalEvidenceDocumentAvailableSql');
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(destructionWorker).toContain('FOR UPDATE OF x,i');
+    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('retains every r9-r47 helper symbol', async () => {
@@ -200,6 +200,6 @@ describe('legal read-tail r48 compound corpus source-clean and members/settings 
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(112);
-    expect(total).toBe(29);
+    expect(total).toBe(25);
   });
 });

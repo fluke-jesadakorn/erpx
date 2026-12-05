@@ -84,10 +84,8 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     expect(documents).not.toContain('legalLaterApprovalGuardSql');
     expect(documents).not.toContain(GUARD);
     expect(copies).toContain('"legal-executed-current"');
-    expect(worker).toContain('FOR UPDATE OF x,i');
-    expect(purchases).toContain(
-      'LOCK TABLE legal_settings,legal_destructions,legal_comments,legal_envelopes,legal_signers,legal_counsel_entries IN SHARE ROW EXCLUSIVE MODE',
-    );
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
   });
 
   it('retirement:ts-statements is BEFORE=136 -> AFTER=135', async () => {
@@ -102,6 +100,6 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(136);
     expect(total).toBeLessThanOrEqual(135);
-    expect(total).toBe(29);
+    expect(total).toBe(25);
   });
 });

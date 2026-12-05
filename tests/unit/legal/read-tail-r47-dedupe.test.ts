@@ -96,7 +96,7 @@ describe('legal read-tail r47 attachment-availability spine and disposal-guard r
     expect(knowledge).toContain('export const legalEvidenceDocumentAvailableSql');
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(destructionWorker).toContain('FOR UPDATE OF x,i');
+    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('leaves r9-r46 helpers untouched', async () => {

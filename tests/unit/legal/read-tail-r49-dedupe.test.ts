@@ -109,7 +109,7 @@ describe('legal read-tail r49 share/document and clean-document guard head reuse
     expect(knowledge).toContain('export const legalEvidenceDocumentAvailableSql');
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(destructionWorker).toContain('FOR UPDATE OF x,i');
+    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('retains every r9-r48 helper symbol', async () => {

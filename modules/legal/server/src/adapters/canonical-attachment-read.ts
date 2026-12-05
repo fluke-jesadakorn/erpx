@@ -15,6 +15,7 @@ import {legalJsonbAggByItemSql} from './legal-read-tail-r25-sources';
 import {legalExternalUploadShareJoinHead} from './legal-read-tail-r44-sources';
 import {legalItemsByIdCompanyHead} from './legal-read-tail-r45-sources';
 import contract from './legal-canonical-attachment-sources.json' with {type:'json'};
+import {nativeLegalLock,LEGAL_LOCK_CANONICAL_ATTACHMENT} from './native-legal-lock';
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
   for (const [name, value] of Object.entries(values)) {
@@ -33,7 +34,7 @@ const deniedReadParents=new WeakMap<SqlDatabase,boolean>();
 export function legalCanonicalDenialReadAuthority(database:SqlDatabase,actor:WorkContext){return parents.get(database)===identity(actor)&&deniedReadParents.has(database)?deniedReadParents.get(database)?'current':'unchanged-invalid':null;}
 export async function prepareLegalCanonicalAttachmentParentRead(database:SqlDatabase,actor:WorkContext){
  requireLegalAttachmentReadPreparation(database,actor.companyId);
- await database.prepare('LOCK TABLE legal_settings,legal_holds,legal_disposals,legal_destructions,legal_external_uploads,legal_requests,legal_matters,legal_contracts,legal_obligations,legal_compliance,legal_licenses,legal_corporate,legal_ip_assets,legal_privacy,legal_counsel,legal_templates,legal_rules,legal_executed_copies,legal_approvals,legal_approval_routes,legal_authorities,legal_retention_assignments,legal_retention_policies IN SHARE ROW EXCLUSIVE MODE').run();
+ await nativeLegalLock(database, LEGAL_LOCK_CANONICAL_ATTACHMENT).run();
  parents.set(database,identity(actor));
 }
 /** Finish every business owner lease before acquiring shared File/IAM leases. */

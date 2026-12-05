@@ -8,12 +8,13 @@ import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purch
 import {legalItemPurchasePredicate,withLegalPurchasedCommand,deferLegalOwnerCheck,inLegacyLegalOperationsUnit,requireCurrentLegalCommandAuthority} from '@erpx/legal-server/adapters/purchases';
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
-import {access,tables} from '@erpx/legal-server/adapters/legal/access';
+import {access} from '@erpx/legal-server/adapters/legal/access';
 import {legalCompanyCapabilityReady} from '@erpx/legal-server/adapters/legal/runtime-gate';
 import {legalPurchaseClockExistsSql} from './legal-read-tail-r29-sources';
 import {legalDisposedGuardSql} from './legal-read-tail-r39-sources';
 import {legalCleanDocumentGuardHead} from './legal-read-tail-r49-sources';
 import contract from './queued-purchases-sources.json' with {type:'json'};
+import {nativeLegalLock,LEGAL_LOCK_QUEUED_AI,LEGAL_LOCK_QUEUED_PROCESSING} from './native-legal-lock';
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
   for (const [name, value] of Object.entries(values)) {
@@ -57,7 +58,7 @@ export async function withLegalQueuedCompletion(database:SqlDatabase,table:JobTa
    if(!await legalCompanyCapabilityReady(owner,current.companyId,table==='legal_ai_proposals'?'ai':'documents'))throw new ApiError(422,'LEGAL_INVALID','Legal processing readiness changed during completion.');
   });
  },async owner=>{
-  await owner.prepare(`LOCK TABLE ${table},legal_settings,legal_disposals,legal_destructions,${Object.values(tables).join(',')} IN SHARE ROW EXCLUSIVE MODE`).run();
+  await nativeLegalLock(owner, table==='legal_ai_proposals'?LEGAL_LOCK_QUEUED_AI:LEGAL_LOCK_QUEUED_PROCESSING).run();
   await lockQueuedCommandAuthority(owner);await lockScheduledFeatureSources(owner);
  });
  return withLegalPurchasedCommand(database,actor,{key:`legal-job:${randomUUID()}`,id:queued.item_id,operation:'legal.job.complete',purpose:'settle-existing',permission:table==='legal_ai_proposals'?'legal.ai':'legal.read',additional:['legal.documents']},async owner=>{

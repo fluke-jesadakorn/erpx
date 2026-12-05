@@ -7,6 +7,7 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import type {PortalActor} from '@erpx/legal-server/domain/portal';
 import {legalPortalSnapshotSourceImage} from '@erpx/legal-server/adapters/portal-purchases';
+import {nativeLegalLock,LEGAL_LOCK_PORTAL_SOURCES} from './native-legal-lock';
 
 
 /** The complete list and optional selected detail share one owned source
@@ -16,7 +17,7 @@ export async function withLegalPortalSnapshotRead<Result>(owner:SqlDatabase,acto
  const context=JSON.stringify(actor);
  return owner.transaction(async database=>{
   const purchases=holdingPurchaseReadLocks(database);
-  await database.batch([purchases[0],database.prepare('LOCK TABLE legal_items,legal_members,legal_documents,legal_shares,legal_settings,legal_destructions,legal_comments,legal_envelopes,legal_signers,legal_counsel_entries IN SHARE ROW EXCLUSIVE MODE'),attachmentPrivateReadSourceLocks(database)]);
+  await database.batch([purchases[0],nativeLegalLock(database, LEGAL_LOCK_PORTAL_SOURCES),attachmentPrivateReadSourceLocks(database)]);
   await lockScheduledFeatureSources(database);await database.batch(purchases.slice(1));
   const before=await legalPortalSnapshotSourceImage(database,actor),result=await read(database);
   await flushFinanceDeferredEffects(database);

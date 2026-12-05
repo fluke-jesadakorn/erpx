@@ -103,8 +103,8 @@ describe('legal read-tail r59 point-read head reuse', () => {
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(destruction).toContain("legalItemKeyHeadSql('id,checksum,object_key,attachment_source_id,attachment_link_id','legal_documents')");
     // Locks and the inline citation chunk read remain where they were.
-    expect(worker).toContain('FOR UPDATE OF x,i');
-    expect(portalPurchases).toContain('LOCK TABLE legal_settings,legal_destructions,legal_comments,legal_envelopes,legal_signers,legal_counsel_entries IN SHARE ROW EXCLUSIVE MODE');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(portalPurchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
     expect(citations).toContain('export function legalCitation');
     expect(citations).toContain("from '../native-lane-26/client'");
     expect(citations).not.toContain('FROM legal_source_chunks c JOIN legal_text_reviews r');

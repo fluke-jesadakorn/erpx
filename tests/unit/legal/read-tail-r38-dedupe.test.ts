@@ -87,8 +87,8 @@ describe('legal read-tail r38 fragment families', () => {
     ]);
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
-    expect(access).toContain('legalCompanyAdvisoryLockSql');
-    expect(destructionWorker).toContain('FOR UPDATE OF x,i');
+    expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('leaves r9/r15/r16/r18-r37 families untouched', async () => {
@@ -173,6 +173,6 @@ describe('legal read-tail r38 fragment families', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(105);
-    expect(total).toBe(29);
+    expect(total).toBe(25);
   });
 });

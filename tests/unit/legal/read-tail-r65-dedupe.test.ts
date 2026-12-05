@@ -62,10 +62,11 @@ describe('legal read-tail r65 members jsonb-agg head reuse', () => {
     ]);
     expect(att).toContain("import {legalMembersAggSql} from './legal-read-tail-r9-sources'");
     expect(att).toContain("'members',${legalMembersAggSql}");
-    expect(purchases).toContain('legalCompanyAdvisoryLockSql,legalMembersAggSql');
+    expect(purchases).toContain("import {legalMembersAggSql} from './legal-read-tail-r9-sources'");
+    expect(purchases).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
     expect(purchases).toContain('members:legalMembersAggSql');
     for (const text of [att, purchases]) expect(text).not.toContain('(SELECT jsonb_agg(to_jsonb(m)');
-    expect(att).toContain('LOCK TABLE legal_items,legal_members,legal_documents IN SHARE ROW EXCLUSIVE MODE');
+    expect(att).toContain('nativeLegalLock(database, LEGAL_LOCK_ATTACHMENT_OWNER)');
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(r9).toContain('pg_advisory_xact_lock');
@@ -84,6 +85,6 @@ describe('legal read-tail r65 members jsonb-agg head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(134);
     expect(total).toBeLessThanOrEqual(133);
-    expect(total).toBe(29);
+    expect(total).toBe(25);
   });
 });

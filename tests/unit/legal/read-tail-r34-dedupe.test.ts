@@ -55,7 +55,7 @@ describe('legal read-tail r34 id+key point-read family', () => {
 
   it('leaves the portal LOCK TABLE lock intact', async () => {
     const purchases = await src('portal-purchases.ts');
-    expect(purchases).toContain('LOCK TABLE legal_settings,legal_destructions,legal_comments,legal_envelopes,legal_signers,legal_counsel_entries IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
   });
 
   it('leaves corpus/citation/locks and the r9/r15/r16/r18-r33 families untouched', async () => {
@@ -110,8 +110,8 @@ describe('legal read-tail r34 id+key point-read family', () => {
     }
     expect(texts[19]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(texts[20]).toContain('export function legalCitation');
-    expect(texts[21]).toContain('legalCompanyAdvisoryLockSql');
-    expect(texts[22]).toContain('FOR UPDATE OF x,i');
+    expect(texts[21]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(texts[22]).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=236', async () => {

@@ -88,9 +88,9 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
     expect(ops).toContain('LEGAL_RD_OPS_RETENTION');
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
-    expect(access).toContain('legalCompanyAdvisoryLockSql');
-    expect(worker).toContain('FOR UPDATE OF x,i');
-    expect(purchases).toContain('LOCK TABLE legal_settings,legal_destructions,legal_comments,legal_envelopes,legal_signers,legal_counsel_entries IN SHARE ROW EXCLUSIVE MODE');
+    expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
     const symbols = [
       'legalSettingsEnabledSql', 'legalManagerAvailableSql', 'legalDestructionActiveSql',
       'legalDocumentsItemPairSql', 'legalDocumentByIdSql', 'legalMembersAggSql',

@@ -10,10 +10,10 @@ import type { LegalItem, LegalKind } from "@erpx/legal-server/public/rules/model
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { productionFeatureGuard } from "@erpx/pms-server/public/feature-availability";
 import { legalEvent } from '@erpx/collaboration-server/public/native/native-legal-event';
-import {legalCompanyAdvisoryLockSql,legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';
 import {legalItemSelectSql} from '../legal-read-tail-r16-sources';
 import {legalMemberEditExistsSql} from '../legal-read-tail-r25-sources';
 import {legalReleasedItemGuardSql} from '../legal-read-tail-r38-sources';
+import {nativeLegalLock,LEGAL_LOCK_COMPANY_ADVISORY,LEGAL_LOCK_FILES_ADVISORY} from '../native-legal-lock';
 import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_DESTRUCTION_ACTIVE,LEGAL_GUARD_ITEMS_PREPARATION,LEGAL_GUARD_SETTINGS_ENABLED_TRUE,LEGAL_RD_ELIGIBLE_PROBE,LEGAL_RD_FACT_COMPLIANCE,LEGAL_RD_FACT_CONTRACT,LEGAL_RD_FACT_CORPORATE,LEGAL_RD_FACT_COUNSEL,LEGAL_RD_FACT_IP,LEGAL_RD_FACT_LICENSE,LEGAL_RD_FACT_MATTER,LEGAL_RD_FACT_OBLIGATION,LEGAL_RD_FACT_PRIVACY,LEGAL_RD_FACT_REQUEST,LEGAL_RD_FACT_RULE,LEGAL_RD_FACT_TEMPLATE,LEGAL_RD_MEMBER_EDIT_POINT,LEGAL_RD_SETTINGS_ENABLED} from '../native-legal-read';
 import contract from '../legal-access-sources.json' with {type:'json'};
 const fill = (template: string, values: Record<string, string>) => {
@@ -90,9 +90,7 @@ function application(db:SqlDatabase,a:WorkContext){
 }
 export async function access(db:SqlDatabase,a:WorkContext,id:string,permission="legal.read"){const item=await application(db,a).access(id,permission);await requireLegalItemPurchasedRead(db,a,item);return item;}
 export function lock(db: SqlDatabase, company: string) {
-  return db
-    .prepare(legalCompanyAdvisoryLockSql)
-    .bind(`legal:${company}`);
+  return nativeLegalLock(db, LEGAL_LOCK_COMPANY_ADVISORY, [`legal:${company}`]);
 }
 export function guards(
   db: SqlDatabase,
@@ -106,7 +104,7 @@ export function guards(
 ): SqlStatement[] {
   const v = visibility(a);
   return [
-    db.prepare(legalFilesAdvisoryLockSql),
+    nativeLegalLock(db, LEGAL_LOCK_FILES_ADVISORY),
     lock(db, a.companyId),
     ...(preparation&&!a.branchId&&!a.departmentId&&hasPermission(a,"legal.manage")?[nativeLegalGuard(LEGAL_GUARD_ITEMS_PREPARATION,key,"legal-preparation-only",[id],db)]:productionFeatureGuard(db,key,a.companyId,"legal")),
     ...(!allowFrozen

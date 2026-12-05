@@ -96,6 +96,9 @@ import {
   LEGAL_RD_ITEM_KIND,
   LEGAL_RD_SETTINGS_ENABLED_FLAG,
   LEGAL_RD_RETENTION_EXECUTION_SOURCE,
+  LEGAL_RD_DESTRUCTION_DRAIN,
+  LEGAL_RD_EVIDENCE_ATTACHMENT_LINK,
+  LEGAL_RD_PORTAL_ACCESS_AUDIT,
   LEGAL_GUARD_LAW_SOURCE_CURRENT,
   LEGAL_GUARD_SETTINGS_ENABLED,
   LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
@@ -314,7 +317,7 @@ describe('native Legal package-obligation cutover', () => {
     expect(sources).toContain(' ORDER BY kind,id,fact');
   });
 
-  it('retirement:ts-statements is BEFORE=41 -> AFTER=38', async () => {
+  it('retirement:ts-statements is BEFORE=41 -> AFTER=25', async () => {
     const [adapter, client] = await Promise.all([
       readFile(
         new URL('../../../modules/legal/server/src/adapters/package-obligations.ts', import.meta.url),
@@ -341,7 +344,7 @@ describe('native Legal package-obligation cutover', () => {
     };
     await walk(resolve(__dirname, '../../../modules/legal/server/src'));
     expect(total).toBeLessThan(41);
-    expect(total).toBe(29);
+    expect(total).toBe(25);
   });
 });
 
@@ -427,6 +430,9 @@ const fixedKinds = [
   LEGAL_RD_ITEM_KIND,
   LEGAL_RD_SETTINGS_ENABLED_FLAG,
   LEGAL_RD_RETENTION_EXECUTION_SOURCE,
+  LEGAL_RD_DESTRUCTION_DRAIN,
+  LEGAL_RD_EVIDENCE_ATTACHMENT_LINK,
+  LEGAL_RD_PORTAL_ACCESS_AUDIT,
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -439,7 +445,8 @@ describe('native Legal fixed read cutover', () => {
         /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK TABLE|FOR\s+(?:UPDATE|SHARE)|pg_advisory/i,
       );
       const binds = (sql.match(/\?/g) ?? []).length;
-      expect(binds).toBeGreaterThanOrEqual(1);
+      if (kind === LEGAL_RD_DESTRUCTION_DRAIN) expect(binds).toBe(0);
+      else expect(binds).toBeGreaterThanOrEqual(1);
       expect(binds).toBeLessThanOrEqual(5);
       expect(sql).not.toContain(';');
     }
@@ -605,6 +612,15 @@ describe('native Legal fixed read cutover', () => {
     );
     expect(reads[LEGAL_RD_RETENTION_EXECUTION_SOURCE]).toBe(
       "SELECT x.id,x.item_id,i.company_id,i.kind,i.version item_version,x.requested_by,x.approved_by,jsonb_build_object('request',x.id,'item',i.id,'company',i.company_id,'branch',i.branch_id,'department',i.department_id,'kind',i.kind,'classification',i.classification,'state',i.state,'version',i.version,'requester',x.requested_by,'approver',x.approved_by,'manifest',x.manifest,'policyId',x.policy_id,'policyVersion',x.policy_version,'policy',to_jsonb(p))::text image FROM legal_destructions x JOIN legal_items i ON i.id=x.item_id JOIN legal_retention_policies p ON p.id=x.policy_id AND p.company_id=i.company_id WHERE x.id=?",
+    );
+    expect(reads[LEGAL_RD_DESTRUCTION_DRAIN]).toBe(
+      "SELECT x.id,i.company_id FROM legal_destructions x JOIN legal_items i ON i.id=x.item_id WHERE x.state IN ('approved','executing') AND x.attempts<6 ORDER BY x.created_at LIMIT 1",
+    );
+    expect(reads[LEGAL_RD_EVIDENCE_ATTACHMENT_LINK]).toBe(
+      'SELECT 1 FROM attachment_links l JOIN attachments a ON a.id=l.attachment_id WHERE l.id=? AND a.id=? AND a.company_id=? AND a.owner_type=? AND a.owner_id=?',
+    );
+    expect(reads[LEGAL_RD_PORTAL_ACCESS_AUDIT]).toBe(
+      'SELECT id,outcome,reason,to_jsonb(event)::text image FROM attachment_access_events event WHERE actor_id=? AND link_id=? ORDER BY id',
     );
   });
 
@@ -868,7 +884,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 81]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 84]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

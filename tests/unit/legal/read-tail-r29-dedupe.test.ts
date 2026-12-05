@@ -62,8 +62,8 @@ describe('legal read-tail r29 parameterized family dedupe', () => {
     }
     expect(texts[14]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(texts[15]).toContain('export function legalCitation');
-    expect(texts[16]).toContain('legalCompanyAdvisoryLockSql');
-    expect(texts[17]).toContain('FOR UPDATE OF x,i');
+    expect(texts[16]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(texts[17]).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=245', async () => {

@@ -54,7 +54,7 @@ describe('legal read-tail r26 parameterized family dedupe', () => {
     expect(r25).toContain('export const legalJsonbAggByItemSql');
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
-    expect(access).toContain('legalCompanyAdvisoryLockSql');
+    expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
   });
 

@@ -94,7 +94,7 @@ describe('legal read-tail r68 item-ordered head reuse', () => {
     for (const text of [operations, service]) {
       expect(text).not.toContain('SELECT * FROM legal_documents WHERE item_id=? ORDER BY version DESC LIMIT 100');
     }
-    expect(worker).toContain('FOR UPDATE OF x,i');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(r9).toContain('pg_advisory_xact_lock');
@@ -112,6 +112,6 @@ describe('legal read-tail r68 item-ordered head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(131);
     expect(total).toBeLessThanOrEqual(130);
-    expect(total).toBe(29);
+    expect(total).toBe(25);
   });
 });

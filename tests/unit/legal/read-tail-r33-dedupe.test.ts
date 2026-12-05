@@ -73,8 +73,8 @@ describe('legal read-tail r33 state-constrained point-read family', () => {
     }
     expect(texts[17]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(texts[18]).toContain('export function legalCitation');
-    expect(texts[19]).toContain('legalCompanyAdvisoryLockSql');
-    expect(texts[20]).toContain('FOR UPDATE OF x,i');
+    expect(texts[19]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(texts[20]).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=238', async () => {

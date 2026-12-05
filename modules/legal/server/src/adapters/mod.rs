@@ -56,6 +56,7 @@ pub(crate) mod legal_service_sources;
 pub(crate) mod native_command_http;
 pub(crate) mod native_command_pg;
 pub(crate) mod native_read_plan;
+pub(crate) mod native_lock_plan;
 pub(crate) mod queued_purchases;
 pub(crate) mod work_purchases;
 pub(crate) mod legal_http_retention;

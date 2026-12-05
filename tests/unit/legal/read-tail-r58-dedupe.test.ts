@@ -54,7 +54,7 @@ describe('legal read-tail r58 destruction manifest documents head reuse', () => 
     expect(destruction).toContain('legalExternalUploadShareJoinHead(');
     expect(destruction).toContain("legalCleanDocumentGuardHead('','object_key IS NOT DISTINCT FROM ?')");
     expect(citations).toContain('export function legalCitation');
-    expect(worker).toContain('FOR UPDATE OF x,i');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
     expect(r39).toContain('export const legalDisposedGuardSql');
     expect(r44).toContain('export const legalExternalUploadShareJoinHead');
     expect(r49).toContain('export const legalCleanDocumentGuardHead');

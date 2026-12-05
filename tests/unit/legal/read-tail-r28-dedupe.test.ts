@@ -62,7 +62,7 @@ describe('legal read-tail r28 parameterized family dedupe', () => {
     }
     expect(texts[13]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(texts[14]).toContain('export function legalCitation');
-    expect(texts[15]).toContain('legalCompanyAdvisoryLockSql');
+    expect(texts[15]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
   });
 
   it('retirement:ts-statements stays strictly below the recorded 246 r27 baseline', async () => {

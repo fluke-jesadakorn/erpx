@@ -135,7 +135,7 @@ describe('legal read-tail r46 destruction-guard and executive-spine head family'
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(r23).toContain('legalHoldActiveSql');
     expect(r24).toContain('legalHoldTargetGuardPrefix');
-    expect(destructionWorker).toContain('FOR UPDATE OF x,i');
+    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('leaves r9-r45 helpers untouched', async () => {
@@ -197,6 +197,6 @@ describe('legal read-tail r46 destruction-guard and executive-spine head family'
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(95);
-    expect(total).toBe(29);
+    expect(total).toBe(25);
   });
 });

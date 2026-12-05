@@ -8,6 +8,8 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-t
 import type {PortalActor} from '@erpx/legal-server/domain/portal';
 import {legalPortalPurchasePredicate,legalPortalSourceImageFields} from '@erpx/legal-server/adapters/portal-purchases';
 import {legalShareDocumentImageHead} from './legal-read-tail-r49-sources';
+import {nativeLegalLock,LEGAL_LOCK_PORTAL_SOURCES} from './native-legal-lock';
+import {nativeLegalReadAll,LEGAL_RD_PORTAL_ACCESS_AUDIT} from './native-legal-read';
 
 async function originalImage(database:SqlDatabase,actor:PortalActor,id:string){
  const projection=`i.company_id,d.attachment_link_id,
@@ -31,10 +33,10 @@ export async function withLegalPortalOriginalRead<Result>(owner:SqlDatabase,acto
  type Outcome={kind:"read";result:Result}|{kind:"denied";error:ApiError};
  const outcome=await owner.transaction(async(database):Promise<Outcome>=>{
   const purchaseLocks=holdingPurchaseReadLocks(database);
-  await database.batch([purchaseLocks[0],database.prepare('LOCK TABLE legal_items,legal_members,legal_documents,legal_shares,legal_settings,legal_destructions,legal_comments,legal_envelopes,legal_signers,legal_counsel_entries IN SHARE ROW EXCLUSIVE MODE'),attachmentPrivateReadSourceLocks(database)]);
+  await database.batch([purchaseLocks[0],nativeLegalLock(database, LEGAL_LOCK_PORTAL_SOURCES),attachmentPrivateReadSourceLocks(database)]);
   await lockScheduledFeatureSources(database);await database.batch(purchaseLocks.slice(1));
   const before=await originalImage(database,actor,id);
-  const audits=async()=> (await database.prepare('SELECT id,outcome,reason,to_jsonb(event)::text image FROM attachment_access_events event WHERE actor_id=? AND link_id=? ORDER BY id').bind(actor.userId,before.linkId).all<{id:string;outcome:string;reason:string|null;image:string}>()).results;
+  const audits=async()=> (await nativeLegalReadAll<{id:string;outcome:string;reason:string|null;image:string}>(LEGAL_RD_PORTAL_ACCESS_AUDIT,[actor.userId,before.linkId],database)).results;
   const checkpoint=new Set((await audits()).map(event=>event.id));
   const check=async()=>{
    await flushFinanceDeferredEffects(database);

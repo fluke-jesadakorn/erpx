@@ -117,8 +117,8 @@ describe('legal read-tail r55 closed projection dedupe', () => {
     ]);
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(worker).toContain('FOR UPDATE OF x,i');
-    expect(retention).toContain('LOCK TABLE legal_settings,legal_retention_execution_authorizations');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(retention).toContain('nativeLegalLock(database, LEGAL_LOCK_RETENTION_EXECUTION)');
     expect(readPlan).toContain('command_receipts');
     expect(purchases).toContain('LEGAL_RD_COMMAND_RECEIPT');
   });

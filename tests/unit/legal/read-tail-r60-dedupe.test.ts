@@ -84,8 +84,8 @@ describe('legal read-tail r60 approved-cycle head reuse', () => {
     expect(citations).toContain('export function legalCitation');
     expect(citations).toContain("from '../native-lane-26/client'");
     expect(citations).not.toContain('FROM legal_source_chunks c JOIN legal_text_reviews r');
-    expect(worker).toContain('FOR UPDATE OF x,i');
-    expect(purchases).toContain('LOCK TABLE legal_settings,legal_destructions,legal_comments,legal_envelopes,legal_signers,legal_counsel_entries IN SHARE ROW EXCLUSIVE MODE');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
   });
 
   it('retirement:ts-statements is BEFORE=139 -> AFTER=138', async () => {

@@ -64,8 +64,8 @@ describe('legal read-tail r31 parameterized family dedupe', () => {
     }
     expect(texts[16]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(texts[17]).toContain('export function legalCitation');
-    expect(texts[18]).toContain('legalCompanyAdvisoryLockSql');
-    expect(texts[19]).toContain('FOR UPDATE OF x,i');
+    expect(texts[18]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(texts[19]).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=242', async () => {
@@ -232,6 +232,6 @@ describe('legal read-tail r31 native inspection-source cutover', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(242);
     expect(total).toBeLessThanOrEqual(36);
-    expect(total).toBe(29);
+    expect(total).toBe(25);
   });
 });

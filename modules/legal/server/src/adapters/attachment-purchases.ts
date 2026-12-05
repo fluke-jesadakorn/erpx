@@ -18,6 +18,7 @@ import {legalOwnedAttachmentPurpose} from '@erpx/legal-server/adapters/purchases
 import {legalMembersAggSql} from './legal-read-tail-r9-sources';
 import {legalMemberEditPointSql} from './legal-read-tail-r38-sources';
 import {legalItemsByIdCompanyHead} from './legal-read-tail-r45-sources';
+import {nativeLegalLock,LEGAL_LOCK_ATTACHMENT_OWNER} from './native-legal-lock';
 export type LegalAttachmentPurchase={companyId:string;targetId:string;actor:WorkContext;purpose:CapabilityPurpose;capabilities:LegalPurchaseCapability[];witness:string};
 const source=legalItemsByIdCompanyHead(`i.*,jsonb_build_object('item',to_jsonb(i)-'version'-'updated_at','members',${legalMembersAggSql})::text image`);
 export async function legalAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,type:string,id:string):Promise<LegalAttachmentPurchase|null>{
@@ -34,7 +35,7 @@ export async function legalAttachmentSourceReadLocks(database:SqlDatabase,scopes
  // Source table leases precede the first MVCC snapshot; the original global
  // legal-files lock remains owned by preservation/destruction, without a new
  // shared-advisory upgrade path in File commands.
- return [...locks.map(items=>items[0]),database.prepare('LOCK TABLE legal_items,legal_members,legal_documents IN SHARE ROW EXCLUSIVE MODE'),...locks.flatMap(items=>items.slice(1))];
+ return [...locks.map(items=>items[0]),nativeLegalLock(database, LEGAL_LOCK_ATTACHMENT_OWNER),...locks.flatMap(items=>items.slice(1))];
 }
 export async function legalAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly LegalAttachmentPurchase[]){
  const mode=await legalPackageEnforcementMode();if(!scopes.length||mode==='disabled')return;

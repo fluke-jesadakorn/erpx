@@ -77,7 +77,7 @@ describe('legal read-tail r67 released-item point-guard head reuse', () => {
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(r9).toContain('pg_advisory_xact_lock');
     expect(r24).toContain('legalHoldTargetGuardPrefix');
-    expect(worker).toContain('FOR UPDATE OF x,i');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('retirement:ts-statements is BEFORE=132 -> AFTER=131', async () => {
@@ -92,6 +92,6 @@ describe('legal read-tail r67 released-item point-guard head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(132);
     expect(total).toBeLessThanOrEqual(131);
-    expect(total).toBe(29);
+    expect(total).toBe(25);
   });
 });

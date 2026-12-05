@@ -70,7 +70,7 @@ describe('legal read-tail r51 law state guard reuse', () => {
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(worker).toContain('FOR UPDATE OF x,i');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
     const symbols = [
       'legalSettingsEnabledSql', 'legalManagerAvailableSql', 'legalDestructionActiveSql',
       'legalDocumentsItemPairSql', 'legalDocumentByIdSql', 'legalMembersAggSql',

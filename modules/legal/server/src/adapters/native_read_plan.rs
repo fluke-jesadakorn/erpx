@@ -131,9 +131,12 @@ pub const LEGAL_RD_AUTHORITY: &str = "legal_rd_authority";
 pub const LEGAL_RD_ITEM_KIND: &str = "legal_rd_item_kind";
 pub const LEGAL_RD_SETTINGS_ENABLED_FLAG: &str = "legal_rd_settings_enabled_flag";
 pub const LEGAL_RD_RETENTION_EXECUTION_SOURCE: &str = "legal_rd_retention_execution_source";
+pub const LEGAL_RD_DESTRUCTION_DRAIN: &str = "legal_rd_destruction_drain";
+pub const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK: &str = "legal_rd_evidence_attachment_link";
+pub const LEGAL_RD_PORTAL_ACCESS_AUDIT: &str = "legal_rd_portal_access_audit";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 81] = [
+pub const LEGAL_RD_KINDS: [&str; 84] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -215,6 +218,9 @@ pub const LEGAL_RD_KINDS: [&str; 81] = [
     LEGAL_RD_ITEM_KIND,
     LEGAL_RD_SETTINGS_ENABLED_FLAG,
     LEGAL_RD_RETENTION_EXECUTION_SOURCE,
+    LEGAL_RD_DESTRUCTION_DRAIN,
+    LEGAL_RD_EVIDENCE_ATTACHMENT_LINK,
+    LEGAL_RD_PORTAL_ACCESS_AUDIT,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -478,7 +484,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "2961920d1a9faa42c1f32a9eab5554d7b650f856365e4863850846fe5dca956c"
+            "024634886c6628ba84bac700a513919ba35192f9e24ae03414443b3cdc3d5672"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -487,7 +493,11 @@ mod tests {
             assert!(sql.starts_with("SELECT "), "{kind}");
             assert!(!sql.ends_with(';'), "{kind}");
             let binds = legal_read_plan_bind_count(kind).unwrap();
-            assert!((1..=5).contains(&binds), "{kind}:{binds}");
+            if kind == LEGAL_RD_DESTRUCTION_DRAIN {
+                assert_eq!(binds, 0, "{kind}");
+            } else {
+                assert!((1..=5).contains(&binds), "{kind}:{binds}");
+            }
             for write in [
                 "INSERT INTO",
                 "UPDATE ",
@@ -587,6 +597,12 @@ mod tests {
             let statement = plan_legal_read(kind, &planned).unwrap();
             assert_eq!(statement.sql, legal_read_plan_sql(kind).unwrap(), "{kind}");
             assert_eq!(statement.values, planned, "{kind}");
+            if count == 0 {
+                let mut extra = planned.clone();
+                extra.push(json!(1));
+                assert!(plan_legal_read(kind, &extra).is_err(), "{kind}");
+                continue;
+            }
             let mut missing = planned.clone();
             missing.pop();
             assert!(plan_legal_read(kind, &missing).is_err(), "{kind}");

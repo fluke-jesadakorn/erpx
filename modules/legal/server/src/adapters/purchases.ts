@@ -20,13 +20,14 @@ import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-avail
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import type {LegalKind} from '@erpx/legal-server/domain/model';
 import type {LegalEvidenceSource} from '@erpx/legal-server/adapters/evidence-attachment-read';
-import {legalCompanyAdvisoryLockSql,legalMembersAggSql} from './legal-read-tail-r9-sources';
+import {legalMembersAggSql} from './legal-read-tail-r9-sources';
 import {legalPurchaseClockExistsSql} from './legal-read-tail-r29-sources';
 import {legalJsonbAggByItemSql} from './legal-read-tail-r25-sources';
 import {legalReleasedItemGuardSql,legalFactDataSql} from './legal-read-tail-r38-sources';
 import {legalItemsByIdCompanyHead} from './legal-read-tail-r45-sources';
 import contract from './legal-purchases-sources.json' with {type:'json'};
 import {nativeLegalReadFirst,LEGAL_RD_COMMAND_RECEIPT,LEGAL_RD_CONFIGURATION_INTAKE_FORM,LEGAL_RD_CONFIGURATION_RETENTION_POLICY,LEGAL_RD_CONFIGURATION_SETTINGS,LEGAL_RD_ITEM_IMAGE} from './native-legal-read';
+import {nativeLegalLock,LEGAL_LOCK_COMPANY_ADVISORY,LEGAL_LOCK_OWNER_SOURCES} from './native-legal-lock';
 import {requireQueuedCommandAuthority,requireQueuedAccountAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {legalKindCapability,type LegalPurchaseCapability,type LegalPurchaseControls} from '@erpx/legal-server/domain/purchases';
 export type {LegalPurchaseCapability,LegalPurchaseControls} from '@erpx/legal-server/domain/purchases';
@@ -62,7 +63,7 @@ async function configurationSource(database:SqlDatabase,actor:WorkContext,target
 async function inLegalUnit<Result>(owner:SqlDatabase,companyId:string,run:(database:SqlDatabase)=>Promise<Result>,beforeSnapshot:((database:SqlDatabase)=>Promise<void>)|undefined,mapError:boolean){
  if(units.get(owner)?.companyId===companyId){if(beforeSnapshot)throw new ApiError(503,"LEGAL_FRESH_OWNER_UNIT_REQUIRED","This Legal operation requires its own fresh transaction.");return run(owner);}
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'LEGAL_TRANSACTION_REQUIRED','Legal requires its complete owned Holding transaction.');
- try{return await owner.transaction(async database=>{const unit={companyId,checks:[] as (()=>Promise<void>)[]};units.set(database,unit);try{const purchaseLocks=companyPurchaseReadLocks(database,companyId);await database.batch([purchaseLocks[0],database.prepare('LOCK TABLE legal_items,legal_members,legal_documents,legal_shares IN SHARE ROW EXCLUSIVE MODE')]);if(beforeSnapshot)await beforeSnapshot(database);await database.batch(purchaseLocks.slice(1));await database.prepare(legalCompanyAdvisoryLockSql).bind(`legal:${companyId}`).run();const result=await run(database);await flushFinanceDeferredEffects(database);for(const check of unit.checks)await check();return result;}finally{units.delete(database);}});}catch(error){if(!mapError)throw error;throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
+ try{return await owner.transaction(async database=>{const unit={companyId,checks:[] as (()=>Promise<void>)[]};units.set(database,unit);try{const purchaseLocks=companyPurchaseReadLocks(database,companyId);await database.batch([purchaseLocks[0],nativeLegalLock(database, LEGAL_LOCK_OWNER_SOURCES)]);if(beforeSnapshot)await beforeSnapshot(database);await database.batch(purchaseLocks.slice(1));await nativeLegalLock(database, LEGAL_LOCK_COMPANY_ADVISORY, [`legal:${companyId}`]).run();const result=await run(database);await flushFinanceDeferredEffects(database);for(const check of unit.checks)await check();return result;}finally{units.delete(database);}});}catch(error){if(!mapError)throw error;throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }
 export function inLegalOwnerUnit<Result>(owner:SqlDatabase,companyId:string,run:(database:SqlDatabase)=>Promise<Result>,beforeSnapshot?:(database:SqlDatabase)=>Promise<void>){return inLegalUnit(owner,companyId,run,beforeSnapshot,true);}
 /** Original mode-off writer operations own one outer unit and retain native

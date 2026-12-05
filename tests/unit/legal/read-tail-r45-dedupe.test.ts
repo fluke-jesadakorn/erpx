@@ -84,7 +84,7 @@ describe('legal read-tail r45 parameterized item-by-id-and-company head family',
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(r23).toContain('legalHoldActiveSql');
     expect(r24).toContain('legalHoldTargetGuardPrefix');
-    expect(destructionWorker).toContain('FOR UPDATE OF x,i');
+    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('leaves r9-r44 helpers untouched', async () => {

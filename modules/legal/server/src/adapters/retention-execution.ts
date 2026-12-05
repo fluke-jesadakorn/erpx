@@ -16,6 +16,7 @@ import { legalRetentionAuthorization } from '@erpx/collaboration-server/public/n
 import { legalHoldActiveSql } from './legal-read-tail-r23-sources';
 import { legalOrderedKeyHeadSql } from './legal-read-tail-r54-sources';
 import { nativeLegalReadFirst, LEGAL_RD_RETENTION_EXECUTION_SOURCE } from './native-legal-read';
+import { nativeLegalLock, LEGAL_LOCK_RETENTION_EXECUTION } from './native-legal-lock';
 type Source={id:string;item_id:string;company_id:string;kind:LegalKind;item_version:number;requested_by:string;approved_by:string|null;image:string};
 async function source(database:SqlDatabase,id:string){return nativeLegalReadFirst<Source>(LEGAL_RD_RETENTION_EXECUTION_SOURCE,[id],database);}
 const hash=(image:string)=>createHash('sha256').update(image).digest('hex');
@@ -51,7 +52,7 @@ async function assertCurrent(database:SqlDatabase,id:string){
  * A later database failure never claims to restore already deleted bytes. */
 export async function withLegalRetentionExecutionUnit(owner:PostgresDatabase,companyId:string,id:string,run:(database:SqlDatabase)=>Promise<void>){
  if(await legalPackageEnforcementMode()==='disabled')return owner.transaction(run);
- return inLegalOwnerUnit(owner,companyId,async database=>{leases.set(database,{id,companyId,authorizedForDeletion:false});try{await assertCurrent(database,id);await run(database);await flushFinanceDeferredEffects(database);await assertCurrent(database,id);}finally{leases.delete(database);}},async database=>{await database.prepare('LOCK TABLE legal_settings,legal_retention_execution_authorizations,legal_destructions,legal_retention_assignments,legal_retention_policies,legal_holds,legal_hold_targets,legal_disposals,legal_file_preservations IN SHARE ROW EXCLUSIVE MODE').run();await lockQueuedCommandAuthority(database);});
+ return inLegalOwnerUnit(owner,companyId,async database=>{leases.set(database,{id,companyId,authorizedForDeletion:false});try{await assertCurrent(database,id);await run(database);await flushFinanceDeferredEffects(database);await assertCurrent(database,id);}finally{leases.delete(database);}},async database=>{await nativeLegalLock(database, LEGAL_LOCK_RETENTION_EXECUTION).run();await lockQueuedCommandAuthority(database);});
 }
 export async function authorizeLegalRetentionDeletion(database:SqlDatabase,id:string){if(await legalPackageEnforcementMode()==='disabled')return;await flushFinanceDeferredEffects(database);await assertCurrent(database,id);leases.get(database)!.authorizedForDeletion=true;}
 /** Both local and remote private stores call this named owner check. */

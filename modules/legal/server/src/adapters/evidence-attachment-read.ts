@@ -7,6 +7,7 @@ import {legalRequestAttachmentSourceLocks,legalRequestAttachmentSourceImage} fro
 import {legalPeopleAttachmentSourceLocks,legalPeopleAttachmentSourceImage} from '@erpx/people-payroll-server/public/legal-attachment-read-sources';
 import {legalInvoiceAttachmentSourceLocks,legalInvoiceAttachmentSourceImage} from '@erpx/finance-server/public/legal-attachment-read-sources';
 import {requireLegalAttachmentReadPreparation,deferLegalAttachmentReadCheck} from '@erpx/legal-server/public/attachment-read-parent';
+import {nativeLegalReadFirst,LEGAL_RD_EVIDENCE_ATTACHMENT_LINK} from './native-legal-read';
 
 export type LegalEvidenceAttachmentType='employee_request'|'expense_claim'|'leave_request'|'expense_payment'|'invoice_payment';
 export type LegalEvidenceSource={attachmentId:string;ownerType:LegalEvidenceAttachmentType;ownerId:string};
@@ -29,7 +30,7 @@ export async function withLegalEvidenceAttachmentContentRead<Result extends {obj
  read:(database:SqlDatabase)=>Promise<Result>,authorize:(database:SqlDatabase,source:AttachmentReadSource)=>Promise<unknown>):Promise<Result>{
  const parent=parents.get(database);if(!parent||parent.identity!==identity(actor))throw new ApiError(503,'LEGAL_EVIDENCE_READ_PARENT_REQUIRED','Evidence bytes require the original complete Legal preservation transaction.');
  if(selected.targetType!==parent.source.ownerType||selected.targetId!==parent.source.ownerId)throw attachmentReadChanged();
- const original=await database.prepare('SELECT 1 FROM attachment_links l JOIN attachments a ON a.id=l.attachment_id WHERE l.id=? AND a.id=? AND a.company_id=? AND a.owner_type=? AND a.owner_id=?').bind(linkId,parent.source.attachmentId,actor.companyId,parent.source.ownerType,parent.source.ownerId).first();if(!original)throw attachmentReadChanged();
+ const original=await nativeLegalReadFirst(LEGAL_RD_EVIDENCE_ATTACHMENT_LINK,[linkId,parent.source.attachmentId,actor.companyId,parent.source.ownerType,parent.source.ownerId],database);if(!original)throw attachmentReadChanged();
  const before=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,before);if(!before)throw attachmentReadChanged();const sourceImage=await image(database,actor,parent.source);if(!sourceImage)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original evidence owner is unavailable.');
  const result=await read(database),bytes=await result.object.arrayBuffer();
  deferLegalAttachmentReadCheck(database,actor.companyId,async()=>{

@@ -96,6 +96,9 @@ export const LEGAL_RD_AUTHORITY = 'legal_rd_authority';
 export const LEGAL_RD_ITEM_KIND = 'legal_rd_item_kind';
 export const LEGAL_RD_SETTINGS_ENABLED_FLAG = 'legal_rd_settings_enabled_flag';
 export const LEGAL_RD_RETENTION_EXECUTION_SOURCE = 'legal_rd_retention_execution_source';
+export const LEGAL_RD_DESTRUCTION_DRAIN = 'legal_rd_destruction_drain';
+export const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK = 'legal_rd_evidence_attachment_link';
+export const LEGAL_RD_PORTAL_ACCESS_AUDIT = 'legal_rd_portal_access_audit';
 
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row

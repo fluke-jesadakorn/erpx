@@ -82,8 +82,8 @@ describe('legal read-tail r64 version-exists head reuse', () => {
     expect(trust).toContain('await native.decision({ key, state, id: row.id, version: row.version })');
     expect(governance).toContain('companyLock:()=>stage(lock(db,a.companyId))');
     expect(retention).toContain('companyLock:()=>stage(lock(db,a.companyId))');
-    expect(access).toContain('legalCompanyAdvisoryLockSql');
-    expect(worker).toContain('FOR UPDATE OF x,i');
+    expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('retirement:ts-statements is BEFORE=135 -> AFTER=134', async () => {
@@ -98,6 +98,6 @@ describe('legal read-tail r64 version-exists head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(135);
     expect(total).toBeLessThanOrEqual(134);
-    expect(total).toBe(29);
+    expect(total).toBe(25);
   });
 });

@@ -109,8 +109,8 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
     // Protected text is never routed through a helper.
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(worker).toContain('FOR UPDATE OF x,i');
-    expect(retention).toContain('LOCK TABLE legal_settings,legal_retention_execution_authorizations');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
+    expect(retention).toContain('nativeLegalLock(database, LEGAL_LOCK_RETENTION_EXECUTION)');
   });
 
   it('retirement:ts-statements is BEFORE=173 -> AFTER=153', async () => {

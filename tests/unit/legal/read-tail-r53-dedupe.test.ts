@@ -68,7 +68,7 @@ describe('legal read-tail r53 three-key law reads and id+key head consolidation'
     expect(corpus).toContain('requireLawReviewCurrent:');
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
-    expect(worker).toContain('FOR UPDATE OF x,i');
+    expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
     expect(citations).toContain('export function legalCitation');
   });
 

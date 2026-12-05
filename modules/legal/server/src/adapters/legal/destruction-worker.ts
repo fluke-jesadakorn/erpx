@@ -7,19 +7,12 @@ import {lock} from "@erpx/legal-server/adapters/legal/access";
 import {validateLegalDestructionSources,sealLegalDestructionSources} from "@erpx/legal-server/adapters/legal/destruction-sources";
 import {createLegalDestructionWorker,type LegalDestructionWork} from "@erpx/legal-server/application/destruction-worker";
 import { legalDestructionWorker } from '@erpx/collaboration-server/public/native/native-legal-destruction-worker';
+import {nativeLegalLock,runNativeLegalLock,LEGAL_LOCK_DESTRUCTION_APPROVED,LEGAL_LOCK_DESTRUCTION_EXECUTING,LEGAL_LOCK_FILES_ADVISORY} from '../native-legal-lock';
 import {legalHoldActiveSql} from '../legal-read-tail-r23-sources';
-import {legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';
-import {nativeLegalReadFirst,LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE} from '../native-legal-read';
-/** Byte-identical Legal destruction-by-id row-lock head (continued read-tail
- * family). One renderer for the two state-specific point reads; each caller
- * appends its fixed row-lock tail and keeps its own single bind. The state is a
- * trusted union, no request text reaches the head, and no SQL fallback is
- * introduced. */
-const legalDestructionByIdLockSql = (projection: string, state: 'approved' | 'executing') =>
-  `SELECT ${projection} FROM legal_destructions x JOIN legal_items i ON i.id=x.item_id WHERE x.id=? AND x.state='${state}'`;
+import {nativeLegalReadFirst,LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE,LEGAL_RD_DESTRUCTION_DRAIN} from '../native-legal-read';
 function work(db:SqlDatabase,files:FileStore,companyId:string):LegalDestructionWork{const nw=legalDestructionWorker(db,companyId);return {
-beginJournal:async ()=>{await db.prepare(legalFilesAdvisoryLockSql).run();},
-approvedDestruction:(facts:{id:string;})=>db.prepare(legalDestructionByIdLockSql('x.*,i.company_id','approved')+' FOR UPDATE OF x,i').bind(facts.id).first<{
+beginJournal:async ()=>{await runNativeLegalLock(db, LEGAL_LOCK_FILES_ADVISORY);},
+approvedDestruction:(facts:{id:string;})=>nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id]).first<{
           id: string;
           item_id: string;
           company_id: string;
@@ -30,8 +23,8 @@ stillEligible:(facts:{item_id:string;policy_id:string;policy_version:number;now:
 blockDestruction:async (facts:{id:string;})=>{await (await nw.block(facts)).run();},
 startExecution:async (facts:{now:number;id:string;})=>{await (await nw.start(facts)).run();},
 recordStarted:async (facts:{identifier:string;fact1:string;now:number;item_id:string;})=>{await (await nw.startedEvent(facts)).run();},
-beginExecution:async ()=>{await db.prepare(legalFilesAdvisoryLockSql).run();},
-executingDestruction:(facts:{id:string;})=>db.prepare(legalDestructionByIdLockSql('x.*,i.company_id,i.version item_version','executing')+' FOR UPDATE OF x,i').bind(facts.id).first<{
+beginExecution:async ()=>{await runNativeLegalLock(db, LEGAL_LOCK_FILES_ADVISORY);},
+executingDestruction:(facts:{id:string;})=>nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_EXECUTING, [facts.id]).first<{
           id: string;
           item_id: string;
           company_id: string;
@@ -54,5 +47,5 @@ recordCompleted:async (facts:{identifier:string;item_id:string;fact2:string;item
 lockCompany:async id=>{await lock(db,id).run();},canDestroy:()=>Boolean(files.destroyPreserved),validate:(id,company,manifest)=>validateLegalDestructionSources(db,id,company,manifest),seal:(company,id,manifest)=>sealLegalDestructionSources(db,company,id,manifest),destroy:async(keys,id)=>{if(!files.destroyPreserved)throw new Error("LEGAL_DESTRUCTION_STORE_UNAVAILABLE");await authorizeLegalRetentionDeletion(db,id);return files.destroyPreserved(keys,{database:db,destructionId:id,owner:fileDestructionAuthority(db,id)});}
 };}
 export function drainLegalDestruction(db:PostgresDatabase,files:FileStore){let candidate:{id:string;company_id:string}|null=null;return createLegalDestructionWorker({clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},repository:{
-candidate:async()=>{candidate=await db.prepare("SELECT x.id,i.company_id FROM legal_destructions x JOIN legal_items i ON i.id=x.item_id WHERE x.state IN ('approved','executing') AND x.attempts<6 ORDER BY x.created_at LIMIT 1").first<{id:string;company_id:string}>();return candidate;},
+candidate:async()=>{candidate=await nativeLegalReadFirst<{id:string;company_id:string}>(LEGAL_RD_DESTRUCTION_DRAIN,[],db);return candidate;},
 requireReview:async (facts:{id:string;})=>{await (await legalDestructionWorker(db,candidate?.company_id??"").requireReview(facts)).run();},transaction:task=>{if(!candidate)throw Error("LEGAL_DESTRUCTION_CANDIDATE_REQUIRED");return withLegalRetentionExecutionUnit(db,candidate.company_id,candidate.id,tx=>task(work(tx,files,candidate!.company_id)));}}})();}

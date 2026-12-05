@@ -46,8 +46,8 @@ describe('legal read-tail r36 arbitrary-key point-read family', () => {
     ]);
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
-    expect(access).toContain('legalCompanyAdvisoryLockSql');
-    expect(destructionWorker).toContain('FOR UPDATE OF x,i');
+    expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(destructionWorker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
   });
 
   it('leaves r32 legalPointByIdSql and the r9/r15/r16/r18-r35 families untouched', async () => {
