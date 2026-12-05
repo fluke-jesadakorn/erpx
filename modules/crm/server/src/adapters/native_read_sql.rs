@@ -44,6 +44,8 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeReadStatement> {
         .iter()
         .chain(crate::adapters::native_read_lead_sql::READS.iter())
         .chain(crate::adapters::native_read_access_sql::READS.iter())
+        .chain(crate::adapters::native_read_identity_sql::READS.iter())
+        .chain(crate::adapters::native_read_records_sql::READS.iter())
         .chain(crate::adapters::native_read_workspace_sql::READS.iter())
         .find(|statement| statement.kind == kind)
 }

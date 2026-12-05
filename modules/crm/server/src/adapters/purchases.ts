@@ -28,7 +28,7 @@ import {crmSalesOpportunitySql,crmSingleKeySourceSql} from "./read-tail-r37-sql"
 import {crmSelectOneSql} from "./read-tail-r42-sql";
 import {crmMaterializedScopeSql} from "./read-tail-r47-sql";
 import {crmCompanyScopeSql} from "./read-tail-r48-sql";
-import {nativeCrmReadFirst,CRM_RD_CASE_EVENT_CREATE_SNAPSHOT,CRM_RD_MARKETING_ASSIGNMENT_ALLOWED,CRM_RD_MARKETING_CAMPAIGN_EXISTS,CRM_RD_MARKETING_CANDIDATE,CRM_RD_MARKETING_CANDIDATE_SCOPED,CRM_RD_PURCHASE_OPPORTUNITY_EXISTS,CRM_RD_PURCHASE_OPPORTUNITY_WITNESS,CRM_RD_COMMAND_RECEIPT_EXISTS,CRM_RD_OPPORTUNITY_LEAD_EXISTS,CRM_RD_PURCHASE_SOURCE_LEAD,CRM_RD_PURCHASE_SOURCE_ACTIVITY,CRM_RD_PURCHASE_SOURCE_ACCOUNT,CRM_RD_PURCHASE_SOURCE_CONTACT,CRM_RD_PURCHASE_SOURCE_GUEST_LINK,CRM_RD_LEAD_ELIGIBLE_OWNER,CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER,CRM_RD_HOTEL_RESERVATION_EXISTS,CRM_RD_OPPORTUNITY_SALES_SOURCE,CRM_RD_OPPORTUNITY_RESERVATION_SOURCE,CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_READ,CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_SALES,CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_READ,CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_WRITE,CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_APPROVE,CRM_RD_ASSIGNMENT_ALLOWED_PMS_READ,CRM_RD_REFERENCE_ALLOWED_COMMERCE_READ,CRM_RD_REFERENCE_ALLOWED_RECORDS_READ,CRM_RD_REFERENCE_ALLOWED_PMS_READ,CRM_RD_MARKETING_CANDIDATE_EXISTS} from './native-crm-read';
+import {nativeCrmReadFirst,nativeCrmLock,CRM_RD_CASE_EVENT_CREATE_SNAPSHOT,CRM_RD_MARKETING_ASSIGNMENT_ALLOWED,CRM_RD_MARKETING_CAMPAIGN_EXISTS,CRM_RD_MARKETING_CANDIDATE,CRM_RD_MARKETING_CANDIDATE_SCOPED,CRM_RD_PURCHASE_OPPORTUNITY_EXISTS,CRM_RD_PURCHASE_OPPORTUNITY_WITNESS,CRM_RD_COMMAND_RECEIPT_EXISTS,CRM_RD_OPPORTUNITY_LEAD_EXISTS,CRM_RD_PURCHASE_SOURCE_LEAD,CRM_RD_PURCHASE_SOURCE_ACTIVITY,CRM_RD_PURCHASE_SOURCE_ACCOUNT,CRM_RD_PURCHASE_SOURCE_CONTACT,CRM_RD_PURCHASE_SOURCE_GUEST_LINK,CRM_RD_LEAD_ELIGIBLE_OWNER,CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER,CRM_RD_HOTEL_RESERVATION_EXISTS,CRM_RD_OPPORTUNITY_SALES_SOURCE,CRM_RD_OPPORTUNITY_RESERVATION_SOURCE,CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_READ,CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_SALES,CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_READ,CRM_RD_ASSIGNMENT_ALLOWED_RECORDS_WRITE,CRM_RD_ASSIGNMENT_ALLOWED_COMMERCE_APPROVE,CRM_RD_ASSIGNMENT_ALLOWED_PMS_READ,CRM_RD_REFERENCE_ALLOWED_COMMERCE_READ,CRM_RD_REFERENCE_ALLOWED_RECORDS_READ,CRM_RD_REFERENCE_ALLOWED_PMS_READ,CRM_RD_MARKETING_CANDIDATE_EXISTS,CRM_LOCK_PURCHASE_SOURCES} from './native-crm-read';
 
 export type CRMPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
 export type CRMPurchaseTarget={kind:"lead"|"activity"|"account"|"contact"|"guest-link";id:string};
@@ -116,9 +116,9 @@ export async function crmNativeReadFilter(kind:CRMPurchaseTarget['kind'],alias:'
 }
 /** Writer source leases avoid SHARE→write upgrades across distinct Companies.
  * Shared customer, quote and Hotel sources remain owned by their own modules. */
-export function crmPurchaseSourceReadLocks(database:SqlDatabase){return [
+export async function crmPurchaseSourceReadLocks(database:SqlDatabase){return [
  ...crmFinanceSourceReadLocks(database),...crmCommerceSourceReadLocks(database),...crmHotelSourceReadLocks(database),...crmMarketingSourceReadLocks(database),
- database.prepare("LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE")];}
+ ...await nativeCrmLock(CRM_LOCK_PURCHASE_SOURCES,[],database)];}
 
 async function source(database:SqlDatabase,actor:WorkContext,target:CRMPurchaseTarget):Promise<Source>{
  const args=target.kind==="lead"||target.kind==="activity"?[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]:[actor.branchId,actor.userId,actor.branchId,actor.departmentId,actor.departmentId];
@@ -160,7 +160,7 @@ async function owned<Result>(owner:SqlDatabase,actor:WorkContext,mode:PackageEnf
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,"CRM_TRANSACTION_REQUIRED","CRM requires its original owned Holding transaction.");
  try{return await owner.transaction(async database=>{
   if(mode==="disabled")return run(database,{companyId:actor.companyId,checks:[]});
-  const locks=companyPurchaseReadLocks(database,actor.companyId);await database.batch([locks[0],...crmPurchaseSourceReadLocks(database),...locks.slice(1)]);
+  const locks=companyPurchaseReadLocks(database,actor.companyId),crmLocks=await crmPurchaseSourceReadLocks(database);await database.batch([locks[0],...crmLocks,...locks.slice(1)]);
   const composition:Composition={companyId:actor.companyId,checks:[]};compositions.set(database,composition);
   try{const result=await run(database,composition);await flushFinanceDeferredEffects(database);for(const check of composition.checks)await check();return result;}finally{compositions.delete(database);}
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}

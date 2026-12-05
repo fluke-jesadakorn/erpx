@@ -34,7 +34,7 @@ export async function withCRMAttachmentContentRead<Result extends {object:Stored
  const context=JSON.stringify(actor);type Outcome={kind:'read';result:Result}|{kind:'denied';error:unknown};
  const outcome:Outcome=await owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await database.batch([crmAttachmentCustomerSourceLocks(database),crmAttachmentOrderSourceLocks(database),crmAttachmentHotelSourceLocks(database),...crmPurchaseSourceReadLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+  await database.batch([crmAttachmentCustomerSourceLocks(database),crmAttachmentOrderSourceLocks(database),crmAttachmentHotelSourceLocks(database),...await crmPurchaseSourceReadLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();const before=await image(database,actor.companyId,target,source.targetId);
   const current=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(`SELECT 1 FROM${actorScopeSql}workforce_actor_scope WHERE ${current.where}`).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args).first(),deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));

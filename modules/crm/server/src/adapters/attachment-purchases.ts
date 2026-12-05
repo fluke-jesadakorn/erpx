@@ -31,7 +31,7 @@ export async function authorizeCRMAttachmentPurchase(database:SqlDatabase,actor:
 export async function crmAttachmentSourceReadLocks(database:SqlDatabase,scopes:readonly CRMAttachmentPurchase[]){
  if(!scopes.length||await commercePackageEnforcementMode()==="disabled")return [];
  const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(companyId=>companyPurchaseReadLocks(database,companyId));
- return [...locks.map(items=>items[0]),...crmPurchaseSourceReadLocks(database),...locks.flatMap(items=>items.slice(1))];
+ return [...locks.map(items=>items[0]),...await crmPurchaseSourceReadLocks(database),...locks.flatMap(items=>items.slice(1))];
 }
 export async function crmAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly CRMAttachmentPurchase[]){
  const mode=await commercePackageEnforcementMode();if(mode==="disabled"||!scopes.length)return undefined;

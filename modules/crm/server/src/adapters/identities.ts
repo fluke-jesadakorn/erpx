@@ -1,7 +1,6 @@
 import { nativeCrmExecute } from './native-crm-command';
-import { nativeCrmReadAll, CRM_RD_ACTIVE_CUSTOMER_PARTIES } from './native-crm-read';
-import { commercialOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/commercial-owner-projection-sources";
-import { commercialOwnerProjectionSources as pmsProjectionSources } from "@erpx/pms-server/public/commercial-owner-projection-sources";
+import { nativeCrmReadAll, CRM_RD_ACTIVE_CUSTOMER_PARTIES, CRM_RD_IDENTITY_ACCOUNTS, CRM_RD_IDENTITY_ACCOUNTS_FILTERED, CRM_RD_IDENTITY_CONTACTS, CRM_RD_IDENTITY_CONTACTS_FILTERED, CRM_RD_IDENTITY_GUEST_LINKS, CRM_RD_IDENTITY_GUEST_LINKS_FILTERED } from './native-crm-read';
+import {commercePackageEnforcementMode} from '@erpx/commercial-server/public/purchase-command-boundary';
 import 'server-only';
 
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -17,27 +16,18 @@ import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {createCRMIdentityApplication,type CRMIdentityPorts,type CRMIdentityMutation} from "@erpx/crm-server/application/identities";
 import {crmIdentityCommand} from "@erpx/crm-server/domain/identities";
-import {requireCRMPurchasedRead,crmReferenceHistory,crmReferencePurchaseControls,withCRMPurchasedCommand,crmNativeReadFilter,type CRMPurchaseTarget} from "@erpx/crm-server/adapters/purchases";
-import {crmCreatorLeadScopeSql} from "./read-tail-r24-sql";
-import {crmContactAccountReadSql} from "./read-tail-r35-sql";
-import {crmScopedDescListSql} from "./read-tail-r40-sql";
-/** G4 r24: the creator (created_by) lead-scope guards render through the one
- * owner helper; every rendered string stays byte-identical to the prior text. */
-const contactScopeSql=crmCreatorLeadScopeSql('acc','l','l.contact_id=c.id','');
-const accountOrContactLeadScopeSql=(field:string,ref:string,company:string)=>crmCreatorLeadScopeSql('a','l',`l.${field}=${ref}`,`l.company_id=${company}`);
+import {requireCRMPurchasedRead,crmReferenceHistory,crmReferencePurchaseControls,withCRMPurchasedCommand,type CRMPurchaseTarget} from "@erpx/crm-server/adapters/purchases";
+/** The package-enforcement mode selects the fixed filtered or unfiltered
+ * identity read; the SQL itself is planned by the native CRM owner. */
 function application(a:WorkContext,provided?:SqlDatabase){let resource:Promise<SqlDatabase>|null=provided?Promise.resolve(provided):null;const database=()=>resource??=holdingResources(a.holdingId).then(x=>x.write);
 const ports:CRMIdentityPorts={canGuestReview:hasPermission(a,'commerce.approve')&&hasPermission(a,'pms.read'),canReview:hasPermission(a,'commerce.approve'),canCreate:hasPermission(a,'commerce.sales'),clock:{now:()=>Date.now()},authorize:permission=>{requirePermission(a,permission);},
 replay:async(key,operation,id,input)=>replayCommand(await database(),a,key,operation,id,input),
-async identities(){const write=await database(); const [accounts,contacts,customers]=await Promise.all([
-  write.prepare(crmScopedDescListSql(`a.id,a.kind,a.name,a.finance_party_id,a.review_evidence,a.version,p.name finance_customer_name FROM crm_accounts a LEFT JOIN (${financeProjectionSources.finance_parties}) p ON p.id=a.finance_party_id AND p.company_id=a.company_id WHERE a.company_id=? AND ${await crmNativeReadFilter('account','a')} AND ${accountOrContactLeadScopeSql('account_id','a.id','a.company_id')}`,'a.updated_at DESC LIMIT 200')).bind(a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId).all<Row>(),
-  write.prepare(crmContactAccountReadSql('c.id,c.account_id,c.name,c.detail,c.version','a',`WHERE c.company_id=? AND ${await crmNativeReadFilter('contact','c')} AND ${accountOrContactLeadScopeSql('contact_id','c.id','c.company_id')} ORDER BY c.updated_at DESC LIMIT 300`)).bind(a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId).all<Row>(),
+async identities(){const write=await database(),filtered=await commercePackageEnforcementMode()!=='disabled'; const [accounts,contacts,customers]=await Promise.all([
+  nativeCrmReadAll<Row>(filtered?CRM_RD_IDENTITY_ACCOUNTS_FILTERED:CRM_RD_IDENTITY_ACCOUNTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId],write),
+  nativeCrmReadAll<Row>(filtered?CRM_RD_IDENTITY_CONTACTS_FILTERED:CRM_RD_IDENTITY_CONTACTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId],write),
   nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)
  ]);
- const guestLinks=hasPermission(a,'pms.read')&&await crmReferenceHistory(write,a,'pms.reservations')?(await write.prepare(crmScopedDescListSql(`g.id,g.contact_id,g.guest_id,g.property_id,g.sharing_state,g.sharing_evidence,g.version,p.name property_name
-  FROM crm_guest_links g JOIN (${pmsProjectionSources.pms_properties}) p ON p.id=g.property_id AND p.company_id=g.company_id
-  JOIN crm_contacts c ON c.id=g.contact_id AND c.company_id=g.company_id JOIN crm_accounts acc ON acc.id=c.account_id
-  WHERE g.company_id=? AND ${await crmNativeReadFilter('guest-link','g')} AND (?::text IS NULL OR p.branch_id=?) AND ${contactScopeSql}`,'g.created_at DESC LIMIT 200'))
-  .bind(a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId).all<Row>()).results:[];
+ const guestLinks=hasPermission(a,'pms.read')&&await crmReferenceHistory(write,a,'pms.reservations')?(await nativeCrmReadAll<Row>(filtered?CRM_RD_IDENTITY_GUEST_LINKS_FILTERED:CRM_RD_IDENTITY_GUEST_LINKS,[a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId],write)).results:[];
  return {accounts:accounts.results,contacts:contacts.results,customers:customers.results,guestLinks};},
 commit:async(mutation,result)=>commit(await database(),a,mutation,result),
 };return createCRMIdentityApplication(ports);}

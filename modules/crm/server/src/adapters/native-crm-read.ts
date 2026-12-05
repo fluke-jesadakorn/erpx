@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeBatch, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
@@ -80,6 +80,27 @@ export const CRM_RD_REFERENCE_ALLOWED_COMMERCE_READ = 'crm_rd_reference_allowed_
 export const CRM_RD_REFERENCE_ALLOWED_RECORDS_READ = 'crm_rd_reference_allowed_records_read';
 export const CRM_RD_REFERENCE_ALLOWED_PMS_READ = 'crm_rd_reference_allowed_pms_read';
 export const CRM_RD_MARKETING_CANDIDATE_EXISTS = 'crm_rd_marketing_candidate_exists';
+export const CRM_RD_IDENTITY_ACCOUNTS = 'crm_rd_identity_accounts';
+export const CRM_RD_IDENTITY_ACCOUNTS_FILTERED = 'crm_rd_identity_accounts_filtered';
+export const CRM_RD_IDENTITY_CONTACTS = 'crm_rd_identity_contacts';
+export const CRM_RD_IDENTITY_CONTACTS_FILTERED = 'crm_rd_identity_contacts_filtered';
+export const CRM_RD_IDENTITY_GUEST_LINKS = 'crm_rd_identity_guest_links';
+export const CRM_RD_IDENTITY_GUEST_LINKS_FILTERED = 'crm_rd_identity_guest_links_filtered';
+export const CRM_RD_LEAD_RECORDS = 'crm_rd_lead_records';
+export const CRM_RD_LEAD_RECORDS_FILTERED = 'crm_rd_lead_records_filtered';
+export const CRM_RD_SALES_OPEN_OPPORTUNITIES = 'crm_rd_sales_open_opportunities';
+export const CRM_RD_SALES_OPEN_OPPORTUNITIES_SCOPED = 'crm_rd_sales_open_opportunities_scoped';
+export const CRM_RD_SALES_OPEN_OPPORTUNITIES_DENIED = 'crm_rd_sales_open_opportunities_denied';
+export const CRM_RD_CALENDAR_LEAD_FACTS = 'crm_rd_calendar_lead_facts';
+export const CRM_RD_CALENDAR_LEAD_FACTS_SCOPED = 'crm_rd_calendar_lead_facts_scoped';
+export const CRM_RD_CALENDAR_LEAD_FACTS_DENIED = 'crm_rd_calendar_lead_facts_denied';
+export const CRM_RD_MARKETING_PACKAGE_OBLIGATIONS = 'crm_rd_marketing_package_obligations';
+export const CRM_RD_SALES_PACKAGE_OBLIGATIONS = 'crm_rd_sales_package_obligations';
+
+/** Lock-kind ids shared with the Rust lock registry in `native_lock_sql.rs`. */
+export const CRM_LOCK_PURCHASE_SOURCES = 'crm_lock_purchase_sources';
+export const CRM_LOCK_MARKETING_PACKAGE_OBLIGATIONS = 'crm_lock_marketing_package_obligations';
+export const CRM_LOCK_SALES_PACKAGE_OBLIGATIONS = 'crm_lock_sales_package_obligations';
 
 /** Guard-kind ids shared with the Rust guard registry in `native_guard_sql.rs`. */
 export const CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION = 'crm_guard_attachment_account_version';
@@ -123,13 +144,13 @@ function configuration(): Settings {
   return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Plan an owner statement (read or guard condition) in Rust. Only the kind and
- * routing-scoped values cross the wire; no caller SQL is accepted. */
-async function plan(kind: string, values: readonly unknown[]): Promise<Readonly<{ sql: string; values: readonly unknown[] }>> {
+/** Plan an owner statement (read, guard condition or lock) in Rust. Only the
+ * kind and routing-scoped values cross the wire; no caller SQL is accepted. */
+async function plan(kind: string, values: readonly unknown[], route: 'command-plan' | 'lock-plan' = 'command-plan'): Promise<Readonly<{ sql: string; values: readonly unknown[] }>> {
   const config = configuration();
   const holding = config.holdings[0]!;
-  const key = 'crm-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
-  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/crm/command-plan`, config.privateBaseUrl);
+  const key = (route === 'lock-plan' ? 'crm-lock-' : 'crm-read-') + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/crm/${route}`, config.privateBaseUrl);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -186,6 +207,17 @@ export async function nativeCrmReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativeCrmReadAll<T>(kind, values, db);
   return result.results[0] ?? null;
+}
+
+/** Plan a fixed caller-unit lock in Rust and prepare it for the caller's open
+ * unit. The caller batches the returned statement, preserving lock order. */
+export async function nativeCrmLock(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement[]> {
+  if (!/^crm_lock_[a-z0-9_]{1,100}$/.test(kind) || values.length !== 0) return unavailable();
+  return [nativeStatement(db, await plan(kind, values, 'lock-plan'))];
 }
 
 /**
