@@ -98,6 +98,6 @@ describe('Procurement read-tail r45 native attachment source-image cut', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(73);
-    expect(total).toBe(62); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
+    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
   });
 });

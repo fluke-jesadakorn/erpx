@@ -27,11 +27,15 @@ describe('Procurement read-tail r24 parameterized family dedupe', () => {
     );
   });
 
-  test('callers use the helpers and keep no inline family fragments', () => {
-    expect(src('supplier-promises.ts')).toContain('eligiblePurchaseCount(identity_accessPlatformSources.assignments,"a","o.company_id","o.branch_id","o.department_id")');
-    expect(src('rfqs.ts')).toContain('eligiblePurchaseCount(identity_accessPlatformSources.assignments,"candidate"');
-    expect(src('rfqs.ts')).toContain('memberScopeExclusion(identity_accessPlatformSources.iam_members,"owner","r.company_id","candidate.user_id"');
-    expect(src('supplier-bills.ts')).toContain('memberScopeExclusion(identity_accessPlatformSources.iam_members,"creator","c.company_id","c.user_id","=?")');
+  test('callers use the helpers or the native work reads and keep no inline family fragments', () => {
+    // r46: the three workspace eligibility projections are fixed native reads.
+    expect(src('supplier-promises.ts')).toContain('PROCUREMENT_RD_PROMISE_WORK_ROWS');
+    expect(src('supplier-promises.ts')).not.toContain('eligiblePurchaseCount(');
+    expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_WORK_ROWS');
+    expect(src('rfqs.ts')).not.toContain('eligiblePurchaseCount(');
+    expect(src('rfqs.ts')).not.toContain('memberScopeExclusion(');
+    expect(src('supplier-bills.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_WORK_ELIGIBLE');
+    expect(src('supplier-bills.ts')).not.toContain('memberScopeExclusion(');
     expect(src('supplier-promises.ts')).not.toContain('(SELECT count(DISTINCT a.user_id) FROM (${identity_accessPlatformSources.assignments})');
     expect(src('rfqs.ts')).not.toContain('(SELECT count(DISTINCT candidate.user_id) FROM (${identity_accessPlatformSources.assignments})');
     expect(src('rfqs.ts')).not.toContain('NOT EXISTS(SELECT 1 FROM (${identity_accessPlatformSources.iam_members}) cm JOIN');

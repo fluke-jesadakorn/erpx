@@ -125,9 +125,12 @@ describe('Procurement read-tail r53 EXISTS source/WHERE head dedupe', () => {
     expect(r34).not.toContain('`EXISTS(SELECT 1 FROM ${sourceExpr} WHERE ');
     // Call sites keep their binds and ordering fragments untouched.
     expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_VERSION_GUARD');
-    expect(src('rfqs.ts')).toContain('approvedRequestExists(');
-    expect(src('attachments-service-facts.ts')).toContain('pointVersionGuard(');
-    expect(src('attachments-operational-facts.ts')).toContain('pointVersionGuard(');
+    expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD');
+    expect(src('rfqs.ts')).not.toContain('approvedRequestExists(');
+    expect(src('attachments-service-facts.ts')).toContain('PROCUREMENT_RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD');
+    expect(src('attachments-service-facts.ts')).not.toContain('pointVersionGuard(');
+    expect(src('attachments-operational-facts.ts')).toContain('PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD');
+    expect(src('attachments-operational-facts.ts')).not.toContain('pointVersionGuard(');
   });
 
   test('reversing both folds reproduces the original source bytes', () => {
@@ -156,7 +159,7 @@ describe('Procurement read-tail r53 EXISTS source/WHERE head dedupe', () => {
     expect(sha(src('read-tail-r51.ts'))).toBe('08bd16f0507ba84fe3f9bf6285faea9c24126a871141c78707dcbdeb3f907958');
     expect(sha(src('read-tail-r52.ts'))).toBe('3b588e2a3ec73e6ac8caf5eee864c1b8e5b95139e9eb40da12e732c31261603d');
     expect(sha(src('package-obligations.ts'))).toBe('40937922b2ae16eb5be4c6583033462c1867d9b64bfcc813e995522cdad186ab');
-    expect(sha(src('supplier-bills.ts'))).toBe('0cc105ee226fd3197f2c2474494fe63da208629caff31375cdcd509b01ebc06b');
+    expect(sha(src('supplier-bills.ts'))).toBe('d3650a25df9034f7980c11e2f2b4832465fc8e6d63fc41bf548ea3bf2fa6cd67');
   });
 
   test('worktree SELECT count is 80 - 2 + 1 = 79, then r54 79 - 2 + 1 = 78', () => {
@@ -172,6 +175,6 @@ describe('Procurement read-tail r53 EXISTS source/WHERE head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(80);
-    expect(total).toBe(62); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
+    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
   });
 });

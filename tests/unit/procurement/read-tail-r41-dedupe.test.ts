@@ -16,10 +16,10 @@ describe('Procurement read-tail r41 parameterized family dedupe', () => {
     );
   });
 
-  test('supplier-promises delegates both witnesses and keeps no inline open-promise skeleton', () => {
+  test('supplier-promises plans the fixed native work rows and keeps no inline open-promise skeleton', () => {
     const file = src('supplier-promises.ts');
-    expect(file).toContain("import {openPromiseByOrder} from './read-tail-r41';");
-    expect(file.match(/openPromiseByOrder\(/g)?.length).toBe(2);
+    expect(file).toContain('PROCUREMENT_RD_PROMISE_WORK_ROWS');
+    expect(file).not.toContain('openPromiseByOrder(');
     expect(file).not.toContain('SELECT min(p.promised_date) FROM procurement_open_promise_lines p JOIN procurement_delivery_promises h');
     expect(file).not.toContain('SELECT COALESCE(SUM(p.remaining_milli),0) FROM procurement_open_promise_lines p JOIN procurement_delivery_promises h');
     expect(src('read-tail-r41.ts')).toContain('export const openPromiseByOrder =');

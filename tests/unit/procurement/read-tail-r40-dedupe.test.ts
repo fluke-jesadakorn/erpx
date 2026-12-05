@@ -23,10 +23,11 @@ describe('Procurement read-tail r40 parameterized family dedupe', () => {
         + '\n    WHERE ${scope}');
   });
 
-  test('both supplier-bill reads delegate and keep no inline projection head', () => {
+  test('both supplier-bill reads are fixed native reads and keep no inline projection head', () => {
     const file = src('supplier-bills.ts');
-    expect(file).toContain('billMatchProjection(');
-    expect(file.match(/billMatchProjection\(/g)?.length).toBe(2);
+    expect(file).toContain('PROCUREMENT_RD_SUPPLIER_BILL_POINT');
+    expect(file).toContain('PROCUREMENT_RD_SUPPLIER_BILL_WORKSPACE');
+    expect(file).not.toContain('billMatchProjection(');
     expect(file).not.toContain('SELECT m.*,p.name supplier_name,o.number order_number,f.version');
     expect(file).not.toContain('SELECT m.*,p.name supplier_name,o.number order_number,\n      COALESCE');
     expect(src('read-tail-r40.ts')).toContain('export const billMatchProjection =');

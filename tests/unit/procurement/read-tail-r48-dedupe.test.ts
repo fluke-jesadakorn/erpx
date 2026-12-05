@@ -32,21 +32,19 @@ describe('Procurement read-tail r48 supplier detail head dedupe', () => {
     expect(supplierDetailSelect('a', 't x')).toBe('SELECT a FROM t x');
   });
 
-  test('bill and promise details delegate without moving binds', () => {
+  test('bill and promise details are fixed native reads without moving binds', () => {
     const b = src('supplier-bills.ts');
     const p = src('supplier-promises.ts');
-    expect(b).toContain("import {supplierDetailSelect} from './read-tail-r48';");
-    expect(p).toContain("import {supplierDetailSelect} from './read-tail-r48';");
-    expect(count(b, '${supplierDetailSelect(')).toBe(1);
-    expect(count(p, 'write.prepare(supplierDetailSelect(')).toBe(1);
-    expect(count(b, ').bind(id).all<Row>()')).toBe(1);
-    expect(count(p, ').bind(id).all<Row>()')).toBe(1);
+    expect(b).toContain('PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_LINES');
+    expect(p).toContain('PROCUREMENT_RD_PROMISE_DETAIL_LINES');
+    expect(b).not.toContain('supplierDetailSelect(');
+    expect(p).not.toContain('supplierDetailSelect(');
     expect(b).not.toContain('SELECT l.*,ol.description');
     expect(b).not.toContain('SELECT br.*,f.number receipt_number');
     expect(p).not.toContain('SELECT l.*,p.sku');
-    expect(b).toContain(ORACLES[0]!.head);
+    expect(b).not.toContain(ORACLES[0]!.head);
     expect(b).not.toContain(ORACLES[1]!.head);
-    expect(p).toContain(ORACLES[2]!.head);
+    expect(p).not.toContain(ORACLES[2]!.head);
   });
 
   test('witnesses, locks and r47 settlement facts stay untouched', () => {
@@ -74,6 +72,6 @@ describe('Procurement read-tail r48 supplier detail head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(90);
-    expect(total).toBe(62); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
+    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
   });
 });

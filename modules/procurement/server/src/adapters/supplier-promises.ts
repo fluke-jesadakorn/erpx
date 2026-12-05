@@ -1,6 +1,3 @@
-import { platformOwnerProjectionSources as commercePlatformSources } from "@erpx/commerce-server/public/platform-owner-projection-sources";
-import { platformOwnerProjectionSources as financePlatformSources } from "@erpx/finance-server/public/platform-owner-projection-sources";
-import { platformOwnerProjectionSources as identity_accessPlatformSources } from "@erpx/identity-access-server/public/platform-owner-projection-sources";
 import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -10,7 +7,7 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
 import {stageSupplierPromiseOrderVersion} from "@erpx/commerce-server/public/supplier-promise-version";
 import {nativeSupplierPromiseNotification} from "./native-supplier-promise-notification";
-import {nativeProcurementReadAll,PROCUREMENT_RD_PROMISE_HISTORY_BY_ORDER,PROCUREMENT_RD_PROMISE_SCHEDULE_BY_ORDER,PROCUREMENT_RD_OPEN_PROMISE_LINES_BY_ORDER} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_PROMISE_HISTORY_BY_ORDER,PROCUREMENT_RD_PROMISE_SCHEDULE_BY_ORDER,PROCUREMENT_RD_OPEN_PROMISE_LINES_BY_ORDER,PROCUREMENT_RD_PROMISE_ORDER,PROCUREMENT_RD_PROMISE_DETAIL_LINES,PROCUREMENT_RD_PROMISE_WORK_ROWS} from "./native-procurement-read";
 import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
 import {attachmentPurposeFacts} from "@erpx/files-server/public/attachment-purpose-facts";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
@@ -20,26 +17,16 @@ import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createSupplierPromiseApplication,type SupplierPromisePorts,type PromiseMutation} from "@erpx/procurement-server/application/supplier-promises";
 import type {PromiseRow as Row} from "@erpx/procurement-server/domain/supplier-promises";
 import {procurementPurchaseAccess,requireProcurementPurchasedRead,withProcurementPurchasedCommand} from "@erpx/procurement-server/adapters/purchases";
-import {branchDepartmentScope} from './read-tail-sql';
-import {sourceImage} from './read-tail-r31';
-import {eligiblePurchaseCount} from './read-tail-r24';
-import {openPromiseByOrder} from './read-tail-r41';
-import {supplierDetailSelect} from './read-tail-r48';
 export {supplierPromiseSchema} from "@erpx/procurement-server/domain/supplier-promises";
 type Evidence=Awaited<ReturnType<typeof prepareAttachmentBinding>>;
-const scope=branchDepartmentScope("o");
 function scopeArgs(a:WorkContext){return [a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];}
 function application(a:WorkContext,provided?:SqlDatabase){
  let resource:Promise<SqlDatabase>|null=null;const database=()=>provided?Promise.resolve(provided):resource??=holdingResources(a.holdingId).then(x=>x.write);
  const ports:SupplierPromisePorts<Evidence>={canRead:hasPermission(a,"commerce.read"),canPurchase:hasPermission(a,"commerce.purchase"),clock:{now:()=>Date.now()},
  async authorizeRead(){requirePermission(a,"commerce.read");},async authorizePurchase(){requirePermission(a,"commerce.purchase");},
- order:async(id)=>{return (await database()).prepare(sourceImage(
-    "o.*,p.name supplier_name",
-    `(${commercePlatformSources.commerce_orders}) o JOIN (${financePlatformSources.finance_parties}) p ON p.id=o.party_id`,
-    `o.id=? AND o.kind='purchase' AND ${scope}`,
-  )).bind(id,...scopeArgs(a)).first<Row>();},sourceLines:async(id)=>(await getOrder(a,id,provided)).lines,
+ order:async(id)=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_PROMISE_ORDER,[id,...scopeArgs(a)],await database()),sourceLines:async(id)=>(await getOrder(a,id,provided)).lines,
  detail:async(id)=>{const write=await database();const [lines,history,schedule]=await Promise.all([
- write.prepare(supplierDetailSelect("l.*,p.sku", `(${commercePlatformSources.commerce_order_lines}) l JOIN (${commercePlatformSources.commerce_products}) p ON p.id=l.product_id WHERE l.order_id=? ORDER BY l.ordinal`)).bind(id).all<Row>(),
+ nativeProcurementReadAll<Row>(PROCUREMENT_RD_PROMISE_DETAIL_LINES,[id],write),
  nativeProcurementReadAll<Row>(PROCUREMENT_RD_PROMISE_HISTORY_BY_ORDER,[id],write),
  nativeProcurementReadAll<Row>(PROCUREMENT_RD_PROMISE_SCHEDULE_BY_ORDER,[id],write)]);
  const open=(await nativeProcurementReadAll<Row>(PROCUREMENT_RD_OPEN_PROMISE_LINES_BY_ORDER,[id],write)).results;
@@ -47,12 +34,8 @@ return {lines:lines.results,history:history.results,schedule:schedule.results,op
  evidenceSets:async(ids)=>attachmentPurposeFacts(await database(),a.companyId,ids),
  prepareEvidence:async(id,promiseId,input,key)=>prepareAttachmentBinding(await database(),a,{attachmentSetIds:input.attachmentSetIds,bindingContract:{targetType:'purchase_order',bindingType:'supplier_promise',contexts:[{purposeKey:'supplier_promise',componentKind:'action',componentRef:'supplier-promise'}]},targetId:id,expectedTargetVersion:input.expectedVersion,commandId:key,bindingId:promiseId}),
  replay:async(key,operation,id,input)=>replayCommand(await database(),a,key,operation,id,input),commit:async(m,result)=>commit(await database(),a,m,result),
- workRows:async()=>{const write=await database();return (await write.prepare(`SELECT o.*,COALESCE(${openPromiseByOrder("min(p.promised_date)"," AND p.remaining_milli>0")},o.due_date) followup_date,
- (SELECT COALESCE(SUM(l.quantity_milli-l.fulfilled_milli),0) FROM (${commercePlatformSources.commerce_order_lines}) l WHERE l.order_id=o.id) outstanding,
- ${openPromiseByOrder("COALESCE(SUM(p.remaining_milli),0)")} promised,
- ${eligiblePurchaseCount(identity_accessPlatformSources.assignments,"a","o.company_id","o.branch_id","o.department_id")} candidates
- FROM (${commercePlatformSources.commerce_orders}) o WHERE o.kind='purchase' AND o.state IN ('confirmed','partially_fulfilled') AND ${scope} ORDER BY o.due_date,o.id`).bind(...scopeArgs(a)).all<Row>()).results;
-},};return createSupplierPromiseApplication(ports);
+ workRows:async()=>(await nativeProcurementReadAll<Row>(PROCUREMENT_RD_PROMISE_WORK_ROWS,scopeArgs(a),await database())).results,
+};return createSupplierPromiseApplication(ports);
 }
 /**
  * Retired TypeScript write path. The supplier-promise mutation now executes

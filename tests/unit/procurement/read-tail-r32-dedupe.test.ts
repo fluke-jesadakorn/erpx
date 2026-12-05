@@ -58,8 +58,10 @@ describe('Procurement read-tail r32 parameterized family dedupe', () => {
            WHERE m.company_id=? AND (paid_order.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=paid_order.id)) AND s.status<>'cancelled'`);
   });
 
-  test('caller uses the helper and keeps no inline family statements', () => {
-    expect(src('purchase-request-progress.ts')).toContain('progressOrderAggregate(');
+  test('caller uses the fixed native aggregates and keeps no inline family statements', () => {
+    expect(src('purchase-request-progress.ts')).toContain('PROCUREMENT_RD_PROGRESS_BILLS');
+    expect(src('purchase-request-progress.ts')).toContain('PROCUREMENT_RD_PROGRESS_PAYMENTS');
+    expect(src('purchase-request-progress.ts')).not.toContain('progressOrderAggregate(');
     expect(src('purchase-request-progress.ts')).not.toContain('SELECT COUNT(*) bill_count,');
     expect(src('purchase-request-progress.ts')).not.toContain('SELECT COUNT(*) instruction_count,');
     expect(src('read-tail-r32.ts')).toContain('export const progressOrderAggregate =');

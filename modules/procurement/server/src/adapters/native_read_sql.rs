@@ -943,6 +943,314 @@ const READ_ATTACHMENT_PURCHASE_BILL_OWNER: NativeReadStatement = NativeReadState
     scope: "holding",
 };
 
+/// Attachment purchase RFQ authority guard (closed rfq scope).
+pub const RD_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD: &str = "procurement_rd_attachment_purchase_rfq_authority_guard";
+const SQL_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD: &str =
+    r#"EXISTS(SELECT 1 FROM procurement_rfqs rfq_file_scope WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=rfq_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.purchase')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=rfq_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=rfq_file_scope.department_id)))"#;
+const READ_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD,
+    sql: SQL_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Attachment purchase supplier-bill authority guard (closed bill scope).
+pub const RD_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD: &str = "procurement_rd_attachment_purchase_bill_authority_guard";
+const SQL_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD: &str =
+    r#"EXISTS(SELECT 1 FROM procurement_bill_matches rfq_file_scope WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=rfq_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=rfq_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=rfq_file_scope.department_id)))"#;
+const READ_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD,
+    sql: SQL_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Operational attachment supplier-bill point version guard.
+pub const RD_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD: &str = "procurement_rd_operational_attachment_bill_version_guard";
+const SQL_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD: &str =
+    r#"EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND company_id=? AND version=?)"#;
+const READ_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD,
+    sql: SQL_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Service attachment RFQ point version guard.
+pub const RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD: &str = "procurement_rd_attachment_service_rfq_version_guard";
+const SQL_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD: &str =
+    r#"EXISTS(SELECT 1 FROM procurement_rfqs WHERE id=? AND company_id=? AND version=?)"#;
+const READ_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD,
+    sql: SQL_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// RFQ purchase handoff approved employee-request evidence guard.
+pub const RD_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD: &str = "procurement_rd_rfq_handoff_request_evidence_guard";
+const SQL_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD: &str =
+    r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) e JOIN procurement_request_orders l ON l.request_id=e.id AND l.order_id=? AND l.rfq_id=? WHERE e.id=? AND e.company_id=? AND e.evidence_version=? AND e.items_json=? AND e.approval_json::jsonb->>'decision'='approved')"#;
+const READ_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD,
+    sql: SQL_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// RFQ transition approved employee-request evidence guard.
+pub const RD_RFQ_REQUEST_APPROVAL_GUARD: &str = "procurement_rd_rfq_request_approval_guard";
+const SQL_RFQ_REQUEST_APPROVAL_GUARD: &str =
+    r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) employee_requests WHERE id=? AND company_id=? AND kind='purchase' AND state='in_progress' AND evidence_version=? AND items_json=? AND approval_json::jsonb->>'decision'='approved')"#;
+const READ_RFQ_REQUEST_APPROVAL_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_REQUEST_APPROVAL_GUARD,
+    sql: SQL_RFQ_REQUEST_APPROVAL_GUARD,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Fixed command receipt replay probe used by purchasing command boundaries.
+pub const RD_COMMAND_RECEIPT_REPLAY: &str = "procurement_rd_command_receipt_replay";
+const SQL_COMMAND_RECEIPT_REPLAY: &str =
+    r#"SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"#;
+const READ_COMMAND_RECEIPT_REPLAY: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMAND_RECEIPT_REPLAY,
+    sql: SQL_COMMAND_RECEIPT_REPLAY,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// RFQ source employee-request state read.
+pub const RD_RFQ_SOURCE_STATE: &str = "procurement_rd_rfq_source_state";
+const SQL_RFQ_SOURCE_STATE: &str =
+    r#"SELECT state,evidence_version,items_json,approval_json FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) employee_requests WHERE id=? AND company_id=?"#;
+const READ_RFQ_SOURCE_STATE: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_SOURCE_STATE,
+    sql: SQL_RFQ_SOURCE_STATE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// RFQ workspace rows with request readiness and eligible reviewer count.
+pub const RD_RFQ_WORK_ROWS: &str = "procurement_rd_rfq_work_rows";
+const SQL_RFQ_WORK_ROWS: &str =
+    r#"SELECT r.*,o.recorded_by offer_recorder,CASE WHEN r.request_id IS NULL THEN 1 WHEN EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) source WHERE source.id=r.request_id AND source.company_id=r.company_id AND source.state='in_progress' AND source.evidence_version=r.request_evidence_version AND source.items_json=r.request_items_json AND source.approval_json::jsonb->>'decision'='approved') THEN 1 ELSE 0 END source_ready,
+ (SELECT count(DISTINCT candidate.user_id) FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) candidate WHERE candidate.company_id=r.company_id AND iam_assignment_active(candidate.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(candidate.role,candidate.company_id,'commerce.purchase') AND (candidate.scope_kind='holding' OR (candidate.scope_kind='branch' AND candidate.scope_node_id=r.branch_id) OR (candidate.scope_kind='department' AND candidate.scope_node_id=r.department_id)) AND (r.status<>'review' OR (iam_role_allows(candidate.role,candidate.company_id,'commerce.approve') AND candidate.user_id<>r.created_by AND candidate.user_id<>COALESCE(r.submitted_by,'') AND candidate.user_id<>COALESCE(o.recorded_by,'') AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) cm JOIN (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) owner ON owner.company_id=cm.company_id AND owner.person_id=cm.person_id WHERE cm.company_id=r.company_id AND cm.user_id=candidate.user_id AND owner.user_id IN(r.created_by,r.submitted_by,o.recorded_by))))) eligible_count
+ FROM procurement_rfqs r LEFT JOIN procurement_rfq_offers o ON o.id=r.selected_offer_id WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status NOT IN ('ordered','cancelled') ORDER BY r.needed_date"#;
+const READ_RFQ_WORK_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_WORK_ROWS,
+    sql: SQL_RFQ_WORK_ROWS,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Purchase request progress supplier-bill aggregate.
+pub const RD_PROGRESS_BILLS: &str = "procurement_rd_progress_bills";
+const SQL_PROGRESS_BILLS: &str =
+    r#"SELECT COUNT(*) bill_count,
+             COUNT(*) FILTER (WHERE m.status='posted') posted_count,
+             COUNT(m.invoice_id) invoice_count,
+             COUNT(*) FILTER (WHERE i.status='paid' OR COALESCE(i.outstanding_minor,0)=0) paid_count,
+             (SELECT COUNT(DISTINCT br.fulfillment_id)
+                FROM procurement_bill_match_receipts br
+                JOIN procurement_bill_matches covered ON covered.id=br.match_id
+               JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) covered_order ON covered_order.id=covered.order_id
+               WHERE covered.company_id=? AND (covered_order.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=covered_order.id)) AND covered.status<>'returned' AND br.active=TRUE) matched_receipt_count
+           FROM procurement_bill_matches m
+           LEFT JOIN (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) i ON i.id=m.invoice_id
+           JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) matched_order ON matched_order.id=m.order_id
+           WHERE m.company_id=? AND (matched_order.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=matched_order.id)) AND m.status<>'returned'"#;
+const READ_PROGRESS_BILLS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROGRESS_BILLS,
+    sql: SQL_PROGRESS_BILLS,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Purchase request progress supplier-payment aggregate.
+pub const RD_PROGRESS_PAYMENTS: &str = "procurement_rd_progress_payments";
+const SQL_PROGRESS_PAYMENTS: &str =
+    r#"SELECT COUNT(*) instruction_count,
+             COUNT(*) FILTER (WHERE s.status='confirmed') confirmed_count,
+             MIN(s.batch_id) batch_id
+           FROM (SELECT "id","batch_id","invoice_id","invoice_version","amount_minor","beneficiary_name","beneficiary_account","status","evidence","resolved_by","bank_reference","payment_id","bank_transaction_id","version","created_at","updated_at" FROM finance_supplier_instructions) s
+           JOIN (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) i ON i.id=s.invoice_id
+           JOIN procurement_bill_matches m ON m.invoice_id=i.id
+           JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) paid_order ON paid_order.id=m.order_id
+           WHERE m.company_id=? AND (paid_order.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=paid_order.id)) AND s.status<>'cancelled'"#;
+const READ_PROGRESS_PAYMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROGRESS_PAYMENTS,
+    sql: SQL_PROGRESS_PAYMENTS,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Supplier-bill point read with fulfillment and invoice status.
+pub const RD_SUPPLIER_BILL_POINT: &str = "procurement_rd_supplier_bill_point";
+const SQL_SUPPLIER_BILL_POINT: &str =
+    r#"
+    SELECT m.*,p.name supplier_name,o.number order_number,f.version fulfillment_version,
+      i.status invoice_status,i.created_by invoice_created_by,i.version invoice_version,
+      (SELECT count(*) FROM procurement_bill_match_receipts br WHERE br.match_id=m.id) receipt_count
+    FROM procurement_bill_matches m
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=m.supplier_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=m.order_id
+    JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=m.fulfillment_id
+    LEFT JOIN (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) i ON i.id=m.invoice_id
+    WHERE m.id=? AND m.company_id=? AND (?::text IS NULL OR m.branch_id=?) AND (?::text IS NULL OR m.department_id=?)
+  "#;
+const READ_SUPPLIER_BILL_POINT: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_POINT,
+    sql: SQL_SUPPLIER_BILL_POINT,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Supplier-bill workspace list with receipt ids and confirmed owner.
+pub const RD_SUPPLIER_BILL_WORKSPACE: &str = "procurement_rd_supplier_bill_workspace";
+const SQL_SUPPLIER_BILL_WORKSPACE: &str =
+    r#"
+    SELECT m.*,p.name supplier_name,o.number order_number,
+      COALESCE((SELECT json_agg(br.fulfillment_id ORDER BY f.fulfillment_date,f.id)::text
+        FROM procurement_bill_match_receipts br JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=br.fulfillment_id
+        WHERE br.match_id=m.id),'[]') receipt_ids_json,
+      (SELECT count(*) FROM procurement_bill_match_receipts br WHERE br.match_id=m.id) receipt_count
+    FROM procurement_bill_matches m
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=m.supplier_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=m.order_id
+    WHERE m.company_id=? AND (?::text IS NULL OR m.branch_id=?) AND (?::text IS NULL OR m.department_id=?) AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=m.fulfillment_id AND primary_receipt.order_id=m.order_id AND primary_order.company_id=m.company_id AND primary_order.kind='purchase' AND primary_order.party_id=m.supplier_id AND primary_order.currency=m.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=m.id AND br.fulfillment_id=m.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=m.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>m.company_id OR o.party_id<>m.supplier_id OR o.currency<>m.currency)) ORDER BY m.updated_at DESC
+  "#;
+const READ_SUPPLIER_BILL_WORKSPACE: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_WORKSPACE,
+    sql: SQL_SUPPLIER_BILL_WORKSPACE,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Supplier-bill capture options from unreferenced posted purchase receipts.
+pub const RD_SUPPLIER_BILL_CAPTURE_OPTIONS: &str = "procurement_rd_supplier_bill_capture_options";
+const SQL_SUPPLIER_BILL_CAPTURE_OPTIONS: &str =
+    r#"
+    SELECT f.*,o.number order_number,o.party_id supplier_id,o.currency order_currency,
+      o.branch_id,o.department_id,p.name supplier_name,j.status stock_journal_status,
+      j.currency journal_currency,j.chart_id journal_chart_id
+    FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id AND o.company_id=? AND o.kind='purchase'
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=o.party_id
+    JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=f.journal_id AND j.status='posted'
+    WHERE f.invoice_id IS NULL
+      AND (?::text IS NULL OR o.branch_id=?)
+      AND (?::text IS NULL OR o.department_id=?)
+      AND NOT EXISTS (
+        SELECT 1 FROM procurement_bill_match_receipts br
+        WHERE br.fulfillment_id=f.id AND br.active=TRUE
+      )
+    ORDER BY p.name,o.number,f.fulfillment_date,f.id
+  "#;
+const READ_SUPPLIER_BILL_CAPTURE_OPTIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_CAPTURE_OPTIONS,
+    sql: SQL_SUPPLIER_BILL_CAPTURE_OPTIONS,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Supplier-bill detail matched lines.
+pub const RD_SUPPLIER_BILL_DETAIL_LINES: &str = "procurement_rd_supplier_bill_detail_lines";
+const SQL_SUPPLIER_BILL_DETAIL_LINES: &str =
+    r#"
+      SELECT l.*,ol.description,fl.fulfillment_id,f.number receipt_number,f.fulfillment_date,o.number order_number
+      FROM procurement_bill_match_lines l
+      JOIN (SELECT "id","fulfillment_id","order_line_id","quantity_milli","value_minor","subtotal_minor","tax_minor","stock_currency" FROM commerce_fulfillment_lines) fl ON fl.id=l.fulfillment_line_id
+      JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=fl.fulfillment_id
+      JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id
+      JOIN (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps" FROM commerce_order_lines) ol ON ol.id=fl.order_line_id
+      WHERE l.match_id=? ORDER BY f.fulfillment_date,f.id,ol.ordinal
+    "#;
+const READ_SUPPLIER_BILL_DETAIL_LINES: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_DETAIL_LINES,
+    sql: SQL_SUPPLIER_BILL_DETAIL_LINES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Supplier-bill variance expense account picker.
+pub const RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS: &str = "procurement_rd_supplier_bill_expense_accounts";
+const SQL_SUPPLIER_BILL_EXPENSE_ACCOUNTS: &str =
+    r#"SELECT a.id,a.code,a.name FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active' ORDER BY a.code"#;
+const READ_SUPPLIER_BILL_EXPENSE_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS,
+    sql: SQL_SUPPLIER_BILL_EXPENSE_ACCOUNTS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Supplier-bill capture receipt source with posted journal status.
+pub const RD_SUPPLIER_BILL_RECEIPT: &str = "procurement_rd_supplier_bill_receipt";
+const SQL_SUPPLIER_BILL_RECEIPT: &str =
+    r#"SELECT f.*,j.status journal_status,j.currency journal_currency,j.chart_id journal_chart_id FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f LEFT JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=f.journal_id WHERE f.id=?"#;
+const READ_SUPPLIER_BILL_RECEIPT: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_RECEIPT,
+    sql: SQL_SUPPLIER_BILL_RECEIPT,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Supplier-bill work eligible independent reviewer count.
+pub const RD_SUPPLIER_BILL_WORK_ELIGIBLE: &str = "procurement_rd_supplier_bill_work_eligible";
+const SQL_SUPPLIER_BILL_WORK_ELIGIBLE: &str =
+    r#"SELECT count(DISTINCT c.user_id) n FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) c WHERE c.company_id=? AND iam_assignment_active(c.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(c.role,c.company_id,'finance.write') AND iam_role_allows(c.role,c.company_id,'finance.approve') AND (c.scope_kind='holding' OR (c.scope_kind='branch' AND c.scope_node_id=?) OR (c.scope_kind='department' AND c.scope_node_id=?)) AND c.user_id<>? AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) cm JOIN (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) creator ON creator.company_id=cm.company_id AND creator.person_id=cm.person_id WHERE cm.company_id=c.company_id AND cm.user_id=c.user_id AND creator.user_id=?)"#;
+const READ_SUPPLIER_BILL_WORK_ELIGIBLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_WORK_ELIGIBLE,
+    sql: SQL_SUPPLIER_BILL_WORK_ELIGIBLE,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Supplier-promise purchase order source with supplier name.
+pub const RD_PROMISE_ORDER: &str = "procurement_rd_promise_order";
+const SQL_PROMISE_ORDER: &str =
+    r#"SELECT o.*,p.name supplier_name FROM (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=o.party_id WHERE o.id=? AND o.kind='purchase' AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)"#;
+const READ_PROMISE_ORDER: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROMISE_ORDER,
+    sql: SQL_PROMISE_ORDER,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Supplier-promise detail source order lines.
+pub const RD_PROMISE_DETAIL_LINES: &str = "procurement_rd_promise_detail_lines";
+const SQL_PROMISE_DETAIL_LINES: &str =
+    r#"SELECT l.*,p.sku FROM (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps" FROM commerce_order_lines) l JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=l.product_id WHERE l.order_id=? ORDER BY l.ordinal"#;
+const READ_PROMISE_DETAIL_LINES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROMISE_DETAIL_LINES,
+    sql: SQL_PROMISE_DETAIL_LINES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Supplier-promise workspace order rows with open-promise witnesses.
+pub const RD_PROMISE_WORK_ROWS: &str = "procurement_rd_promise_work_rows";
+const SQL_PROMISE_WORK_ROWS: &str =
+    r#"SELECT o.*,COALESCE((SELECT min(p.promised_date) FROM procurement_open_promise_lines p JOIN procurement_delivery_promises h ON h.id=p.promise_id WHERE h.order_id=o.id AND p.remaining_milli>0),o.due_date) followup_date,
+ (SELECT COALESCE(SUM(l.quantity_milli-l.fulfilled_milli),0) FROM (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps" FROM commerce_order_lines) l WHERE l.order_id=o.id) outstanding,
+ (SELECT COALESCE(SUM(p.remaining_milli),0) FROM procurement_open_promise_lines p JOIN procurement_delivery_promises h ON h.id=p.promise_id WHERE h.order_id=o.id) promised,
+ (SELECT count(DISTINCT a.user_id) FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.company_id=o.company_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'commerce.purchase') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=o.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=o.department_id))) candidates
+ FROM (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o WHERE o.kind='purchase' AND o.state IN ('confirmed','partially_fulfilled') AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) ORDER BY o.due_date,o.id"#;
+const READ_PROMISE_WORK_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROMISE_WORK_ROWS,
+    sql: SQL_PROMISE_WORK_ROWS,
+    bind_count: 5,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_INVOICE_MATCH_FOR_FINANCE,
     READ_REQUEST_QUOTATION,
@@ -1013,6 +1321,27 @@ const READS: &[NativeReadStatement] = &[
     READ_SOURCE_FENCE_PURCHASE,
     READ_ATTACHMENT_PURCHASE_RFQ_OWNER,
     READ_ATTACHMENT_PURCHASE_BILL_OWNER,
+    READ_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD,
+    READ_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD,
+    READ_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD,
+    READ_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD,
+    READ_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD,
+    READ_RFQ_REQUEST_APPROVAL_GUARD,
+    READ_COMMAND_RECEIPT_REPLAY,
+    READ_RFQ_SOURCE_STATE,
+    READ_RFQ_WORK_ROWS,
+    READ_PROGRESS_BILLS,
+    READ_PROGRESS_PAYMENTS,
+    READ_SUPPLIER_BILL_POINT,
+    READ_SUPPLIER_BILL_WORKSPACE,
+    READ_SUPPLIER_BILL_CAPTURE_OPTIONS,
+    READ_SUPPLIER_BILL_DETAIL_LINES,
+    READ_SUPPLIER_BILL_EXPENSE_ACCOUNTS,
+    READ_SUPPLIER_BILL_RECEIPT,
+    READ_SUPPLIER_BILL_WORK_ELIGIBLE,
+    READ_PROMISE_ORDER,
+    READ_PROMISE_DETAIL_LINES,
+    READ_PROMISE_WORK_ROWS,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1100,6 +1429,27 @@ mod tests {
         assert!(is_read(RD_SOURCE_FENCE_PURCHASE));
         assert!(is_read(RD_ATTACHMENT_PURCHASE_RFQ_OWNER));
         assert!(is_read(RD_ATTACHMENT_PURCHASE_BILL_OWNER));
+        assert!(is_read(RD_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD));
+        assert!(is_read(RD_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD));
+        assert!(is_read(RD_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD));
+        assert!(is_read(RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD));
+        assert!(is_read(RD_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD));
+        assert!(is_read(RD_RFQ_REQUEST_APPROVAL_GUARD));
+        assert!(is_read(RD_COMMAND_RECEIPT_REPLAY));
+        assert!(is_read(RD_RFQ_SOURCE_STATE));
+        assert!(is_read(RD_RFQ_WORK_ROWS));
+        assert!(is_read(RD_PROGRESS_BILLS));
+        assert!(is_read(RD_PROGRESS_PAYMENTS));
+        assert!(is_read(RD_SUPPLIER_BILL_POINT));
+        assert!(is_read(RD_SUPPLIER_BILL_WORKSPACE));
+        assert!(is_read(RD_SUPPLIER_BILL_CAPTURE_OPTIONS));
+        assert!(is_read(RD_SUPPLIER_BILL_DETAIL_LINES));
+        assert!(is_read(RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS));
+        assert!(is_read(RD_SUPPLIER_BILL_RECEIPT));
+        assert!(is_read(RD_SUPPLIER_BILL_WORK_ELIGIBLE));
+        assert!(is_read(RD_PROMISE_ORDER));
+        assert!(is_read(RD_PROMISE_DETAIL_LINES));
+        assert!(is_read(RD_PROMISE_WORK_ROWS));
         assert!(!is_read("procurement_stmt_1"));
         assert!(read_statement("not_a_native_read").is_none());
     }
@@ -1865,4 +2215,199 @@ mod tests {
             assert!(is_read(kind));
         }
     }
+    #[test]
+    fn fixed_read_tail_and_guard_kinds_match_retired_typescript_literals() {
+        for (kind, binds, sql) in [
+            (
+                RD_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD,
+                9usize,
+                r#"EXISTS(SELECT 1 FROM procurement_rfqs rfq_file_scope WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=rfq_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.purchase')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=rfq_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=rfq_file_scope.department_id)))"#,
+            ),
+            (
+                RD_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD,
+                9usize,
+                r#"EXISTS(SELECT 1 FROM procurement_bill_matches rfq_file_scope WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=rfq_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=rfq_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=rfq_file_scope.department_id)))"#,
+            ),
+            (
+                RD_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD,
+                3usize,
+                r#"EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND company_id=? AND version=?)"#,
+            ),
+            (
+                RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD,
+                3usize,
+                r#"EXISTS(SELECT 1 FROM procurement_rfqs WHERE id=? AND company_id=? AND version=?)"#,
+            ),
+            (
+                RD_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD,
+                6usize,
+                r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) e JOIN procurement_request_orders l ON l.request_id=e.id AND l.order_id=? AND l.rfq_id=? WHERE e.id=? AND e.company_id=? AND e.evidence_version=? AND e.items_json=? AND e.approval_json::jsonb->>'decision'='approved')"#,
+            ),
+            (
+                RD_RFQ_REQUEST_APPROVAL_GUARD,
+                4usize,
+                r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) employee_requests WHERE id=? AND company_id=? AND kind='purchase' AND state='in_progress' AND evidence_version=? AND items_json=? AND approval_json::jsonb->>'decision'='approved')"#,
+            ),
+            (
+                RD_COMMAND_RECEIPT_REPLAY,
+                4usize,
+                r#"SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"#,
+            ),
+            (
+                RD_RFQ_SOURCE_STATE,
+                2usize,
+                r#"SELECT state,evidence_version,items_json,approval_json FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) employee_requests WHERE id=? AND company_id=?"#,
+            ),
+            (
+                RD_RFQ_WORK_ROWS,
+                5usize,
+                r#"SELECT r.*,o.recorded_by offer_recorder,CASE WHEN r.request_id IS NULL THEN 1 WHEN EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) source WHERE source.id=r.request_id AND source.company_id=r.company_id AND source.state='in_progress' AND source.evidence_version=r.request_evidence_version AND source.items_json=r.request_items_json AND source.approval_json::jsonb->>'decision'='approved') THEN 1 ELSE 0 END source_ready,
+ (SELECT count(DISTINCT candidate.user_id) FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) candidate WHERE candidate.company_id=r.company_id AND iam_assignment_active(candidate.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(candidate.role,candidate.company_id,'commerce.purchase') AND (candidate.scope_kind='holding' OR (candidate.scope_kind='branch' AND candidate.scope_node_id=r.branch_id) OR (candidate.scope_kind='department' AND candidate.scope_node_id=r.department_id)) AND (r.status<>'review' OR (iam_role_allows(candidate.role,candidate.company_id,'commerce.approve') AND candidate.user_id<>r.created_by AND candidate.user_id<>COALESCE(r.submitted_by,'') AND candidate.user_id<>COALESCE(o.recorded_by,'') AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) cm JOIN (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) owner ON owner.company_id=cm.company_id AND owner.person_id=cm.person_id WHERE cm.company_id=r.company_id AND cm.user_id=candidate.user_id AND owner.user_id IN(r.created_by,r.submitted_by,o.recorded_by))))) eligible_count
+ FROM procurement_rfqs r LEFT JOIN procurement_rfq_offers o ON o.id=r.selected_offer_id WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status NOT IN ('ordered','cancelled') ORDER BY r.needed_date"#,
+            ),
+            (
+                RD_PROGRESS_BILLS,
+                6usize,
+                r#"SELECT COUNT(*) bill_count,
+             COUNT(*) FILTER (WHERE m.status='posted') posted_count,
+             COUNT(m.invoice_id) invoice_count,
+             COUNT(*) FILTER (WHERE i.status='paid' OR COALESCE(i.outstanding_minor,0)=0) paid_count,
+             (SELECT COUNT(DISTINCT br.fulfillment_id)
+                FROM procurement_bill_match_receipts br
+                JOIN procurement_bill_matches covered ON covered.id=br.match_id
+               JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) covered_order ON covered_order.id=covered.order_id
+               WHERE covered.company_id=? AND (covered_order.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=covered_order.id)) AND covered.status<>'returned' AND br.active=TRUE) matched_receipt_count
+           FROM procurement_bill_matches m
+           LEFT JOIN (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) i ON i.id=m.invoice_id
+           JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) matched_order ON matched_order.id=m.order_id
+           WHERE m.company_id=? AND (matched_order.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=matched_order.id)) AND m.status<>'returned'"#,
+            ),
+            (
+                RD_PROGRESS_PAYMENTS,
+                3usize,
+                r#"SELECT COUNT(*) instruction_count,
+             COUNT(*) FILTER (WHERE s.status='confirmed') confirmed_count,
+             MIN(s.batch_id) batch_id
+           FROM (SELECT "id","batch_id","invoice_id","invoice_version","amount_minor","beneficiary_name","beneficiary_account","status","evidence","resolved_by","bank_reference","payment_id","bank_transaction_id","version","created_at","updated_at" FROM finance_supplier_instructions) s
+           JOIN (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) i ON i.id=s.invoice_id
+           JOIN procurement_bill_matches m ON m.invoice_id=i.id
+           JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) paid_order ON paid_order.id=m.order_id
+           WHERE m.company_id=? AND (paid_order.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=paid_order.id)) AND s.status<>'cancelled'"#,
+            ),
+            (
+                RD_SUPPLIER_BILL_POINT,
+                6usize,
+                r#"
+    SELECT m.*,p.name supplier_name,o.number order_number,f.version fulfillment_version,
+      i.status invoice_status,i.created_by invoice_created_by,i.version invoice_version,
+      (SELECT count(*) FROM procurement_bill_match_receipts br WHERE br.match_id=m.id) receipt_count
+    FROM procurement_bill_matches m
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=m.supplier_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=m.order_id
+    JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=m.fulfillment_id
+    LEFT JOIN (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) i ON i.id=m.invoice_id
+    WHERE m.id=? AND m.company_id=? AND (?::text IS NULL OR m.branch_id=?) AND (?::text IS NULL OR m.department_id=?)
+  "#,
+            ),
+            (
+                RD_SUPPLIER_BILL_WORKSPACE,
+                5usize,
+                r#"
+    SELECT m.*,p.name supplier_name,o.number order_number,
+      COALESCE((SELECT json_agg(br.fulfillment_id ORDER BY f.fulfillment_date,f.id)::text
+        FROM procurement_bill_match_receipts br JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=br.fulfillment_id
+        WHERE br.match_id=m.id),'[]') receipt_ids_json,
+      (SELECT count(*) FROM procurement_bill_match_receipts br WHERE br.match_id=m.id) receipt_count
+    FROM procurement_bill_matches m
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=m.supplier_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=m.order_id
+    WHERE m.company_id=? AND (?::text IS NULL OR m.branch_id=?) AND (?::text IS NULL OR m.department_id=?) AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=m.fulfillment_id AND primary_receipt.order_id=m.order_id AND primary_order.company_id=m.company_id AND primary_order.kind='purchase' AND primary_order.party_id=m.supplier_id AND primary_order.currency=m.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=m.id AND br.fulfillment_id=m.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=m.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>m.company_id OR o.party_id<>m.supplier_id OR o.currency<>m.currency)) ORDER BY m.updated_at DESC
+  "#,
+            ),
+            (
+                RD_SUPPLIER_BILL_CAPTURE_OPTIONS,
+                5usize,
+                r#"
+    SELECT f.*,o.number order_number,o.party_id supplier_id,o.currency order_currency,
+      o.branch_id,o.department_id,p.name supplier_name,j.status stock_journal_status,
+      j.currency journal_currency,j.chart_id journal_chart_id
+    FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id AND o.company_id=? AND o.kind='purchase'
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=o.party_id
+    JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=f.journal_id AND j.status='posted'
+    WHERE f.invoice_id IS NULL
+      AND (?::text IS NULL OR o.branch_id=?)
+      AND (?::text IS NULL OR o.department_id=?)
+      AND NOT EXISTS (
+        SELECT 1 FROM procurement_bill_match_receipts br
+        WHERE br.fulfillment_id=f.id AND br.active=TRUE
+      )
+    ORDER BY p.name,o.number,f.fulfillment_date,f.id
+  "#,
+            ),
+            (
+                RD_SUPPLIER_BILL_DETAIL_LINES,
+                1usize,
+                r#"
+      SELECT l.*,ol.description,fl.fulfillment_id,f.number receipt_number,f.fulfillment_date,o.number order_number
+      FROM procurement_bill_match_lines l
+      JOIN (SELECT "id","fulfillment_id","order_line_id","quantity_milli","value_minor","subtotal_minor","tax_minor","stock_currency" FROM commerce_fulfillment_lines) fl ON fl.id=l.fulfillment_line_id
+      JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=fl.fulfillment_id
+      JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id
+      JOIN (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps" FROM commerce_order_lines) ol ON ol.id=fl.order_line_id
+      WHERE l.match_id=? ORDER BY f.fulfillment_date,f.id,ol.ordinal
+    "#,
+            ),
+            (
+                RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS,
+                2usize,
+                r#"SELECT a.id,a.code,a.name FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active' ORDER BY a.code"#,
+            ),
+            (
+                RD_SUPPLIER_BILL_RECEIPT,
+                1usize,
+                r#"SELECT f.*,j.status journal_status,j.currency journal_currency,j.chart_id journal_chart_id FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f LEFT JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=f.journal_id WHERE f.id=?"#,
+            ),
+            (
+                RD_SUPPLIER_BILL_WORK_ELIGIBLE,
+                5usize,
+                r#"SELECT count(DISTINCT c.user_id) n FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) c WHERE c.company_id=? AND iam_assignment_active(c.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(c.role,c.company_id,'finance.write') AND iam_role_allows(c.role,c.company_id,'finance.approve') AND (c.scope_kind='holding' OR (c.scope_kind='branch' AND c.scope_node_id=?) OR (c.scope_kind='department' AND c.scope_node_id=?)) AND c.user_id<>? AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) cm JOIN (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) creator ON creator.company_id=cm.company_id AND creator.person_id=cm.person_id WHERE cm.company_id=c.company_id AND cm.user_id=c.user_id AND creator.user_id=?)"#,
+            ),
+            (
+                RD_PROMISE_ORDER,
+                6usize,
+                r#"SELECT o.*,p.name supplier_name FROM (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=o.party_id WHERE o.id=? AND o.kind='purchase' AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)"#,
+            ),
+            (
+                RD_PROMISE_DETAIL_LINES,
+                1usize,
+                r#"SELECT l.*,p.sku FROM (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps" FROM commerce_order_lines) l JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=l.product_id WHERE l.order_id=? ORDER BY l.ordinal"#,
+            ),
+            (
+                RD_PROMISE_WORK_ROWS,
+                5usize,
+                r#"SELECT o.*,COALESCE((SELECT min(p.promised_date) FROM procurement_open_promise_lines p JOIN procurement_delivery_promises h ON h.id=p.promise_id WHERE h.order_id=o.id AND p.remaining_milli>0),o.due_date) followup_date,
+ (SELECT COALESCE(SUM(l.quantity_milli-l.fulfilled_milli),0) FROM (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps" FROM commerce_order_lines) l WHERE l.order_id=o.id) outstanding,
+ (SELECT COALESCE(SUM(p.remaining_milli),0) FROM procurement_open_promise_lines p JOIN procurement_delivery_promises h ON h.id=p.promise_id WHERE h.order_id=o.id) promised,
+ (SELECT count(DISTINCT a.user_id) FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.company_id=o.company_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'commerce.purchase') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=o.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=o.department_id))) candidates
+ FROM (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o WHERE o.kind='purchase' AND o.state IN ('confirmed','partially_fulfilled') AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) ORDER BY o.due_date,o.id"#,
+            ),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.sql, sql, "kind {kind}");
+            assert_eq!(read.bind_count, binds, "kind {kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "kind {kind}");
+            assert_eq!(read.scope, "holding");
+            assert!(is_read(kind));
+        }
+    }
+
 }

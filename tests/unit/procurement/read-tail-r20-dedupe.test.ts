@@ -16,7 +16,9 @@ describe('Procurement read-tail r20 byte-identical / parameterized dedupe', () =
     expect(receiptCount('m.id')).toBe(literal);
     const s = src('supplier-bills.ts');
     expect(s).not.toContain(literal);
-    expect(s.match(/receiptCount\("m\.id"\)/g)?.length).toBe(2);
+    expect(s).not.toContain('receiptCount(');
+    expect(s).toContain('PROCUREMENT_RD_SUPPLIER_BILL_POINT');
+    expect(s).toContain('PROCUREMENT_RD_SUPPLIER_BILL_WORKSPACE');
   });
 
   test('expense account by id renders the exact original literals with binds unchanged', () => {
@@ -25,8 +27,9 @@ describe('Procurement read-tail r20 byte-identical / parameterized dedupe', () =
     expect(expenseAccountBy(accounts, charts, 'a.id')).toBe(`SELECT a.id ${base}`);
     expect(expenseAccountBy(accounts, charts, '1')).toBe(`SELECT 1 ${base}`);
     const s = src('supplier-bills.ts');
-    expect(s.match(/expenseAccountBy\(/g)?.length).toBe(1); // r43 expense account list route; the variance guard is native
-    expect((s.match(/a\.currency=c\.base_currency AND a\.category='expense' AND a\.status='active'/g) ?? []).length).toBe(0); // both callers now use the helper or native plan
+    expect(s.match(/expenseAccountBy\(/g)).toBeNull(); // r46 lists the fixed expense account rows through the native read
+    expect(s).toContain('PROCUREMENT_RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS');
+    expect((s.match(/a\.currency=c\.base_currency AND a\.category='expense' AND a\.status='active'/g) ?? []).length).toBe(0);
   });
 
   test('HR person-in-company scope renders the exact original literals', () => {

@@ -1,9 +1,7 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {TargetRow} from "@erpx/files-server/public/contracts/attachments-operational";
-import {nativeProcurementReadFirst,PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_MATCH} from "./native-procurement-read";
-import {pointVersionGuard} from './read-tail-r19';
+import {nativeProcurementGuard,nativeProcurementReadFirst,PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_MATCH,PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD} from "./native-procurement-read";
 /** Owner-native read: the statement is planned by the Procurement native read
  * port (`RD_OPERATIONAL_ATTACHMENT_BILL_MATCH`) and executed on the caller's
  * open unit. This module carries no SQL for this read. */
@@ -19,13 +17,11 @@ function remainingOperationalAttachmentTargetVersionGuard(
   index: number,
 ): SqlStatement | null {
 if(!allowedTargets.has(targetType))return null;
-  const table = versionOwners[targetType];
-  if (!table) return null;
-  return assertion(
+  return nativeProcurementGuard(
     db,
     commandId,
     `attachment-owner-${index}`,
-    pointVersionGuard(table),
+    PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD,
     [targetId, companyId, version],
   );
 }

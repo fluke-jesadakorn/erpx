@@ -55,16 +55,17 @@ describe('Procurement read-tail r43 parameterized family dedupe', () => {
 
   test('callers use the parameterized helpers and keep no inline family fragments', () => {
     const bills = src('supplier-bills.ts');
-    expect(bills).toContain("import {eligiblePurchaseCount,memberScopeExclusion} from './read-tail-r24';");
-    expect(bills).toContain('eligiblePurchaseCount(identity_accessPlatformSources.assignments,"c","?","?","?"');
-    expect(bills).toContain("iam_role_allows(c.role,c.company_id,'finance.write') AND iam_role_allows(c.role,c.company_id,'finance.approve')");
-    expect(bills).toContain('expenseAccountBy(financePlatformSources.finance_accounts,financePlatformSources.finance_charts,"a.id,a.code,a.name",{idGuard:"",order:" ORDER BY a.code"})');
+    expect(bills).toContain('PROCUREMENT_RD_SUPPLIER_BILL_WORK_ELIGIBLE');
+    expect(bills).toContain('PROCUREMENT_RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS');
+    expect(bills).not.toContain('eligiblePurchaseCount(');
+    expect(bills).not.toContain('memberScopeExclusion(');
+    expect(bills).not.toContain('expenseAccountBy(');
     expect(bills).not.toContain('SELECT count(DISTINCT c.user_id) n FROM (${identity_accessPlatformSources.assignments})');
     expect(bills).not.toContain('SELECT a.id,a.code,a.name FROM (${financePlatformSources.finance_accounts})');
     expect(bills).not.toContain("settingsRead(\"*\",commercePlatformSources.commerce_settings)");
     expect(bills).toContain('PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS');
-    expect(bills).toContain(".bind(actor.companyId,row.branch_id,row.department_id,row.created_by,row.created_by).first('n')");
-    expect(bills).toContain('.bind(actor.companyId, bill.chart_id).all<Row>()');
+    expect(bills).not.toContain(".bind(actor.companyId,row.branch_id,row.department_id,row.created_by,row.created_by).first('n')");
+    expect(bills).not.toContain('.bind(actor.companyId, bill.chart_id).all<Row>()');
     const rfqs = src('rfqs.ts');
     expect(rfqs).toContain('PROCUREMENT_RD_RFQ_CURRENCY_GUARD');
     expect(rfqs).not.toContain('EXISTS(SELECT 1 FROM (${commercePlatformSources.commerce_settings}) commerce_settings WHERE company_id=? AND currency=?)');
@@ -104,6 +105,6 @@ describe('Procurement read-tail r43 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(106);
-    expect(total).toBe(62); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
+    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
   });
 });

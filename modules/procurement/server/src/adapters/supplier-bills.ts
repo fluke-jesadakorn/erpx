@@ -1,9 +1,6 @@
-import {supplierBillOwnerPredicate} from "@erpx/procurement-server/adapters/bill-source-sql";
+import { platformOwnerProjectionSources as commercePlatformSources } from "@erpx/commerce-server/public/platform-owner-projection-sources";
 import {withSupplierBillPurchasedRead,withSupplierBillPurchasedCommand,supplierBillPurchaseAccess} from "@erpx/procurement-server/adapters/bill-purchases";
 import {supplierBillDecisionSchema} from "@erpx/procurement-server/domain/supplier-bills";
-import { platformOwnerProjectionSources as commercePlatformSources } from "@erpx/commerce-server/public/platform-owner-projection-sources";
-import { platformOwnerProjectionSources as financePlatformSources } from "@erpx/finance-server/public/platform-owner-projection-sources";
-import { platformOwnerProjectionSources as identity_accessPlatformSources } from "@erpx/identity-access-server/public/platform-owner-projection-sources";
 import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -14,7 +11,7 @@ import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
 import {stageSupplierBillReceiptVersion,stageSupplierBillReceiptLinks} from "@erpx/commerce-server/public/supplier-bill-receipts";
 import {stageSupplierBillDraftVoid} from "@erpx/finance-server/public/supplier-bill-draft-void";
 import {nativeSupplierBillNotification} from "./native-supplier-bill-notification";
-import {nativeProcurementReadAll,nativeProcurementReadFirst,nativeProcurementGuard,PROCUREMENT_RD_BILL_MATCH_RECEIPTS,PROCUREMENT_RD_BILL_MATCH_VARIANCE,PROCUREMENT_RD_BILL_MATCH_RECEIPT_HISTORY,PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED,PROCUREMENT_RD_BILL_MATCH_EVENTS,PROCUREMENT_RD_BILL_BY_INVOICE,PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT,PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS,PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS,PROCUREMENT_RD_SUPPLIER_BILL_HANDOFF_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_POST_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_REVIEW_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_GUARD} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst,nativeProcurementGuard,PROCUREMENT_RD_BILL_MATCH_RECEIPTS,PROCUREMENT_RD_BILL_MATCH_VARIANCE,PROCUREMENT_RD_BILL_MATCH_RECEIPT_HISTORY,PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED,PROCUREMENT_RD_BILL_MATCH_EVENTS,PROCUREMENT_RD_BILL_BY_INVOICE,PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT,PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS,PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS,PROCUREMENT_RD_SUPPLIER_BILL_HANDOFF_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_POST_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_REVIEW_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_POINT,PROCUREMENT_RD_SUPPLIER_BILL_WORKSPACE,PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_OPTIONS,PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_LINES,PROCUREMENT_RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS,PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT,PROCUREMENT_RD_SUPPLIER_BILL_WORK_ELIGIBLE} from "./native-procurement-read";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {samePerson} from "@erpx/identity-access-ui/lib/iam";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
@@ -26,16 +23,8 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createSupplierBillApplication,type BillPorts,type BillMutation} from "@erpx/procurement-server/application/supplier-bills";
 import type {BillRow as Row} from "@erpx/procurement-server/domain/supplier-bills";
-import {branchDepartmentScope} from './read-tail-sql';
-import {sourceImage} from './read-tail-r31';
-import {receiptCount,expenseAccountBy} from './read-tail-r20';
-import {eligiblePurchaseCount,memberScopeExclusion} from './read-tail-r24';
 import {fulfillmentLinesBy} from './read-tail-r26';
-import {billMatchProjection} from './read-tail-r40';
-import {supplierDetailSelect} from './read-tail-r48';
-import {billMatchReceiptHead} from './read-tail-r50';
 export {supplierBillSchema,supplierBillDecisionSchema,supplierInvoicePolicySchema,matchedBillLines} from "@erpx/procurement-server/domain/supplier-bills";
-const scope=branchDepartmentScope("m");
 const args=(actor:WorkContext)=>[actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId];
 function event(db:SqlDatabase,actor:WorkContext,id:string,key:string,nextVersion:number,action:string,note:string,now:number){return nativeProcurementStatement('procurement_stmt_1', { now: Date.now() }).bind(`bill-event-${key}`,id,nextVersion,action,actor.userId,note,now);}
 function application(actor:WorkContext,provided?:SqlDatabase){
@@ -44,42 +33,11 @@ function application(actor:WorkContext,provided?:SqlDatabase){
  async authorizeRead(){requirePermission(actor,'finance.read');},async authorizeWrite(){requirePermission(actor,'finance.write');},async authorizeApprove(){requirePermission(actor,'finance.approve');},async authorizeCommerceRead(){requirePermission(actor,'commerce.read');},
  replay:async(key,operation,id,input)=>replayCommand(await database(),actor,key,operation,id,input),
  bill:async(id)=>{const write=await database();
-  const row = await write.prepare(`
-${billMatchProjection(`f.version fulfillment_version,
-      i.status invoice_status,i.created_by invoice_created_by,i.version invoice_version,
-      ${receiptCount("m.id")}`, financePlatformSources.finance_parties, commercePlatformSources.commerce_orders, `
-    JOIN (${commercePlatformSources.commerce_fulfillments}) f ON f.id=m.fulfillment_id
-    LEFT JOIN (${financePlatformSources.finance_invoices}) i ON i.id=m.invoice_id
-    WHERE m.id=? AND ${scope}
-  `)}`).bind(id, ...args(actor)).first<Row>();
-  return row;
+  return nativeProcurementReadFirst<Row>(PROCUREMENT_RD_SUPPLIER_BILL_POINT,[id,...args(actor)],write);
 },workspace:async()=>{const write=await database();
-  return (await write.prepare(`
-${billMatchProjection(`
-      COALESCE((SELECT json_agg(br.fulfillment_id ORDER BY f.fulfillment_date,f.id)::text
-        FROM procurement_bill_match_receipts br JOIN (${commercePlatformSources.commerce_fulfillments}) f ON f.id=br.fulfillment_id
-        WHERE br.match_id=m.id),'[]') receipt_ids_json,
-      ${receiptCount("m.id")}`, financePlatformSources.finance_parties, commercePlatformSources.commerce_orders, `
-    WHERE ${scope} AND ${supplierBillOwnerPredicate("m")} ORDER BY m.updated_at DESC
-  `)}`).bind(...args(actor)).all<Row>()).results;
+  return (await nativeProcurementReadAll<Row>(PROCUREMENT_RD_SUPPLIER_BILL_WORKSPACE,args(actor),write)).results;
 },captureOptions:async()=>{const write=await database();
-  const receipts = (await write.prepare(`
-    SELECT f.*,o.number order_number,o.party_id supplier_id,o.currency order_currency,
-      o.branch_id,o.department_id,p.name supplier_name,j.status stock_journal_status,
-      j.currency journal_currency,j.chart_id journal_chart_id
-    FROM (${commercePlatformSources.commerce_fulfillments}) f
-    JOIN (${commercePlatformSources.commerce_orders}) o ON o.id=f.order_id AND o.company_id=? AND o.kind='purchase'
-    JOIN (${financePlatformSources.finance_parties}) p ON p.id=o.party_id
-    JOIN (${financePlatformSources.finance_journals}) j ON j.id=f.journal_id AND j.status='posted'
-    WHERE f.invoice_id IS NULL
-      AND (?::text IS NULL OR o.branch_id=?)
-      AND (?::text IS NULL OR o.department_id=?)
-      AND NOT EXISTS (
-        ${billMatchReceiptHead("br")}
-        WHERE br.fulfillment_id=f.id AND br.active=TRUE
-      )
-    ORDER BY p.name,o.number,f.fulfillment_date,f.id
-  `).bind(actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId).all<Row>()).results;
+  const receipts = (await nativeProcurementReadAll<Row>(PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_OPTIONS,[actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],write)).results;
   if (!receipts.length) return { fulfillments: [], lines: [], currency: null };
   const ids = receipts.map(receipt => String(receipt.id));
   const placeholders = ids.map(() => "?").join(",");
@@ -92,33 +50,17 @@ ${billMatchProjection(`
   return { fulfillments: receipts, lines, currency: String(receipts[0].order_currency) };
 },detail:async(bill)=>{const write=await database(),id=String(bill.id);
   const [lines, receipts, events, accounts] = await Promise.all([
-    write.prepare(`
-      ${supplierDetailSelect(
-        "l.*,ol.description,fl.fulfillment_id,f.number receipt_number,f.fulfillment_date,o.number order_number",
-        `procurement_bill_match_lines l
-      JOIN (${commercePlatformSources.commerce_fulfillment_lines}) fl ON fl.id=l.fulfillment_line_id
-      JOIN (${commercePlatformSources.commerce_fulfillments}) f ON f.id=fl.fulfillment_id
-      JOIN (${commercePlatformSources.commerce_orders}) o ON o.id=f.order_id
-      JOIN (${commercePlatformSources.commerce_order_lines}) ol ON ol.id=fl.order_line_id
-      WHERE l.match_id=? ORDER BY f.fulfillment_date,f.id,ol.ordinal
-    `,
-        "\n      ",
-      )}`).bind(id).all<Row>(),
+    nativeProcurementReadAll<Row>(PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_LINES,[id],write),
     nativeProcurementReadAll<Row>(PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS,[id],write),
     nativeProcurementReadAll<Row>(PROCUREMENT_RD_BILL_MATCH_EVENTS,[id],write),
-    write.prepare(expenseAccountBy(financePlatformSources.finance_accounts,financePlatformSources.finance_charts,"a.id,a.code,a.name",{idGuard:"",order:" ORDER BY a.code"}))
-      .bind(actor.companyId, bill.chart_id).all<Row>(),
+    nativeProcurementReadAll<Row>(PROCUREMENT_RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS,[actor.companyId,bill.chart_id],write),
   ]);
   const flow = hasPermission(actor, "commerce.read")
     ? await (await import("@erpx/workflow-server/public/flow-routing")).resolveFlow(write, actor, "order", String(bill.order_id))
     : null;
 return {lines:lines.results,receipts:receipts.results,events:events.results,accounts:accounts.results,invoicingUserId:flow?.steps.find(step=>step.key==='invoicing')?.primary?.userId??null};
 },
- receipt:async(id)=>(await database()).prepare(sourceImage(
-    "f.*,j.status journal_status,j.currency journal_currency,j.chart_id journal_chart_id",
-    `(${commercePlatformSources.commerce_fulfillments}) f LEFT JOIN (${financePlatformSources.finance_journals}) j ON j.id=f.journal_id`,
-    "f.id=?",
-  )).bind(id).first<Row>(),
+ receipt:async(id)=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT,[id],await database()),
  order:async(id)=>(await getOrder(actor,id,provided)).order,
  configuration:async()=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS,[actor.companyId],await database()),
  postings:async(id)=>(await nativeProcurementReadAll<Row>(PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS,[id],await database())).results,
@@ -143,7 +85,7 @@ return {lines:lines.results,receipts:receipts.results,events:events.results,acco
  workFacts:async(row)=>{const write=await database();
 let latest:Row|null=null,eligible=0,primary:{userId:string;name:string}|null=null,flowBlocker:string|null=null;
  if(row.status==='returned')latest=await nativeProcurementReadFirst<Row>(PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT,[row.fulfillment_id],write);
- if(row.status==='review')eligible=Number(await write.prepare(eligiblePurchaseCount(identity_accessPlatformSources.assignments,"c","?","?","?",` AND c.user_id<>? AND ${memberScopeExclusion(identity_accessPlatformSources.iam_members,"creator","c.company_id","c.user_id","=?")}`,{roles:`iam_role_allows(c.role,c.company_id,'finance.write') AND iam_role_allows(c.role,c.company_id,'finance.approve')`,wrapper:b=>b,output:" n"})).bind(actor.companyId,row.branch_id,row.department_id,row.created_by,row.created_by).first('n'));
+ if(row.status==='review')eligible=Number((await nativeProcurementReadFirst<{n:number}>(PROCUREMENT_RD_SUPPLIER_BILL_WORK_ELIGIBLE,[actor.companyId,row.branch_id,row.department_id,row.created_by,row.created_by],write))?.n??null);
  else if(row.status!=='returned'||latest?.id===row.id&&latest.status==='returned'){const flow=await resolveFlow(write,actor,'order',String(row.order_id)),step=flow.steps.find(x=>x.key==='invoicing');primary=step?.primary?{userId:step.primary.userId,name:step.primary.name}:null;flowBlocker=step?.blocker??null;}
  return {latest,eligible,primary,flowBlocker};
 },};return createSupplierBillApplication(ports);

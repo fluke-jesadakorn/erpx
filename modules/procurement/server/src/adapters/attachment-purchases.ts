@@ -6,16 +6,14 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import type {AttachmentOperation,AttachmentPolicy} from "@erpx/files-server/public/attachments/types";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {commercePackageEnforcementMode,checkPurchasedCapability,purchaseCommandBoundary,observePurchaseResults,companyPurchaseReadLocks} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finance-transactions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {procurementSourcePredicate} from "@erpx/procurement-server/adapters/record-purchases";
 import {supplierBillSourcePredicate} from "@erpx/procurement-server/adapters/record-purchases";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_ATTACHMENT_BILL_ROW,PROCUREMENT_LOCK_ATTACHMENT_RFQ_ROW,PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ,PROCUREMENT_LOCK_ASSIGNMENT_ROW,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_WITNESS} from './native-procurement-read';
+import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_ATTACHMENT_BILL_ROW,PROCUREMENT_LOCK_ATTACHMENT_RFQ_ROW,PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ,PROCUREMENT_LOCK_ASSIGNMENT_ROW,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_WITNESS} from './native-procurement-read';
 
 export type ProcurementAttachmentPurchase={companyId:string;capability:"supply.purchasing";purpose:CapabilityPurpose;actor:WorkContext;targetId:string;targetType:"procurement_rfq"|"supplier_bill_match";witness:string};
 /** The actual Files transaction takes these leases before its first source or
@@ -41,10 +39,10 @@ export async function authorizeProcurementAttachmentPurchase(database:SqlDatabas
 export async function procurementAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly ProcurementAttachmentPurchase[]){
  const mode=await commercePackageEnforcementMode();if(mode==="disabled"||!scopes.length)return undefined;
  const unique=[...new Map(scopes.map(scope=>[`${scope.companyId}:${scope.targetType}:${scope.targetId}:${scope.purpose}`,scope])).values()],boundaries=unique.map(scope=>{const key=`rfq-file-purchase:${randomUUID()}`;return {key,boundary:purchaseCommandBoundary(database,mode,key,scope)!};});
- const guards=async(phase:string)=>(await Promise.all(unique.map(async scope=>{const key=`rfq-file-${phase}:${randomUUID()}`,a=scope.actor,bill=scope.targetType==="supplier_bill_match",table=bill?"procurement_bill_matches":"procurement_rfqs",name=bill?"bill-file":"rfq-file";return [
+ const guards=async(phase:string)=>(await Promise.all(unique.map(async scope=>{const key=`rfq-file-${phase}:${randomUUID()}`,a=scope.actor,bill=scope.targetType==="supplier_bill_match",name=bill?"bill-file":"rfq-file";return [
   await nativeProcurementLock(bill?PROCUREMENT_LOCK_ATTACHMENT_BILL_ROW:PROCUREMENT_LOCK_ATTACHMENT_RFQ_ROW,[scope.targetId,scope.companyId],database),await nativeProcurementLock(PROCUREMENT_LOCK_ASSIGNMENT_ROW,[a.assignmentId,a.companyId],database),...workContextGuards(database,a,key),...iamMutationGuards(database,a,key),
   nativeProcurementGuard(database,key,`${name}-owner`,bill?PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER:PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER,[scope.targetId,scope.companyId,scope.witness]),
-  assertion(database,key,`${name}-authority`,`EXISTS(SELECT 1 FROM ${table} rfq_file_scope WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) AND ${assignmentReadSql("rfq_file_scope",bill?"finance.write":"commerce.purchase")})`,[scope.targetId,scope.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,a.assignmentId,a.userId,a.role]),
+  nativeProcurementGuard(database,key,`${name}-authority`,bill?PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD:PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD,[scope.targetId,scope.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,a.assignmentId,a.userId,a.role]),
   clearWorkflowCommandAssertions(database, key)
  ];}))).flat();
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...await guards("before")],after:[...financeDeferredEffectStatements(database),...await guards("after"),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database, item.key))],observe:mode==="shadow"?observePurchaseResults:undefined};

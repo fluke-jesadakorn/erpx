@@ -11,9 +11,8 @@ import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAcc
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {supplierBillSchema,requestedBillReceipts} from "@erpx/procurement-server/domain/supplier-bills";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {commandReplayGuard} from './read-tail-sql';
 import {assignmentScopeProbe} from './read-tail-r30';
-import {nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW,PROCUREMENT_LOCK_SUPPLIER_BILL_SOURCE_READ,PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE} from './native-procurement-read';
+import {nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW,PROCUREMENT_LOCK_SUPPLIER_BILL_SOURCE_READ,PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY,PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE} from './native-procurement-read';
 
 const capability="supply.purchasing",foundations=[capability,"supply.receiving","finance.inventory-valuation"] as const;
 export type SupplierBillPurchase={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
@@ -33,7 +32,7 @@ export async function withSupplierBillPurchasedCommand<Result>(actor:WorkContext
  const owner=(await holdingResources(actor.holdingId)).write,mode=await commercePackageEnforcementMode();if(mode==="disabled")return run(owner);if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,"TRANSACTION_REQUIRED","Supplier invoice matching requires its original Holding transaction.");
  try{return await owner.transaction(async database=>{
   const locks=companyPurchaseReadLocks(database,actor.companyId);await database.batch([locks[0],await nativeProcurementLock(PROCUREMENT_LOCK_SUPPLIER_BILL_SOURCE_READ,[],database),...locks.slice(1)]);
-  const replay=await database.prepare(commandReplayGuard).bind(command.key,command.operation,actor.userId,actor.companyId).first(),purpose=replay?"history" as const:command.purpose,key=`bill-purchase:${randomUUID()}`,boundaries=foundations.map((capability,index)=>({key:`${key}:${index}`,scope:{companyId:actor.companyId,capability,purpose}}));
+  const replay=await nativeProcurementReadFirst(PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY,[command.key,command.operation,actor.userId,actor.companyId],database),purpose=replay?"history" as const:command.purpose,key=`bill-purchase:${randomUUID()}`,boundaries=foundations.map((capability,index)=>({key:`${key}:${index}`,scope:{companyId:actor.companyId,capability,purpose}}));
   for(const item of boundaries)await checkPurchasedCapability(database,mode,item.scope);await authority(database,actor,command.permissions,key);
   if(command.capture&&!replay)for(const receipt of requestedBillReceipts(supplierBillSchema.parse(command.capture))){const lock=await nativeProcurementLock(PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW,[receipt.fulfillmentId,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database),source=await lock.first();if(!source)throw new ApiError(404,"RECEIPT_NOT_FOUND","The actual Purchase receipt is not available in this workspace.");}
   else if(!command.policy&&!await image(database,actor,command.id))throw new ApiError(404,"SUPPLIER_BILL_NOT_FOUND","The actual supplier invoice source was not found.");

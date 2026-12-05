@@ -125,7 +125,7 @@ describe('Procurement read-tail r51 jsonb_agg head dedupe', () => {
     expect(sha(src('package-obligations.ts'))).toBe('40937922b2ae16eb5be4c6583033462c1867d9b64bfcc813e995522cdad186ab');
     expect(sha(src('read-tail-r23.ts'))).toBe('b1f282c6de197c6681cb53bea93075a89fd9d16684d7d039af4ffe44d0c5548e');
     expect(sha(src('read-tail-r25.ts'))).toBe('61c9ca5ddd4cf429652ba5f4b0f8130bc065150070f5f6bc29c8a723f9c94bb2');
-    expect(sha(src('supplier-bills.ts'))).toBe('0cc105ee226fd3197f2c2474494fe63da208629caff31375cdcd509b01ebc06b');
+    expect(sha(src('supplier-bills.ts'))).toBe('d3650a25df9034f7980c11e2f2b4832465fc8e6d63fc41bf548ea3bf2fa6cd67');
   });
 
   test('worktree SELECT count is 82 - 2 + 1 = 81', () => {
@@ -141,6 +141,6 @@ describe('Procurement read-tail r51 jsonb_agg head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(81);
-    expect(total).toBe(62); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
+    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
   });
 });

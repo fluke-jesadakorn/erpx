@@ -1,6 +1,5 @@
 import {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/public/owner-source-locks";
-import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_SOURCE_PURCHASE,PROCUREMENT_LOCK_SOURCE_RFQ,PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD,PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,PROCUREMENT_RD_SOURCE_FENCE_RFQ,PROCUREMENT_RD_SOURCE_PURCHASE,PROCUREMENT_RD_SOURCE_RFQ} from "./native-procurement-read";
-import {commandReplayGuard} from './read-tail-sql';
+import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_SOURCE_PURCHASE,PROCUREMENT_LOCK_SOURCE_RFQ,PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY,PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD,PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,PROCUREMENT_RD_SOURCE_FENCE_RFQ,PROCUREMENT_RD_SOURCE_PURCHASE,PROCUREMENT_RD_SOURCE_RFQ} from "./native-procurement-read";
 import {assignmentScopeProbe} from './read-tail-r30';
 import "server-only";
 import {randomUUID} from "node:crypto";
@@ -67,7 +66,7 @@ export async function withProcurementPurchasedCommand<Result>(actor:WorkContext,
  try{return await owner.transaction(async database=>{
   const companyLocks=companyPurchaseReadLocks(database,actor.companyId);
   await database.batch([companyLocks[0],...commerceCompleteOwnerSourceReadLocks(database),...companyLocks.slice(1)]);
-  const receipt=await database.prepare(commandReplayGuard).bind(command.key,command.operation,actor.userId,actor.companyId).first();
+  const receipt=await nativeProcurementReadFirst(PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY,[command.key,command.operation,actor.userId,actor.companyId],database);
   const scope={companyId:actor.companyId,capability,purpose:receipt?"history" as const:command.purpose};
   await checkPurchasedCapability(database,mode,scope);
   const before=await source(database,actor,command.target,true);

@@ -43,9 +43,6 @@ const ORACLES = [
 const BEFORE: Record<string, string> = {
   'read-tail-r23.ts': '81d376cdbbdce60b0703738bb627c732ebcc8347a9a9da79c0cce143701d5d96',
   'read-tail-r25.ts': 'd7c34051d679e09ed2389b10641a5456a7724f6bf0e3fe41487c5ce4523510a8',
-  // This pin includes the later retirements of the supplier policy branch and
-  // the r56 native settings/posting/variance/detail-receipt reads.
-  'supplier-bills.ts': 'afa704e630677c00e0fa3061f7e91d6b3b5bc251ebbd131c0858ec590e493852',
 };
 const revert = (s: string) => s
   .replace(/^import \{billMatchReceiptHead\} from '\.\/read-tail-r50';\n/m, '')
@@ -95,23 +92,24 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     );
   });
 
-  test('all four call sites delegate and the retired inline heads are gone', () => {
+  test('the two shared call sites delegate and the nested head is gone', () => {
     const r23 = src('read-tail-r23.ts');
     const r25 = src('read-tail-r25.ts');
     const sb = src('supplier-bills.ts');
-    for (const s of [r23, r25, sb]) expect(s).toContain("import {billMatchReceiptHead} from './read-tail-r50';");
+    for (const s of [r23, r25]) expect(s).toContain("import {billMatchReceiptHead} from './read-tail-r50';");
     expect(count(r23, 'billMatchReceiptHead(')).toBe(1);
     expect(count(r25, 'billMatchReceiptHead(')).toBe(1);
-    expect(count(sb, 'billMatchReceiptHead(')).toBe(1);
+    // r46 reads capture options natively; the head stays only in the r23/r25 builders.
+    expect(count(sb, 'billMatchReceiptHead(')).toBe(0);
+    expect(sb).toContain('PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_OPTIONS');
     expect(r23).not.toContain('EXISTS(SELECT 1 FROM procurement_bill_match_receipts ${inner} WHERE');
     expect(r25).not.toContain('NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN');
     expect(sb).not.toContain('SELECT 1 FROM procurement_bill_match_receipts br');
     // Binds and bind order are unaffected.
-    expect(sb).toContain('.bind(actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId).all<Row>()).results;');
     expect(sb).toContain('[receipt.id,bill.id]));');
   });
 
-  test('reversing the four folds reproduces the original source bytes', () => {
+  test('reversing the two shared folds reproduces the original source bytes', () => {
     for (const [file, before] of Object.entries(BEFORE)) {
       expect([file, sha(revert(src(file)))]).toEqual([file, before]);
     }
@@ -149,6 +147,6 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(85);
-    expect(total).toBe(62); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
+    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
   });
 });

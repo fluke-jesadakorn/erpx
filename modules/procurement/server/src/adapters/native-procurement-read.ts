@@ -90,6 +90,28 @@ export const PROCUREMENT_RD_SOURCE_FENCE_PURCHASE = 'procurement_rd_source_fence
 export const PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER = 'procurement_rd_attachment_purchase_rfq_owner';
 export const PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER = 'procurement_rd_attachment_purchase_bill_owner';
 
+export const PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD = 'procurement_rd_attachment_purchase_rfq_authority_guard';
+export const PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD = 'procurement_rd_attachment_purchase_bill_authority_guard';
+export const PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD = 'procurement_rd_operational_attachment_bill_version_guard';
+export const PROCUREMENT_RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD = 'procurement_rd_attachment_service_rfq_version_guard';
+export const PROCUREMENT_RD_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD = 'procurement_rd_rfq_handoff_request_evidence_guard';
+export const PROCUREMENT_RD_RFQ_REQUEST_APPROVAL_GUARD = 'procurement_rd_rfq_request_approval_guard';
+export const PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY = 'procurement_rd_command_receipt_replay';
+export const PROCUREMENT_RD_RFQ_SOURCE_STATE = 'procurement_rd_rfq_source_state';
+export const PROCUREMENT_RD_RFQ_WORK_ROWS = 'procurement_rd_rfq_work_rows';
+export const PROCUREMENT_RD_PROGRESS_BILLS = 'procurement_rd_progress_bills';
+export const PROCUREMENT_RD_PROGRESS_PAYMENTS = 'procurement_rd_progress_payments';
+export const PROCUREMENT_RD_SUPPLIER_BILL_POINT = 'procurement_rd_supplier_bill_point';
+export const PROCUREMENT_RD_SUPPLIER_BILL_WORKSPACE = 'procurement_rd_supplier_bill_workspace';
+export const PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_OPTIONS = 'procurement_rd_supplier_bill_capture_options';
+export const PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_LINES = 'procurement_rd_supplier_bill_detail_lines';
+export const PROCUREMENT_RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS = 'procurement_rd_supplier_bill_expense_accounts';
+export const PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT = 'procurement_rd_supplier_bill_receipt';
+export const PROCUREMENT_RD_SUPPLIER_BILL_WORK_ELIGIBLE = 'procurement_rd_supplier_bill_work_eligible';
+export const PROCUREMENT_RD_PROMISE_ORDER = 'procurement_rd_promise_order';
+export const PROCUREMENT_RD_PROMISE_DETAIL_LINES = 'procurement_rd_promise_detail_lines';
+export const PROCUREMENT_RD_PROMISE_WORK_ROWS = 'procurement_rd_promise_work_rows';
+
 /** Lock kinds shared with `native_lock_plan.rs` and `lock-plan-sources.json`. */
 export const PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ = 'procurement_lock_attachment_source_read';
 export const PROCUREMENT_LOCK_SUPPLIER_BILL_SOURCE_READ = 'procurement_lock_supplier_bill_source_read';

@@ -1,9 +1,8 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {pointVersionGuard} from './read-tail-r19';
+import {nativeProcurementGuard,PROCUREMENT_RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD} from './native-procurement-read';
 const allowedTargets = new Set<string>(["procurement_rfq"]);
 const recordVersionTables: Record<string, {
     table: string;
@@ -20,7 +19,7 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     const item = aliases[targetType];
     if (!item)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return assertion(db, commandId, `attachment-owner-${index}`, pointVersionGuard(item.table,"",item.extra ? ` AND ${item.extra}` : ""), [targetId, companyId, version]);
+    return nativeProcurementGuard(db, commandId, `attachment-owner-${index}`, PROCUREMENT_RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD, [targetId, companyId, version]);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))

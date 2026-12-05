@@ -57,20 +57,18 @@ describe('Procurement read-tail r49 supplier read-head dedupe', () => {
     expect(sourceImage('a', 't x', 'id=?')).toBe('SELECT a FROM t x WHERE id=?');
   });
 
-  test('bill and promise sites delegate without moving binds', () => {
+  test('bill and promise sites are fixed native reads without moving binds', () => {
     const b = src('supplier-bills.ts');
     const p = src('supplier-promises.ts');
-    expect(b).toContain("import {sourceImage} from './read-tail-r31';");
-    expect(p).toContain("import {sourceImage} from './read-tail-r31';");
-    expect(count(b, '.prepare(sourceImage(')).toBe(1);
-    expect(count(p, '.prepare(sourceImage(')).toBe(1);
-    expect(b).toContain(')).bind(id).first<Row>()');
-    expect(p).toContain(')).bind(id,...scopeArgs(a)).first<Row>()');
+    expect(b).toContain('PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT');
+    expect(p).toContain('PROCUREMENT_RD_PROMISE_ORDER');
+    expect(b).not.toContain('sourceImage(');
+    expect(p).not.toContain('sourceImage(');
     expect(b).not.toContain('SELECT p.*,COALESCE(person.legal_name');
     expect(b).not.toContain('SELECT f.*,j.status journal_status');
     expect(p).not.toContain('SELECT o.*,p.name supplier_name');
     expect(b).not.toContain('procurement_invoice_policies');
-    for (const { image } of ORACLES.slice(1)) expect(b + p).toContain(image);
+    for (const { image } of ORACLES.slice(1)) expect(b + p).not.toContain(image);
   });
 
   test('witnesses, locks, r47/r48 helpers and LOCK TABLE stay untouched', () => {
@@ -101,6 +99,6 @@ describe('Procurement read-tail r49 supplier read-head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(62); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
+    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
   });
 });

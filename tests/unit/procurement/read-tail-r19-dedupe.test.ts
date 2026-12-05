@@ -36,23 +36,27 @@ describe('Procurement read-tail r19 byte-identical / parameterized dedupe', () =
       const literal = `EXISTS(SELECT 1 FROM procurement_request_orders ${link} WHERE ${link}.request_id=? AND ${link}.order_id=${order}.id)`;
       expect(requestOrderLink(link, order)).toBe(literal);
       expect(s).not.toContain(literal);
-      expect(s).toContain(`requestOrderLink("${link}","${order}")`);
     }
-    expect(s).not.toContain('requestOrderLink("l","o")');
-    expect(s).toContain('PROCUREMENT_RD_PROGRESS_ORDERS');
-    expect(s).toContain('.bind(actor.companyId,request.purchase_order_id,request.id,actor.companyId,request.purchase_order_id,request.id)');
+    // r46: the two progress aggregates are fixed native reads; the helper keeps
+    // its byte render for other callers but no longer appears at this site.
+    expect(s).not.toContain('requestOrderLink(');
+    expect(s).toContain('PROCUREMENT_RD_PROGRESS_BILLS');
+    expect(s).toContain('PROCUREMENT_RD_PROGRESS_PAYMENTS');
+    expect(s).not.toContain('.bind(actor.companyId,request.purchase_order_id,request.id,actor.companyId,request.purchase_order_id,request.id)');
   });
 
   test('point version guards render the exact original literals', () => {
     const op = src('attachments-operational-facts.ts');
     expect(pointVersionGuard('procurement_bill_matches')).toBe('EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND company_id=? AND version=?)');
     expect(op).not.toContain('EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)');
-    expect(op).toContain('pointVersionGuard(table)');
+    expect(op).toContain('PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD');
+    expect(op).not.toContain('pointVersionGuard(');
 
     const svc = src('attachments-service-facts.ts');
     const tail = '${item.extra ? ` AND ${item.extra}` : ""}';
     expect(pointVersionGuard('${item.table}', '', tail)).toBe(`EXISTS(SELECT 1 FROM \${item.table} WHERE id=? AND company_id=? AND version=?${tail})`);
-    expect(svc).toContain('pointVersionGuard(item.table,"",item.extra ? ` AND ${item.extra}` : "")');
+    expect(svc).toContain('PROCUREMENT_RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD');
+    expect(svc).not.toContain('pointVersionGuard(');
 
     const rfq = src('rfqs.ts');
     const guards = [
