@@ -97,6 +97,25 @@ pub const PC_LIFECYCLE_GROUP_PROBE: &str = "pc_lifecycle_group_probe";
 pub const PC_LIFECYCLE_REVIEW_CASE_PROBE: &str = "pc_lifecycle_review_case_probe";
 pub const PC_LIFECYCLE_WORKER_AUTHORITY: &str = "pc_lifecycle_worker_authority";
 pub const PC_RETIREMENT_CLEARANCE_OWNER: &str = "pc_retirement_clearance_owner";
+pub const PC_MIGRATION_MFA_PROBE: &str = "pc_migration_mfa_probe";
+pub const PC_PROTECTED_MIGRATION_IDENTITY: &str = "pc_protected_migration_identity";
+pub const PC_MIGRATION_IDENTITY_LOCK: &str = "pc_migration_identity_lock";
+pub const PC_MFA_ENABLED_PROBE: &str = "pc_mfa_enabled_probe";
+pub const PC_SESSION_EXISTS: &str = "pc_session_exists";
+pub const PC_POLICY_GRANT_REVIEW_PROBE: &str = "pc_policy_grant_review_probe";
+pub const PC_PENDING_INVITATION_PROBE: &str = "pc_pending_invitation_probe";
+pub const PC_SESSION_IDS_BY_USER: &str = "pc_session_ids_by_user";
+pub const PC_SUSPENDED_MEMBER_PROBE: &str = "pc_suspended_member_probe";
+pub const PC_MEMBER_LOCK: &str = "pc_member_lock";
+pub const PC_GRANT_PARENT_GRANTABLE: &str = "pc_grant_parent_grantable";
+pub const PC_GRANT_TARGET_MEMBER: &str = "pc_grant_target_member";
+pub const PC_PUBLISHED_ROLE_GRANT: &str = "pc_published_role_grant";
+pub const PC_GRANT_MODULE_PERMISSIONS: &str = "pc_grant_module_permissions";
+pub const PC_LIFECYCLE_DIRECTORY_GUARD: &str = "pc_lifecycle_directory_guard";
+pub const PC_BEGIN_SERIALIZABLE: &str = "pc_begin_serializable";
+pub const PC_BEGIN_REPEATABLE_READ_ONLY: &str = "pc_begin_repeatable_read_only";
+pub const PC_COMMIT: &str = "pc_commit";
+pub const PC_ROLLBACK: &str = "pc_rollback";
 
 /// Byte-identical successors of the TypeScript statements pinned in the
 /// identity_access read-tail oracles. `?` markers are preserved for the
@@ -295,6 +314,43 @@ pub const SQL_LIFECYCLE_WORKER_AUTHORITY: &str =
     "SELECT 1 FROM assignments a WHERE a.id=$1 AND iam_assignment_active(a.id,$2) AND iam_role_allows(a.role,a.company_id,'people.manage')";
 pub const SQL_RETIREMENT_CLEARANCE_OWNER: &str =
     "SELECT 1 FROM assignments a WHERE a.company_id=? AND a.user_id=? AND iam_assignment_active(a.id,?) AND (?::text IS NULL OR iam_role_allows(a.role,a.company_id,?)) AND (? NOT IN ('payroll','finance','directory') OR a.scope_kind='holding') LIMIT 1";
+/// Fixed IAM probe, row-lock and caller-unit transaction statements. Lock and
+/// transaction-control bytes stay pinned here; the caller executes each reply on
+/// its own connected unit, so transaction boundaries and lock order do not move.
+pub const SQL_MIGRATION_MFA_PROBE: &str =
+    "SELECT 1 FROM iam_mfa m JOIN account a ON a.\"userId\"=m.user_id WHERE m.user_id=? AND m.enabled AND a.\"providerId\"='credential' AND a.password IS NOT NULL";
+pub const SQL_PROTECTED_MIGRATION_IDENTITY: &str =
+    "SELECT 1 FROM iam_members WHERE company_id=$1 AND user_id=$2 AND (login_policy IN ('emergency','directory') OR status!='active')";
+pub const SQL_MIGRATION_IDENTITY_LOCK: &str =
+    "SELECT * FROM iam_identities WHERE id=$1 AND company_id=$2 AND connection_id=$3 AND enabled AND user_id IS NULL FOR UPDATE";
+pub const SQL_MFA_ENABLED_PROBE: &str =
+    "SELECT 1 FROM iam_mfa WHERE user_id=? AND enabled";
+pub const SQL_SESSION_EXISTS: &str =
+    "SELECT 1 FROM session WHERE id=? AND \"userId\"=?";
+pub const SQL_POLICY_GRANT_REVIEW_PROBE: &str =
+    "SELECT 1 FROM iam_reviews WHERE id=? AND company_id=? AND kind='policy.grant'";
+pub const SQL_PENDING_INVITATION_PROBE: &str =
+    "SELECT 1 FROM account_invitations WHERE id=? AND company_id=? AND status='pending' AND expires_at>?";
+pub const SQL_SESSION_IDS_BY_USER: &str = "SELECT id FROM session WHERE \"userId\"=?";
+pub const SQL_SUSPENDED_MEMBER_PROBE: &str =
+    "SELECT * FROM iam_members WHERE company_id=$1 AND user_id=$2 AND status='suspended' AND version=$3";
+pub const SQL_MEMBER_LOCK: &str =
+    "SELECT * FROM iam_members WHERE company_id=$1 AND user_id=$2 FOR UPDATE";
+pub const SQL_GRANT_PARENT_GRANTABLE: &str =
+    "SELECT v.grantable_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2) AND r.status='active'";
+pub const SQL_GRANT_TARGET_MEMBER: &str =
+    "SELECT status,login_policy FROM iam_members WHERE company_id=$1 AND user_id=$2";
+pub const SQL_PUBLISHED_ROLE_GRANT: &str =
+    "SELECT r.*,v.permissions_json,v.grantable_json,v.scopes_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',$1) AND r.id=$2 AND r.status='active'";
+pub const SQL_GRANT_MODULE_PERMISSIONS: &str =
+    "SELECT v.permissions_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2)";
+pub const SQL_LIFECYCLE_DIRECTORY_GUARD: &str =
+    "?::text IS NULL OR EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND user_id=? AND scope_kind='holding' AND iam_role_allows(role,company_id,'iam.directory.manage') AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint))";
+pub const SQL_BEGIN_SERIALIZABLE: &str = "BEGIN ISOLATION LEVEL SERIALIZABLE";
+pub const SQL_BEGIN_REPEATABLE_READ_ONLY: &str =
+    "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
+pub const SQL_COMMIT: &str = "COMMIT";
+pub const SQL_ROLLBACK: &str = "ROLLBACK";
 
 const BODY_LIMIT: usize = 8 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
@@ -571,6 +627,50 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
                 Bind::Text,
             ],
         ),
+        PC_MIGRATION_MFA_PROBE => (SQL_MIGRATION_MFA_PROBE, &[Bind::Text]),
+        PC_PROTECTED_MIGRATION_IDENTITY => {
+            (SQL_PROTECTED_MIGRATION_IDENTITY, &[Bind::Text, Bind::Text])
+        }
+        PC_MIGRATION_IDENTITY_LOCK => (
+            SQL_MIGRATION_IDENTITY_LOCK,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_MFA_ENABLED_PROBE => (SQL_MFA_ENABLED_PROBE, &[Bind::Text]),
+        PC_SESSION_EXISTS => (SQL_SESSION_EXISTS, &[Bind::Text, Bind::Text]),
+        PC_POLICY_GRANT_REVIEW_PROBE => {
+            (SQL_POLICY_GRANT_REVIEW_PROBE, &[Bind::Text, Bind::Text])
+        }
+        PC_PENDING_INVITATION_PROBE => (
+            SQL_PENDING_INVITATION_PROBE,
+            &[Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_SESSION_IDS_BY_USER => (SQL_SESSION_IDS_BY_USER, &[Bind::Text]),
+        PC_SUSPENDED_MEMBER_PROBE => (
+            SQL_SUSPENDED_MEMBER_PROBE,
+            &[Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_MEMBER_LOCK => (SQL_MEMBER_LOCK, &[Bind::Text, Bind::Text]),
+        PC_GRANT_PARENT_GRANTABLE => (
+            SQL_GRANT_PARENT_GRANTABLE,
+            &[Bind::Text, Bind::Text],
+        ),
+        PC_GRANT_TARGET_MEMBER => {
+            (SQL_GRANT_TARGET_MEMBER, &[Bind::Text, Bind::Text])
+        }
+        PC_PUBLISHED_ROLE_GRANT => {
+            (SQL_PUBLISHED_ROLE_GRANT, &[Bind::Text, Bind::Text])
+        }
+        PC_GRANT_MODULE_PERMISSIONS => {
+            (SQL_GRANT_MODULE_PERMISSIONS, &[Bind::Text, Bind::Text])
+        }
+        PC_LIFECYCLE_DIRECTORY_GUARD => (
+            SQL_LIFECYCLE_DIRECTORY_GUARD,
+            &[Bind::TextOrNull, Bind::Text, Bind::Text],
+        ),
+        PC_BEGIN_SERIALIZABLE => (SQL_BEGIN_SERIALIZABLE, &[]),
+        PC_BEGIN_REPEATABLE_READ_ONLY => (SQL_BEGIN_REPEATABLE_READ_ONLY, &[]),
+        PC_COMMIT => (SQL_COMMIT, &[]),
+        PC_ROLLBACK => (SQL_ROLLBACK, &[]),
         _ => return Err(invalid()),
     };
     if values.len() != binds.len()
@@ -1554,6 +1654,155 @@ mod tests {
         assert!(plan(PC_RETIREMENT_CLEARANCE_OWNER, &[Value::from("company-1")]).is_err());
         assert!(plan(PC_ASSIGNMENT_ACTIVE_QUERY, &[Value::from("assignment-1"), Value::from(-1_i64)]).is_err());
         assert!(plan(PC_TECHNOLOGY_ADVISORY_LOCK, &[Value::from("extra")]).is_err());
+    }
+
+    #[test]
+    fn lock_and_transaction_plans_pin_caller_unit_statements() {
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 19] = [
+            (
+                PC_MIGRATION_MFA_PROBE,
+                SQL_MIGRATION_MFA_PROBE,
+                "c66babbb0dc5eb554a0848d516e2347fa1f570193aa827c2e2c67454e93e03a7",
+                153,
+                vec![Value::from("user-1")],
+            ),
+            (
+                PC_PROTECTED_MIGRATION_IDENTITY,
+                SQL_PROTECTED_MIGRATION_IDENTITY,
+                "501ad8aadc675fbefce4bdb07c22f69aa08155a3804f7ff3e360d9bfd4d35321",
+                128,
+                vec![Value::from("company-1"), Value::from("user-1")],
+            ),
+            (
+                PC_MIGRATION_IDENTITY_LOCK,
+                SQL_MIGRATION_IDENTITY_LOCK,
+                "462ec7fabee2fb35eb4bc93387e58147b1554d98256e51e4d527f669838002c4",
+                122,
+                vec![Value::from("identity-1"), Value::from("company-1"), Value::from("connection-1")],
+            ),
+            (
+                PC_MFA_ENABLED_PROBE,
+                SQL_MFA_ENABLED_PROBE,
+                "c65bf0f98d83374e2cac42701839eef3d441895353c7f7954136237f98900fdc",
+                49,
+                vec![Value::from("user-1")],
+            ),
+            (
+                PC_SESSION_EXISTS,
+                SQL_SESSION_EXISTS,
+                "2da4a779305de0f3cdf1c478b0b18b5eced4fcd0631c43868c4709a6b899a6da",
+                47,
+                vec![Value::from("session-1"), Value::from("user-1")],
+            ),
+            (
+                PC_POLICY_GRANT_REVIEW_PROBE,
+                SQL_POLICY_GRANT_REVIEW_PROBE,
+                "60840570c737065cf476dccc504ff30c634a3c0bfc8ba7b6dfd1b09389057b2a",
+                77,
+                vec![Value::from("review-1"), Value::from("company-1")],
+            ),
+            (
+                PC_PENDING_INVITATION_PROBE,
+                SQL_PENDING_INVITATION_PROBE,
+                "b7d4733ee240815b5d67d1ccb886504b2e3012fc84588d457c957aee65d4e48c",
+                99,
+                vec![Value::from("invitation-1"), Value::from("company-1"), Value::from(1_700_000_000_000_i64)],
+            ),
+            (
+                PC_SESSION_IDS_BY_USER,
+                SQL_SESSION_IDS_BY_USER,
+                "026b05ce519fec09062aae73227434c171e9cea808117fb4effce6d4b6889bff",
+                39,
+                vec![Value::from("user-1")],
+            ),
+            (
+                PC_SUSPENDED_MEMBER_PROBE,
+                SQL_SUSPENDED_MEMBER_PROBE,
+                "ed421f1353cebdc68da9af2d66787775888d5af0882cbb236dbd741054edfda2",
+                98,
+                vec![Value::from("company-1"), Value::from("user-1"), Value::from(3_i64)],
+            ),
+            (
+                PC_MEMBER_LOCK,
+                SQL_MEMBER_LOCK,
+                "9640b17f62b46a8ca46a5de9545be7206d06f8e561439e809e029deb5bd8a229",
+                71,
+                vec![Value::from("company-1"), Value::from("user-1")],
+            ),
+            (
+                PC_GRANT_PARENT_GRANTABLE,
+                SQL_GRANT_PARENT_GRANTABLE,
+                "0202f1e6fed5ae2454d35d1e191d3bebbe5e2b22ae9e221a4ecea8e8f988b0d4",
+                215,
+                vec![Value::from("role-1"), Value::from("company-1")],
+            ),
+            (
+                PC_GRANT_TARGET_MEMBER,
+                SQL_GRANT_TARGET_MEMBER,
+                "bd316a61f217cf38b091cba49ff552d3d48ff9ce125730f5a9d639dd14da0798",
+                78,
+                vec![Value::from("company-1"), Value::from("user-1")],
+            ),
+            (
+                PC_PUBLISHED_ROLE_GRANT,
+                SQL_PUBLISHED_ROLE_GRANT,
+                "a06707e21fddf429836e1cfa25337206f5b0e728fbdc031542577f2f3743b105",
+                252,
+                vec![Value::from("company-1"), Value::from("role-1")],
+            ),
+            (
+                PC_GRANT_MODULE_PERMISSIONS,
+                SQL_GRANT_MODULE_PERMISSIONS,
+                "0d41646a5e1c999d77ebf9d4fd3bc55440cc5e7a12b5cda0dc2e6dafa49c8a04",
+                195,
+                vec![Value::from("role-1"), Value::from("company-1")],
+            ),
+            (
+                PC_LIFECYCLE_DIRECTORY_GUARD,
+                SQL_LIFECYCLE_DIRECTORY_GUARD,
+                "d866f9af3de008ab2852aa1fdf544df6233e603fb4ec1482c1061b5aa146b7f4",
+                258,
+                vec![Value::Null, Value::from("company-1"), Value::from("user-1")],
+            ),
+            (
+                PC_BEGIN_SERIALIZABLE,
+                SQL_BEGIN_SERIALIZABLE,
+                "547004d6c33e887b6fe478e1d23004ef14c3fa1c8c4756ec52aea4a3933e7fb0",
+                34,
+                vec![],
+            ),
+            (
+                PC_BEGIN_REPEATABLE_READ_ONLY,
+                SQL_BEGIN_REPEATABLE_READ_ONLY,
+                "884b307eaf68c26c0ee2c95bfebc014c633d0d00e03a5e60391e7b2efc4dcd48",
+                47,
+                vec![],
+            ),
+            (
+                PC_COMMIT,
+                SQL_COMMIT,
+                "79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f",
+                6,
+                vec![],
+            ),
+            (
+                PC_ROLLBACK,
+                SQL_ROLLBACK,
+                "587fa628a9fe4642ac0e22825a97e81d388af674f7251a9fb699f96901dcb710",
+                8,
+                vec![],
+            ),
+        ];
+        for (kind, sql, sha, bytes, values) in &cases {
+            let planned = plan(kind, values).unwrap();
+            assert_eq!(planned.sql, *sql, "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+            assert_eq!(planned.sql.len(), *bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), *sha, "{kind}");
+        }
+        assert!(plan(PC_SESSION_EXISTS, &[Value::from("session-1")]).is_err());
+        assert!(plan(PC_SUSPENDED_MEMBER_PROBE, &[Value::from("company-1"), Value::from("user-1"), Value::from(-1_i64)]).is_err());
+        assert!(plan(PC_COMMIT, &[Value::from("extra")]).is_err());
     }
 
     fn post(path: &str, host: &str, origin: Option<&str>, body: &str) -> String {

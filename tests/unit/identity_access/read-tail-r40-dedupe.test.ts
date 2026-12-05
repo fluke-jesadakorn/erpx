@@ -88,7 +88,7 @@ describe('Identity access read-tail r40 wiring', () => {
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
       ['adapters/attachment-read-sources.ts', 'e3733d8bc79ba0cc1bc5c0c3d53a037d00db3b6341f82b2f8cbb65d93e672a2b'],
       ['adapters/operations-staff-policy-facts.ts', '55580e34a9cd7934c0ec93dc89b36c798530259865344de24cd9e2d77b49530f'],
-      ['adapters/people-lifecycle-facts.ts', 'ca442991cc0c68f9ab47339752092c17de3c9daa848e0da393b8bfc8ffc11a44'],
+      ['adapters/people-lifecycle-facts.ts', '2bd5d3899b54281f2f2e5376578fe939de47f8bea7cf041140aea1030be2afaa'],
       ['adapters/iam-probe-sql.ts', 'e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101'],
       ['adapters/payroll-cancellation-grant.ts', '5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924'],
       ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
@@ -116,6 +116,6 @@ describe('Identity access read-tail r40 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(440);
-    expect(total).toBe(317);
+    expect(total).toBe(310);
   });
 });

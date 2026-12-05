@@ -268,6 +268,6 @@ describe('Identity access read-tail r38 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(448);
-    expect(total).toBe(317);
+    expect(total).toBe(310);
   });
 });

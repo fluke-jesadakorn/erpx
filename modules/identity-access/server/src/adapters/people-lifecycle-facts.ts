@@ -1,6 +1,5 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
-import { assignmentCompanyUserProbeSql } from './read-tail-family-r32';
-import { PC_ASSIGNMENT_LIFECYCLE_CLEARANCE, PC_LIFECYCLE_CONNECTION_PROBE, PC_LIFECYCLE_GPO_ACCOUNTS, PC_LIFECYCLE_GROUP_PROBE, PC_LIFECYCLE_PREVIEW_ASSIGNMENTS, PC_LIFECYCLE_REVIEW_CASE_PROBE, PC_LIFECYCLE_ROLE_REVISION, PC_LIFECYCLE_WORK_REVIEWS, PC_PROTECTED_PERSON_GUARD, PC_PROTECTED_PERSON_OWNER, PC_SAME_PERSON_QUERY, PC_UM_GROUP_LIFECYCLE, planIdentityControlRead, planIdentityGuard } from './native-control-read-plan';
+import { PC_ASSIGNMENT_LIFECYCLE_CLEARANCE, PC_LIFECYCLE_CONNECTION_PROBE, PC_LIFECYCLE_DIRECTORY_GUARD, PC_LIFECYCLE_GPO_ACCOUNTS, PC_LIFECYCLE_GROUP_PROBE, PC_LIFECYCLE_PREVIEW_ASSIGNMENTS, PC_LIFECYCLE_REVIEW_CASE_PROBE, PC_LIFECYCLE_ROLE_REVISION, PC_LIFECYCLE_WORK_REVIEWS, PC_PROTECTED_PERSON_GUARD, PC_PROTECTED_PERSON_OWNER, PC_SAME_PERSON_QUERY, PC_UM_GROUP_LIFECYCLE, planIdentityControlRead, planIdentityGuard } from './native-control-read-plan';
 import { verifiedLifecycleAccountSql } from './read-tail-family-r39';
 import { iamMemberByCompanyPersonSql } from './read-tail-family-r41';
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
@@ -11,7 +10,6 @@ import type { PoolClient, QueryResult } from "pg";
 import { type LifecycleCase, type LifecycleCaseStatus, type PeopleLifecycleData } from "@erpx/people-payroll-ui/lib/people-lifecycle";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { executeNativeAll, executeNativeFirst, executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { type LifecycleRoleFact } from '@erpx/people-payroll-server/public/people-lifecycle-contract';
 export function peopleLifecycleIdentityAccessFacts(database: SqlDatabase, client?: PoolClient) {
     return { readPeopleLifecycleDataCases(companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null, hrView: boolean) {
@@ -94,7 +92,7 @@ export function peopleLifecycleIdentityAccessFacts(database: SqlDatabase, client
             }>(database, plan);
         },
         guard65(key: string, value: "it-assignee", itAssigneeId: string | null, companyId: string, itAssigneeId2: string | null) {
-            return assertion(database, key, value, "?::text IS NULL OR EXISTS(" + assignmentCompanyUserProbeSql("scope_kind='holding' AND iam_role_allows(role,company_id,'iam.directory.manage') AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)") + ")", [itAssigneeId, companyId, itAssigneeId2]);
+            return planIdentityGuard(database, companyId, key, value, PC_LIFECYCLE_DIRECTORY_GUARD, [itAssigneeId, companyId, itAssigneeId2]);
         },
         async applyValidatePackageEffect(companyId: unknown, id: unknown) { const plan = await planIdentityControlRead(PC_UM_GROUP_LIFECYCLE, [companyId, id]); return executeNativeQuery<QueryResult<Record<string, unknown>>>(client!, plan); },
         async readValidatePackagerole(companyId: unknown, roleId: unknown) { const plan = await planIdentityControlRead(PC_LIFECYCLE_ROLE_REVISION, [companyId as string, roleId as string]); return executeNativeQuery<QueryResult<LifecycleRoleFact>>(client!, plan); },

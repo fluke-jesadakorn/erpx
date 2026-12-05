@@ -50,7 +50,7 @@ describe('Identity access read-tail r32 wiring', () => {
 
     expect(calls('adapters/calendar-commands-facts.ts', 'assignmentCompanyUserProbeSql')).toBe(2);
     expect(calls('adapters/collaboration-inbox-sources.ts', 'assignmentCompanyUserProbeSql')).toBe(2);
-    expect(calls('adapters/people-lifecycle-facts.ts', 'assignmentCompanyUserProbeSql')).toBe(2);
+    expect(calls('adapters/people-lifecycle-facts.ts', 'assignmentCompanyUserProbeSql')).toBe(0);
     expect(calls('adapters/iam-probe-sql.ts', 'iamMembersPairSql')).toBe(2);
     expect(calls('adapters/iam-service.ts', 'iamMembersPairSql')).toBe(0);
 
@@ -64,7 +64,7 @@ describe('Identity access read-tail r32 wiring', () => {
     expect(col).toContain('assignmentCompanyUserProbeSql(`revoked_at IS NULL');
     expect(col).toContain('      AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?) LIMIT 1`)');
     expect(col).toContain('.bind(company_id,user_id,now,now2)');
-    expect(plf).toContain(`"?::text IS NULL OR EXISTS(" + assignmentCompanyUserProbeSql("${TAIL_PLF}") + ")"`);
+    expect(plf).toContain('PC_LIFECYCLE_DIRECTORY_GUARD');
     expect(plf).toContain('[itAssigneeId, companyId, itAssigneeId2]');
     expect(ip).toContain(`protectedMigrationIdentitySql = iamMembersPairSql("${TAIL_IP}")`);
     expect(is).toContain('PC_EMERGENCY_MEMBER_PAIR');
@@ -104,6 +104,6 @@ describe('Identity access read-tail r32 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(372);
-    expect(total).toBe(317);
+    expect(total).toBe(310);
   });
 });

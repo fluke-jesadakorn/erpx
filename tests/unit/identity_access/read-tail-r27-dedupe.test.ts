@@ -53,7 +53,7 @@ describe('Identity access read-tail r27 seven parameterized families', () => {
     expect(calls('adapters/executive-report-sources.ts', 'activeWorkContextAssignmentSql')).toBe(3);
     expect(calls('adapters/records-records-owned-facts.ts', 'principalDisplaySql')).toBe(2);
     expect(calls('adapters/collaboration-mention-principals.ts', 'principalDisplaySql')).toBe(2);
-    expect(calls('adapters/iam-grant-transaction.ts', 'memberByCompanyUserSql')).toBe(2);
+    expect(calls('adapters/iam-grant-transaction.ts', 'memberByCompanyUserSql')).toBe(0);
     expect(calls('adapters/iam-inspector.ts', 'memberByCompanyUserSql')).toBe(2);
     expect(calls('adapters/iam-grant-transaction.ts', 'assignmentValidUntilSql')).toBe(2);
     expect(calls('adapters/technology.ts', 'assignmentValidUntilSql')).toBe(0);

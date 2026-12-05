@@ -1,9 +1,7 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
-import { iamMfaProbeSql, iamReviewProbeSql } from './read-tail-family-r28';
-import { sessionExistsSql } from "./iam-probe-sql";
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
-import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_SAME_PERSON_QUERY, planIdentityControlRead } from './native-control-read-plan';
+import { executeNativeAll, executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_MEMBER_LOCK, PC_MFA_ENABLED_PROBE, PC_PENDING_INVITATION_PROBE, PC_POLICY_GRANT_REVIEW_PROBE, PC_SAME_PERSON_QUERY, PC_SESSION_EXISTS, PC_SESSION_IDS_BY_USER, PC_SUSPENDED_MEMBER_PROBE, planIdentityControlRead } from './native-control-read-plan';
 import type { QueryResult } from 'pg';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import {identitySnapshotSources as manageerpxSnapshotSources} from '@erpx/manage-erpx-server/public/identity-snapshot-sources';
@@ -168,11 +166,7 @@ export async function iamAccountApi(request: Request, path: string[]) {
       return Response.json(
         canonicalDestinationLinks({
           data: {
-            mfaEnabled: !!(await env.CONTROL_DB.prepare(
-              iamMfaProbeSql("WHERE user_id=? AND enabled"),
-            )
-              .bind(actor.userId)
-              .first()),
+            mfaEnabled: !!await executeNativeFirst(env.CONTROL_DB, await planIdentityControlRead(PC_MFA_ENABLED_PROBE, [actor.userId])),
             sessions: await nativeIamSessionProbe(
               { userId: actor.userId },
               request.headers,
@@ -205,11 +199,10 @@ export async function iamAccountApi(request: Request, path: string[]) {
       const id = z.object({ id: z.string().min(1) }).parse(input).id;
       const env = await runtimeEnv();
       if (
-        await env.CONTROL_DB.prepare(
-          sessionExistsSql(''),
+        await executeNativeFirst(
+          env.CONTROL_DB,
+          await planIdentityControlRead(PC_SESSION_EXISTS, [id, actor.userId]),
         )
-          .bind(id, actor.userId)
-          .first()
       ) {
         for (const _holding of await activeHoldingBindings())
           await nativePrepare("w_52777ef4470d")
@@ -534,7 +527,7 @@ export async function iamApi(
         z.object({ userId: z.string() }).parse(input).userId,
         key,
       );
-    else if (path[0] === "reviews" && path[1] && holdingSlug && nativeUserManagementAvailable() && await db.prepare(iamReviewProbeSql("id=? AND company_id=? AND kind='policy.grant'")).bind(path[1], actor.companyId).first())
+    else if (path[0] === "reviews" && path[1] && holdingSlug && nativeUserManagementAvailable() && await executeNativeFirst(db, await planIdentityControlRead(PC_POLICY_GRANT_REVIEW_PROBE, [path[1], actor.companyId])))
       result = await nativeUserManagementDecideReview(request.headers, holdingSlug, path[1], reviewInput.parse(input), key);
     else if (path[0] === "reviews" && path[1])
       {
@@ -592,13 +585,10 @@ export async function iamApi(
             return;
           }
           if (kind === "invitation.authorize") {
-            const invitation = await (
-              await runtimeEnv()
-            ).CONTROL_DB.prepare(
-              "SELECT 1 FROM account_invitations WHERE id=? AND company_id=? AND status='pending' AND expires_at>?",
-            )
-              .bind(p.invitationId, actor.companyId, Date.now())
-              .first();
+            const invitation = await executeNativeFirst(
+              (await runtimeEnv()).CONTROL_DB,
+              await planIdentityControlRead(PC_PENDING_INVITATION_PROBE, [p.invitationId, actor.companyId, Date.now()]),
+            );
             if (!invitation)
               throw new ApiError(
                 409,
@@ -671,11 +661,10 @@ export async function iamApi(
               "User not found in this company.",
             );
           const sessions = (
-            await (
-              await runtimeEnv()
-            ).CONTROL_DB.prepare('SELECT id FROM session WHERE "userId"=?')
-              .bind(userId)
-              .all<{ id: string }>()
+            await executeNativeAll<{ id: string }>(
+              (await runtimeEnv()).CONTROL_DB,
+              await planIdentityControlRead(PC_SESSION_IDS_BY_USER, [userId]),
+            )
           ).results;
           for (const session of sessions)
             await nativeIdentityWrite("w_d162e4b42ba4", [session.id, actor.companyId, userId, Date.now()]);
@@ -706,9 +695,9 @@ export async function iamApi(
               "Restore access in company scope.",
             );
           const m = (
-            await c.query(
-              "SELECT * FROM iam_members WHERE company_id=$1 AND user_id=$2 AND status='suspended' AND version=$3",
-              [actor.companyId, userId, v.expectedVersion],
+            await executeNativeQuery<QueryResult<Record<string, unknown>>>(
+              c,
+              await planIdentityControlRead(PC_SUSPENDED_MEMBER_PROBE, [actor.companyId, userId, v.expectedVersion]),
             )
           ).rows[0];
           if (!m)
@@ -770,9 +759,9 @@ export async function iamApi(
               "Revoke the administrator role through the protected assignment workflow first.",
             );
           const member = (
-            await c.query(
-              "SELECT * FROM iam_members WHERE company_id=$1 AND user_id=$2 FOR UPDATE",
-              [actor.companyId, userId],
+            await executeNativeQuery<QueryResult<Record<string, unknown>>>(
+              c,
+              await planIdentityControlRead(PC_MEMBER_LOCK, [actor.companyId, userId]),
             )
           ).rows[0];
           if (Number(member?.version ?? 1) !== v.expectedVersion)

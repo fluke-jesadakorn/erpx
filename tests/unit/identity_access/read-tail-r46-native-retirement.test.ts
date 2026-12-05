@@ -36,6 +36,25 @@ import {
   PC_TRANSACTION_RECEIPT,
   PC_USER_ID_ATTRIBUTE,
   PC_WORK_CONTEXT_LOCK,
+  PC_MIGRATION_MFA_PROBE,
+  PC_PROTECTED_MIGRATION_IDENTITY,
+  PC_MIGRATION_IDENTITY_LOCK,
+  PC_MFA_ENABLED_PROBE,
+  PC_SESSION_EXISTS,
+  PC_POLICY_GRANT_REVIEW_PROBE,
+  PC_PENDING_INVITATION_PROBE,
+  PC_SESSION_IDS_BY_USER,
+  PC_SUSPENDED_MEMBER_PROBE,
+  PC_MEMBER_LOCK,
+  PC_GRANT_PARENT_GRANTABLE,
+  PC_GRANT_TARGET_MEMBER,
+  PC_PUBLISHED_ROLE_GRANT,
+  PC_GRANT_MODULE_PERMISSIONS,
+  PC_LIFECYCLE_DIRECTORY_GUARD,
+  PC_BEGIN_SERIALIZABLE,
+  PC_BEGIN_REPEATABLE_READ_ONLY,
+  PC_COMMIT,
+  PC_ROLLBACK,
   planIdentityControlRead,
   setIdentityControlReadForTest,
 } from '../../../modules/identity-access/server/src/adapters/native-control-read-plan';
@@ -213,6 +232,71 @@ const PROBES = [
   { kind: PC_RETIREMENT_CLEARANCE_OWNER, sql: "SELECT 1 FROM assignments a WHERE a.company_id=? AND a.user_id=? AND iam_assignment_active(a.id,?) AND (?::text IS NULL OR iam_role_allows(a.role,a.company_id,?)) AND (? NOT IN ('payroll','finance','directory') OR a.scope_kind='holding') LIMIT 1", bytes: 245, sha: '9bec920598c59661839f07a6fbf40989edff55a3c05a18ee94fe5f61aa0b19b9', values: ['c1', 'u1', 1_700_000_000_000, null, null, 'equipment'], file: 'adapters/retirement-clearance-facts.ts', gone: 'SELECT 1 FROM assignments a WHERE a.company_id=?' },
 ] as const;
 
+const NEXT_PROBES = [
+  { kind: PC_MIGRATION_MFA_PROBE, sql: "SELECT 1 FROM iam_mfa m JOIN account a ON a.\"userId\"=m.user_id WHERE m.user_id=? AND m.enabled AND a.\"providerId\"='credential' AND a.password IS NOT NULL", bytes: 153, sha: 'c66babbb0dc5eb554a0848d516e2347fa1f570193aa827c2e2c67454e93e03a7', values: ['u1'], file: 'adapters/iam-migrations.ts', gone: 'iamMfaProbeSql' },
+  { kind: PC_PROTECTED_MIGRATION_IDENTITY, sql: "SELECT 1 FROM iam_members WHERE company_id=$1 AND user_id=$2 AND (login_policy IN ('emergency','directory') OR status!='active')", bytes: 128, sha: '501ad8aadc675fbefce4bdb07c22f69aa08155a3804f7ff3e360d9bfd4d35321', values: ['c1', 'u1'], file: 'adapters/iam-migrations.ts', gone: 'protectedMigrationIdentitySql' },
+  { kind: PC_MIGRATION_IDENTITY_LOCK, sql: 'SELECT * FROM iam_identities WHERE id=$1 AND company_id=$2 AND connection_id=$3 AND enabled AND user_id IS NULL FOR UPDATE', bytes: 122, sha: '462ec7fabee2fb35eb4bc93387e58147b1554d98256e51e4d527f669838002c4', values: ['i1', 'c1', 'conn1'], file: 'adapters/iam-migrations.ts', gone: 'SELECT * FROM iam_identities WHERE id=$1' },
+  { kind: PC_MFA_ENABLED_PROBE, sql: 'SELECT 1 FROM iam_mfa WHERE user_id=? AND enabled', bytes: 49, sha: 'c65bf0f98d83374e2cac42701839eef3d441895353c7f7954136237f98900fdc', values: ['u1'], file: 'adapters/iam-api.ts', gone: 'iamMfaProbeSql' },
+  { kind: PC_SESSION_EXISTS, sql: 'SELECT 1 FROM session WHERE id=? AND "userId"=?', bytes: 47, sha: '2da4a779305de0f3cdf1c478b0b18b5eced4fcd0631c43868c4709a6b899a6da', values: ['s1', 'u1'], file: 'adapters/iam-api.ts', gone: 'sessionExistsSql' },
+  { kind: PC_POLICY_GRANT_REVIEW_PROBE, sql: "SELECT 1 FROM iam_reviews WHERE id=? AND company_id=? AND kind='policy.grant'", bytes: 77, sha: '60840570c737065cf476dccc504ff30c634a3c0bfc8ba7b6dfd1b09389057b2a', values: ['r1', 'c1'], file: 'adapters/iam-api.ts', gone: 'iamReviewProbeSql' },
+  { kind: PC_PENDING_INVITATION_PROBE, sql: "SELECT 1 FROM account_invitations WHERE id=? AND company_id=? AND status='pending' AND expires_at>?", bytes: 99, sha: 'b7d4733ee240815b5d67d1ccb886504b2e3012fc84588d457c957aee65d4e48c', values: ['i1', 'c1', 1_700_000_000_000], file: 'adapters/iam-api.ts', gone: 'SELECT 1 FROM account_invitations WHERE id=?' },
+  { kind: PC_SESSION_IDS_BY_USER, sql: 'SELECT id FROM session WHERE "userId"=?', bytes: 39, sha: '026b05ce519fec09062aae73227434c171e9cea808117fb4effce6d4b6889bff', values: ['u1'], file: 'adapters/iam-api.ts', gone: "SELECT id FROM session WHERE \"userId\"=?" },
+  { kind: PC_SUSPENDED_MEMBER_PROBE, sql: "SELECT * FROM iam_members WHERE company_id=$1 AND user_id=$2 AND status='suspended' AND version=$3", bytes: 98, sha: 'ed421f1353cebdc68da9af2d66787775888d5af0882cbb236dbd741054edfda2', values: ['c1', 'u1', 3], file: 'adapters/iam-api.ts', gone: "SELECT * FROM iam_members WHERE company_id=$1 AND user_id=$2 AND status='suspended'" },
+  { kind: PC_MEMBER_LOCK, sql: 'SELECT * FROM iam_members WHERE company_id=$1 AND user_id=$2 FOR UPDATE', bytes: 71, sha: '9640b17f62b46a8ca46a5de9545be7206d06f8e561439e809e029deb5bd8a229', values: ['c1', 'u1'], file: 'adapters/iam-api.ts', gone: 'SELECT * FROM iam_members WHERE company_id=$1 AND user_id=$2 FOR UPDATE' },
+  { kind: PC_GRANT_PARENT_GRANTABLE, sql: "SELECT v.grantable_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2) AND r.status='active'", bytes: 215, sha: '0202f1e6fed5ae2454d35d1e191d3bebbe5e2b22ae9e221a4ecea8e8f988b0d4', values: ['r1', 'c1'], file: 'adapters/iam-grant-transaction.ts', gone: 'SELECT v.grantable_json FROM iam_roles r' },
+  { kind: PC_GRANT_TARGET_MEMBER, sql: 'SELECT status,login_policy FROM iam_members WHERE company_id=$1 AND user_id=$2', bytes: 78, sha: 'bd316a61f217cf38b091cba49ff552d3d48ff9ce125730f5a9d639dd14da0798', values: ['c1', 'u1'], file: 'adapters/iam-grant-transaction.ts', gone: 'memberByCompanyUserSql' },
+  { kind: PC_PUBLISHED_ROLE_GRANT, sql: "SELECT r.*,v.permissions_json,v.grantable_json,v.scopes_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',$1) AND r.id=$2 AND r.status='active'", bytes: 252, sha: 'a06707e21fddf429836e1cfa25337206f5b0e728fbdc031542577f2f3743b105', values: ['c1', 'r1'], file: 'adapters/iam-grant-transaction.ts', gone: 'publishedRoleSql' },
+  { kind: PC_GRANT_MODULE_PERMISSIONS, sql: "SELECT v.permissions_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2)", bytes: 195, sha: '0d41646a5e1c999d77ebf9d4fd3bc55440cc5e7a12b5cda0dc2e6dafa49c8a04', values: ['r1', 'c1'], file: 'adapters/iam-grant-transaction.ts', gone: 'SELECT v.permissions_json FROM iam_roles r' },
+  { kind: PC_LIFECYCLE_DIRECTORY_GUARD, sql: "?::text IS NULL OR EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND user_id=? AND scope_kind='holding' AND iam_role_allows(role,company_id,'iam.directory.manage') AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint))", bytes: 258, sha: 'd866f9af3de008ab2852aa1fdf544df6233e603fb4ec1482c1061b5aa146b7f4', values: [null, 'c1', 'u1'], file: 'adapters/people-lifecycle-facts.ts', gone: 'assignmentCompanyUserProbeSql' },
+  { kind: PC_BEGIN_SERIALIZABLE, sql: 'BEGIN ISOLATION LEVEL SERIALIZABLE', bytes: 34, sha: '547004d6c33e887b6fe478e1d23004ef14c3fa1c8c4756ec52aea4a3933e7fb0', values: [], file: 'adapters/iam-transactions.ts', gone: 'BEGIN ISOLATION LEVEL SERIALIZABLE' },
+  { kind: PC_BEGIN_REPEATABLE_READ_ONLY, sql: 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY', bytes: 47, sha: '884b307eaf68c26c0ee2c95bfebc014c633d0d00e03a5e60391e7b2efc4dcd48', values: [], file: 'adapters/technology.ts', gone: 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' },
+  { kind: PC_COMMIT, sql: 'COMMIT', bytes: 6, sha: '79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f', values: [], file: 'adapters/iam-transactions.ts', gone: "client.query('COMMIT')" },
+  { kind: PC_ROLLBACK, sql: 'ROLLBACK', bytes: 8, sha: '587fa628a9fe4642ac0e22825a97e81d388af674f7251a9fb699f96901dcb710', values: [], file: 'adapters/iam-transactions.ts', gone: "client.query('ROLLBACK')" },
+] as const;
+
+describe('Identity access lock and transaction-plan retirement', () => {
+  test('the fixed lock, guard and transaction statements carry their bytes and hashes', () => {
+    for (const o of NEXT_PROBES) {
+      expect(Buffer.byteLength(o.sql), o.kind).toBe(o.bytes);
+      expect(sha256(o.sql), o.kind).toBe(o.sha);
+    }
+  });
+
+  test('the owner registry and client mirror every lock and transaction kind', () => {
+    const port = read('adapters/control_read_plan.rs');
+    const client = read('adapters/native-control-read-plan.ts');
+    for (const o of NEXT_PROBES) {
+      expect(port, o.kind).toContain(`pub const ${o.kind.toUpperCase()}: &str`);
+      expect(port, o.kind).toContain(o.sha);
+      expect(client, o.kind).toContain(o.kind);
+      expect(client, o.kind).toContain(o.sha);
+      expect(client, o.kind).toContain(`[${o.kind.toUpperCase()}]:`);
+    }
+  });
+
+  test('every lock and transaction caller plans instead of carrying its old SQL or helper', () => {
+    for (const o of NEXT_PROBES) {
+      const source = read(o.file);
+      expect(source, `${o.file} still inlines ${o.kind}`).not.toContain(o.gone);
+      expect(source, `${o.file} does not plan ${o.kind}`).toContain(o.kind.toUpperCase());
+    }
+  });
+
+  test('the new kinds plan only through the verified reply', async () => {
+    for (const o of NEXT_PROBES) {
+      setIdentityControlReadForTest(async (_kind, values) => ({ sql: o.sql, values: [...values] }));
+      const planned = await planIdentityControlRead(o.kind, [...o.values]);
+      expect(planned.sql, o.kind).toBe(o.sql);
+      expect(planned.values, o.kind).toEqual([...o.values]);
+    }
+    setIdentityControlReadForTest(async () => ({ sql: 'DROP TABLE x', values: [] }));
+    await expect(planIdentityControlRead(PC_COMMIT, [])).rejects.toMatchObject({
+      code: 'IDENTITY_CONTROL_READ_RESPONSE_INVALID',
+    });
+    setIdentityControlReadForTest(undefined);
+  });
+});
+
 describe('Identity access fixed probe retirement', () => {
   test('the fixed probes carry their recorded bytes and hashes', () => {
     for (const o of PROBES) {
@@ -306,16 +390,20 @@ describe('Identity access read-tail r46 plan wiring', () => {
       expect(read(o.file), `${o.file} still inlines ${o.name}`).not.toContain(o.sql);
     }
     const migrations = read('adapters/iam-migrations.ts');
-    expect((migrations.match(/planIdentityControlRead\(/g) ?? []).length).toBe(10);
-    for (const kind of ['PC_FRESH_REVIEWED_CONNECTION', 'PC_MIGRATION_UNLINKED_IDENTITY', 'PC_MEMBER_FOR_SHARE', 'PC_SAME_PERSON_QUERY'])
+    expect((migrations.match(/planIdentityControlRead\(/g) ?? []).length).toBe(14);
+    for (const kind of ['PC_FRESH_REVIEWED_CONNECTION', 'PC_MIGRATION_UNLINKED_IDENTITY', 'PC_MEMBER_FOR_SHARE', 'PC_SAME_PERSON_QUERY', 'PC_MIGRATION_MFA_PROBE', 'PC_PROTECTED_MIGRATION_IDENTITY', 'PC_MIGRATION_IDENTITY_LOCK'])
       expect(migrations).toContain(kind);
     expect(migrations).not.toContain('iamConnectionByIdSql');
 
     const technology = read('adapters/technology.ts');
-    expect((technology.match(/planIdentityControlRead\(/g) ?? []).length).toBe(9);
+    expect((technology.match(/planIdentityControlRead\(/g) ?? []).length).toBe(14);
     expect(technology).not.toContain('assignmentValidUntilSql');
     expect(technology).toContain('PC_ACTIVE_IAM_ROLE_REVISION');
     expect(technology).toContain('PC_TECHNOLOGY_ADVISORY_LOCK');
+    expect(technology).toContain('PC_BEGIN_REPEATABLE_READ_ONLY');
+    expect(technology).toContain('PC_BEGIN_SERIALIZABLE');
+    expect(technology).toContain('PC_COMMIT');
+    expect(technology).toContain('PC_ROLLBACK');
     for (const kind of [
       'PC_TECHNOLOGY_PARENT_EXPIRY',
       'PC_TECHNOLOGY_MEMBERSHIP_SOURCES',
@@ -329,8 +417,8 @@ describe('Identity access read-tail r46 plan wiring', () => {
     expect(commercial).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
 
     const transactions = read('adapters/iam-transactions.ts');
-    expect((transactions.match(/planIdentityControlRead\(/g) ?? []).length).toBe(8);
-    for (const kind of ['PC_TRANSACTION_DIRECTORY_IDENTITY', 'PC_TRANSACTION_RECEIPT', 'PC_ASSIGNMENT_ACTIVE_QUERY', 'PC_MEMBER_FOR_SHARE', 'PC_REVOKED_SESSION_QUERY', 'PC_ROLE_ALLOWS_OK', 'PC_WORK_CONTEXT_LOCK'])
+    expect((transactions.match(/planIdentityControlRead\(/g) ?? []).length).toBe(11);
+    for (const kind of ['PC_TRANSACTION_DIRECTORY_IDENTITY', 'PC_TRANSACTION_RECEIPT', 'PC_ASSIGNMENT_ACTIVE_QUERY', 'PC_MEMBER_FOR_SHARE', 'PC_REVOKED_SESSION_QUERY', 'PC_ROLE_ALLOWS_OK', 'PC_WORK_CONTEXT_LOCK', 'PC_BEGIN_SERIALIZABLE', 'PC_COMMIT', 'PC_ROLLBACK'])
       expect(transactions).toContain(kind);
 
     const reads = read('adapters/iam-service-reads.ts');
@@ -344,6 +432,7 @@ describe('Identity access read-tail r46 plan wiring', () => {
     expect(lifecycle).toContain('PC_LIFECYCLE_GROUP_PROBE');
     expect(lifecycle).toContain('PC_LIFECYCLE_REVIEW_CASE_PROBE');
     expect(lifecycle).toContain('PC_SAME_PERSON_QUERY');
+    expect(lifecycle).toContain('PC_LIFECYCLE_DIRECTORY_GUARD');
 
     const preview = read('adapters/directory-operation-preview.ts');
     expect((preview.match(/planIdentityControlRead\(/g) ?? []).length).toBe(8);
@@ -371,7 +460,8 @@ describe('Identity access read-tail r46 plan wiring', () => {
     expect(reads).toContain('organizationSources.iam_service_organization_nodes_from');
     const transactions = read('adapters/iam-transactions.ts');
     expect(transactions).toContain('SELECT * FROM ${table} WHERE id=$1 AND user_id=$2');
-    expect(transactions).toContain('BEGIN ISOLATION LEVEL SERIALIZABLE');
+    expect(transactions).toContain('PC_BEGIN_SERIALIZABLE');
+    expect(transactions).toContain('PC_ROLLBACK');
   });
 
   test('each kind plans only through a verified reply, including empty and numeric binds', async () => {
@@ -418,6 +508,6 @@ describe('Identity access read-tail r46 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(356);
-    expect(total).toBe(317);
+    expect(total).toBe(310);
   });
 });

@@ -62,7 +62,7 @@ describe('Identity access read-tail r20 shared read helpers', () => {
     // mounted native lane 45 session-list read. The helper survives only as
     // the byte-identity oracle pinned by the Rust TS_ORACLE_SQL contract.
     expect((apiSrc.match(/\bsessionByUserSql\(/g) ?? []).length).toBe(0);
-    expect((apiSrc.match(/\bsessionExistsSql\(/g) ?? []).length).toBe(1);
+    expect((apiSrc.match(/\bsessionExistsSql\(/g) ?? []).length).toBe(0);
     expect((readsSrc.match(/\bsessionByUserSql\(/g) ?? []).length).toBe(0);
     expect((peopleSrc.match(/\bsamePersonColumnSql\(/g) ?? []).length).toBe(1);
     expect((pushSrc.match(/\bsessionExistsSql\(/g) ?? []).length).toBe(1);
@@ -99,7 +99,7 @@ describe('Identity access read-tail r20 shared read helpers', () => {
     expect(read('adapters/iam-migrations.ts')).toContain('FOR SHARE');
     expect(read('adapters/work-ui-layout-authority.ts')).toContain('FOR SHARE');
     // The session read/adapter files keep their other statements unchanged.
-    expect(read('adapters/iam-api.ts')).toContain(`'SELECT id FROM session WHERE "userId"=?'`);
+    expect(read('adapters/iam-api.ts')).toContain('PC_SESSION_IDS_BY_USER');
     expect(pushSrc).toContain('FROM active_work_contexts c JOIN assignments a');
   });
 });

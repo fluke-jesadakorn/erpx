@@ -161,7 +161,7 @@ describe('Identity access read-tail r35 wiring', () => {
       ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/iam-service.ts', '925874083b1e61f9285c0af395fcff27f770ac3128113d97c061a8c6719ee12d'],
-      ['adapters/iam-transactions.ts', '8fd59203a9678fb3310352c5440459c34542ab77d0d193aeb1d7b3348ddc8340'],
+      ['adapters/iam-transactions.ts', '905158888a5c0ccbdcd16816313f1bf980d977fac45d207b675611c07a15657f'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
   });
@@ -179,6 +179,6 @@ describe('Identity access read-tail r35 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(459);
-    expect(total).toBe(317);
+    expect(total).toBe(310);
   });
 });

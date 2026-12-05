@@ -1,12 +1,12 @@
 import 'server-only';
-import { publishedRoleSql } from "./iam-probe-sql";
-import { assignmentValidUntilSql, memberByCompanyUserSql } from "./read-tail-family-r27";
+import { assignmentValidUntilSql } from "./read-tail-family-r27";
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_ASSIGNMENT_ACTIVE_QUERY, PC_SAME_PERSON_QUERY, planIdentityControlRead } from './native-control-read-plan';
+import { PC_ASSIGNMENT_ACTIVE_QUERY, PC_GRANT_MODULE_PERMISSIONS, PC_GRANT_PARENT_GRANTABLE, PC_GRANT_TARGET_MEMBER, PC_PUBLISHED_ROLE_GRANT, PC_SAME_PERSON_QUERY, planIdentityControlRead } from './native-control-read-plan';
 import type {PoolClient, QueryResult} from 'pg';
 import type {IamActor} from '@erpx/identity-access-server/domain/iam-actor';
 import type {IamGrantTransaction} from '@erpx/identity-access-server/application/iam-grants';
+import type {IamMemberFact, IamRoleFact} from '@erpx/identity-access-server/domain/iam-service';
 import {identitySnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
 const organizationSources=identitySnapshotSources();
 export function grantTransaction(c: PoolClient, actor: IamActor): IamGrantTransaction {
@@ -36,15 +36,18 @@ grantReviewerExpiry: async (facts) => {
         },
 grantParentPermissions: async (facts) => {
             const { parent } = facts;
-            return (await c.query("SELECT v.grantable_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2) AND r.status='active'", [parent.role, actor.companyId])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_GRANT_PARENT_GRANTABLE, [parent.role, actor.companyId]);
+            return (await executeNativeQuery<QueryResult<{grantable_json: string[]}>>(c, plan)).rows[0] ?? null;
         },
 grantTargetMember: async (facts) => {
             const { input } = facts;
-            return (await c.query(memberByCompanyUserSql('status,login_policy', '$'), [actor.companyId, input.userId])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_GRANT_TARGET_MEMBER, [actor.companyId, input.userId]);
+            return (await executeNativeQuery<QueryResult<IamMemberFact>>(c, plan)).rows[0] ?? null;
         },
 grantPublishedRole: async (facts) => {
             const { input } = facts;
-            return (await c.query(publishedRoleSql('$1', '$2'), [actor.companyId, input.roleId])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_PUBLISHED_ROLE_GRANT, [actor.companyId, input.roleId]);
+            return (await executeNativeQuery<QueryResult<IamRoleFact>>(c, plan)).rows[0] ?? null;
         },
 grantScopeNode: async (facts) => {
             const { input } = facts;
@@ -52,7 +55,8 @@ grantScopeNode: async (facts) => {
         },
 grantModulePermissions: async (facts) => {
             const { input } = facts;
-            return (await c.query("SELECT v.permissions_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2)", [input.roleId, actor.companyId])).rows;
+            const plan = await planIdentityControlRead(PC_GRANT_MODULE_PERMISSIONS, [input.roleId, actor.companyId]);
+            return (await executeNativeQuery<QueryResult<{permissions_json: string[]}>>(c, plan)).rows;
         },
 insertPlatformGrant: async (facts) => {
             const { id, input, modules, observedNow, parentId, source, sourceId } = facts;

@@ -1,8 +1,6 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
-import { protectedMigrationIdentitySql } from "./iam-probe-sql";
-import { iamMfaProbeSql } from "./read-tail-family-r28";
 import { executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_FRESH_REVIEWED_CONNECTION, PC_MEMBER_FOR_SHARE, PC_MIGRATION_BATCH_LOCK, PC_MIGRATION_UNLINKED_IDENTITY, PC_PLATFORM_IDENTITY_PROBE, PC_RECOVERY_ADMINISTRATORS, PC_SAME_PERSON_QUERY, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_FRESH_REVIEWED_CONNECTION, PC_MEMBER_FOR_SHARE, PC_MIGRATION_BATCH_LOCK, PC_MIGRATION_IDENTITY_LOCK, PC_MIGRATION_MFA_PROBE, PC_MIGRATION_UNLINKED_IDENTITY, PC_PLATFORM_IDENTITY_PROBE, PC_PROTECTED_MIGRATION_IDENTITY, PC_RECOVERY_ADMINISTRATORS, PC_SAME_PERSON_QUERY, planIdentityControlRead } from "./native-control-read-plan";
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import {linkMigratedPerson,linkMigratedEmployee} from "@erpx/people-payroll-server/public/identity-person-link-effects";
 import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
@@ -30,10 +28,8 @@ export async function prepareMigration(db: PostgresDatabase, actor: IamActor, in
 export async function applyMigration(c: PoolClient, actor: IamActor, p: Record<string, unknown>) { return migrationService().applyMigration(migrationTx(c, actor), actor, p); }
 async function localRecoveryReady(userId: string) {
     const db = (await runtimeEnv()).CONTROL_DB;
-    return !!(await db
-        .prepare(iamMfaProbeSql('m JOIN account a ON a."userId"=m.user_id WHERE m.user_id=? AND m.enabled AND a."providerId"=\'credential\' AND a.password IS NOT NULL'))
-        .bind(userId)
-        .first());
+    const plan = await planIdentityControlRead(PC_MIGRATION_MFA_PROBE, [userId]);
+    return !!await executeNativeFirst(db, plan);
 }
 export async function proposeEmergency(db: PostgresDatabase, actor: IamActor, userId: string, key: string) { return migrationService(db).proposeEmergency(actor, userId, key); }
 export async function applyEmergency(c: PoolClient, actor: IamActor, p: Record<string, unknown>) { return migrationService().applyEmergency(migrationTx(c, actor), actor, p); }
@@ -63,7 +59,8 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         protectedMigrationIdentity: async (facts) => {
             const { user } = facts;
-            return (await c.query(protectedMigrationIdentitySql, [actor.companyId, user.localUserId])).rowCount;
+            const plan = await planIdentityControlRead(PC_PROTECTED_MIGRATION_IDENTITY, [actor.companyId, user.localUserId]);
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
         },
         insertMigrationBatch: async (facts) => {
             const { id, input, observedNow } = facts;
@@ -106,11 +103,13 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         lockMigrationIdentity: async (facts) => {
             const { u, connection } = facts;
-            return (await c.query("SELECT * FROM iam_identities WHERE id=$1 AND company_id=$2 AND connection_id=$3 AND enabled AND user_id IS NULL FOR UPDATE", [u.identityId, actor.companyId, connection.id])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_MIGRATION_IDENTITY_LOCK, [u.identityId, actor.companyId, connection.id]);
+            return (await executeNativeQuery<QueryResult<MigrationIdentity>>(c, plan)).rows[0] ?? null;
         },
         protectReviewedMigrationIdentity: async (facts) => {
             const { u } = facts;
-            return (await c.query(protectedMigrationIdentitySql, [actor.companyId, u.localUserId])).rowCount;
+            const plan = await planIdentityControlRead(PC_PROTECTED_MIGRATION_IDENTITY, [actor.companyId, u.localUserId]);
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
         },
         supersedeLocalIdentity: async (facts) => {
             const { u } = facts;

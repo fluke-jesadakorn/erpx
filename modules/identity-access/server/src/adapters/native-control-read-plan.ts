@@ -98,6 +98,25 @@ export const PC_LIFECYCLE_GROUP_PROBE = 'pc_lifecycle_group_probe';
 export const PC_LIFECYCLE_REVIEW_CASE_PROBE = 'pc_lifecycle_review_case_probe';
 export const PC_LIFECYCLE_WORKER_AUTHORITY = 'pc_lifecycle_worker_authority';
 export const PC_RETIREMENT_CLEARANCE_OWNER = 'pc_retirement_clearance_owner';
+export const PC_MIGRATION_MFA_PROBE = 'pc_migration_mfa_probe';
+export const PC_PROTECTED_MIGRATION_IDENTITY = 'pc_protected_migration_identity';
+export const PC_MIGRATION_IDENTITY_LOCK = 'pc_migration_identity_lock';
+export const PC_MFA_ENABLED_PROBE = 'pc_mfa_enabled_probe';
+export const PC_SESSION_EXISTS = 'pc_session_exists';
+export const PC_POLICY_GRANT_REVIEW_PROBE = 'pc_policy_grant_review_probe';
+export const PC_PENDING_INVITATION_PROBE = 'pc_pending_invitation_probe';
+export const PC_SESSION_IDS_BY_USER = 'pc_session_ids_by_user';
+export const PC_SUSPENDED_MEMBER_PROBE = 'pc_suspended_member_probe';
+export const PC_MEMBER_LOCK = 'pc_member_lock';
+export const PC_GRANT_PARENT_GRANTABLE = 'pc_grant_parent_grantable';
+export const PC_GRANT_TARGET_MEMBER = 'pc_grant_target_member';
+export const PC_PUBLISHED_ROLE_GRANT = 'pc_published_role_grant';
+export const PC_GRANT_MODULE_PERMISSIONS = 'pc_grant_module_permissions';
+export const PC_LIFECYCLE_DIRECTORY_GUARD = 'pc_lifecycle_directory_guard';
+export const PC_BEGIN_SERIALIZABLE = 'pc_begin_serializable';
+export const PC_BEGIN_REPEATABLE_READ_ONLY = 'pc_begin_repeatable_read_only';
+export const PC_COMMIT = 'pc_commit';
+export const PC_ROLLBACK = 'pc_rollback';
 
 export type ControlReadPlan = Readonly<{
   sql: string;
@@ -202,6 +221,25 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_LIFECYCLE_REVIEW_CASE_PROBE]: ['text', 'text'],
   [PC_LIFECYCLE_WORKER_AUTHORITY]: ['text', 'int'],
   [PC_RETIREMENT_CLEARANCE_OWNER]: ['text', 'text', 'int', 'text-or-null', 'text-or-null', 'text'],
+  [PC_MIGRATION_MFA_PROBE]: ['text'],
+  [PC_PROTECTED_MIGRATION_IDENTITY]: ['text', 'text'],
+  [PC_MIGRATION_IDENTITY_LOCK]: ['text', 'text', 'text'],
+  [PC_MFA_ENABLED_PROBE]: ['text'],
+  [PC_SESSION_EXISTS]: ['text', 'text'],
+  [PC_POLICY_GRANT_REVIEW_PROBE]: ['text', 'text'],
+  [PC_PENDING_INVITATION_PROBE]: ['text', 'text', 'int'],
+  [PC_SESSION_IDS_BY_USER]: ['text'],
+  [PC_SUSPENDED_MEMBER_PROBE]: ['text', 'text', 'int'],
+  [PC_MEMBER_LOCK]: ['text', 'text'],
+  [PC_GRANT_PARENT_GRANTABLE]: ['text', 'text'],
+  [PC_GRANT_TARGET_MEMBER]: ['text', 'text'],
+  [PC_PUBLISHED_ROLE_GRANT]: ['text', 'text'],
+  [PC_GRANT_MODULE_PERMISSIONS]: ['text', 'text'],
+  [PC_LIFECYCLE_DIRECTORY_GUARD]: ['text-or-null', 'text', 'text'],
+  [PC_BEGIN_SERIALIZABLE]: [],
+  [PC_BEGIN_REPEATABLE_READ_ONLY]: [],
+  [PC_COMMIT]: [],
+  [PC_ROLLBACK]: [],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -289,6 +327,25 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_LIFECYCLE_REVIEW_CASE_PROBE]: '6878234e709e880015d80c16a55537b11531dcbd2a61c5e21d2b4fc3dd118e2a',
   [PC_LIFECYCLE_WORKER_AUTHORITY]: 'd97405f3c3ba0f6c985017b887c1a4ac1ce7931709eb8665e6faf77d867fb8d8',
   [PC_RETIREMENT_CLEARANCE_OWNER]: '9bec920598c59661839f07a6fbf40989edff55a3c05a18ee94fe5f61aa0b19b9',
+  [PC_MIGRATION_MFA_PROBE]: 'c66babbb0dc5eb554a0848d516e2347fa1f570193aa827c2e2c67454e93e03a7',
+  [PC_PROTECTED_MIGRATION_IDENTITY]: '501ad8aadc675fbefce4bdb07c22f69aa08155a3804f7ff3e360d9bfd4d35321',
+  [PC_MIGRATION_IDENTITY_LOCK]: '462ec7fabee2fb35eb4bc93387e58147b1554d98256e51e4d527f669838002c4',
+  [PC_MFA_ENABLED_PROBE]: 'c65bf0f98d83374e2cac42701839eef3d441895353c7f7954136237f98900fdc',
+  [PC_SESSION_EXISTS]: '2da4a779305de0f3cdf1c478b0b18b5eced4fcd0631c43868c4709a6b899a6da',
+  [PC_POLICY_GRANT_REVIEW_PROBE]: '60840570c737065cf476dccc504ff30c634a3c0bfc8ba7b6dfd1b09389057b2a',
+  [PC_PENDING_INVITATION_PROBE]: 'b7d4733ee240815b5d67d1ccb886504b2e3012fc84588d457c957aee65d4e48c',
+  [PC_SESSION_IDS_BY_USER]: '026b05ce519fec09062aae73227434c171e9cea808117fb4effce6d4b6889bff',
+  [PC_SUSPENDED_MEMBER_PROBE]: 'ed421f1353cebdc68da9af2d66787775888d5af0882cbb236dbd741054edfda2',
+  [PC_MEMBER_LOCK]: '9640b17f62b46a8ca46a5de9545be7206d06f8e561439e809e029deb5bd8a229',
+  [PC_GRANT_PARENT_GRANTABLE]: '0202f1e6fed5ae2454d35d1e191d3bebbe5e2b22ae9e221a4ecea8e8f988b0d4',
+  [PC_GRANT_TARGET_MEMBER]: 'bd316a61f217cf38b091cba49ff552d3d48ff9ce125730f5a9d639dd14da0798',
+  [PC_PUBLISHED_ROLE_GRANT]: 'a06707e21fddf429836e1cfa25337206f5b0e728fbdc031542577f2f3743b105',
+  [PC_GRANT_MODULE_PERMISSIONS]: '0d41646a5e1c999d77ebf9d4fd3bc55440cc5e7a12b5cda0dc2e6dafa49c8a04',
+  [PC_LIFECYCLE_DIRECTORY_GUARD]: 'd866f9af3de008ab2852aa1fdf544df6233e603fb4ec1482c1061b5aa146b7f4',
+  [PC_BEGIN_SERIALIZABLE]: '547004d6c33e887b6fe478e1d23004ef14c3fa1c8c4756ec52aea4a3933e7fb0',
+  [PC_BEGIN_REPEATABLE_READ_ONLY]: '884b307eaf68c26c0ee2c95bfebc014c633d0d00e03a5e60391e7b2efc4dcd48',
+  [PC_COMMIT]: '79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f',
+  [PC_ROLLBACK]: '587fa628a9fe4642ac0e22825a97e81d388af674f7251a9fb699f96901dcb710',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
@@ -383,7 +440,7 @@ function verified(plan: unknown, kind: string): ControlReadPlan {
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   if (new TextEncoder().encode(plan.sql).length > 1_048_576)
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  if (!/^(?:SELECT\s|EXISTS\(|NOT )/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
+  if (!/^(?:SELECT\s|EXISTS\(|NOT |BEGIN\s|COMMIT$|ROLLBACK$|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   const binds = BINDS[kind];
   if (!binds || !validBinds(binds, plan.values))
