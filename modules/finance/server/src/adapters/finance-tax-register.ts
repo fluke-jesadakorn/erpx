@@ -1,8 +1,7 @@
-import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { idCompanyStatusVersionGuard, aggByCompany } from './finance-read-tail-r20-sql';
 import { TAX_SOURCE_APPROVED_INVOICE_SQL, TAX_SOURCE_APPROVED_COMMERCE_RETURN_SQL, TAX_SOURCE_APPROVED_BILLING_CREDIT_SQL } from './finance-read-tail-r24-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_TAX_PROFILE,FINANCE_RD_TAX_PACKAGE,FINANCE_RD_TAX_CORRECTION,FINANCE_RD_TAX_ENTRY,FINANCE_RD_TAX_PREVIOUS_ENTRY,FINANCE_RD_TAX_ORIGINAL_ENTRY,FINANCE_RD_TAX_PENDING_FAMILY,FINANCE_RD_TAX_PROFILES,FINANCE_RD_TAX_CHART,FINANCE_RD_TAX_CURRENT_ENTRY,FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,FINANCE_RD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_PARTY_VERSION,FINANCE_GUARD_TAX_PROFILE_STATUTORY,FINANCE_GUARD_TAX_CLOSE_PROFILE_ABSENT,FINANCE_GUARD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_FAMILY_CORRECTION_ABSENT,FINANCE_GUARD_TAX_PROFILE_APPROVED,FINANCE_GUARD_TAX_CALCULATION_PREPARED,FINANCE_GUARD_TAX_VAT_CORRECTION_VOLUME,FINANCE_GUARD_TAX_STATUTORY_PACKAGE_OPEN} from "./native-finance-read";
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_TAX_PROFILE,FINANCE_RD_TAX_PACKAGE,FINANCE_RD_TAX_CORRECTION,FINANCE_RD_TAX_ENTRY,FINANCE_RD_TAX_PREVIOUS_ENTRY,FINANCE_RD_TAX_ORIGINAL_ENTRY,FINANCE_RD_TAX_PENDING_FAMILY,FINANCE_RD_TAX_PROFILES,FINANCE_RD_TAX_CHART,FINANCE_RD_TAX_CURRENT_ENTRY,FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,FINANCE_RD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_PARTY_VERSION,FINANCE_GUARD_TAX_PROFILE_STATUTORY,FINANCE_GUARD_TAX_CLOSE_PROFILE_ABSENT,FINANCE_GUARD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_FAMILY_CORRECTION_ABSENT,FINANCE_GUARD_TAX_PROFILE_APPROVED,FINANCE_GUARD_TAX_CALCULATION_PREPARED,FINANCE_GUARD_TAX_VAT_CORRECTION_VOLUME,FINANCE_GUARD_TAX_STATUTORY_PACKAGE_OPEN,FINANCE_GUARD_TAX_ENTRY_PREPARED,FINANCE_GUARD_TAX_CURRENT_ENTRY_APPROVED,FINANCE_GUARD_TAX_VAT_CORRECTION_PREPARED,FINANCE_GUARD_TAX_STATUTORY_PACKAGE_PREPARED,FINANCE_GUARD_TAX_STATUTORY_PACKAGE_APPROVED_FOR_EXPORT} from "./native-finance-read";
 import {FINANCE_RD_TAX_REGISTER_RECONCILIATION_ROWS,FINANCE_RD_TAX_REGISTER_MISSING_SOURCES,FINANCE_RD_TAX_REGISTER_REPLACEMENT_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CANDIDATES,FINANCE_RD_TAX_REGISTER_WORKSPACE_PACKAGES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS,FINANCE_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS,FINANCE_RD_TAX_REGISTER_ENTRY_HISTORY,FINANCE_RD_TAX_REGISTER_PACKAGE_EVENTS,FINANCE_RD_TAX_REGISTER_SOURCE_INVOICE,FINANCE_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT} from "./native-finance-read";
 import { nativeFinanceTaxRegister } from '@erpx/collaboration-server/public/native/native-finance-tax-register';
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
@@ -153,7 +152,7 @@ function vatService(provided?: SqlDatabase) {
             const { actor, key, operation, input, id, status, verifiedSource, entry } = facts;
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1 }, 'collab_tax_entry_decision', [status, actor.userId, input.reason, Date.now(), id], [
-                assertion(write, key, "tax-entry", versionStatusGuardSql('finance_tax_entries', "'prepared'", ''), [id, actor.companyId, input.expectedVersion]), ...(verifiedSource ? sourceGuards(write, actor, key, entry.source_type as VatSourceType, verifiedSource.source) : []),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_ENTRY_PREPARED, key, "tax-entry", [id, actor.companyId, input.expectedVersion]), ...(verifiedSource ? sourceGuards(write, actor, key, entry.source_type as VatSourceType, verifiedSource.source) : []),
                 decision(write, actor, key, id, operation, input.expectedVersion, input),
             ]);
         }, previousEntry: async (facts) => { const { entryId, actor } = facts; return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_PREVIOUS_ENTRY,[entryId, actor.companyId],await db(actor)); }, pendingFamily: async (facts) => { const { actor, familyId } = facts; return nativeFinanceReadFirst<{ id: string }>(FINANCE_RD_TAX_PENDING_FAMILY,[actor.companyId, familyId],await db(actor)); }, commitPrepareVatCorrection: async (facts) => {
@@ -164,7 +163,7 @@ function vatService(provided?: SqlDatabase) {
                 id, actor.companyId, previous.chart_id, entryId, familyId, input.reason, json, actor.userId, now, taxEntries.length, ...entries,
             ], [
                 familyGuard(write, actor, key, familyId, json),
-                assertion(write, key, "vat-correction-current", versionStatusGuardSql('finance_current_tax_entries', "'approved'", ''), [entryId, actor.companyId, input.expectedEntryVersion]),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_CURRENT_ENTRY_APPROVED, key, "vat-correction-current", [entryId, actor.companyId, input.expectedEntryVersion]),
                 nativeFinanceGuard(FINANCE_GUARD_TAX_VAT_CORRECTION_VOLUME, key, "vat-correction-volume", [actor.companyId]),
                 ...members.flatMap((member, index) => sourceGuards(write, actor, key, member.facts.sourceType, member.current.source, `replacement-${index}-`)),
             ]);
@@ -172,7 +171,7 @@ function vatService(provided?: SqlDatabase) {
             const { actor, key, operation, input, id, status, entries, verifiedFamilyJson, correction, verifiedSources, now } = facts;
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1, entryCount: entries.length }, 'collab_vat_correction_decide', [status, actor.userId, input.reason, now, id, status, actor.userId, input.reason, now, id], [
-                assertion(write, key, "vat-correction-version", idCompanyStatusVersionGuard("finance_vat_corrections", "prepared"), [id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_VAT_CORRECTION_PREPARED, key, "vat-correction-version", [id, actor.companyId, input.expectedVersion]),
                 assertion(write, key, "vat-correction-entries", "COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM finance_tax_entries t WHERE correction_id=?),'[]'::jsonb)=?::jsonb", [id, JSON.stringify(entries)]), ...(verifiedFamilyJson !== null ? [familyGuard(write, actor, key, String(correction.family_source_id), verifiedFamilyJson), ...verifiedSources.flatMap((current, index) => sourceGuards(write, actor, key, entries[index].source_type as VatSourceType, current.source, `replacement-${index}-`))] : []),
                 decision(write, actor, key, id, operation, input.expectedVersion, input),
             ]);
@@ -195,7 +194,7 @@ function vatService(provided?: SqlDatabase) {
                 actor.userId, actor.userId, input.reason, now, id,
                 actor.userId, actor.userId, now, p.calculation_run_id,
             ], [
-                assertion(write, key, "vat-package", idCompanyStatusVersionGuard("finance_statutory_packages", "prepared"), [id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_STATUTORY_PACKAGE_PREPARED, key, "vat-package", [id, actor.companyId, input.expectedVersion]),
                 nativeFinanceGuard(FINANCE_GUARD_TAX_CALCULATION_PREPARED, key, "vat-calculation", [p.calculation_run_id, actor.companyId]),
                 registerGuard(write, actor, key, p, r.json),
                 ...reconciliationGuards(write, actor, key, String(p.chart_id), String(p.effective_date), String(currentProfile.effective_date), current.rows),
@@ -208,7 +207,7 @@ function vatService(provided?: SqlDatabase) {
                 content, exportHash, now, id,
                 crypto.randomUUID(), id, key, input.expectedVersion + 1, "export", actor.userId, JSON.stringify({ exportHash, reason: input.reason }), now,
             ], [
-                assertion(write, key, "vat-package", idCompanyStatusVersionGuard("finance_statutory_packages", "approved_for_export"), [id, actor.companyId, input.expectedVersion]), registerGuard(write, actor, key, p, r.json),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_STATUTORY_PACKAGE_APPROVED_FOR_EXPORT, key, "vat-package", [id, actor.companyId, input.expectedVersion]), registerGuard(write, actor, key, p, r.json),
                 ...reconciliationGuards(write, actor, key, String(p.chart_id), String(p.effective_date), String(currentProfile.effective_date), current.rows),
             ]);
         }, commitRecordVatFiling: async (facts) => {

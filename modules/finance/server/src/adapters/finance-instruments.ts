@@ -2,7 +2,6 @@ import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { financeReferenceListSql } from './finance-read-tail-r42-sql';
 import { bankTxnGuardSql } from './finance-read-tail-r48-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
-import { APPROVED_SECONDARY_CHART_RULE_SQL } from './finance-read-tail-r15-sql';
 import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
 import { OPEN_PERIOD_LIST_ASC_SQL } from './finance-read-tail-r34-sql';
 import { instrumentRunExistsSql } from './finance-read-tail-r64-sql';
@@ -25,7 +24,7 @@ import { prepareOwnedJournalReversal } from "@erpx/finance-server/public/finance
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,FINANCE_RD_INSTRUMENT_HISTORY,FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION,FINANCE_RD_INSTRUMENT_EDITION_ROW,FINANCE_RD_INSTRUMENT_RUN_ROW,FINANCE_RD_INSTRUMENT_CHART_POINT} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,FINANCE_RD_INSTRUMENT_HISTORY,FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION,FINANCE_RD_INSTRUMENT_EDITION_ROW,FINANCE_RD_INSTRUMENT_RUN_ROW,FINANCE_RD_INSTRUMENT_CHART_POINT,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT} from './native-finance-read';
 import {createFinanceInstruments,type InstrumentRepository} from '@erpx/finance-server/application/instruments';
 import type {InstrumentRow as Row,instrumentEditionSchema} from '@erpx/finance-server/domain/instruments';
 import type {instrumentDecisionSchema,instrumentReversalSchema} from '@erpx/finance-server/domain/instrument-decisions';
@@ -35,12 +34,7 @@ export {instrumentDecisionSchema,instrumentReversalSchema} from '@erpx/finance-s
 export {instrumentRunSchema} from '@erpx/finance-server/domain/due-inputs';
 function nativeInstrumentRepository(db:SqlDatabase):InstrumentRepository{const journals=new Map<string,Awaited<ReturnType<typeof prepareJournal>>>(),reversals=new Map<string,Awaited<ReturnType<typeof prepareOwnedJournalReversal>>>();return {moneyScale:(companyId,currency)=>requireFinanceMoneyScale(db,companyId,currency),tool:companyId=>requireFinanceTool(db,companyId,'instruments'),replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),prepareJournal:async(actor,input,key,status)=>{const prepared=await prepareJournal(db,actor,input,key,status);const id=String(prepared.result.id);journals.set(id,prepared);return id},prepareReversal:async(actor,journalId,sourceType,id,input,key)=>{const prepared=await prepareOwnedJournalReversal(db,actor,journalId,sourceType,id,input,key);reversals.set(prepared.id,prepared);return prepared.id},edition:async(actor,id)=>nativeFinanceReadFirst<Row>(FINANCE_RD_INSTRUMENT_EDITION_ROW,[id,actor.companyId],db),
 chart:async(actor,chartId)=>nativeFinanceReadFirst<Row>(FINANCE_RD_INSTRUMENT_CHART_POINT,[chartId,actor.companyId],db),
-secondary:async(actor,chartId)=>db
-      .prepare(
-        APPROVED_SECONDARY_CHART_RULE_SQL,
-      )
-      .bind(actor.companyId, chartId)
-      .first(),
+secondary:async(actor,chartId)=>nativeFinanceReadFirst(FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,[actor.companyId,chartId],db),
 accounts:async(actor,chartId,ids)=>(await db
         .prepare(
           `SELECT id,version,currency,category,control_kind FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND id IN (${ids.map(() => "?").join(",")}) ORDER BY id`,
@@ -67,11 +61,10 @@ decideEditionCommit:async(facts)=>{const {actor,id,input,key,op,e,journalId,stat
           await nativeFinanceInstruments(db, actor.companyId).bankMatch([journal.result.id, e.bank.id]),
       );
     steps.push(
-      assertion(
-        db,
+      nativeFinanceGuard(
+        FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT,
         key,
         "instrument-version",
-        versionStatusGuardSql('finance_instrument_editions', "'draft'", ''),
         [id, actor.companyId, input.expectedVersion],
       ),
     );

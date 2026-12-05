@@ -33,18 +33,12 @@ const CASES: Case[] = [
   { file: "pos-daily-facts.ts", helper: 'finPartyIdNameByCompanySql', tail: " AND kind='customer' AND status='active'\n  AND (lower(trim(name))=lower(?) OR (?<>'' AND regexp_replace(COALESCE(phone,''),'[^0-9]','','g')=?)\n   OR (?<>'' AND lower(notification_email)=lower(?))) LIMIT 1",
     call: "finPartyIdNameByCompanySql(` AND kind='customer' AND status='active'\n  AND (lower(trim(name))=lower(?) OR (?<>'' AND regexp_replace(COALESCE(phone,''),'[^0-9]','','g')=?)\n   OR (?<>'' AND lower(notification_email)=lower(?))) LIMIT 1`)", expected: "SELECT id,name FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active'\n  AND (lower(trim(name))=lower(?) OR (?<>'' AND regexp_replace(COALESCE(phone,''),'[^0-9]','','g')=?)\n   OR (?<>'' AND lower(notification_email)=lower(?))) LIMIT 1",
     sha: 'aeb49101b785ecf0c0c4130a3577e7e4c6c851e00e81948597316f779caaa24f', label: "pos daily fuzzy customer" },
-  { file: "commerce-facts.ts", helper: 'finPeriodIdByCompanySql', tail: " AND start_date<=? AND end_date>=? AND state='open' AND (?::text IS NULL OR id=?)",
-    call: "finPeriodIdByCompanySql(\" AND start_date<=? AND end_date>=? AND state='open' AND (?::text IS NULL OR id=?)\")", expected: "SELECT id FROM finance_periods WHERE company_id=? AND start_date<=? AND end_date>=? AND state='open' AND (?::text IS NULL OR id=?)",
-    sha: '8d9e08d9b1bad6e3066b9a4d41bbafed0c017c69f4aacf4c42b65f2f302f2a07', label: "commerce open period scan" },
   { file: "finance-ai.ts", helper: 'finPeriodIdByCompanySql', tail: " AND (state='closing' OR (state='open' AND end_date<?)) AND NOT EXISTS(SELECT 1 FROM finance_ai_proposals p WHERE p.company_id=finance_periods.company_id AND p.source_id=finance_periods.id AND p.kind=? AND p.policy_version=? AND p.source_version=finance_periods.version) ORDER BY end_date,id LIMIT 3",
     call: "finPeriodIdByCompanySql(\" AND (state='closing' OR (state='open' AND end_date<?)) AND NOT EXISTS(SELECT 1 FROM finance_ai_proposals p WHERE p.company_id=finance_periods.company_id AND p.source_id=finance_periods.id AND p.kind=? AND p.policy_version=? AND p.source_version=finance_periods.version) ORDER BY end_date,id LIMIT 3\")", expected: "SELECT id FROM finance_periods WHERE company_id=? AND (state='closing' OR (state='open' AND end_date<?)) AND NOT EXISTS(SELECT 1 FROM finance_ai_proposals p WHERE p.company_id=finance_periods.company_id AND p.source_id=finance_periods.id AND p.kind=? AND p.policy_version=? AND p.source_version=finance_periods.version) ORDER BY end_date,id LIMIT 3",
     sha: '0849eaec2b96bb6c903e9041f220856298c15b1f58edf4aad0fce883ffe2fa16', label: "finance-ai proposal period scan" },
   { file: "manufacturing-accounting-sources.ts", helper: 'finPeriodIdByCompanySql', tail: " AND state='open' AND start_date<=? AND end_date>=? ORDER BY start_date DESC,id LIMIT 1",
     call: "finPeriodIdByCompanySql(\" AND state='open' AND start_date<=? AND end_date>=? ORDER BY start_date DESC,id LIMIT 1\")", expected: "SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=? ORDER BY start_date DESC,id LIMIT 1",
     sha: '4003bff6529aa02ba7aa584b94f536f48300d8b56de332146f08f14809657342', label: "manufacturing posting period" },
-  { file: "commerce-facts.ts", helper: 'finPartiesAllByCompanySql', tail: " AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name",
-    call: "finPartiesAllByCompanySql(\" AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name\")", expected: "SELECT * FROM finance_parties WHERE company_id=? AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name",
-    sha: 'fd78e448c13e17139248fb8065f864af4309bc2d7f997e7724969c005a71aa56', label: "commerce all-party list" },
   { file: "finance-invoice-read.ts", helper: 'finPartiesAllByCompanySql', tail: " AND status='active' AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name",
     call: "finPartiesAllByCompanySql(\" AND status='active' AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name\")", expected: "SELECT * FROM finance_parties WHERE company_id=? AND status='active' AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name",
     sha: 'a7bba5f638140cfa05c01746516f0e8e8f3d7236777b2d2d848d3b8a0283abd4', label: "invoice-read workspace parties" },
@@ -70,8 +64,8 @@ const render = (cs: Case) => ({
 const oracle = (cs: Case) => HEADS[cs.helper] + cs.tail;
 
 describe('Finance read-tail r57 closed read-tail renderers', () => {
-  test('all 10 retained TS sites render byte-identically to the retired literals', () => {
-    expect(CASES).toHaveLength(10);
+  test('all 8 retained TS sites render byte-identically to the retired literals', () => {
+    expect(CASES).toHaveLength(8);
     for (const cs of CASES) {
       const got = render(cs);
       expect(got).toBe(cs.expected);
@@ -80,13 +74,13 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
       expect(got.startsWith(HEADS[cs.helper])).toBe(true);
       expect(got.slice(HEADS[cs.helper].length)).toBe(cs.tail);
     }
-    // The 10 retained sites span four byte-identical head families.
+    // The 8 retained sites span four byte-identical head families.
     expect(CASES.filter(c => c.helper === 'finPartyIdNameByCompanySql')).toHaveLength(2);
-    expect(CASES.filter(c => c.helper === 'finPeriodIdByCompanySql')).toHaveLength(3);
-    expect(CASES.filter(c => c.helper === 'finPartiesAllByCompanySql')).toHaveLength(3);
+    expect(CASES.filter(c => c.helper === 'finPeriodIdByCompanySql')).toHaveLength(2);
+    expect(CASES.filter(c => c.helper === 'finPartiesAllByCompanySql')).toHaveLength(2);
     expect(CASES.filter(c => c.helper === 'finPeriodProbeByCompanySql')).toHaveLength(2);
     expect(new Set(CASES.map(c => c.expected.split('?')[0])).size).toBe(4);
-    expect(new Set(CASES.map(c => c.sha)).size).toBe(10);
+    expect(new Set(CASES.map(c => c.sha)).size).toBe(8);
     expect(finPartyIdNameByCompanySql('')).toBe(HEADS.finPartyIdNameByCompanySql);
     expect(finPeriodIdByCompanySql('')).toBe(HEADS.finPeriodIdByCompanySql);
     expect(finPartiesAllByCompanySql('')).toBe(HEADS.finPartiesAllByCompanySql);
@@ -114,16 +108,16 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
     expect(read('pos-daily-facts.ts')).toContain("regexp_replace(COALESCE(phone,''),'[^0-9]','','g')");
   });
 
-  test('delegation counts match the 2+3+3+2 retained anchors', () => {
+  test('delegation counts match the remaining retained anchors', () => {
     const calls = (file: string, helper: Helper) => count(read(file), helper + '(');
     expect(calls('ecommerce-customers.ts', 'finPartyIdNameByCompanySql')).toBe(1);
     // pms-command-facts.ts cut over natively; its TS helper call site is gone.
     expect(calls('pms-command-facts.ts', 'finPartyIdNameByCompanySql')).toBe(0);
     expect(calls('pos-daily-facts.ts', 'finPartyIdNameByCompanySql')).toBe(1);
-    expect(calls('commerce-facts.ts', 'finPeriodIdByCompanySql')).toBe(1);
+    expect(calls('commerce-facts.ts', 'finPeriodIdByCompanySql')).toBe(0);
     expect(calls('finance-ai.ts', 'finPeriodIdByCompanySql')).toBe(1);
     expect(calls('manufacturing-accounting-sources.ts', 'finPeriodIdByCompanySql')).toBe(1);
-    expect(calls('commerce-facts.ts', 'finPartiesAllByCompanySql')).toBe(1);
+    expect(calls('commerce-facts.ts', 'finPartiesAllByCompanySql')).toBe(0);
     expect(calls('finance-invoice-read.ts', 'finPartiesAllByCompanySql')).toBe(1);
     expect(calls('record-presentation.ts', 'finPartiesAllByCompanySql')).toBe(1);
     // finance-books cut over natively; its TS probe call site is gone.
@@ -149,7 +143,7 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     const imported = [...new Set(CASES.map(c => c.file))].sort();
     expect(imported).toEqual([
-      'commerce-facts.ts', 'ecommerce-customers.ts', 'finance-ai.ts',
+      'ecommerce-customers.ts', 'finance-ai.ts',
       'finance-invoice-read.ts', 'finance-starter.ts', 'journal-planning.ts',
       'manufacturing-accounting-sources.ts',
       'pos-daily-facts.ts', 'record-presentation.ts',
@@ -177,9 +171,9 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     };
     walk(srcRoot);
     // 12 head literals collapse into four helpers (-12 literals, +4 declarations: 1718 -> 1710); r58 then 1710 -> 1708; r59 then 1708 -> 1707; r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703.
-    expect(CASES).toHaveLength(10);
-    expect(total).toBe(1322);
-    expect(total).toBe(1322);
+    expect(CASES).toHaveLength(8);
+    expect(total).toBe(1321);
+    expect(total).toBe(1321);
     expect(total).toBeLessThan(1718);
   });
 });

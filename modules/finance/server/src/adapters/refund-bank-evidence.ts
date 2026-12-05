@@ -1,7 +1,6 @@
 import { bankImportMarkerExistsSql } from './finance-read-tail-r42-sql';
 import { commandReceiptReplayProbeSql } from './finance-read-tail-r40-sql';
 import 'server-only';
-import { APPROVED_SECONDARY_CHART_RULE_SQL } from './finance-read-tail-r15-sql';
 import {createHash} from 'node:crypto';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
 import {financeCsvRows} from '@erpx/finance-ui/lib/finance-csv';
@@ -25,7 +24,7 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/adapters/finance
 import {csvCell,createRefundPolicy,type Row} from '@erpx/finance-server/domain/refunds';
 import {validateRefundBankEvidenceInput,type RefundBankEvidenceInput,type RefundBankEvidenceFacts} from '@erpx/finance-server/domain/refund-bank-evidence';
 import type {BankImportInput,FinanceBankPorts} from '@erpx/finance-server/application/bank';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_BANK_MAPPINGS,FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,FINANCE_RD_REFUND_BANK_CHART_ROW} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_BANK_MAPPINGS,FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,FINANCE_RD_REFUND_BANK_CHART_ROW,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED} from './native-finance-read';
 
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new ApiError(409,'REFUND_BANK_EVIDENCE_SOURCE_CHANGED','The original refund instruction or its exact bank evidence changed. Review the original owner workflow.');
@@ -152,7 +151,7 @@ function readScope(database:SqlDatabase,actor:WorkContext,checks:(()=>Promise<vo
   if(owner.status!=='approved'||!['exported','unknown'].includes(String(instruction.status)))return false;
   try{
    const original=await source(database,actor,String(instruction.id));if(original.owner.id!==owner.id||Number(original.row.version)!==Number(instruction.version)||original.account.status!=='active'||original.account.category!=='asset'||!['none','bank'].includes(String(original.account.control_kind))||original.chart.status!=='active'||!Number.isSafeInteger(original.facts.amountMinor)||original.facts.amountMinor<=0)return false;
-   if(await database.prepare(APPROVED_SECONDARY_CHART_RULE_SQL).bind(actor.companyId,original.account.chart_id).first())return false;
+   if(await nativeFinanceReadFirst(FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,[actor.companyId,original.account.chart_id],database))return false;
    const selected=await requireFinanceDocumentHistory(database,actor,'refund',String(owner.id),'settle-existing',true),initialAuthority=await authority(database,actor,'import',selected.capability);
    if(samePerson(actor,owner.created_by)||samePerson(actor,owner.approved_by))return false;
    functionalCurrencies[String(instruction.id)]=String(original.chart.base_currency);

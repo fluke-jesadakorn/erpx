@@ -3232,6 +3232,94 @@ const READ_INSTRUMENT_RUN_ROW: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the asset depreciation rows. Same literal and
+/// `[assetId]` binds.
+pub const RD_ASSET_DEPRECIATIONS: &str = "finance_rd_asset_depreciations";
+const SQL_RD_ASSET_DEPRECIATIONS: &str = "SELECT * FROM finance_asset_depreciations WHERE asset_id=? ORDER BY ordinal";
+const READ_ASSET_DEPRECIATIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_DEPRECIATIONS,
+    sql: SQL_RD_ASSET_DEPRECIATIONS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the approved secondary-chart rule probe. Same literal
+/// and `[companyId, secondaryChartId]` binds.
+pub const RD_SECONDARY_CHART_RULE_APPROVED: &str = "finance_rd_secondary_chart_rule_approved";
+const SQL_RD_SECONDARY_CHART_RULE_APPROVED: &str = "SELECT 1 FROM finance_book_rules WHERE company_id=? AND secondary_chart_id=? AND status='approved'";
+const READ_SECONDARY_CHART_RULE_APPROVED: NativeReadStatement = NativeReadStatement {
+    kind: RD_SECONDARY_CHART_RULE_APPROVED,
+    sql: SQL_RD_SECONDARY_CHART_RULE_APPROVED,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the active account option list. Same literal and
+/// `[companyId]` binds.
+pub const RD_ACTIVE_ACCOUNT_LIST: &str = "finance_rd_active_account_list";
+const SQL_RD_ACTIVE_ACCOUNT_LIST: &str = "SELECT id,code,name,currency FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code";
+const READ_ACTIVE_ACCOUNT_LIST: NativeReadStatement = NativeReadStatement {
+    kind: RD_ACTIVE_ACCOUNT_LIST,
+    sql: SQL_RD_ACTIVE_ACCOUNT_LIST,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the active account chart-id read. Same literal and
+/// `[accountId, companyId]` binds.
+pub const RD_ACTIVE_ACCOUNT_CHART_ID: &str = "finance_rd_active_account_chart_id";
+const SQL_RD_ACTIVE_ACCOUNT_CHART_ID: &str = "SELECT chart_id FROM finance_accounts WHERE id=? AND company_id=? AND status='active'";
+const READ_ACTIVE_ACCOUNT_CHART_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_ACTIVE_ACCOUNT_CHART_ID,
+    sql: SQL_RD_ACTIVE_ACCOUNT_CHART_ID,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the commerce open-period list. Same literal and
+/// `[companyId, startDate, endDate, id, id]` binds.
+pub const RD_COMMERCE_OPEN_PERIODS: &str = "finance_rd_commerce_open_periods";
+const SQL_RD_COMMERCE_OPEN_PERIODS: &str = "SELECT id FROM finance_periods WHERE company_id=? AND start_date<=? AND end_date>=? AND state='open' AND (?::text IS NULL OR id=?)";
+const READ_COMMERCE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_OPEN_PERIODS,
+    sql: SQL_RD_COMMERCE_OPEN_PERIODS,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Native successor of the commerce active party list. Same literal and
+/// `[companyId]` binds.
+pub const RD_COMMERCE_ACTIVE_PARTIES: &str = "finance_rd_commerce_active_parties";
+const SQL_RD_COMMERCE_ACTIVE_PARTIES: &str = "SELECT * FROM finance_parties WHERE company_id=? AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name";
+const READ_COMMERCE_ACTIVE_PARTIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_ACTIVE_PARTIES,
+    sql: SQL_RD_COMMERCE_ACTIVE_PARTIES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the refund FX account pair read. Same literal and
+/// `[companyId, chartId, currency, gainId, lossId]` binds.
+pub const RD_REFUND_FX_ACCOUNTS: &str = "finance_rd_refund_fx_accounts";
+const SQL_RD_REFUND_FX_ACCOUNTS: &str = "SELECT id FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND currency=? AND ((id=? AND category='other_income') OR (id=? AND category='other_expense'))";
+const READ_REFUND_FX_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_REFUND_FX_ACCOUNTS,
+    sql: SQL_RD_REFUND_FX_ACCOUNTS,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Native successor of the refund workspace functional FX account list. Same
+/// literal and `[companyId, chartId]` binds.
+pub const RD_REFUND_WORKSPACE_FX_ACCOUNTS: &str = "finance_rd_refund_workspace_fx_accounts";
+const SQL_RD_REFUND_WORKSPACE_FX_ACCOUNTS: &str = "SELECT a.id,a.code,a.name,a.category FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.chart_id=? AND a.status='active' AND a.currency=c.base_currency AND a.category IN ('other_income','other_expense') ORDER BY a.code";
+const READ_REFUND_WORKSPACE_FX_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_REFUND_WORKSPACE_FX_ACCOUNTS,
+    sql: SQL_RD_REFUND_WORKSPACE_FX_ACCOUNTS,
+    bind_count: 2,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -3552,6 +3640,14 @@ const READS: &[NativeReadStatement] = &[
     READ_INSTRUMENT_EDITION_ROW,
     READ_INSTRUMENT_RUN_ROW,
     READ_INSTRUMENT_CHART_POINT,
+    READ_ASSET_DEPRECIATIONS,
+    READ_SECONDARY_CHART_RULE_APPROVED,
+    READ_ACTIVE_ACCOUNT_LIST,
+    READ_ACTIVE_ACCOUNT_CHART_ID,
+    READ_COMMERCE_OPEN_PERIODS,
+    READ_COMMERCE_ACTIVE_PARTIES,
+    READ_REFUND_FX_ACCOUNTS,
+    READ_REFUND_WORKSPACE_FX_ACCOUNTS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -3800,6 +3896,38 @@ const GUARD_FINANCE_GUARD_REFUND_INSTRUCTION_STATUS_VERSION: NativeFinanceGuard 
 pub const FINANCE_GUARD_REFUND_OBLIGATION_APPROVED_FLOOR: &str = "finance_guard_refund_obligation_approved_floor";
 const GUARD_FINANCE_GUARD_REFUND_OBLIGATION_APPROVED_FLOOR: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_REFUND_OBLIGATION_APPROVED_FLOOR, condition: "EXISTS(SELECT 1 FROM finance_refund_obligations WHERE id=? AND company_id=? AND version=? AND status='approved' AND outstanding_minor>=?)", bind_count: 4 };
 
+/// Native successor of the prepared VAT-correction guard.
+pub const FINANCE_GUARD_TAX_VAT_CORRECTION_PREPARED: &str = "finance_guard_tax_vat_correction_prepared";
+const GUARD_FINANCE_GUARD_TAX_VAT_CORRECTION_PREPARED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_VAT_CORRECTION_PREPARED, condition: "EXISTS(SELECT 1 FROM finance_vat_corrections WHERE id=? AND company_id=? AND status='prepared' AND version=?)", bind_count: 3 };
+/// Native successor of the prepared statutory-package guard.
+pub const FINANCE_GUARD_TAX_STATUTORY_PACKAGE_PREPARED: &str = "finance_guard_tax_statutory_package_prepared";
+const GUARD_FINANCE_GUARD_TAX_STATUTORY_PACKAGE_PREPARED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_STATUTORY_PACKAGE_PREPARED, condition: "EXISTS(SELECT 1 FROM finance_statutory_packages WHERE id=? AND company_id=? AND status='prepared' AND version=?)", bind_count: 3 };
+/// Native successor of the approved-for-export statutory-package guard.
+pub const FINANCE_GUARD_TAX_STATUTORY_PACKAGE_APPROVED_FOR_EXPORT: &str = "finance_guard_tax_statutory_package_approved_for_export";
+const GUARD_FINANCE_GUARD_TAX_STATUTORY_PACKAGE_APPROVED_FOR_EXPORT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_STATUTORY_PACKAGE_APPROVED_FOR_EXPORT, condition: "EXISTS(SELECT 1 FROM finance_statutory_packages WHERE id=? AND company_id=? AND status='approved_for_export' AND version=?)", bind_count: 3 };
+/// Native successor of the prepared tax-entry guard.
+pub const FINANCE_GUARD_TAX_ENTRY_PREPARED: &str = "finance_guard_tax_entry_prepared";
+const GUARD_FINANCE_GUARD_TAX_ENTRY_PREPARED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_ENTRY_PREPARED, condition: "EXISTS(SELECT 1 FROM finance_tax_entries WHERE id=? AND company_id=? AND status='prepared' AND version=?)", bind_count: 3 };
+/// Native successor of the approved current tax-entry guard.
+pub const FINANCE_GUARD_TAX_CURRENT_ENTRY_APPROVED: &str = "finance_guard_tax_current_entry_approved";
+const GUARD_FINANCE_GUARD_TAX_CURRENT_ENTRY_APPROVED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_CURRENT_ENTRY_APPROVED, condition: "EXISTS(SELECT 1 FROM finance_current_tax_entries WHERE id=? AND company_id=? AND status='approved' AND version=?)", bind_count: 3 };
+/// Native successor of the consumed withholding-assessment guard.
+pub const FINANCE_GUARD_WITHHOLDING_ASSESSMENT_CONSUMED: &str = "finance_guard_withholding_assessment_consumed";
+const GUARD_FINANCE_GUARD_WITHHOLDING_ASSESSMENT_CONSUMED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_ASSESSMENT_CONSUMED, condition: "EXISTS(SELECT 1 FROM finance_withholding_assessments WHERE id=? AND company_id=? AND status='consumed' AND version=?)", bind_count: 3 };
+/// Native successor of the draft withholding-assessment guard.
+pub const FINANCE_GUARD_WITHHOLDING_ASSESSMENT_DRAFT: &str = "finance_guard_withholding_assessment_draft";
+const GUARD_FINANCE_GUARD_WITHHOLDING_ASSESSMENT_DRAFT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_ASSESSMENT_DRAFT, condition: "EXISTS(SELECT 1 FROM finance_withholding_assessments WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+/// Native successor of the active accrual-schedule guard.
+pub const FINANCE_GUARD_ACCRUAL_SCHEDULE_ACTIVE: &str = "finance_guard_accrual_schedule_active";
+const GUARD_FINANCE_GUARD_ACCRUAL_SCHEDULE_ACTIVE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACCRUAL_SCHEDULE_ACTIVE, condition: "EXISTS(SELECT 1 FROM finance_accrual_schedules WHERE id=? AND company_id=? AND status='active' AND version=?)", bind_count: 3 };
+/// Native successor of the draft asset-disposal guard.
+pub const FINANCE_GUARD_ASSET_DISPOSAL_DRAFT: &str = "finance_guard_asset_disposal_draft";
+const GUARD_FINANCE_GUARD_ASSET_DISPOSAL_DRAFT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ASSET_DISPOSAL_DRAFT, condition: "EXISTS(SELECT 1 FROM finance_asset_disposals WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+/// Native successor of the draft instrument-edition guard.
+pub const FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT: &str = "finance_guard_instrument_edition_draft";
+const GUARD_FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT, condition: "EXISTS(SELECT 1 FROM finance_instrument_editions WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -3904,6 +4032,16 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_COMMERCE_BANK_CHART_ACTIVE,
     GUARD_FINANCE_GUARD_REFUND_INSTRUCTION_STATUS_VERSION,
     GUARD_FINANCE_GUARD_REFUND_OBLIGATION_APPROVED_FLOOR,
+    GUARD_FINANCE_GUARD_TAX_VAT_CORRECTION_PREPARED,
+    GUARD_FINANCE_GUARD_TAX_STATUTORY_PACKAGE_PREPARED,
+    GUARD_FINANCE_GUARD_TAX_STATUTORY_PACKAGE_APPROVED_FOR_EXPORT,
+    GUARD_FINANCE_GUARD_TAX_ENTRY_PREPARED,
+    GUARD_FINANCE_GUARD_TAX_CURRENT_ENTRY_APPROVED,
+    GUARD_FINANCE_GUARD_WITHHOLDING_ASSESSMENT_CONSUMED,
+    GUARD_FINANCE_GUARD_WITHHOLDING_ASSESSMENT_DRAFT,
+    GUARD_FINANCE_GUARD_ACCRUAL_SCHEDULE_ACTIVE,
+    GUARD_FINANCE_GUARD_ASSET_DISPOSAL_DRAFT,
+    GUARD_FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -4201,6 +4339,14 @@ mod tests {
             RD_INSTRUMENT_EDITION_ROW,
             RD_INSTRUMENT_RUN_ROW,
             RD_INSTRUMENT_CHART_POINT,
+            RD_ASSET_DEPRECIATIONS,
+            RD_SECONDARY_CHART_RULE_APPROVED,
+            RD_ACTIVE_ACCOUNT_LIST,
+            RD_ACTIVE_ACCOUNT_CHART_ID,
+            RD_COMMERCE_OPEN_PERIODS,
+            RD_COMMERCE_ACTIVE_PARTIES,
+            RD_REFUND_FX_ACCOUNTS,
+            RD_REFUND_WORKSPACE_FX_ACCOUNTS,
         ] {
             assert!(is_read(kind), "{kind}");
             let read = read_statement(kind).expect("read kind");
@@ -4215,7 +4361,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 319);
+        assert_eq!(READS.len(), 327);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
@@ -5549,6 +5695,85 @@ mod tests {
             (FINANCE_GUARD_COMMERCE_BANK_CHART_ACTIVE, "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category='asset' AND control_kind='bank' AND status='active')", 4),
             (FINANCE_GUARD_REFUND_INSTRUCTION_STATUS_VERSION, "EXISTS(SELECT 1 FROM finance_refund_instructions WHERE id=? AND company_id=? AND version=? AND status=?)", 4),
             (FINANCE_GUARD_REFUND_OBLIGATION_APPROVED_FLOOR, "EXISTS(SELECT 1 FROM finance_refund_obligations WHERE id=? AND company_id=? AND version=? AND status='approved' AND outstanding_minor>=?)", 4),
+        ] {
+            let guard = guard_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(guard.kind, kind, "{kind}: discriminator");
+            assert_eq!(guard.condition, condition, "{kind}: byte-identical condition");
+            assert_eq!(guard.bind_count, binds, "{kind}: bind count");
+            assert_eq!(guard.condition.matches('?').count(), binds, "{kind}: binds");
+        }
+    }
+
+    /// The tax, withholding, accrual, asset, instrument, commerce and refund
+    /// batch plans the exact retired literals; dynamic tables, JSON aggregates,
+    /// IN lists and locks stay in TypeScript.
+    #[test]
+    fn finance_reads_tax_status_refund_fx_commerce_period_match_retired_owner_statements() {
+        let expected: &[(&str, &str, usize)] = &[
+            (
+                RD_ASSET_DEPRECIATIONS,
+                "SELECT * FROM finance_asset_depreciations WHERE asset_id=? ORDER BY ordinal",
+                1,
+            ),
+            (
+                RD_SECONDARY_CHART_RULE_APPROVED,
+                "SELECT 1 FROM finance_book_rules WHERE company_id=? AND secondary_chart_id=? AND status='approved'",
+                2,
+            ),
+            (
+                RD_ACTIVE_ACCOUNT_LIST,
+                "SELECT id,code,name,currency FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code",
+                1,
+            ),
+            (
+                RD_ACTIVE_ACCOUNT_CHART_ID,
+                "SELECT chart_id FROM finance_accounts WHERE id=? AND company_id=? AND status='active'",
+                2,
+            ),
+            (
+                RD_COMMERCE_OPEN_PERIODS,
+                "SELECT id FROM finance_periods WHERE company_id=? AND start_date<=? AND end_date>=? AND state='open' AND (?::text IS NULL OR id=?)",
+                5,
+            ),
+            (
+                RD_COMMERCE_ACTIVE_PARTIES,
+                "SELECT * FROM finance_parties WHERE company_id=? AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name",
+                1,
+            ),
+            (
+                RD_REFUND_FX_ACCOUNTS,
+                "SELECT id FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND currency=? AND ((id=? AND category='other_income') OR (id=? AND category='other_expense'))",
+                5,
+            ),
+            (
+                RD_REFUND_WORKSPACE_FX_ACCOUNTS,
+                "SELECT a.id,a.code,a.name,a.category FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.chart_id=? AND a.status='active' AND a.currency=c.base_currency AND a.category IN ('other_income','other_expense') ORDER BY a.code",
+                2,
+            ),
+        ];
+        assert_eq!(expected.len(), 8);
+        for (kind, sql, binds) in expected {
+            let read = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(read.kind, *kind, "{kind}: discriminator");
+            assert_eq!(read.sql, *sql, "{kind}: byte-identical SQL");
+            assert_eq!(read.bind_count, *binds, "{kind}: bind count");
+            assert_eq!(read.sql.matches('?').count(), *binds, "{kind}: binds");
+            assert_eq!(read.scope, "holding", "{kind}: scope");
+            assert!(is_read(kind), "{kind}");
+            assert!(!read.sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!read.sql.contains("INSERT"), "{kind}");
+        }
+        for (kind, condition, binds) in [
+            (FINANCE_GUARD_TAX_VAT_CORRECTION_PREPARED, "EXISTS(SELECT 1 FROM finance_vat_corrections WHERE id=? AND company_id=? AND status='prepared' AND version=?)", 3),
+            (FINANCE_GUARD_TAX_STATUTORY_PACKAGE_PREPARED, "EXISTS(SELECT 1 FROM finance_statutory_packages WHERE id=? AND company_id=? AND status='prepared' AND version=?)", 3),
+            (FINANCE_GUARD_TAX_STATUTORY_PACKAGE_APPROVED_FOR_EXPORT, "EXISTS(SELECT 1 FROM finance_statutory_packages WHERE id=? AND company_id=? AND status='approved_for_export' AND version=?)", 3),
+            (FINANCE_GUARD_TAX_ENTRY_PREPARED, "EXISTS(SELECT 1 FROM finance_tax_entries WHERE id=? AND company_id=? AND status='prepared' AND version=?)", 3),
+            (FINANCE_GUARD_TAX_CURRENT_ENTRY_APPROVED, "EXISTS(SELECT 1 FROM finance_current_tax_entries WHERE id=? AND company_id=? AND status='approved' AND version=?)", 3),
+            (FINANCE_GUARD_WITHHOLDING_ASSESSMENT_CONSUMED, "EXISTS(SELECT 1 FROM finance_withholding_assessments WHERE id=? AND company_id=? AND status='consumed' AND version=?)", 3),
+            (FINANCE_GUARD_WITHHOLDING_ASSESSMENT_DRAFT, "EXISTS(SELECT 1 FROM finance_withholding_assessments WHERE id=? AND company_id=? AND status='draft' AND version=?)", 3),
+            (FINANCE_GUARD_ACCRUAL_SCHEDULE_ACTIVE, "EXISTS(SELECT 1 FROM finance_accrual_schedules WHERE id=? AND company_id=? AND status='active' AND version=?)", 3),
+            (FINANCE_GUARD_ASSET_DISPOSAL_DRAFT, "EXISTS(SELECT 1 FROM finance_asset_disposals WHERE id=? AND company_id=? AND status='draft' AND version=?)", 3),
+            (FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT, "EXISTS(SELECT 1 FROM finance_instrument_editions WHERE id=? AND company_id=? AND status='draft' AND version=?)", 3),
         ] {
             let guard = guard_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
             assert_eq!(guard.kind, kind, "{kind}: discriminator");

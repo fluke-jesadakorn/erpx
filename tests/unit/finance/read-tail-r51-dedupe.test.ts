@@ -26,7 +26,6 @@ const RANK1: RefCase[] = [
 
 type AccountCase = { file: string; projection: string; orderBy: string; expected: string };
 const RANK2: AccountCase[] = [
-  { file: 'finance-accruals.ts', projection: 'id,code,name,currency', orderBy: 'code', expected: "SELECT id,code,name,currency FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code" },
   { file: 'pos-facts.ts', projection: 'id,code,name,chart_id,category,currency,control_kind', orderBy: 'code', expected: "SELECT id,code,name,chart_id,category,currency,control_kind FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code" },
   { file: 'pms-hospitality-setup-facts.ts', projection: 'id,code,name,category,currency,chart_id', orderBy: 'code', expected: "SELECT id,code,name,category,currency,chart_id FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code" },
 ];
@@ -63,8 +62,8 @@ describe('Finance read-tail r51 Rank1 ordered company lists', () => {
 });
 
 describe('Finance read-tail r51 Rank2 active account lists', () => {
-  test('all three retained projection/order variants render byte-identically to the retired literals', () => {
-    expect(RANK2).toHaveLength(3);
+  test('all two retained projection/order variants render byte-identically to the retired literals', () => {
+    expect(RANK2).toHaveLength(2);
     for (const c of RANK2) {
       expect(activeAccountListSql(c.projection, c.orderBy)).toBe(c.expected);
       const src = read(c.file);
@@ -96,7 +95,8 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     expect(draft('finance_instrument_editions')).toBe("EXISTS(SELECT 1 FROM finance_instrument_editions WHERE id=? AND company_id=? AND version=? AND status='draft')");
     expect(draft('finance_instrument_runs')).toBe("EXISTS(SELECT 1 FROM finance_instrument_runs WHERE id=? AND company_id=? AND version=? AND status='draft')");
     expect(read('finance-asset-policies.ts')).toContain('nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION');
-    expect(read('finance-instruments.ts')).toContain("versionStatusGuardSql('finance_instrument_editions', \"'draft'\", '')");
+    expect(read('finance-instruments.ts')).toContain('FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT');
+    expect(read('finance-instruments.ts')).not.toContain("versionStatusGuardSql('finance_instrument_editions'");
     expect(read('finance-instruments.ts')).toContain("versionStatusGuardSql('finance_instrument_runs', \"'draft'\", '')");
     expect(read('advisory-lock-dedupe-sql.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
     expect(read('pos-core-facts.ts')).toContain('FOR SHARE');
@@ -123,7 +123,7 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1322);
+    expect(total).toBe(1321);
     expect(total).toBeLessThan(1805);
   });
 });
