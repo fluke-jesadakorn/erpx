@@ -78,7 +78,12 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
     expect(rust).toContain("version=$5 AND status=$6 AND ($7='retire' OR created_by<>$2)");
     expect((src.match(/ecommerceListingChannelRow\(/g) ?? []).length).toBe(1);
     expect((ao.match(/ecommerceListingChannelRow\(/g) ?? []).length).toBe(1);
-    expect((pb.match(/ecommerceSourceIdentity\(/g) ?? []).length).toBe(3);
+    expect((pb.match(/ecommerceSourceIdentity\(/g) ?? []).length).toBe(0);
+    expect(pb).toContain('ecommerceNativeRead(database,kind,[target.id])');
+    const plans = read('adapters/ecommerce-read-tail-r3-sources.json');
+    for (const key of ['ecommerceSourceChannelRead', 'ecommerceSourceListingRead', 'ecommerceSourceCartRead', 'ecommerceSourceCheckoutRead']) {
+      expect(plans).toContain(key);
+    }
     for (const oracle of Object.values(head)) {
       expect(src).not.toContain(oracle);
       expect(ao).not.toContain(oracle);
@@ -121,7 +126,8 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
     expect(shared.match(/export const ecommerceModuleAssignment =/g) ?? []).toHaveLength(1);
     expect(shared.match(/export const ecommerceScopeRow =/g) ?? []).toHaveLength(1);
     expect(ao.match(/attachmentVersionGuardSql\(/g) ?? []).toHaveLength(2);
-    expect(pb.match(/const childAgg=/g) ?? []).toHaveLength(1);
+    expect(pb.match(/const childAgg=/g) ?? []).toHaveLength(0);
+    expect(read('adapters/ecommerce-read-tail-r3-sources.json')).toContain('COALESCE((SELECT jsonb_agg(to_jsonb(line)');
   });
 });
 

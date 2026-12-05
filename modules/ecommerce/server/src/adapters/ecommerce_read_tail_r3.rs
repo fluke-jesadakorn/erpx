@@ -1,9 +1,9 @@
 //! Native-owned Ecommerce read-tail r3 statement contract.
 //!
-//! The fixed cart/checkout reads and caller-unit source locks that remained in
-//! TypeScript now live in this owner JSON contract, bound into Rust with
-//! `include_str!` and imported by the TypeScript plan adapter. A kind is a
-//! closed owner discriminator; no caller-supplied SQL or relation name is
+//! The fixed cart/checkout/source-identity reads and caller-unit source locks
+//! that remained in TypeScript now live in this owner JSON contract, bound into
+//! Rust with `include_str!` and imported by the TypeScript plan adapter. A kind
+//! is a closed owner discriminator; no caller-supplied SQL or relation name is
 //! accepted. The platform helpers execute the planned statement on the caller's
 //! open unit so binds, lock order and transaction scope stay unchanged.
 use serde::Deserialize;
@@ -21,6 +21,14 @@ pub struct EcommerceReadTailR3Sources {
     pub ecommerce_cart_lock: String,
     #[serde(rename = "ecommerceCheckoutLock")]
     pub ecommerce_checkout_lock: String,
+    #[serde(rename = "ecommerceSourceChannelRead")]
+    pub ecommerce_source_channel_read: String,
+    #[serde(rename = "ecommerceSourceListingRead")]
+    pub ecommerce_source_listing_read: String,
+    #[serde(rename = "ecommerceSourceCartRead")]
+    pub ecommerce_source_cart_read: String,
+    #[serde(rename = "ecommerceSourceCheckoutRead")]
+    pub ecommerce_source_checkout_read: String,
     #[serde(rename = "ecommerceCommerceProductsLock")]
     pub ecommerce_commerce_products_lock: String,
     #[serde(rename = "ecommerceEcommerceSourcesLock")]
@@ -55,6 +63,10 @@ pub struct NativePlanStatement {
 }
 
 pub const RD_CART: &str = "ecommerce_rd_cart";
+pub const RD_SOURCE_CHANNEL: &str = "ecommerce_rd_source_channel";
+pub const RD_SOURCE_LISTING: &str = "ecommerce_rd_source_listing";
+pub const RD_SOURCE_CART: &str = "ecommerce_rd_source_cart";
+pub const RD_SOURCE_CHECKOUT: &str = "ecommerce_rd_source_checkout";
 pub const LOCK_CART: &str = "ecommerce_lock_cart";
 pub const LOCK_CHECKOUT: &str = "ecommerce_lock_checkout";
 pub const LOCK_COMMERCE_PRODUCTS: &str = "ecommerce_lock_commerce_products";
@@ -70,6 +82,30 @@ pub fn plan(kind: &str) -> Option<NativePlanStatement> {
             kind: RD_CART,
             sql: &sources.ecommerce_cart_read,
             bind_count: 6,
+            category: PlanCategory::Read,
+        },
+        RD_SOURCE_CHANNEL => NativePlanStatement {
+            kind: RD_SOURCE_CHANNEL,
+            sql: &sources.ecommerce_source_channel_read,
+            bind_count: 1,
+            category: PlanCategory::Read,
+        },
+        RD_SOURCE_LISTING => NativePlanStatement {
+            kind: RD_SOURCE_LISTING,
+            sql: &sources.ecommerce_source_listing_read,
+            bind_count: 1,
+            category: PlanCategory::Read,
+        },
+        RD_SOURCE_CART => NativePlanStatement {
+            kind: RD_SOURCE_CART,
+            sql: &sources.ecommerce_source_cart_read,
+            bind_count: 1,
+            category: PlanCategory::Read,
+        },
+        RD_SOURCE_CHECKOUT => NativePlanStatement {
+            kind: RD_SOURCE_CHECKOUT,
+            sql: &sources.ecommerce_source_checkout_read,
+            bind_count: 1,
             category: PlanCategory::Read,
         },
         LOCK_CART => NativePlanStatement {
@@ -114,7 +150,10 @@ pub fn is_lock(kind: &str) -> bool {
 }
 
 pub fn is_read(kind: &str) -> bool {
-    matches!(kind, RD_CART)
+    matches!(
+        kind,
+        RD_CART | RD_SOURCE_CHANNEL | RD_SOURCE_LISTING | RD_SOURCE_CART | RD_SOURCE_CHECKOUT
+    )
 }
 
 #[cfg(test)]
@@ -158,9 +197,50 @@ mod tests {
     }
 
     #[test]
+    fn source_identity_reads_are_byte_identical_with_one_bind() {
+        let channel = fixed(RD_SOURCE_CHANNEL);
+        assert_eq!(
+            channel,
+            "SELECT x.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.company_id)::text identity,to_jsonb(x)::text image FROM ecommerce_channels x WHERE x.id=?"
+        );
+        let listing = fixed(RD_SOURCE_LISTING);
+        assert_eq!(listing.len(), 499);
+        assert!(listing.starts_with(
+            "SELECT c.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.channel_id,x.product_id,c.company_id)::text identity,jsonb_build_array(to_jsonb(x),to_jsonb(c),p.id,p.company_id)::text image FROM ecommerce_listings x JOIN ecommerce_channels c ON c.id=x.channel_id JOIN ("
+        ));
+        assert!(listing.contains("FROM commerce_products"));
+        assert!(listing.ends_with(
+            "p ON p.id=x.product_id AND p.company_id=c.company_id WHERE x.id=?"
+        ));
+        let cart = fixed(RD_SOURCE_CART);
+        assert_eq!(cart.len(), 1241);
+        assert!(cart.starts_with(
+            "SELECT c.company_id,c.branch_id,c.department_id,c.version,jsonb_build_array(c.id,c.company_id,c.branch_id,c.department_id,c.channel_id,c.party_id,c.warehouse_id,c.currency)::text identity,"
+        ));
+        assert!(cart.contains("FROM finance_parties"));
+        assert!(cart.ends_with("WHERE c.id=?"));
+        let checkout = fixed(RD_SOURCE_CHECKOUT);
+        assert_eq!(checkout.len(), 2396);
+        assert!(checkout.starts_with(
+            "SELECT c.company_id,c.branch_id,c.department_id,x.version,jsonb_build_array(x.id,x.cart_id,x.sales_order_id,c.id,c.company_id,c.branch_id,c.department_id,c.channel_id,c.party_id,c.warehouse_id,c.currency)::text identity,"
+        ));
+        assert!(checkout.contains("FROM commerce_orders"));
+        assert!(checkout.ends_with("WHERE x.id=?"));
+        for kind in [RD_SOURCE_CHANNEL, RD_SOURCE_LISTING, RD_SOURCE_CART, RD_SOURCE_CHECKOUT] {
+            let statement = plan(kind).expect("closed source read");
+            assert_eq!(statement.bind_count, 1, "{kind}");
+            assert_eq!(statement.sql.matches('?').count(), 1, "{kind}");
+        }
+    }
+
+    #[test]
     fn bind_counts_match_the_positional_placeholders() {
         for kind in [
             RD_CART,
+            RD_SOURCE_CHANNEL,
+            RD_SOURCE_LISTING,
+            RD_SOURCE_CART,
+            RD_SOURCE_CHECKOUT,
             LOCK_CART,
             LOCK_CHECKOUT,
             LOCK_COMMERCE_PRODUCTS,
@@ -192,11 +272,13 @@ mod tests {
                 "{kind}"
             );
         }
-        let read = plan(RD_CART).expect("closed read");
-        assert_eq!(read.category, PlanCategory::Read);
-        assert!(is_read(RD_CART));
-        assert!(!is_lock(RD_CART));
-        assert!(!read.sql.to_ascii_uppercase().contains("FOR UPDATE"));
+        for kind in [RD_CART, RD_SOURCE_CHANNEL, RD_SOURCE_LISTING, RD_SOURCE_CART, RD_SOURCE_CHECKOUT] {
+            let read = plan(kind).expect("closed read");
+            assert_eq!(read.category, PlanCategory::Read);
+            assert!(is_read(kind));
+            assert!(!is_lock(kind));
+            assert!(!read.sql.to_ascii_uppercase().contains("FOR UPDATE"));
+        }
     }
 
     #[test]
@@ -206,6 +288,7 @@ mod tests {
             "ecommerce_rd_carts",
             "ecommerce_lock_ecommerce_sources IN SHARE MODE",
             "ecommerce_lock_checkout FOR UPDATE",
+            "ecommerce_rd_source_cart FOR UPDATE",
             "SELECT * FROM ecommerce_carts",
             "commerce_rd_settings_by_company",
         ] {
@@ -213,14 +296,39 @@ mod tests {
             assert!(!is_lock(bad));
             assert!(!is_read(bad));
         }
-        for kind in [RD_CART, LOCK_CART, LOCK_CHECKOUT, LOCK_COMMERCE_PRODUCTS, LOCK_ECOMMERCE_SOURCES, LOCK_PACKAGE_SOURCES] {
+        for kind in [
+            RD_CART,
+            RD_SOURCE_CHANNEL,
+            RD_SOURCE_LISTING,
+            RD_SOURCE_CART,
+            RD_SOURCE_CHECKOUT,
+            LOCK_CART,
+            LOCK_CHECKOUT,
+            LOCK_COMMERCE_PRODUCTS,
+            LOCK_ECOMMERCE_SOURCES,
+            LOCK_PACKAGE_SOURCES,
+        ] {
             assert!(plan(kind).is_some(), "{kind}");
         }
-        assert_eq!(
-            ECOMMERCE_READ_TAIL_R3_SOURCES_JSON
-                .matches("\"ecommerceCartRead\"")
-                .count(),
-            1
-        );
+        for key in [
+            "ecommerceCartRead",
+            "ecommerceCartLock",
+            "ecommerceCheckoutLock",
+            "ecommerceSourceChannelRead",
+            "ecommerceSourceListingRead",
+            "ecommerceSourceCartRead",
+            "ecommerceSourceCheckoutRead",
+            "ecommerceCommerceProductsLock",
+            "ecommerceEcommerceSourcesLock",
+            "ecommercePackageSourcesLock",
+        ] {
+            assert_eq!(
+                ECOMMERCE_READ_TAIL_R3_SOURCES_JSON
+                    .matches(&format!("\"{key}\""))
+                    .count(),
+                1,
+                "{key}"
+            );
+        }
     }
 }

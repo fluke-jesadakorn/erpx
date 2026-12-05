@@ -24,14 +24,15 @@ describe('Ecommerce read-tail r7 child-aggregation family', () => {
     expect(childAgg('link', 'ecommerce_return_links', 'id', 'checkout_id', 'x')).toBe(head.returnLinks);
   });
 
-  test('family is defined once and composed at three sites; literals are gone', () => {
-    expect(src.match(/const childAgg=/g) ?? []).toHaveLength(1);
-    expect(src.match(/\$\{childAgg\('line','ecommerce_cart_lines','ordinal','cart_id','c'\)\}/g) ?? []).toHaveLength(1);
-    expect(src.match(/\$\{childAgg\('link','ecommerce_fulfillment_links','id','checkout_id','x'\)\}/g) ?? []).toHaveLength(1);
-    expect(src.match(/\$\{childAgg\('link','ecommerce_return_links','id','checkout_id','x'\)\}/g) ?? []).toHaveLength(1);
+  test('the fragments moved into the native source contract; TS literals are gone', () => {
+    const plans = readFileSync(resolve(srcRoot, 'adapters/ecommerce-read-tail-r3-sources.json'), 'utf8');
+    expect(src.match(/const childAgg=/g) ?? []).toHaveLength(0);
     expect(src.includes(head.cartLines)).toBe(false);
     expect(src.includes(head.fulfillmentLinks)).toBe(false);
     expect(src.includes(head.returnLinks)).toBe(false);
+    expect(plans).toContain(head.cartLines);
+    expect(plans).toContain(head.fulfillmentLinks);
+    expect(plans).toContain(head.returnLinks);
   });
 
   test('composed fragments stay read-only aggregation subqueries', () => {

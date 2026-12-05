@@ -9,6 +9,10 @@ import {
   LOCK_ECOMMERCE_SOURCES,
   LOCK_PACKAGE_SOURCES,
   RD_CART,
+  RD_SOURCE_CART,
+  RD_SOURCE_CHANNEL,
+  RD_SOURCE_LISTING,
+  RD_SOURCE_CHECKOUT,
   ecommerceNativeLock,
   ecommerceNativePlan,
   ecommerceNativeRead,
@@ -75,6 +79,24 @@ describe('Ecommerce read-tail r3 native plan contract', () => {
     expect(sourceRecorder.calls).toEqual([{ sql: ecommercePlanSql(LOCK_ECOMMERCE_SOURCES), values: [] }]);
   });
 
+  test('the four source-identity reads prepare on the caller unit with one bind', () => {
+    for (const [kind, id] of [
+      [RD_SOURCE_CHANNEL, 'channel-1'],
+      [RD_SOURCE_LISTING, 'listing-1'],
+      [RD_SOURCE_CART, 'cart-1'],
+      [RD_SOURCE_CHECKOUT, 'checkout-1'],
+    ] as const) {
+      const { db, calls } = recorder();
+      ecommerceNativeRead(db, kind, [id]);
+      expect(calls).toEqual([{ sql: ecommercePlanSql(kind), values: [id] }]);
+      expect((ecommercePlanSql(kind).match(/\?/g) ?? []).length).toBe(1);
+      expect(ecommercePlanSql(kind).trim()).toMatch(/^SELECT /);
+    }
+    const boundary = read('adapters/purchase-boundary.ts');
+    expect(boundary).toContain('ecommerceNativeRead(database,kind,[target.id])');
+    expect(boundary).not.toContain('database.prepare(sql)');
+  });
+
   test('kind categories and bind arity fail closed', () => {
     const { db } = recorder();
     expect(() => ecommerceNativeRead(db, LOCK_CART, [])).toThrow('ECOMMERCE_NATIVE_READ_KIND_REQUIRED');
@@ -98,6 +120,10 @@ describe('Ecommerce read-tail r3 native plan contract', () => {
     const json = read('adapters/ecommerce-read-tail-r3-sources.json');
     const keys = {
       [RD_CART]: 'ecommerceCartRead',
+      [RD_SOURCE_CHANNEL]: 'ecommerceSourceChannelRead',
+      [RD_SOURCE_LISTING]: 'ecommerceSourceListingRead',
+      [RD_SOURCE_CART]: 'ecommerceSourceCartRead',
+      [RD_SOURCE_CHECKOUT]: 'ecommerceSourceCheckoutRead',
       [LOCK_CART]: 'ecommerceCartLock',
       [LOCK_CHECKOUT]: 'ecommerceCheckoutLock',
       [LOCK_COMMERCE_PRODUCTS]: 'ecommerceCommerceProductsLock',

@@ -4,6 +4,15 @@ import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 import { ecommerceOrderedList, ecommerceSourceIdentity } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 import { ecommerceNativeOrderRoots } from '../../../modules/ecommerce/server/src/adapters/package-sources';
+import {
+  RD_SOURCE_CART,
+  RD_SOURCE_CHANNEL,
+  RD_SOURCE_CHECKOUT,
+  RD_SOURCE_LISTING,
+  ecommercePlanSql,
+} from '../../../modules/ecommerce/server/src/adapters/ecommerce-read-tail-r3-sources';
+import { commercialOwnerProjectionSources as commerce } from '../../../modules/commerce/server/src/public/commercial-owner-projection-sources';
+import { commercialOwnerProjectionSources as finance } from '../../../modules/finance/server/src/public/commercial-owner-projection-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/ecommerce/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
@@ -13,12 +22,12 @@ const src = read('adapters/ecommerce.ts');
 const po = read('adapters/package-obligations.ts');
 
 // Deterministic stubs for the owner projection subqueries. The same stubs feed
-// the pre-r29 oracles and the post-r29 composition: text only, binds unchanged.
-const commerce = { commerce_warehouses: '<warehouses>', commerce_orders: '<orders>', commerce_products: '<products>' };
-const finance = { finance_parties: '<parties>' };
-const ecommerceScalar = (body: string) => `SELECT ${body}`;
-const childAgg = (alias: string, table: string, orderBy: string, fk: string, parent: string) =>
-  `COALESCE((${ecommerceScalar(`jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.${orderBy}) FROM ${table} ${alias} WHERE ${alias}.${fk}=${parent}.id`)}),'[]'::jsonb)`;
+// the pre-r29 oracles; the native contract resolves them from the real owners.
+const resolved = (sql: string) => sql
+  .replace('<parties>', finance.finance_parties)
+  .replace('<warehouses>', commerce.commerce_warehouses)
+  .replace('<orders>', commerce.commerce_orders)
+  .replace('<products>', commerce.commerce_products);
 
 // Byte oracles copied verbatim from HEAD (base SHA 81d5eaf835021b61868d75632322dd6add11d738).
 // The cart/checkout identity/image arrays are the exact 409 guard projections;
@@ -31,20 +40,8 @@ const preR29 = {
   checkout: "SELECT c.company_id,c.branch_id,c.department_id,x.version,jsonb_build_array(x.id,x.cart_id,x.sales_order_id,c.id,c.company_id,c.branch_id,c.department_id,c.channel_id,c.party_id,c.warehouse_id,c.currency)::text identity,\n   jsonb_build_array(to_jsonb(c),to_jsonb(channel),party.id,party.company_id,warehouse.id,warehouse.company_id,warehouse.branch_id,\n   COALESCE((SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM ecommerce_cart_lines line WHERE line.cart_id=c.id),'[]'::jsonb)\n   ,to_jsonb(x),o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.warehouse_id,o.currency,\n   COALESCE((SELECT jsonb_agg(to_jsonb(link) ORDER BY link.id) FROM ecommerce_fulfillment_links link WHERE link.checkout_id=x.id),'[]'::jsonb),\n   COALESCE((SELECT jsonb_agg(to_jsonb(link) ORDER BY link.id) FROM ecommerce_return_links link WHERE link.checkout_id=x.id),'[]'::jsonb))::text image\n   FROM ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id\n   JOIN ecommerce_channels channel ON channel.id=c.channel_id AND channel.company_id=c.company_id\n   JOIN (<parties>) party ON party.id=c.party_id AND party.company_id=c.company_id AND party.kind='customer'\n   JOIN (<warehouses>) warehouse ON warehouse.id=c.warehouse_id AND warehouse.company_id=c.company_id AND warehouse.branch_id=c.branch_id\n   JOIN (<orders>) o ON o.id=x.sales_order_id AND o.id='order-ecommerce-order-'||c.id AND o.company_id=c.company_id AND o.branch_id=c.branch_id AND o.department_id IS NOT DISTINCT FROM c.department_id AND o.kind='sales' AND o.party_id=c.party_id AND o.warehouse_id=c.warehouse_id AND o.currency=c.currency\n   WHERE x.id=?",
 };
 
-// Render the actual columns/from templates from purchase-boundary.ts so the
-// proof covers the post-r29 source, not a copy of it.
-const colStart = pb.indexOf('const columns=`') + 'const columns=`'.length;
-const colEnd = pb.indexOf('`;\n  const from=`', colStart);
-const fromStart = colEnd + '`;\n  const from=`'.length;
-const fromEnd = pb.indexOf('`;\n  sql=ecommerceSourceIdentity', fromStart);
-const columnsSrc = pb.slice(colStart, colEnd);
-const fromSrc = pb.slice(fromStart, fromEnd);
-const render = (body: string, checkout: boolean): string => {
-  const fn = new Function('checkout', 'childAgg', 'commerce', 'finance', 'ecommerceScalar', 'return `' + body + '`;');
-  return fn(checkout, childAgg, commerce, finance, ecommerceScalar) as string;
-};
-const composed = (checkout: boolean) =>
-  ecommerceSourceIdentity(render(columnsSrc, checkout), render(fromSrc, checkout), checkout ? 'x' : 'c');
+// The retired source-identity shapes now resolve through closed native kinds.
+const composed = (checkout: boolean) => ecommercePlanSql(checkout ? RD_SOURCE_CHECKOUT : RD_SOURCE_CART);
 
 describe('Ecommerce read-tail r29 ordered-list fold', () => {
   test('addCartLine lock moved to the native owner adapter; the helper still emits the retired byte oracle', () => {
@@ -71,17 +68,21 @@ describe('Ecommerce read-tail r29 ordered-list fold', () => {
     expect(ecommerceSourceIdentity('COL', 'FROM', 'x')).toBe('SELECT COL FROM FROM WHERE x.id=?');
     expect(ecommerceSourceIdentity('COL', 'FROM', 'c')).toBe('SELECT COL FROM FROM WHERE c.id=?');
     expect(ecommerceSourceIdentity('x.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.company_id)::text identity,to_jsonb(x)::text image', 'ecommerce_channels x')).toBe(preR29.sourceChannel);
-    expect(ecommerceSourceIdentity('c.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.channel_id,x.product_id,c.company_id)::text identity,jsonb_build_array(to_jsonb(x),to_jsonb(c),p.id,p.company_id)::text image', `ecommerce_listings x JOIN ecommerce_channels c ON c.id=x.channel_id JOIN (${commerce.commerce_products}) p ON p.id=x.product_id AND p.company_id=c.company_id`)).toBe(preR29.sourceListing);
-    expect(composed(false)).toBe(preR29.cart);
-    expect(composed(true)).toBe(preR29.checkout);
+    expect(ecommerceSourceIdentity('c.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.channel_id,x.product_id,c.company_id)::text identity,jsonb_build_array(to_jsonb(x),to_jsonb(c),p.id,p.company_id)::text image', `ecommerce_listings x JOIN ecommerce_channels c ON c.id=x.channel_id JOIN (${commerce.commerce_products}) p ON p.id=x.product_id AND p.company_id=c.company_id`)).toBe(resolved(preR29.sourceListing));
+    expect(ecommercePlanSql(RD_SOURCE_CHANNEL)).toBe(preR29.sourceChannel);
+    expect(ecommercePlanSql(RD_SOURCE_LISTING)).toBe(resolved(preR29.sourceListing));
+    expect(composed(false)).toBe(resolved(preR29.cart));
+    expect(composed(true)).toBe(resolved(preR29.checkout));
     expect(preR29.cart.length).toBe(865);
     expect(preR29.checkout.length).toBe(1629);
+    expect(composed(false).length).toBe(1241);
+    expect(composed(true).length).toBe(2396);
     expect((preR29.cart.match(/\?/g) ?? []).length).toBe(1);
     expect((preR29.checkout.match(/\?/g) ?? []).length).toBe(1);
     expect((composed(false).match(/\?/g) ?? []).length).toBe(1);
     expect((composed(true).match(/\?/g) ?? []).length).toBe(1);
-    expect(pb).toContain("sql=ecommerceSourceIdentity(columns,from,checkout?'x':'c');");
-    expect(pb.match(/ecommerceSourceIdentity\(/g) ?? []).toHaveLength(3);
+    expect(pb).toContain('ecommerceNativeRead(database,kind,[target.id])');
+    expect(pb.match(/ecommerceSourceIdentity\(/g) ?? []).toHaveLength(0);
   });
 
   test('protected locks, native source and executive metric port are untouched', () => {

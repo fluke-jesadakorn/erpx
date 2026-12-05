@@ -101,9 +101,10 @@ describe('Ecommerce read-tail r26 three-rank dedupe', () => {
     expect(emp).toContain('nativeExecutiveMetric');
     expect(emp).not.toContain('nodeNameLabel');
     expect(emp).not.toContain('COALESCE((SELECT n.display_name');
-    expect(pb).toContain('const childAgg=');
-    expect(pb).toContain('COALESCE((${ecommerceScalar(');
+    expect(pb).not.toContain('const childAgg=');
+    expect(pb).not.toContain('COALESCE((${ecommerceScalar(');
     expect(pb).not.toContain('COALESCE((SELECT jsonb_agg');
+    expect(read('adapters/ecommerce-read-tail-r3-sources.json')).toContain('COALESCE((SELECT jsonb_agg(to_jsonb(line)');
     expect(ap).toContain('const reviewScopeSql = ');
     expect(ap).toContain('ecommerceScalar(`(${assignmentReadSql(');
     expect(ap).not.toContain('`SELECT (${assignmentReadSql(');
