@@ -230,10 +230,11 @@ fn query(raw: Option<&str>) -> Result<BTreeMap<String, String>, BusinessError> {
     Ok(parsed)
 }
 
-/// Plan an owner-owned caller-unit read. No SQL is accepted from the wire: the
-/// allow-listed read `kind` resolves to the exact statement in the native Sales
-/// read registry, which the TypeScript caller prepares and executes on its own
-/// open unit. Reads carry no write ledger and never execute here.
+/// Plan an owner-owned caller-unit read or fixed lock. No SQL is accepted from
+/// the wire: the allow-listed `kind` resolves to the exact statement in the
+/// native Sales read/lock registry, which the TypeScript caller prepares and
+/// executes on its own open unit. Plans carry no write ledger and never execute
+/// here.
 async fn plan_read(
     State(state): State<Arc<SalesDocumentsHttpState>>,
     Path(slug): Path<String>,
@@ -272,12 +273,17 @@ async fn plan_read(
             .cloned()
             .ok_or_else(request_invalid)?;
         let statement = crate::adapters::native_sales_read_sql::read_statement(kind)
+            .map(|statement| (statement.sql, statement.bind_count))
+            .or_else(|| {
+                crate::adapters::native_lock_sql::lock_statement(kind)
+                    .map(|statement| (statement.sql, statement.bind_count))
+            })
             .ok_or_else(request_invalid)?;
-        if values.len() != statement.bind_count {
+        if values.len() != statement.1 {
             return Err(request_invalid());
         }
         Ok(serde_json::json!({
-            "statements": [{ "sql": statement.sql, "values": values }]
+            "statements": [{ "sql": statement.0, "values": values }]
         }))
     }
     .await;

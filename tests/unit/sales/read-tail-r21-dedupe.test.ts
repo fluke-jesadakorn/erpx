@@ -66,8 +66,6 @@ describe('Sales read-tail r21 parameterized followup/customer order join family'
     const followupSource = readFileSync(resolve(srcRoot, 'adapters/followup-source-sql.ts'), 'utf8');
     const purchases = readFileSync(resolve(srcRoot, 'adapters/followup-purchases.ts'), 'utf8');
     const metric = readFileSync(resolve(srcRoot, 'adapters/metric-purchases.ts'), 'utf8');
-    const byKey = readFileSync(resolve(srcRoot, 'adapters/by-key.ts'), 'utf8');
-    const pointRead = readFileSync(resolve(srcRoot, 'adapters/point-read.ts'), 'utf8');
     const commercial = readFileSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'), 'utf8');
     for (const literal of [
       'const orderDeliveryExistsSql=', // r7
@@ -78,16 +76,14 @@ describe('Sales read-tail r21 parameterized followup/customer order join family'
       'const ecommerceOrderScope=', // r7, collapsed in r27
     ]) expect(obligations).toContain(literal);
     expect(finalRoot).toMatch(/const tableRead\s*=/); // r15
-    expect(followupSource).toContain('export const actorScopeTuple='); // r12/r15
+    expect(followupSource).toContain('export const tableRead='); // r15
     expect(purchases).toContain('const followupExists='); // r17
-    expect(metric).toContain('SALES_RD_CRM_ASSIGNMENT_PLAIN'); // r11
-    expect(byKey).toContain('export const byKey ='); // r19
-    expect(pointRead).toContain('export const pointRead ='); // r20
-    // assignmentReadSql consumers remain; no lock or commercial projection edited here
+    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY'); // r18 authority cutover
+    // assignmentReadSql remains only for the retained dynamic follow-up filter
     expect(purchases).toContain('assignmentReadSql(');
-    expect(metric).toContain('assignmentReadSql(');
+    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
+    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
     expect((commercial.match(/SELECT/g) ?? []).length).toBe(0);
   });
 });

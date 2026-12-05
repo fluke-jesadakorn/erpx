@@ -444,7 +444,8 @@ test('keeps one native Sales follow-up source plan for the enforced and non-enfo
  expect(source).toContain('SALES_RD_FOLLOWUP_METRIC_PROJECTION');
  expect(source).toContain('SALES_RD_FOLLOWUP_METRIC_SOURCE');
  expect(source).toContain('const kind=enforced?SALES_RD_FOLLOWUP_METRIC_SOURCE:SALES_RD_FOLLOWUP_METRIC_PROJECTION;');
- expect(source.match(/nativeSalesPlan\(/g)).toHaveLength(2);
+ expect(source.match(/nativeSalesPlan\(/g)).toHaveLength(1);
+ expect(source).toContain('nativeSalesReadFirst<{allowed:boolean}>(SALES_RD_METRIC_AUTHORITY');
  expect(source).toContain('return {sql:planned.sql,args:planned.values};');
  expect(source).not.toContain('followupSourceSelect=');
  expect(source).not.toContain('${followupMetricPrefix} FROM customer_followups followup JOIN ');
@@ -470,8 +471,8 @@ test('Sales read-tail cross-file prefixes share one byte-identical SQL constant 
 
 test('Sales metric CRM membership EXISTS is owned by the native command-plan registry',async()=>{
  const {readFile}=await import('node:fs/promises'),createHash=(await import('node:crypto')).createHash,source=await readFile(new URL("../../../modules/sales/server/src/adapters/metric-purchases.ts",import.meta.url),'utf8'),registry=await readFile(new URL("../../../modules/sales/server/src/adapters/native_sales_read_sql.rs",import.meta.url),'utf8');
- expect(source).toContain('const crmAssignmentExists=async(alias=\'\')=>');
- expect(source).toContain('nativeSalesPlan(alias?SALES_RD_CRM_ASSIGNMENT_ALIASED:SALES_RD_CRM_ASSIGNMENT_PLAIN,[])');
+ expect(source).toContain('SALES_RD_METRIC_AUTHORITY');
+ expect(source).not.toContain('crmAssignmentExists');
  expect(source).not.toContain('jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array');
  for(const [constant,hash] of [['SQL_CRM_ASSIGNMENT_PLAIN','5bc9629ac3f8ebadd9419e0170858bafe2041a1c5fda556ee1aae7ce20941288'],['SQL_CRM_ASSIGNMENT_ALIASED','5aeb0f3f81af8be5e4ab51fbff65336915defd1278688c67dc4c586ff039cb10']] as const){
   const marker=`const ${constant}: &str = "`,at=registry.indexOf(marker);expect(at).toBeGreaterThanOrEqual(0);const end=registry.indexOf('";',at+marker.length);const sql=registry.slice(at+marker.length,end).replace(/\\"/g,'"');

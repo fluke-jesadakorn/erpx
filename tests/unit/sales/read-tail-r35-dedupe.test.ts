@@ -97,7 +97,7 @@ describe('Sales read-tail r35 retirement check', () => {
   test('locks, cross-owner sources and native reads stay untouched', () => {
     const head = obligations.slice(obligations.indexOf('const deliveryPresence='), obligations.indexOf('type Input='));
     expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    expect(obligations).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
+    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
     expect(obligations).toContain('@erpx/commercial-server/public/package-settlement-sources');
     expect(obligations).toContain('@erpx/commerce-server/public/sales-package-sources');
@@ -106,7 +106,7 @@ describe('Sales read-tail r35 retirement check', () => {
     expect((commercial.match(/SELECT/g) ?? []).length).toBe(0);
   });
 
-  test('retirement:ts-statements drops from 45 to 16', () => {
+  test('retirement:ts-statements drops from 45 to 14', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -117,7 +117,7 @@ describe('Sales read-tail r35 retirement check', () => {
     };
     walk(srcRoot);
     // r35: deliveryPresence shares one head across order/return/notice guards (-1).
-    expect(total).toBe(16);
+    expect(total).toBe(14);
     expect(total).toBeLessThan(45);
   });
 });

@@ -61,7 +61,7 @@ describe('Sales read-tail r15 tableRead family', () => {
     const obligations = readFileSync(resolve(srcRoot, 'adapters/package-obligations.ts'), 'utf8');
     expect(followup).not.toContain("LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE");
     expect(pricing).not.toContain("LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE ROW EXCLUSIVE MODE");
-    expect(obligations).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
+    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
     expect(src).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE/i);
   });
 });

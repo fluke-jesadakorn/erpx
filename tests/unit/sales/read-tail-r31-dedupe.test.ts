@@ -5,17 +5,13 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { byKey } from '../../../modules/sales/server/src/adapters/by-key';
 import { followupCustomerOrderRead } from '../../../modules/sales/server/src/adapters/followup-customer-order-read';
 import { followupCustomerOrderTailRead } from '../../../modules/sales/server/src/adapters/followup-customer-order-tail-read';
-import { pointRead } from '../../../modules/sales/server/src/adapters/point-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const orderRead = read('followup-customer-order-read.ts');
 const tailRead = read('followup-customer-order-tail-read.ts');
-const byKeySource = read('by-key.ts');
-const pointReadSource = read('point-read.ts');
 const followups = read('followups.ts');
 const calendar = read('calendar-customer-followups-facts.ts');
 const purchases = read('followup-purchases.ts');
@@ -109,30 +105,14 @@ describe('Sales read-tail r31 tail-parameterized followup order join', () => {
   });
 });
 
-describe('Sales read-tail r31 byKey single-key family', () => {
-  const settings = byKey('commerce_customer_notification_settings', 'company_id');
-  const items = byKey('sales_price_list_items', 'price_list_id');
-
-  test.each([
-    ['byKeySettings', settings, pre.byKeySettings],
-    ['byKeyItems', items, pre.byKeyItems],
-    ['point', pointRead('*', 'T', 'C'), pre.point],
-    ['pointOrdered', pointRead('C1,C2', 'T', 'C', ' ORDER BY X'), pre.pointOrdered],
-  ] as ('byKeySettings' | 'byKeyItems' | 'point' | 'pointOrdered')[][])(
-    '%s stays byte-identical through pointRead',
-    (key, actual, expected) => {
-      expect(actual).toBe(expected);
-      expect(sha(actual)).toBe(preSha[key]);
-    },
-  );
-
-  test('byKey delegates to pointRead and pointRead stays the only literal', () => {
-    expect(byKeySource).toContain('export const byKey =');
-    expect(byKeySource).toContain("pointRead('*', table, column)");
-    expect((byKeySource.match(/SELECT/g) ?? []).length).toBe(0);
-    expect((pointReadSource.match(/SELECT/g) ?? []).length).toBe(0);
-    expect((pointReadSource.match(/export const pointRead\s*=/g) ?? []).length).toBe(1);
-    expect(followups).toContain("pointRead('*','customer_followup_events','followup_id',' ORDER BY version DESC')");
+describe('Sales read-tail r31 single-key family retired', () => {
+  test('the single-key helpers are replaced by native point reads', () => {
+    const registry = read('native_sales_read_sql.rs');
+    expect(registry).toContain('sales_rd_notification_settings');
+    expect(registry).toContain('sales_rd_notification_by_fulfillment');
+    expect(registry).toContain('sales_rd_followup_events');
+    expect(followups).toContain('SALES_RD_FOLLOWUP_EVENTS');
+    expect(followups).not.toContain('pointRead(');
   });
 });
 
@@ -184,23 +164,23 @@ describe('Sales read-tail r31 retirement check', () => {
     const pricingPurchases = read('pricing-purchases.ts');
     const native = read('native-sales-read.ts');
     const rustRegistry = readFileSync(resolve(srcRoot, 'adapters/native_sales_read_sql.rs'), 'utf8');
-    expect(source).toContain('export const authorityScopeRead=');
+    expect(source).toContain('export const tableRead=');
     expect(source).not.toContain('export const clockNowMs=');
     expect(source).not.toContain('export const followupEvidencePrefix=');
     expect(source).not.toContain('export const followupMetricPrefix=');
-    expect(source).toContain("export const actorScopeTuple=scopeTuple('actor');");
-    expect(pricingPurchases).toContain('authorityScopeRead(');
+    expect(source).not.toContain('authorityScopeRead');
+    expect(pricingPurchases).toContain('SALES_RD_PRICING_SCOPE_READ');
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
     expect(pricingPurchases).not.toContain('LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
+    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
     expect(native).toContain('export const SALES_RD_PRICE_LIST_ACTIVE');
     expect(native).toContain('export const SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
     expect(native).toContain('export const SALES_RD_NOTIFICATION_ATTEMPT');
     expect(native).toContain('export const SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
-    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(30);
+    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(38);
   });
 
-  test('retirement:ts-statements drops from 50 to 16', () => {
+  test('retirement:ts-statements drops from 50 to 14', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -214,7 +194,7 @@ describe('Sales read-tail r31 retirement check', () => {
     // r33: tail generator delegates to the primary generator (-1).
     // r34: pointRead delegates to the shared tableRead generator (-1).
     // r35: delivery-presence head shared by order/return/notice guards (-1).
-    expect(total).toBe(16);
+    expect(total).toBe(14);
     expect(total).toBeLessThan(50);
   });
 });

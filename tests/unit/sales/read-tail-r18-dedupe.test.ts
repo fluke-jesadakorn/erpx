@@ -1,131 +1,134 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import ts from 'typescript';
 
 vi.mock('server-only', () => ({}));
 
-import { assignmentReadSql } from '@erpx/identity-access-server/public/record-source-authority';
-import { scopeTuple } from '../../../modules/sales/server/src/adapters/read-tail-r29-sql';
+import { audit } from '../../../scripts/testing/ts-sql-execution-audit';
 
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
-const source = read('followup-source-sql.ts');
+const registry = read('native_sales_read_sql.rs');
+const locks = read('native_lock_sql.rs');
+const transport = read('native-sales-read.ts');
 const pricing = read('pricing-purchases.ts');
 const purchases = read('followup-purchases.ts');
 const metric = read('metric-purchases.ts');
+const notifications = read('notifications.ts');
+const workflow = read('workflow-notification-source.ts');
+const followups = read('followups.ts');
 const obligations = read('package-obligations.ts');
+const followupSource = read('followup-source-sql.ts');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 
-/** Literal-level AST ruling: every SQL-bearing literal is structurally unique. */
-function sqlLiterals(): { file: string; text: string }[] {
-  const out: { file: string; text: string }[] = [];
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = resolve(dir, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else if (entry.name.endsWith('.ts')) {
-        const code = readFileSync(path, 'utf8');
-        const file = ts.createSourceFile(entry.name, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-        const visit = (node: ts.Node) => {
-          if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
-            const text = node.getText(file);
-            if (text.length > 20 && /\b(SELECT|FROM|WHERE|JOIN)\b/i.test(text)) out.push({ file: entry.name, text });
-          }
-          ts.forEachChild(node, visit);
-        };
-        visit(file);
+function rustSql(text: string, constant: string): string {
+  const start = text.indexOf(`const ${constant}: &str`);
+  expect(start).toBeGreaterThanOrEqual(0);
+  let index = text.indexOf('"', start) + 1;
+  let value = '';
+  while (index < text.length) {
+    if (text[index] === '\\') {
+      const escape = text[index + 1];
+      if (escape === 'n') { value += '\n'; index += 2; continue; }
+      if (escape === '"') { value += '"'; index += 2; continue; }
+      if (escape === '\\') { value += '\\'; index += 2; continue; }
+      throw new Error(`UNKNOWN_RUST_ESCAPE:${escape}`);
+    }
+    if (text[index] === '"') break;
+    value += text[index++];
+  }
+  return value;
+}
+
+const reads = [
+  ['SQL_NOTIFICATION_SETTINGS', 72, '8f3843b3d170743fc12de888c4e4845da326bcd815db695c6986f02481a53242', 1],
+  ['SQL_NOTIFICATION_BY_FULFILLMENT', 69, '88c9880faee3b78165f52cde602412cdfd77d3474014d8595efdba5effcd868b', 1],
+  ['SQL_FOLLOWUP_EVENTS', 80, '940dfc690909479731137f4425caab98b4d6a4d77407a902627df9c361624e16', 1],
+  ['SQL_FOLLOWUP_GUARD', 43, 'fcdcadb09e06f2afd13d38d5ea1041d98c17d85fd63e78198c995b7824d0f4a8', 1],
+  ['SQL_PRICING_SCOPE_READ', 672, '172d6ec948d417cbe094a4f2680dff96c5807b1ae3749da9036868635e4da27d', 4],
+  ['SQL_PRICING_SCOPE_SALES', 673, '7615bc154c1cc18a3597d1ec696a9a7e0b35f6dc1f35490b517162caa56984ab', 4],
+  ['SQL_FOLLOWUP_AUTHORITY', 686, '27dd2ceb1b57757c4d4a227733a0442b27f86092e8c46cbd661da3bcea0a74ab', 6],
+  ['SQL_METRIC_AUTHORITY', 840, '8fdc97d69ebb06f24bba2824dfdb3009c57ee9ec0fc03d16a9f3921d4501e87c', 7],
+] as const;
+
+describe('Sales read-tail r18 native cutover', () => {
+  test.each(reads)('%s is byte-identical and allow-listed', (constant, length, hash, binds) => {
+    const sql = rustSql(registry, constant);
+    expect(sql).toHaveLength(length);
+    expect(sha(sql)).toBe(hash);
+    expect((sql.match(/\?/g) ?? []).length).toBe(binds);
+    expect(registry).toContain(`"${constant.replace('SQL_', 'SALES_RD_').toLowerCase()}"`);
+    expect(registry).toContain(`bind_count: ${binds},`);
+    for (const word of ['INSERT', 'UPDATE ', 'DELETE', 'LOCK TABLE']) expect(sql.toUpperCase()).not.toContain(word);
+  });
+
+  test('the removed TS SQL helpers and call sites are absent', () => {
+    for (const file of ['by-key.ts', 'point-read.ts', 'read-tail-r29-sql.ts']) {
+      expect(existsSync(resolve(srcRoot, 'adapters', file))).toBe(false);
+    }
+    expect(followupSource).not.toContain('authorityScopeRead');
+    expect(followupSource).not.toContain('actorScopeTuple');
+    expect(pricing).not.toContain('authorityScopeRead');
+    expect(pricing).not.toContain('scopeTuple');
+    expect(metric).not.toContain('authorityScopeRead');
+    expect(metric).not.toContain('crmAssignmentExists');
+    expect(purchases).not.toContain('authorityScopeRead');
+    expect(purchases).not.toContain('actorScopeTuple');
+    expect(notifications).not.toContain('byKey(');
+    expect(workflow).not.toContain('pointRead(');
+    expect(followups).not.toContain('pointRead(');
+  });
+
+  test('callers transport only bounded identities through the native plan', () => {
+    expect(transport).toContain("export const SALES_RD_NOTIFICATION_SETTINGS = 'sales_rd_notification_settings';");
+    expect(transport).toContain("export const SALES_RD_METRIC_AUTHORITY = 'sales_rd_metric_authority';");
+    expect(transport).toContain("export const SALES_LOCK_PACKAGE_OBLIGATIONS = 'sales_lock_package_obligations';");
+    expect(transport).toContain('export async function nativeSalesLock(');
+    expect(notifications).toContain('nativeSalesReadFirst<Row>(SALES_RD_NOTIFICATION_SETTINGS,[actor.companyId],write)');
+    expect(workflow).toContain('nativeSalesReadFirst<{id:string}>(SALES_RD_NOTIFICATION_BY_FULFILLMENT,[fulfillmentId],db)');
+    expect(followups).toContain('nativeSalesReadAll<Row>(SALES_RD_FOLLOWUP_EVENTS,[id],write)');
+    expect(purchases).toContain('SALES_RD_FOLLOWUP_AUTHORITY');
+    expect(purchases).toContain('SALES_RD_FOLLOWUP_GUARD');
+    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
+    expect(pricing).toContain('SALES_RD_PRICING_SCOPE_READ');
+    expect(pricing).toContain('SALES_RD_PRICING_SCOPE_SALES');
+  });
+
+  test('the package source lock is a native lock kind', () => {
+    const sql = rustSql(locks, 'SQL_SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(sql).toHaveLength(381);
+    expect(sha(sql)).toBe('0fee5f5aef552e5c4d8f189287d17d39cb35aa26357257181a20275020ccf0f2');
+    expect((sql.match(/\?/g) ?? []).length).toBe(0);
+    expect(locks).toContain('pub const SALES_LOCK_PACKAGE_OBLIGATIONS: &str = "sales_lock_package_obligations";');
+    expect(obligations).toContain('nativeSalesLock(SALES_LOCK_PACKAGE_OBLIGATIONS,[],database)');
+    expect(obligations).not.toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups');
+  });
+
+  test('retained dynamic builders stay cross-owner and bounded', () => {
+    for (const code of [read('calendar-customer-followups-facts.ts'), read('customers.ts'), read('followup-purchases.ts')]) {
+      expect(code).toContain('followupCustomerOrder');
+    }
+    expect(read('commerce-facts.ts')).toContain('assertion(db,facts.key,facts.guardId');
+    expect(read('commerce-owner-sources.ts')).toContain('LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE MODE');
+  });
+
+  test('strict Sales SQL execution findings drop to the retained dynamic families', () => {
+    const findings = audit().filter(finding => finding.path.startsWith('modules/sales/'));
+    expect(findings).toHaveLength(7);
+    expect(findings.every(finding => ['calendar-customer-followups-facts.ts', 'commerce-facts.ts', 'commerce-owner-sources.ts', 'customers.ts', 'followup-purchases.ts', 'followups.ts'].some(file => finding.path.endsWith(file)))).toBe(true);
+  });
+
+  test('retirement:ts-statements drops from 16 to 14', () => {
+    let total = 0;
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT/g) ?? []).length;
       }
-    }
-  };
-  walk(srcRoot);
-  return out;
-}
-const normalize = (text: string) =>
-  text.replace(/\$\{[^}]*\}/g, '?').replace(/\$\d+/g, '?').replace(/\b\d+\b/g, '?').replace(/\s+/g, ' ').trim();
-
-function transpileDecl(file: ts.SourceFile, name: string): string {
-  const decls = file.statements
-    .filter(ts.isVariableStatement)
-    .flatMap((s) => [...s.declarationList.declarations])
-    .filter((d) => d.name.getText(file) === name);
-  expect(decls).toHaveLength(1);
-  return ts.transpileModule(`const ${decls[0]!.getText(file)};`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-}
-
-const sourceAst = ts.createSourceFile('followup-source-sql.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-const authorityScopeRead = new Function(
-  `${transpileDecl(sourceAst, 'authorityScopeRead')}\nreturn authorityScopeRead;`,
-)() as (authority: string, tuple: string, relation: string, extra?: string) => string;
-const registry = read('native_sales_read_sql.rs');
-const crmAssignmentExists = (): string => {
-  const marker = 'const SQL_CRM_ASSIGNMENT_PLAIN: &str = "';
-  const at = registry.indexOf(marker);
-  expect(at).toBeGreaterThanOrEqual(0);
-  const end = registry.indexOf('";', at + marker.length);
-  expect(end).toBeGreaterThan(at);
-  return registry.slice(at + marker.length, end).replace(/\\"/g, '"');
-};
-
-const rendered = {
-  pricing: authorityScopeRead(assignmentReadSql('pricing_scope', 'commerce.read'), scopeTuple('company'), 'pricing_scope'),
-  followup: authorityScopeRead(assignmentReadSql('followup_authority', 'commerce.read'), scopeTuple('actor'), 'followup_authority'),
-  metric: authorityScopeRead(assignmentReadSql('sales_metric_scope', 'commerce.read'), scopeTuple('actor'), 'sales_metric_scope', ` AND ${crmAssignmentExists()}`),
-};
-
-describe('Sales read-tail r18 duplicate-family ruling', () => {
-  test('AST scan confirms zero exact duplicate SQL literal groups', () => {
-    const literals = sqlLiterals();
-    const groups = new Map<string, string[]>();
-    for (const { text } of literals) {
-      const key = normalize(text);
-      groups.set(key, [...(groups.get(key) ?? []), text]);
-    }
-    // Previous ruling: 49 literals, zero exact duplicate groups. Current source
-    // is unchanged in shape: 25 SQL-bearing literals, 25 distinct groups after
-    // the price-list and followup metric/source families moved to the native owner.
-    expect(literals.length).toBeGreaterThanOrEqual(25);
-    expect([...groups.values()].filter((g) => g.length > 1)).toHaveLength(0);
-  });
-
-  test('cross-file assignment-authority family is one named generator (r28)', () => {
-    expect(source.match(/const authorityScopeRead\s*=/g) ?? []).toHaveLength(1);
-    expect(rendered.pricing).toContain('FROM (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) pricing_scope');
-    expect(rendered.followup).toContain('FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) followup_authority');
-    expect(rendered.metric).toContain('EXISTS(SELECT 1 FROM assignments');
-    expect(sha(rendered.pricing)).toBe('172d6ec948d417cbe094a4f2680dff96c5807b1ae3749da9036868635e4da27d');
-    expect(sha(rendered.followup)).toBe('27dd2ceb1b57757c4d4a227733a0442b27f86092e8c46cbd661da3bcea0a74ab');
-    expect(sha(rendered.metric)).toBe('8fdc97d69ebb06f24bba2824dfdb3009c57ee9ec0fc03d16a9f3921d4501e87c');
-  });
-
-  test('bind-equivalence ruling: authority binds precede scope binds in every caller', () => {
-    expect((scopeTuple('company').match(/\?/g) ?? []).length).toBe(1);
-    expect((scopeTuple('actor').match(/\?/g) ?? []).length).toBe(3);
-    expect(pricing).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.companyId)');
-    expect(purchases).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,record?.branch_id??actor.branchId,record?.department_id??actor.departmentId)');
-    expect(metric).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId)');
-    // The three authority binds are always (assignmentId, userId, role); the
-    // scope tuple contributes 1 (company) or 3 (actor) trailing binds, and the
-    // metric guard contributes one id bind before its scope. No family cut can
-    // reorder or drop a bind without changing these pinned call sites.
-    for (const code of [pricing, purchases, metric]) expect(code).not.toContain('.bind(actor.userId,actor.assignmentId');
-  });
-
-  test('r7-r17 generators and source locks stay untouched', () => {
-    for (const literal of [
-      'const orderDeliveryExistsSql=', // r7
-      'const commandAuditPrefixSql=', // r9
-      'const allRows=', // r13
-      'const factKind=', // r14
-      'const scopedSource=', // r16
-      'const ecommerceOrderScope=', // r7, collapsed in r27
-    ]) expect(obligations).toContain(literal);
-    expect(purchases).toContain('const followupExists='); // r17
-    expect(purchases.match(/LOCK TABLE/g) ?? []).toHaveLength(0);
-    expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
+    };
+    walk(srcRoot);
+    expect(total).toBe(14);
   });
 });

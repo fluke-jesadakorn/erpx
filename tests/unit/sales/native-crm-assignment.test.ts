@@ -44,8 +44,9 @@ describe('native Sales CRM assignment predicates', () => {
   test('TS metric adapter plans both predicates in Rust', () => {
     expect(transport).toContain(`export const SALES_RD_CRM_ASSIGNMENT_PLAIN = '${SALES_RD_CRM_ASSIGNMENT_PLAIN}';`);
     expect(transport).toContain(`export const SALES_RD_CRM_ASSIGNMENT_ALIASED = '${SALES_RD_CRM_ASSIGNMENT_ALIASED}';`);
-    expect(metric).toContain("const crmAssignmentExists=async(alias='')=>(await nativeSalesPlan(alias?SALES_RD_CRM_ASSIGNMENT_ALIASED:SALES_RD_CRM_ASSIGNMENT_PLAIN,[])).sql;");
-    expect(metric).toContain(' AND ${await crmAssignmentExists()}');
+    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
+    expect(metric).toContain('nativeSalesReadFirst<{allowed:boolean}>');
+    expect(metric).not.toContain('crmAssignmentExists');
     expect(metric).not.toContain('jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array');
   });
 
@@ -60,6 +61,6 @@ describe('native Sales CRM assignment predicates', () => {
     ]) expect(obligations).toContain(literal);
     expect(read('followup-purchases.ts')).toContain('const followupExists=');
     expect(read('followup-purchases.ts').match(/LOCK TABLE/g) ?? []).toHaveLength(0);
-    expect(obligations).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
+    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
   });
 });

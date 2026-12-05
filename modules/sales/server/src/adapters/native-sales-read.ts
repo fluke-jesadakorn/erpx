@@ -2,8 +2,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { Agent, request as httpRequest } from 'node:http';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import { executeNativeBatch, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict owner transport for the mounted native Sales `command-plan` read
@@ -48,6 +48,17 @@ export const SALES_RD_OWNER_NAME_PROJECTION = 'sales_rd_owner_name_projection';
 export const SALES_RD_CLOCK_NOW_MS = 'sales_rd_clock_now_ms';
 export const SALES_RD_FOLLOWUP_EVIDENCE_PREFIX = 'sales_rd_followup_evidence_prefix';
 export const SALES_RD_FOLLOWUP_METRIC_PREFIX = 'sales_rd_followup_metric_prefix';
+export const SALES_RD_NOTIFICATION_SETTINGS = 'sales_rd_notification_settings';
+export const SALES_RD_NOTIFICATION_BY_FULFILLMENT = 'sales_rd_notification_by_fulfillment';
+export const SALES_RD_FOLLOWUP_EVENTS = 'sales_rd_followup_events';
+export const SALES_RD_FOLLOWUP_GUARD = 'sales_rd_followup_guard';
+export const SALES_RD_PRICING_SCOPE_READ = 'sales_rd_pricing_scope_read';
+export const SALES_RD_PRICING_SCOPE_SALES = 'sales_rd_pricing_scope_sales';
+export const SALES_RD_FOLLOWUP_AUTHORITY = 'sales_rd_followup_authority';
+export const SALES_RD_METRIC_AUTHORITY = 'sales_rd_metric_authority';
+
+/** Lock-kind ids shared with the Rust lock registry in `native_lock_sql.rs`. */
+export const SALES_LOCK_PACKAGE_OBLIGATIONS = 'sales_lock_package_obligations';
 
 /** Owner-planned statement. The caller may run it on its own open unit or
  * compose it into a larger read; no SQL is accepted from the caller. */
@@ -194,4 +205,16 @@ export async function nativeSalesReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativeSalesReadAll<T>(kind, values, db);
   return result.results[0] ?? null;
+}
+
+/** Plan a fixed caller-unit lock in Rust and prepare it on the caller's open
+ * unit. The caller batches or runs the returned statement, preserving lock
+ * order, transaction scope and result shape. */
+export async function nativeSalesLock(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement> {
+  if (!/^sales_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  return nativeStatement(db, await plan(kind, values));
 }

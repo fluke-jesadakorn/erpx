@@ -51,7 +51,7 @@ describe('Sales read-tail r16 scopedSource generator family', () => {
     expect(src).toContain('const ecommerceOrderScope='); // r7, collapsed in r27
     expect(src).toContain('salesCommerceSettlementSourceReadLocks(database)');
     expect(src).toContain('crmFinanceSourceReadLocks(database)');
-    expect(src).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
+    expect(src).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
     const family = src.slice(src.indexOf('const scopedSource='), src.indexOf('type Input='));
     expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });

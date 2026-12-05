@@ -49,7 +49,7 @@ describe('Sales read-tail r17 followupExists generator family', () => {
 
   test('the family is one generator literal with three callers and no inlined guard', () => {
     expect(src.match(/const followupExists=/g) ?? []).toHaveLength(1);
-    expect(src.match(/followupExists\(/g) ?? []).toHaveLength(3);
+    expect(src.match(/followupExists\(/g) ?? []).toHaveLength(2);
     expect(src.match(/SELECT 1 FROM customer_followups/g) ?? []).toHaveLength(1);
     const family = src.slice(src.indexOf('const followupExists='), src.indexOf('const capability='));
     expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
@@ -67,7 +67,7 @@ describe('Sales read-tail r17 followupExists generator family', () => {
     ]) expect(obligations).toContain(literal);
     expect(src.match(/LOCK TABLE/g) ?? []).toHaveLength(0);
     expect(src).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
+    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
   });
 });
 

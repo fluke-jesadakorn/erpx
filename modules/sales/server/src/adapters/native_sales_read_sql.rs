@@ -365,6 +365,102 @@ const READ_FOLLOWUP_METRIC_PREFIX: NativeSalesReadStatement = NativeSalesReadSta
     scope: "holding",
 };
 
+/// Native successor of the TypeScript notification-settings point read. The
+/// caller binds `[company_id]`; byte-identical to the retired owner literal.
+pub const RD_NOTIFICATION_SETTINGS: &str = "sales_rd_notification_settings";
+const SQL_NOTIFICATION_SETTINGS: &str =
+    "SELECT * FROM commerce_customer_notification_settings WHERE company_id=?";
+const READ_NOTIFICATION_SETTINGS: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_NOTIFICATION_SETTINGS,
+    sql: SQL_NOTIFICATION_SETTINGS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript customer-notification fulfillment read.
+/// The caller binds `[fulfillment_id]`.
+pub const RD_NOTIFICATION_BY_FULFILLMENT: &str = "sales_rd_notification_by_fulfillment";
+const SQL_NOTIFICATION_BY_FULFILLMENT: &str =
+    "SELECT id FROM commerce_customer_notifications WHERE fulfillment_id=?";
+const READ_NOTIFICATION_BY_FULFILLMENT: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_NOTIFICATION_BY_FULFILLMENT,
+    sql: SQL_NOTIFICATION_BY_FULFILLMENT,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript follow-up event history read. The caller
+/// binds `[followup_id]`.
+pub const RD_FOLLOWUP_EVENTS: &str = "sales_rd_followup_events";
+const SQL_FOLLOWUP_EVENTS: &str =
+    "SELECT * FROM customer_followup_events WHERE followup_id=? ORDER BY version DESC";
+const READ_FOLLOWUP_EVENTS: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_FOLLOWUP_EVENTS,
+    sql: SQL_FOLLOWUP_EVENTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript plain follow-up existence guard. The
+/// caller binds `[followup_id]`; the row shape is the pre-existing `1`.
+pub const RD_FOLLOWUP_GUARD: &str = "sales_rd_followup_guard";
+const SQL_FOLLOWUP_GUARD: &str = "SELECT 1 FROM customer_followups WHERE id=?";
+const READ_FOLLOWUP_GUARD: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_FOLLOWUP_GUARD,
+    sql: SQL_FOLLOWUP_GUARD,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript Company pricing authority read for
+/// `commerce.read`. The caller binds `[assignment,user,role,company]`.
+pub const RD_PRICING_SCOPE_READ: &str = "sales_rd_pricing_scope_read";
+const SQL_PRICING_SCOPE_READ: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pricing_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pricing_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pricing_scope.department_id)) allowed FROM (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) pricing_scope";
+const READ_PRICING_SCOPE_READ: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_PRICING_SCOPE_READ,
+    sql: SQL_PRICING_SCOPE_READ,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the same Company pricing authority read for
+/// `commerce.sales`.
+pub const RD_PRICING_SCOPE_SALES: &str = "sales_rd_pricing_scope_sales";
+const SQL_PRICING_SCOPE_SALES: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pricing_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.sales')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pricing_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pricing_scope.department_id)) allowed FROM (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) pricing_scope";
+const READ_PRICING_SCOPE_SALES: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_PRICING_SCOPE_SALES,
+    sql: SQL_PRICING_SCOPE_SALES,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript follow-up authority read. The caller
+/// binds `[assignment,user,role,company,branch,department]`.
+pub const RD_FOLLOWUP_AUTHORITY: &str = "sales_rd_followup_authority";
+const SQL_FOLLOWUP_AUTHORITY: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=followup_authority.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=followup_authority.branch_id OR g.scope_kind='department' AND g.scope_node_id=followup_authority.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) followup_authority";
+const READ_FOLLOWUP_AUTHORITY: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_FOLLOWUP_AUTHORITY,
+    sql: SQL_FOLLOWUP_AUTHORITY,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript metric authority read. The caller binds
+/// `[assignment,user,role,assignment,company,branch,department]`; the CRM
+/// membership predicate remains the same owner-local fragment.
+pub const RD_METRIC_AUTHORITY: &str = "sales_rd_metric_authority";
+const SQL_METRIC_AUTHORITY: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=sales_metric_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=sales_metric_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=sales_metric_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND (jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array('crm'::text))) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) sales_metric_scope";
+const READ_METRIC_AUTHORITY: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_METRIC_AUTHORITY,
+    sql: SQL_METRIC_AUTHORITY,
+    bind_count: 7,
+    scope: "holding",
+};
+
 const READS: &[NativeSalesReadStatement] = &[
     READ_PRICE_LIST_ACTIVE,
     READ_PRICE_LIST_ITEMS_ACTIVE,
@@ -406,6 +502,14 @@ const READS: &[NativeSalesReadStatement] = &[
     READ_FOLLOWUP_EVIDENCE_PREFIX,
     READ_FOLLOWUP_METRIC_PREFIX,
 
+    READ_NOTIFICATION_SETTINGS,
+    READ_NOTIFICATION_BY_FULFILLMENT,
+    READ_FOLLOWUP_EVENTS,
+    READ_FOLLOWUP_GUARD,
+    READ_PRICING_SCOPE_READ,
+    READ_PRICING_SCOPE_SALES,
+    READ_FOLLOWUP_AUTHORITY,
+    READ_METRIC_AUTHORITY,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -834,8 +938,34 @@ mod tests {
     }
 
     #[test]
+    fn r18_tail_reads_are_allow_listed_and_bind_stable() {
+        for (kind, binds) in [
+            (RD_NOTIFICATION_SETTINGS, 1usize),
+            (RD_NOTIFICATION_BY_FULFILLMENT, 1),
+            (RD_FOLLOWUP_EVENTS, 1),
+            (RD_FOLLOWUP_GUARD, 1),
+            (RD_PRICING_SCOPE_READ, 4),
+            (RD_PRICING_SCOPE_SALES, 4),
+            (RD_FOLLOWUP_AUTHORITY, 6),
+            (RD_METRIC_AUTHORITY, 7),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+        }
+        assert!(read_statement(RD_NOTIFICATION_SETTINGS)
+            .unwrap()
+            .sql
+            .contains("commerce_customer_notification_settings"));
+        assert!(read_statement(RD_METRIC_AUTHORITY)
+            .unwrap()
+            .sql
+            .contains("jsonb_build_array('crm'::text)"));
+    }
+
+    #[test]
     fn only_owner_read_kinds_are_registered() {
-        assert_eq!(READS.len(), 30);
+        assert_eq!(READS.len(), 38);
         assert!(READS.iter().all(|read| is_read(read.kind)));
         assert!(!is_read("sales_price_lists"));
         assert!(!is_read("SELECT 1"));
