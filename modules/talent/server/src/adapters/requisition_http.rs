@@ -255,18 +255,21 @@ pub fn talent_requisition_http_router(
 }
 
 /// One owner read plan request. `kind` is an owner allow-listed discriminator;
-/// `values` are positional arguments, never SQL text.
+/// `values` are positional arguments, never SQL text. `guard` selects the
+/// assertion registry instead of the read registry.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct OwnerReadCommand {
     kind: String,
     values: Vec<Value>,
+    #[serde(default)]
+    guard: bool,
 }
 
-/// Plan an owner-owned caller-unit read. No SQL is accepted from the wire: the
-/// allow-listed read `kind` resolves to the exact statement in the native Talent
-/// read registry, which the TS caller prepares and executes on its own open
-/// unit. Reads carry no write ledger and never execute here.
+/// Plan an owner-owned caller-unit read or assertion. No SQL is accepted from
+/// the wire: the allow-listed `kind` resolves to the exact statement in the
+/// native Talent registry, which the TS caller prepares and executes on its own
+/// open unit. Reads and guards carry no write ledger and never execute here.
 async fn plan_read(
     State(state): State<Arc<TalentRequisitionHttpState>>,
     Path(slug): Path<String>,
@@ -280,13 +283,20 @@ async fn plan_read(
             .await
             .map_err(|_| malformed())?;
         let command: OwnerReadCommand = serde_json::from_slice(&bytes).map_err(|_| malformed())?;
-        let statement = crate::adapters::native_talent_read_sql::read_statement(&command.kind)
-            .ok_or_else(malformed)?;
-        if command.values.len() != statement.bind_count {
+        let (sql, binds) = if command.guard {
+            let guard = crate::adapters::native_talent_read_sql::guard_condition(&command.kind)
+                .ok_or_else(malformed)?;
+            (guard.condition, guard.bind_count)
+        } else {
+            let statement = crate::adapters::native_talent_read_sql::read_statement(&command.kind)
+                .ok_or_else(malformed)?;
+            (statement.sql, statement.bind_count)
+        };
+        if command.values.len() != binds {
             return Err(malformed());
         }
         Ok(serde_json::json!({
-            "statements": [{ "sql": statement.sql, "values": command.values }]
+            "statements": [{ "sql": sql, "values": command.values, "guard": command.guard }]
         }))
     }
     .await;

@@ -59,9 +59,9 @@ describe('Talent read-tail r43 EXISTS source-witness head family', () => {
   });
 
   test('locks, native reads, prior families and cross-owner literals stay untouched', () => {
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
-    expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE talent_requisitions');
-    expect(src('people-hire-handoff-facts.ts')).toContain('FOR ${mode}');
+    expect(src('attachment-purchases.ts')).toContain('talent_rd_assignment_share_lock');
+    expect(src('attachment-read-sources.ts')).toContain('talent_rd_attachment_source_locks');
+    expect(src('people-hire-handoff-facts.ts')).toContain('talent_rd_consume_hire_candidate_lock');
     expect(src('native-talent-read.ts')).toContain('nativeTalentReadFirst');
     expect(src('talent-read-tail-r27-sources.ts')).toContain('EXISTS(SELECT 1 FROM ${source} WHERE ');
     expect(src('talent-read-tail-r36-sources.ts')).toContain('SELECT 1 FROM ${source} WHERE ${predicate}');
@@ -69,7 +69,7 @@ describe('Talent read-tail r43 EXISTS source-witness head family', () => {
     expect(src('talent-read-tail-r41-sources.ts')).toContain('export const talentSourceSubqueryExists');
     expect(src('talent-read-tail-r42-sources.ts')).toContain('export const selectSourceRow');
     expect(src('native_talent_read_sql.rs')).toContain("'ownerEligible',EXISTS(SELECT 1 FROM assignments owner_assignment");
-    expect(src('product-entry.ts')).toContain('SELECT version FROM assignments WHERE id=?');
+    expect(src('product-entry.ts')).toContain('talent_rd_assignment_version');
   });
 
   test('lowers the talent owner SELECT KPI from BEFORE=12 to 11', () => {
@@ -86,7 +86,7 @@ describe('Talent read-tail r43 EXISTS source-witness head family', () => {
     const matchCount = (re: RegExp) => contents.reduce((n, text) => n + (text.match(re) ?? []).length, 0);
     const splitCount = contents.reduce((n, text) => n + text.split('SELECT ').length - 1, 0);
     for (const count of [matchCount(/SELECT/g), matchCount(/\bSELECT\b/g), splitCount]) {
-      expect(count).toBe(9);
+      expect(count).toBe(5);
       expect(count).toBeLessThan(12);
     }
   });

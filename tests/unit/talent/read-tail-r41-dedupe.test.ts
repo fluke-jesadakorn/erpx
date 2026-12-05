@@ -86,9 +86,9 @@ describe('Talent read-tail r41 subquery-source existence head family', () => {
   });
 
   test('locks, native reads, prior families and cross-owner literals stay untouched', () => {
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
-    expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE talent_requisitions');
-    expect(src('people-hire-handoff-facts.ts')).toContain('FOR ${mode}');
+    expect(src('attachment-purchases.ts')).toContain('talent_rd_assignment_share_lock');
+    expect(src('attachment-read-sources.ts')).toContain('talent_rd_attachment_source_locks');
+    expect(src('people-hire-handoff-facts.ts')).toContain('talent_rd_consume_hire_candidate_lock');
     expect(src('native-talent-read.ts')).toContain('nativeTalentReadFirst');
     expect(src('talent-read-tail-r27-sources.ts')).toContain('EXISTS(SELECT 1 FROM ${source} WHERE ');
     expect(src('talent-read-tail-r36-sources.ts')).toContain('SELECT 1 FROM ${source} WHERE ${predicate}');
@@ -109,7 +109,7 @@ describe('Talent read-tail r41 subquery-source existence head family', () => {
     for (const re of [/SELECT/g, /\bSELECT\b/g]) {
       let count = 0;
       for (const f of files) count += (readFileSync(f, 'utf8').match(re) ?? []).length;
-      expect(count).toBe(9);
+      expect(count).toBe(5);
       expect(count).toBeLessThan(14);
     }
   });

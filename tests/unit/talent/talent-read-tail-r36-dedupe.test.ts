@@ -28,12 +28,11 @@ function evaluate(text: string): (source: string, predicate: string) => string {
 }
 
 describe('talent read-tail r36 standalone existence-read head family dedupe', () => {
-  it('declares the shared head once and routes both reads through it', async () => {
+  it('declares the shared head once for the retained workspace-record read', async () => {
     const [u, p, r] = await Promise.all([util, purchases, records].map(f => readFile(f, 'utf8')));
     expect(u.split('export const talentExistsSelect =').length - 1).toBe(1);
     expect(u.split('SELECT 1 FROM').length - 1).toBe(1);
-    expect(p.split('import {talentExistsSelect}').length - 1).toBe(1);
-    expect(p.split('talentExistsSelect(').length - 1).toBe(1);
+    expect(p.split('talentExistsSelect(').length - 1).toBe(0);
     expect(r.split('import {talentExistsSelect}').length - 1).toBe(1);
     expect(r.split('talentExistsSelect(').length - 1).toBe(1);
     expect(p).not.toContain('"SELECT 1 FROM command_receipts');
@@ -48,13 +47,13 @@ describe('talent read-tail r36 standalone existence-read head family dedupe', ()
 
   it('keeps native reads, binds, locks and owner-local boundary unchanged', async () => {
     const [p, r] = await Promise.all([purchases, records].map(f => readFile(f, 'utf8')));
-    expect(p).toContain('.bind(command.key,command.operation,actor.userId,actor.companyId)');
+    expect(p).toContain('"talent_rd_command_receipt",[command.key,command.operation,actor.userId,actor.companyId],database');
     expect(p).toContain('nativeClearCommandAssertions(database, actor.companyId, key)');
     expect(r).toContain("nativeTalentReadFirst<{capability:string;company_id:string}>('talent_rd_workspace_record_source',[id],database)");
     expect(r).toContain('.bind(id,...scope.args)');
-    // The pre-existing owner source table lock is preserved verbatim; no new
-    // lock or write is introduced by routing the two reads through the helper.
-    expect(p).toContain('LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts IN SHARE ROW EXCLUSIVE MODE');
+    // The owner source table lock is now a native kind; no new lock or write
+    // is introduced by routing the remaining read through the helper.
+    expect(p).toContain('"talent_rd_owner_source_locks"');
     expect(r).not.toContain('LOCK TABLE');
     for (const text of [p, r]) expect(text).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|pg_advisory/i);
   });
@@ -62,7 +61,7 @@ describe('talent read-tail r36 standalone existence-read head family dedupe', ()
   it('lowers the talent owner SELECT KPI strictly below BEFORE=45', async () => {
     let count = 0;
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(9);
+    expect(count).toBe(5);
     expect(count).toBeLessThan(40);
   });
 });

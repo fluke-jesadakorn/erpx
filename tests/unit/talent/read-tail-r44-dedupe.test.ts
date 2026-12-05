@@ -136,7 +136,7 @@ describe('Talent read-tail r44 candidate privacy workspace native read', () => {
     const matchCount = (re: RegExp) => contents.reduce((n, text) => n + (text.match(re) ?? []).length, 0);
     const splitCount = contents.reduce((n, text) => n + text.split('SELECT ').length - 1, 0);
     for (const count of [matchCount(/SELECT/g), matchCount(/\bSELECT\b/g), splitCount]) {
-      expect(count).toBe(9);
+      expect(count).toBe(5);
       expect(count).toBeLessThan(10);
     }
   });

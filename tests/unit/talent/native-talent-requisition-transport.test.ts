@@ -723,7 +723,7 @@ describe('talent offer/candidate native read port cutover', () => {
     let count = 0;
     const srcDir = new URL('../../../modules/talent/server/src/', import.meta.url);
     for (const file of await tsFiles(srcDir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(9);
+    expect(count).toBe(5);
     expect(count).toBeLessThan(12);
   });
 

@@ -49,8 +49,9 @@ describe('talent read-tail r21 jsonb sibling family dedupe', () => {
 
   it('keeps source locks and consumers unchanged', async () => {
     const text = await readFile(file, 'utf8');
-    expect(text).toContain("LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts,talent_candidate_privacy_events IN SHARE ROW EXCLUSIVE MODE");
+    expect(text).toContain('talent_rd_attachment_source_locks');
     expect(text).toContain('talentHirePeopleSourceReadLocks(database)');
+    expect(text).toContain('export async function talentAttachmentReadSourceLocks');
     expect(text).toContain("import {talentHirePeopleSources,talentHirePeopleSourceReadLocks}");
     expect(text).toContain('export function talentAttachmentReadSourceImage');
     expect(text).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
@@ -59,7 +60,7 @@ describe('talent read-tail r21 jsonb sibling family dedupe', () => {
   it('lowers the talent owner SELECT KPI strictly below the r20 after=69', async () => {
     let count = 0;
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(9);
+    expect(count).toBe(5);
     expect(count).toBeLessThan(40);
   });
 });

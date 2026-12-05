@@ -1,5 +1,5 @@
 import "server-only";
-import {talentActorScopeSelect,talentClockCte} from './talent-scope-sql';
+import {talentClockCte} from './talent-scope-sql';
 import {selectProjection} from './talent-read-tail-r37-sources';
 import {talentSourceRows} from './talent-read-tail-r32-sources';
 import {hasModuleAccess} from "@erpx/platform-catalogue/module-access";
@@ -7,13 +7,14 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
+import {nativeTalentReadFirst} from "./native-talent-read";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {talentPackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 const metrics={"open-requisitions":"recruit.positions","application-stage-counts":"recruit.applications"} as const;
 export async function talentMetricHistoryAccess(database:SqlDatabase,actor:WorkContext){
  const mode=await talentPackageEnforcementMode(),access=await readPurchasedAccesses(database,mode,actor.companyId,["recruit.positions","recruit.applications"]);if(mode!=="enforced")return {"open-requisitions":true,"application-stage-counts":true};
- const current=hasModuleAccess(actor.modules,"talent")&&hasPermission(actor,"records.read")&&hasPermission(actor,"records.review")&&!!await database.prepare(talentActorScopeSelect("talent_metric_scope",`${assignmentReadSql("talent_metric_scope","records.read")} AND ${assignmentReadSql("talent_metric_scope","records.review")} allowed`)).bind(actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId).first<boolean>("allowed");
+ const current=hasModuleAccess(actor.modules,"talent")&&hasPermission(actor,"records.read")&&hasPermission(actor,"records.review")&&!!(await nativeTalentReadFirst<{allowed:boolean}>("talent_rd_metric_authority",[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],database))?.allowed;
  return {"open-requisitions":current&&access["recruit.positions"].history,"application-stage-counts":current&&access["recruit.applications"].history};
 }
 /** Aggregate and source-page SQL share the original rows, actual Company

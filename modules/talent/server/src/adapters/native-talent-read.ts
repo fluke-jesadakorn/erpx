@@ -1,8 +1,9 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
+import { executeNativeAll, executeNativeFirst, executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 
 /**
  * Strict owner transport for the mounted native Talent `command-plan` read
@@ -52,9 +53,10 @@ function configuration(): Settings {
 
 type Planned = { sql: string; values: unknown[] };
 
-/** Ask the owner to plan one read; only the typed kind and positional values
- * cross the wire. The reply is validated to carry exactly one owner statement. */
-async function plan(kind: string, values: readonly unknown[]): Promise<Planned> {
+/** Ask the owner to plan one read or guard; only the typed kind, positional
+ * values and guard discriminator cross the wire. The reply is validated to
+ * carry exactly one owner statement. */
+async function plan(kind: string, values: readonly unknown[], guard = false): Promise<Planned> {
   const config = configuration();
   const holding = config.holdings[0]!;
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/talent/command-plan`, config.privateBaseUrl);
@@ -71,7 +73,7 @@ async function plan(kind: string, values: readonly unknown[]): Promise<Planned> 
         'idempotency-key': randomUUID(),
         'x-erpx-context-company': holding.holdingId,
       },
-      body: JSON.stringify({ kind, values }),
+      body: JSON.stringify(guard ? { kind, values, guard: true } : { kind, values }),
       cache: 'no-store',
       redirect: 'error',
       signal: AbortSignal.timeout(config.timeoutMs),
@@ -114,4 +116,74 @@ export async function nativeTalentReadFirst<T>(
 ): Promise<T | null> {
   const statement = await plan(kind, values);
   return executeNativeFirst<T>(db, statement);
+}
+
+type GuardContext = Readonly<{ db?: SqlDatabase; key?: string; companyId?: string; now?: number }>;
+
+/** One owner-planned caller-unit statement descriptor. Planning happens at
+ * execution time so a retained synchronous repository contract can still hand
+ * the descriptor to its native effect runner; no SQL is composed here. */
+export function nativeTalentStatement(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const planned = await plan(kind, bound);
+    return executeNativeRun<Record<string, unknown>>(context?.db ?? db, planned);
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      return ((await execute()).results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
+}
+export type NativeTalentGuard = SqlStatement & {
+  readonly __nativeGuard: true;
+  readonly __nativeWrite: true;
+  withContext(context: GuardContext): NativeTalentGuard;
+};
+
+/** One owner-planned caller-unit guard descriptor. Planning and the unchanged
+ * Workflow assertion run at batch time on the caller's own unit, so no guard SQL
+ * is composed in TypeScript and caller locks stay in place. */
+export function nativeTalentGuard(
+  db: SqlDatabase,
+  key: string,
+  step: string,
+  kind: string,
+  values: readonly unknown[],
+): NativeTalentGuard {
+  let context: GuardContext | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const planned = await plan(kind, bound, true);
+    return assertionPlan(context?.db ?? db, context?.key ?? key, step, planned).run();
+  };
+  const descriptor = {
+    __nativeGuard: true as const,
+    __nativeWrite: true as const,
+    kind,
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> { await execute(); return null; },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as NativeTalentGuard;
 }

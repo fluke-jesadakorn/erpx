@@ -1,12 +1,14 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
+import {nativeStatement} from '@erpx/platform-runtime-server/public/native-plan';
 import {talentHirePeopleSources,talentHirePeopleSourceReadLocks} from '@erpx/people-payroll-server/public/hire-purchase-sources';
+import {nativeTalentPlan} from './native-talent-read';
 import {selectProjection} from './talent-read-tail-r37-sources';
 import {existsSourceWitness} from './talent-read-tail-r43-sources';
 
 export function isTalentAttachmentReadTarget(target:string){return target==='talent_candidate'||target==='talent_offer';}
-export function talentAttachmentReadSourceLocks(database:SqlDatabase){return [
- database.prepare('LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts,talent_candidate_privacy_events IN SHARE ROW EXCLUSIVE MODE'),
+export async function talentAttachmentReadSourceLocks(database:SqlDatabase){return [
+ nativeStatement(database,await nativeTalentPlan('talent_rd_attachment_source_locks',[])),
  ...talentHirePeopleSourceReadLocks(database),
 ];}
 /** Owner-local jsonb sibling projection family. The projection, order key,

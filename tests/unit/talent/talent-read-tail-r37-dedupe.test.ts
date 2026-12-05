@@ -26,7 +26,6 @@ const ORACLES: Array<[string, RegExp, unknown[]]> = [
   ['talent-scope-sql.ts', /export const talentActorScopeSelect = [\s\S]*?;\n/, ['s', 'allowed']],
   ['executive-evidence-sources.ts', /const evidenceSelect = [\s\S]*?LIMIT \?`;\n/, ['r.id,r.status', 'r WHERE x', 'r.id']],
   ['executive-metric-projections.ts', /const metricSelect = [\s\S]*?;\n/, ['r.status', '(SRC)']],
-  ['package-obligations.ts', /const scopedMaterialized=[\s\S]*?;\n/, ['requisitions', 'r', 'REQ']],
 ];
 const EXPECTED = [
   'SELECT * FROM talent_requisitions',
@@ -34,7 +33,6 @@ const EXPECTED = [
   'SELECT allowed FROM (SELECT ?::text company_id,NULL branch_id,NULL department_id) s',
   'SELECT r.id,r.status\n      FROM ((SRC)) r WHERE x\n      ORDER BY r.id LIMIT ?',
   'SELECT r.status label,count(*)::text value FROM ((SRC)) ',
-  'requisitions AS MATERIALIZED(SELECT r.* FROM (REQ) r,scope WHERE r.company_id=scope.company_id)',
 ];
 
 const readOnly = (sql: string) => {
@@ -52,7 +50,7 @@ describe('Talent read-tail r37 universal projection head family', () => {
     });
   });
 
-  test('one universal head and five delegating named helpers', () => {
+  test('one universal head and four delegating named helpers', () => {
     const head = src('talent-read-tail-r37-sources.ts');
     expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
     expect(head.match(/export const selectProjection/g) ?? []).toHaveLength(1);
@@ -65,23 +63,20 @@ describe('Talent read-tail r37 universal projection head family', () => {
       ['talent-scope-sql.ts', /export const talentActorScopeSelect/g],
       ['executive-evidence-sources.ts', /const evidenceSelect =/g],
       ['executive-metric-projections.ts', /const metricSelect =/g],
-      ['package-obligations.ts', /const scopedMaterialized=/g],
     ];
     for (const [name, re] of delegations) {
       const text = src(name);
       expect(text.match(re) ?? [], name).toHaveLength(1);
       expect(text, name).toContain('selectProjection(');
       expect(text, name).toMatch(/from ['"]\.\/talent-read-tail-r37-sources['"]/);
-      // package-obligations owns pre-existing LOCK TABLE statements pinned by r23/r24.
-      if (name !== 'package-obligations.ts')
-        expect(text, name).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+      expect(text, name).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
 
   test('locks, owner boundary and native read ports stay untouched', () => {
-    expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE talent_requisitions');
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
-    expect(src('people-hire-handoff-facts.ts')).toContain('FOR ${mode}');
+    expect(src('attachment-read-sources.ts')).toContain('talent_rd_attachment_source_locks');
+    expect(src('attachment-purchases.ts')).toContain('talent_rd_assignment_share_lock');
+    expect(src('people-hire-handoff-facts.ts')).toContain('talent_rd_consume_hire_candidate_lock');
     expect(src('native-talent-read.ts')).toContain('nativeTalentReadFirst');
     expect(src('talent-read-tail-r36-sources.ts')).toContain('SELECT 1 FROM ${source} WHERE ${predicate}');
   });
@@ -98,7 +93,7 @@ describe('Talent read-tail r37 universal projection head family', () => {
     walk(resolve(__dirname, '../../../modules/talent/server/src'));
     let count = 0;
     for (const f of files) count += (readFileSync(f, 'utf8').match(/SELECT/g) ?? []).length;
-    expect(count).toBe(9);
+    expect(count).toBe(5);
     expect(count).toBeLessThan(44);
   });
 });

@@ -12,6 +12,7 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {selectProjection} from './talent-read-tail-r37-sources';
 import {selectSourceRow} from './talent-read-tail-r42-sources';
+import {nativeTalentReadFirst} from './native-talent-read';
 const assignmentVersionGuard = `EXISTS(${selectProjection('1')} FROM assignments WHERE id=? AND version=?)`;
 /** Original hire consumption uses Company people.manage; it never requires a
  * Talent module assignment. This named discovery does not choose an HR role. */
@@ -46,7 +47,7 @@ export async function talentCandidatePrivacyProductSourceEntry(database:SqlDatab
  * the captured assignment version; only its minimal purchase result is returned
  * by owner workspaces. It grants no mutation, discovery or general People read. */
 export async function beginTalentProductSourceRead(actor:WorkContext,target:TalentProductSourceTarget){
- const database=(await holdingResources(actor.holdingId)).write,version=actor.authority?.assignmentVersion??actor.iam?.queuedAssignmentVersion??await database.prepare("SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=? AND role=?").bind(actor.assignmentId,actor.userId,actor.companyId,actor.role).first<number>("version");
+ const database=(await holdingResources(actor.holdingId)).write,version=actor.authority?.assignmentVersion??actor.iam?.queuedAssignmentVersion??(await nativeTalentReadFirst<{version:number}>("talent_rd_assignment_version",[actor.assignmentId,actor.userId,actor.companyId,actor.role],database))?.version;
  const scope:TalentHireProductEntryScope={companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,userId:actor.userId,assignmentId:actor.assignmentId,assignmentVersion:version??0,role:actor.role},capability=target.kind==="hire"?"recruit.offers":"recruit.candidates",permission=target.kind==="hire"?"people.manage":["legal.hold","legal.hold.release","legal.destroy","people.manage"].find(value=>hasPermission(actor,value));
  const verify=async():Promise<TalentSourcePurchaseControls>=>{
   if(!permission)throw new ApiError(403,"CANDIDATE_PRIVACY_FORBIDDEN","A Company HR or Legal privacy permission is required.");

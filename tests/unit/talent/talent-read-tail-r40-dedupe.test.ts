@@ -20,7 +20,6 @@ function renderFn(file: string, re: RegExp, stubDecl = ''): (...args: unknown[])
 // Exact pre-r40 emitted SQL (BEFORE=19). Stubs keep the pinned strings owner-local;
 // every value below was captured from the former literal heads.
 const GOLDEN: Record<string, string> = {
-  offerFilesMutable: "(t.status<>'accepted' OR EXISTS(SELECT 1 FROM talent_hire_handoffs handoff JOIN talent_hire_consumption_receipts receipt ON receipt.handoff_id=handoff.id AND receipt.company_id=handoff.company_id AND receipt.source_offer_version=handoff.source_offer_version WHERE handoff.offer_id=t.id AND handoff.company_id=t.company_id))",
   assignmentVersionGuard: 'EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?)',
   orgNameLabel: "COALESCE((SELECT n.display_name __NODES__ WHERE n.id=r.branch_id AND n.company_id=r.company_id),'Branch')",
   scopeCte: '(SELECT ?::text company_id,?::text branch_id,?::text department_id)',
@@ -28,13 +27,11 @@ const GOLDEN: Record<string, string> = {
 };
 
 function render(): Record<string, string> {
-  const offerFilesMutable = renderFn('attachments-sensitive-facts.ts', /const offerFilesMutable=[\s\S]*?;\n/);
   const assignmentVersionGuard = renderFn('product-entry.ts', /const assignmentVersionGuard = [\s\S]*?;\n/) as unknown as string;
   const orgNameLabel = renderFn('executive-metric-projections.ts', /const orgNameLabel = [\s\S]*?;\n/, "const organizationSources={talent_adapters_executive_metric_projections_organization_nodes_n_from:'__NODES__'};\n");
   const scopeCte = renderFn('talent-scope-sql.ts', /const scopeCte = [\s\S]*?;\n/);
   const talentClockCte = renderFn('talent-scope-sql.ts', /export const talentClockCte = [\s\S]*?;\n/, "const packageClockSql='__CLOCK__';\n");
   return {
-    offerFilesMutable: offerFilesMutable('t'),
     assignmentVersionGuard,
     orgNameLabel: orgNameLabel('r.branch_id', 'Branch'),
     scopeCte: scopeCte('?::text', '?::text'),
@@ -57,10 +54,9 @@ describe('Talent read-tail r40 straggler projection-head family', () => {
     }
   });
 
-  test('all five named stragglers delegate to the r37 head', () => {
+  test('the retained stragglers delegate to the r37 head', () => {
     const targets: Array<[string, number, number]> = [
-      ['attachments-sensitive-facts.ts', 1, 0],
-      ['product-entry.ts', 1, 1],
+      ['product-entry.ts', 1, 0],
       ['executive-metric-projections.ts', 2, 0],
       ['talent-scope-sql.ts', 3, 0],
     ];
@@ -77,12 +73,12 @@ describe('Talent read-tail r40 straggler projection-head family', () => {
     const universal = src('talent-read-tail-r37-sources.ts');
     expect(universal.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
     expect(universal.match(/export const selectProjection/g) ?? []).toHaveLength(1);
-    expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE talent_requisitions');
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
-    expect(src('people-hire-handoff-facts.ts')).toContain('FOR ${mode}');
+    expect(src('attachment-read-sources.ts')).toContain('talent_rd_attachment_source_locks');
+    expect(src('attachment-purchases.ts')).toContain('talent_rd_assignment_share_lock');
+    expect(src('people-hire-handoff-facts.ts')).toContain('talent_rd_consume_hire_candidate_lock');
     expect(src('native-talent-read.ts')).toContain('nativeTalentReadFirst');
     expect(src('talent-read-tail-r36-sources.ts')).toContain('SELECT 1 FROM ${source} WHERE ${predicate}');
-    expect(src('package-obligations.ts')).toContain('LOCK TABLE talent_requisitions');
+    expect(src('package-obligations.ts')).toContain('talent_rd_package_obligation_locks');
   });
 
   test('lowers the talent owner SELECT KPI from BEFORE=19 to 14', () => {
@@ -97,7 +93,7 @@ describe('Talent read-tail r40 straggler projection-head family', () => {
     walk(resolve(__dirname, '../../../modules/talent/server/src'));
     let count = 0;
     for (const f of files) count += (readFileSync(f, 'utf8').match(/\bSELECT\b/g) ?? []).length;
-    expect(count).toBe(9);
+    expect(count).toBe(5);
     expect(count).toBeLessThan(19);
   });
 });

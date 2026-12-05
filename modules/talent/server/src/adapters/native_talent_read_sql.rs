@@ -326,6 +326,202 @@ const READ_CANDIDATE_PRIVACY_WORKSPACE: NativeTalentReadStatement = NativeTalent
     bind_count: 14,
 };
 
+/// Native successors of the fixed Talent caller-unit locks. These are
+/// executable statements, never writes: the planned lock runs on the caller's
+/// already-open owner transaction exactly as the retired literals did.
+/// Owner-source SHARE ROW EXCLUSIVE fence used by purchase commands and attachment purchases.
+pub const RD_OWNER_SOURCE_LOCKS: &str = "talent_rd_owner_source_locks";
+const SQL_RD_OWNER_SOURCE_LOCKS: &str =
+    "LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts IN SHARE ROW EXCLUSIVE MODE";
+const READ_OWNER_SOURCE_LOCKS: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_OWNER_SOURCE_LOCKS,
+    sql: SQL_RD_OWNER_SOURCE_LOCKS,
+    bind_count: 0,
+};
+/// Attachment-read SHARE ROW EXCLUSIVE fence including candidate privacy events.
+pub const RD_ATTACHMENT_SOURCE_LOCKS: &str = "talent_rd_attachment_source_locks";
+const SQL_RD_ATTACHMENT_SOURCE_LOCKS: &str =
+    "LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts,talent_candidate_privacy_events IN SHARE ROW EXCLUSIVE MODE";
+const READ_ATTACHMENT_SOURCE_LOCKS: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_ATTACHMENT_SOURCE_LOCKS,
+    sql: SQL_RD_ATTACHMENT_SOURCE_LOCKS,
+    bind_count: 0,
+};
+/// Package-settlement SHARE fence over the obligation source rows.
+pub const RD_PACKAGE_OBLIGATION_LOCKS: &str = "talent_rd_package_obligation_locks";
+const SQL_RD_PACKAGE_OBLIGATION_LOCKS: &str =
+    "LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts,talent_requisition_events,talent_candidate_events,talent_application_events,talent_offer_events,talent_candidate_privacy_events IN SHARE MODE";
+const READ_PACKAGE_OBLIGATION_LOCKS: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_PACKAGE_OBLIGATION_LOCKS,
+    sql: SQL_RD_PACKAGE_OBLIGATION_LOCKS,
+    bind_count: 0,
+};
+/// Consume-hire candidate row fence. The caller binds `[candidate_id]`.
+pub const RD_CONSUME_HIRE_CANDIDATE_LOCK: &str = "talent_rd_consume_hire_candidate_lock";
+const SQL_RD_CONSUME_HIRE_CANDIDATE_LOCK: &str =
+    "SELECT id FROM talent_candidates WHERE id=? FOR SHARE";
+const READ_CONSUME_HIRE_CANDIDATE_LOCK: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_CONSUME_HIRE_CANDIDATE_LOCK,
+    sql: SQL_RD_CONSUME_HIRE_CANDIDATE_LOCK,
+    bind_count: 1,
+};
+/// Attachment-purchase assignment row fence. Binds `[assignment_id, company_id]`.
+pub const RD_ASSIGNMENT_SHARE_LOCK: &str = "talent_rd_assignment_share_lock";
+const SQL_RD_ASSIGNMENT_SHARE_LOCK: &str =
+    "SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE";
+const READ_ASSIGNMENT_SHARE_LOCK: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_ASSIGNMENT_SHARE_LOCK,
+    sql: SQL_RD_ASSIGNMENT_SHARE_LOCK,
+    bind_count: 2,
+};
+
+/// Native successors of fixed Talent caller-unit reads. Each caller binds the
+/// listed positional values on its open unit; no SQL is accepted from the wire.
+/// Purchase-command receipt probe. Binds `[command_id, operation, actor_id, company_id]`.
+pub const RD_COMMAND_RECEIPT: &str = "talent_rd_command_receipt";
+const SQL_RD_COMMAND_RECEIPT: &str =
+    "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_COMMAND_RECEIPT: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_COMMAND_RECEIPT,
+    sql: SQL_RD_COMMAND_RECEIPT,
+    bind_count: 4,
+};
+/// Assignment version read. Binds `[assignment_id, user_id, company_id, role]`.
+pub const RD_ASSIGNMENT_VERSION: &str = "talent_rd_assignment_version";
+const SQL_RD_ASSIGNMENT_VERSION: &str =
+    "SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=? AND role=?";
+const READ_ASSIGNMENT_VERSION: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_ASSIGNMENT_VERSION,
+    sql: SQL_RD_ASSIGNMENT_VERSION,
+    bind_count: 4,
+};
+/// Workspace application list. Binds `[company_id, branch_id, branch_id, department_id, department_id]`.
+pub const RD_WORKSPACE_APPLICATIONS: &str = "talent_rd_workspace_applications";
+const SQL_RD_WORKSPACE_APPLICATIONS: &str =
+    "SELECT a.*,r.job_title,c.legal_name candidate_name,CASE WHEN EXISTS(SELECT 1 FROM (SELECT \"id\", \"user_id\", \"role\", \"modules_json\", \"company_id\", \"branch_id\", \"valid_from\", \"valid_until\", \"revoked_at\", \"version\", \"scope_kind\", \"scope_node_id\", \"parent_id\", \"source\", \"source_id\" FROM assignments) x WHERE x.company_id=a.company_id AND x.user_id=a.owner_id AND iam_assignment_active(x.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(x.user_id,x.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (x.scope_kind='holding' OR (x.scope_kind='branch' AND x.scope_node_id=r.branch_id) OR (x.scope_kind='department' AND x.scope_node_id=r.department_id))) THEN 1 ELSE 0 END owner_eligible FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id JOIN talent_candidates c ON c.id=a.candidate_id WHERE a.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) ORDER BY a.updated_at DESC";
+const READ_WORKSPACE_APPLICATIONS: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_WORKSPACE_APPLICATIONS,
+    sql: SQL_RD_WORKSPACE_APPLICATIONS,
+    bind_count: 5,
+};
+/// Open Talent work list. Binds `[company_id, branch_id, branch_id, department_id, department_id]`.
+pub const RD_WORK_APPLICATIONS: &str = "talent_rd_work_applications";
+const SQL_RD_WORK_APPLICATIONS: &str =
+    "SELECT a.*,r.job_title,c.legal_name candidate_name,CASE WHEN EXISTS(SELECT 1 FROM (SELECT \"id\", \"user_id\", \"role\", \"modules_json\", \"company_id\", \"branch_id\", \"valid_from\", \"valid_until\", \"revoked_at\", \"version\", \"scope_kind\", \"scope_node_id\", \"parent_id\", \"source\", \"source_id\" FROM assignments) x WHERE x.company_id=a.company_id AND x.user_id=a.owner_id AND iam_assignment_active(x.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(x.user_id,x.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (x.scope_kind='holding' OR (x.scope_kind='branch' AND x.scope_node_id=r.branch_id) OR (x.scope_kind='department' AND x.scope_node_id=r.department_id))) THEN 1 ELSE 0 END owner_eligible FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id JOIN talent_candidates c ON c.id=a.candidate_id WHERE a.company_id=? AND a.status NOT IN ('accepted','rejected','withdrawn') AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) ORDER BY a.updated_at DESC";
+const READ_WORK_APPLICATIONS: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_WORK_APPLICATIONS,
+    sql: SQL_RD_WORK_APPLICATIONS,
+    bind_count: 5,
+};
+/// Current recruiter reference list. Binds `[company_id, now_ms, now_ms]`.
+pub const RD_RECRUITER_REFERENCES: &str = "talent_rd_recruiter_references";
+const SQL_RD_RECRUITER_REFERENCES: &str =
+    "SELECT DISTINCT x.user_id id,COALESCE(p.legal_name,x.user_id) name FROM (SELECT \"id\", \"user_id\", \"role\", \"modules_json\", \"company_id\", \"branch_id\", \"valid_from\", \"valid_until\", \"revoked_at\", \"version\", \"scope_kind\", \"scope_node_id\", \"parent_id\", \"source\", \"source_id\" FROM assignments) x LEFT JOIN (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) p ON p.company_id=x.company_id AND p.user_id=x.user_id AND p.merged_into_id IS NULL WHERE x.company_id=? AND iam_assignment_active(x.id,?) AND iam_principal_active(x.user_id,x.company_id,?) ORDER BY 2";
+const READ_RECRUITER_REFERENCES: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_RECRUITER_REFERENCES,
+    sql: SQL_RD_RECRUITER_REFERENCES,
+    bind_count: 3,
+};
+/// Talent package-settlement facts. Binds `[company_id]`.
+pub const RD_PACKAGE_OBLIGATION_FACTS: &str = "talent_rd_package_obligation_facts";
+const SQL_RD_PACKAGE_OBLIGATION_FACTS: &str =
+    "WITH scope AS(SELECT ?::text company_id),requisitions AS MATERIALIZED(SELECT r.* FROM (SELECT r.*,EXISTS(SELECT 1 FROM (SELECT id,company_id,branch_id,kind,status FROM organization_nodes) branch WHERE branch.id=r.branch_id AND branch.company_id=r.company_id AND branch.kind IN ('branch','headquarters')) AND (r.department_id IS NULL OR EXISTS(SELECT 1 FROM (SELECT id,company_id,branch_id,kind,status FROM organization_nodes) department WHERE department.id=r.department_id AND department.company_id=r.company_id AND department.branch_id=r.branch_id AND department.kind='department')) source_valid FROM talent_requisitions r) r,scope WHERE r.company_id=scope.company_id),applications AS MATERIALIZED(SELECT a.* FROM (SELECT a.*,COALESCE(r.source_valid AND a.requisition_version<=r.version AND c.id IS NOT NULL,false) source_valid FROM talent_applications a LEFT JOIN (SELECT r.*,EXISTS(SELECT 1 FROM (SELECT id,company_id,branch_id,kind,status FROM organization_nodes) branch WHERE branch.id=r.branch_id AND branch.company_id=r.company_id AND branch.kind IN ('branch','headquarters')) AND (r.department_id IS NULL OR EXISTS(SELECT 1 FROM (SELECT id,company_id,branch_id,kind,status FROM organization_nodes) department WHERE department.id=r.department_id AND department.company_id=r.company_id AND department.branch_id=r.branch_id AND department.kind='department')) source_valid FROM talent_requisitions r) r ON r.id=a.requisition_id AND r.company_id=a.company_id LEFT JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) a,scope WHERE a.company_id=scope.company_id),offers AS MATERIALIZED(SELECT o.* FROM (SELECT o.*,COALESCE(a.source_valid AND o.application_version<=a.version,false) source_valid,EXISTS(SELECT 1 FROM talent_offer_events event WHERE event.offer_id=o.id AND event.version<=o.version AND event.status=o.status AND event.action=CASE o.status WHEN 'declined' THEN 'decline' WHEN 'withdrawn' THEN 'withdraw' WHEN 'accepted' THEN 'accept-offer' ELSE '' END) terminal_evidence FROM talent_offers o LEFT JOIN (SELECT a.*,COALESCE(r.source_valid AND a.requisition_version<=r.version AND c.id IS NOT NULL,false) source_valid FROM talent_applications a LEFT JOIN (SELECT r.*,EXISTS(SELECT 1 FROM (SELECT id,company_id,branch_id,kind,status FROM organization_nodes) branch WHERE branch.id=r.branch_id AND branch.company_id=r.company_id AND branch.kind IN ('branch','headquarters')) AND (r.department_id IS NULL OR EXISTS(SELECT 1 FROM (SELECT id,company_id,branch_id,kind,status FROM organization_nodes) department WHERE department.id=r.department_id AND department.company_id=r.company_id AND department.branch_id=r.branch_id AND department.kind='department')) source_valid FROM talent_requisitions r) r ON r.id=a.requisition_id AND r.company_id=a.company_id LEFT JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) a ON a.id=o.application_id AND a.company_id=o.company_id) o,scope WHERE o.company_id=scope.company_id)\n SELECT 'requisition' kind,r.id,r.version,r.status state,NOT r.source_valid OR r.status NOT IN ('closed','cancelled','rejected') pending FROM requisitions r\n UNION ALL SELECT 'candidate',c.id,c.version,c.status||CASE WHEN c.privacy_hold THEN ':held' ELSE '' END,c.status='active' FROM talent_candidates c,scope WHERE c.company_id=scope.company_id\n UNION ALL SELECT 'application',a.id,a.version,a.status,NOT a.source_valid OR CASE a.status WHEN 'rejected' THEN false WHEN 'withdrawn' THEN false WHEN 'offered' THEN NOT EXISTS(SELECT 1 FROM offers o WHERE o.application_id=a.id AND o.source_valid AND o.status IN ('declined','withdrawn') AND o.terminal_evidence) WHEN 'accepted' THEN NOT EXISTS(SELECT 1 FROM offers o JOIN talent_hire_handoffs h ON h.offer_id=o.id AND h.company_id=o.company_id WHERE o.application_id=a.id AND o.source_valid AND o.status='accepted' AND o.terminal_evidence) ELSE true END FROM applications a\n UNION ALL SELECT 'proposal',p.id,p.version,p.status,NOT a.source_valid OR p.application_version>a.version OR p.status='submitted' FROM talent_proposals p JOIN applications a ON a.id=p.application_id\n UNION ALL SELECT 'offer',o.id,o.version,o.status,NOT o.source_valid OR o.status NOT IN ('withdrawn','declined','accepted') OR NOT o.terminal_evidence OR o.status='accepted' AND NOT EXISTS(SELECT 1 FROM talent_hire_handoffs h WHERE h.offer_id=o.id AND h.company_id=o.company_id) FROM offers o\n ORDER BY kind,id";
+const READ_PACKAGE_OBLIGATION_FACTS: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_PACKAGE_OBLIGATION_FACTS,
+    sql: SQL_RD_PACKAGE_OBLIGATION_FACTS,
+    bind_count: 1,
+};
+/// Current Talent authority for `records.read`. Binds the assignment triple then the Company scope triple.
+pub const RD_SCOPE_RECORDS_READ: &str = "talent_rd_scope_records_read";
+const SQL_RD_SCOPE_RECORDS_READ: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_scope";
+const READ_SCOPE_RECORDS_READ: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_SCOPE_RECORDS_READ,
+    sql: SQL_RD_SCOPE_RECORDS_READ,
+    bind_count: 6,
+};
+/// Current Talent authority for `records.review`. Binds the assignment triple then the Company scope triple.
+pub const RD_SCOPE_RECORDS_REVIEW: &str = "talent_rd_scope_records_review";
+const SQL_RD_SCOPE_RECORDS_REVIEW: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.review')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_scope";
+const READ_SCOPE_RECORDS_REVIEW: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_SCOPE_RECORDS_REVIEW,
+    sql: SQL_RD_SCOPE_RECORDS_REVIEW,
+    bind_count: 6,
+};
+/// Current Talent authority for `records.write`. Binds the assignment triple then the Company scope triple.
+pub const RD_SCOPE_RECORDS_WRITE: &str = "talent_rd_scope_records_write";
+const SQL_RD_SCOPE_RECORDS_WRITE: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.write')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_scope";
+const READ_SCOPE_RECORDS_WRITE: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_SCOPE_RECORDS_WRITE,
+    sql: SQL_RD_SCOPE_RECORDS_WRITE,
+    bind_count: 6,
+};
+/// Current Talent authority for `talent.documents.read`. Binds the assignment triple then the Company scope triple.
+pub const RD_SCOPE_TALENT_DOCUMENTS_READ: &str = "talent_rd_scope_talent_documents_read";
+const SQL_RD_SCOPE_TALENT_DOCUMENTS_READ: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'talent.documents.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_scope";
+const READ_SCOPE_TALENT_DOCUMENTS_READ: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_SCOPE_TALENT_DOCUMENTS_READ,
+    sql: SQL_RD_SCOPE_TALENT_DOCUMENTS_READ,
+    bind_count: 6,
+};
+/// Current Talent authority for `talent.documents.manage`. Binds the assignment triple then the Company scope triple.
+pub const RD_SCOPE_TALENT_DOCUMENTS_MANAGE: &str = "talent_rd_scope_talent_documents_manage";
+const SQL_RD_SCOPE_TALENT_DOCUMENTS_MANAGE: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'talent.documents.manage')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_scope";
+const READ_SCOPE_TALENT_DOCUMENTS_MANAGE: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_SCOPE_TALENT_DOCUMENTS_MANAGE,
+    sql: SQL_RD_SCOPE_TALENT_DOCUMENTS_MANAGE,
+    bind_count: 6,
+};
+/// Current Talent authority for `people.manage`. Binds the assignment triple then the Company scope triple.
+pub const RD_SCOPE_PEOPLE_MANAGE: &str = "talent_rd_scope_people_manage";
+const SQL_RD_SCOPE_PEOPLE_MANAGE: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'people.manage')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_scope";
+const READ_SCOPE_PEOPLE_MANAGE: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_SCOPE_PEOPLE_MANAGE,
+    sql: SQL_RD_SCOPE_PEOPLE_MANAGE,
+    bind_count: 6,
+};
+/// Current Talent authority for `legal.hold`. Binds the assignment triple then the Company scope triple.
+pub const RD_SCOPE_LEGAL_HOLD: &str = "talent_rd_scope_legal_hold";
+const SQL_RD_SCOPE_LEGAL_HOLD: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'legal.hold')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_scope";
+const READ_SCOPE_LEGAL_HOLD: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_SCOPE_LEGAL_HOLD,
+    sql: SQL_RD_SCOPE_LEGAL_HOLD,
+    bind_count: 6,
+};
+/// Current Talent authority for `legal.hold.release`. Binds the assignment triple then the Company scope triple.
+pub const RD_SCOPE_LEGAL_HOLD_RELEASE: &str = "talent_rd_scope_legal_hold_release";
+const SQL_RD_SCOPE_LEGAL_HOLD_RELEASE: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'legal.hold.release')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_scope";
+const READ_SCOPE_LEGAL_HOLD_RELEASE: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_SCOPE_LEGAL_HOLD_RELEASE,
+    sql: SQL_RD_SCOPE_LEGAL_HOLD_RELEASE,
+    bind_count: 6,
+};
+/// Current Talent authority for `legal.destroy`. Binds the assignment triple then the Company scope triple.
+pub const RD_SCOPE_LEGAL_DESTROY: &str = "talent_rd_scope_legal_destroy";
+const SQL_RD_SCOPE_LEGAL_DESTROY: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'legal.destroy')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_scope";
+const READ_SCOPE_LEGAL_DESTROY: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_SCOPE_LEGAL_DESTROY,
+    sql: SQL_RD_SCOPE_LEGAL_DESTROY,
+    bind_count: 6,
+};
+/// Current Talent metric authority. Binds two assignment triples then the Company scope triple.
+pub const RD_METRIC_AUTHORITY: &str = "talent_rd_metric_authority";
+const SQL_RD_METRIC_AUTHORITY: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.review')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_metric_scope";
+const READ_METRIC_AUTHORITY: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_METRIC_AUTHORITY,
+    sql: SQL_RD_METRIC_AUTHORITY,
+    bind_count: 9,
+};
+
 const STATEMENTS: &[NativeTalentReadStatement] = &[
     READ_APPLICATION_EVENTS,
     READ_PROPOSALS,
@@ -355,11 +551,85 @@ const STATEMENTS: &[NativeTalentReadStatement] = &[
     READ_OFFER_EVENTS,
     READ_WORKSPACE_RECORD_SOURCE,
     READ_CANDIDATE_PRIVACY_WORKSPACE,
+    READ_OWNER_SOURCE_LOCKS,
+    READ_ATTACHMENT_SOURCE_LOCKS,
+    READ_PACKAGE_OBLIGATION_LOCKS,
+    READ_CONSUME_HIRE_CANDIDATE_LOCK,
+    READ_ASSIGNMENT_SHARE_LOCK,
+    READ_COMMAND_RECEIPT,
+    READ_ASSIGNMENT_VERSION,
+    READ_WORKSPACE_APPLICATIONS,
+    READ_WORK_APPLICATIONS,
+    READ_RECRUITER_REFERENCES,
+    READ_PACKAGE_OBLIGATION_FACTS,
+    READ_SCOPE_RECORDS_READ,
+    READ_SCOPE_RECORDS_REVIEW,
+    READ_SCOPE_RECORDS_WRITE,
+    READ_SCOPE_TALENT_DOCUMENTS_READ,
+    READ_SCOPE_TALENT_DOCUMENTS_MANAGE,
+    READ_SCOPE_PEOPLE_MANAGE,
+    READ_SCOPE_LEGAL_HOLD,
+    READ_SCOPE_LEGAL_HOLD_RELEASE,
+    READ_SCOPE_LEGAL_DESTROY,
+    READ_METRIC_AUTHORITY,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
 pub fn read_statement(kind: &str) -> Option<&'static NativeTalentReadStatement> {
     STATEMENTS.iter().find(|statement| statement.kind == kind)
+}
+
+/// Native caller-unit assertions for Talent attachment and hire guards. The
+/// axum plan route returns the fixed boolean condition; the caller hands it to
+/// the unchanged Workflow assertion writer on its own open unit. No SQL is
+/// accepted.
+pub struct NativeTalentGuard {
+    pub kind: &'static str,
+    pub condition: &'static str,
+    pub bind_count: usize,
+}
+pub const GD_FILE_AUTHORITY: &str = "talent_gd_file_authority";
+const GUARD_GD_FILE_AUTHORITY: NativeTalentGuard = NativeTalentGuard {
+    kind: GD_FILE_AUTHORITY,
+    condition: "(SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_file_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'talent.documents.manage')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_file_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) talent_file_scope)",
+    bind_count: 6,
+};
+pub const GD_SENSITIVE_CANDIDATE_VERSION: &str = "talent_gd_sensitive_candidate_version";
+const GUARD_GD_SENSITIVE_CANDIDATE_VERSION: NativeTalentGuard = NativeTalentGuard {
+    kind: GD_SENSITIVE_CANDIDATE_VERSION,
+    condition: "EXISTS(SELECT 1 FROM talent_candidates WHERE id=? AND company_id=? AND version=?)",
+    bind_count: 3,
+};
+pub const GD_SENSITIVE_OFFER_VERSION: &str = "talent_gd_sensitive_offer_version";
+const GUARD_GD_SENSITIVE_OFFER_VERSION: NativeTalentGuard = NativeTalentGuard {
+    kind: GD_SENSITIVE_OFFER_VERSION,
+    condition: "EXISTS(SELECT 1 FROM talent_offers WHERE id=? AND company_id=? AND version=? AND (talent_offers.status<>'accepted' OR EXISTS(SELECT 1 FROM talent_hire_handoffs handoff JOIN talent_hire_consumption_receipts receipt ON receipt.handoff_id=handoff.id AND receipt.company_id=handoff.company_id AND receipt.source_offer_version=handoff.source_offer_version WHERE handoff.offer_id=talent_offers.id AND handoff.company_id=talent_offers.company_id)))",
+    bind_count: 3,
+};
+pub const GD_HIRE_SOURCE: &str = "talent_gd_hire_source";
+const GUARD_GD_HIRE_SOURCE: NativeTalentGuard = NativeTalentGuard {
+    kind: GD_HIRE_SOURCE,
+    condition: "EXISTS(SELECT 1 FROM talent_hire_handoffs h JOIN talent_offers o ON o.id=h.offer_id JOIN talent_candidates c ON c.id=h.candidate_id WHERE h.id=? AND h.company_id=? AND o.status='accepted' AND o.version=? AND h.source_offer_version=o.version AND c.version=? AND c.status='active' AND c.retention_until>=?)",
+    bind_count: 5,
+};
+pub const GD_HIRE_NOT_CONSUMED: &str = "talent_gd_hire_not_consumed";
+const GUARD_GD_HIRE_NOT_CONSUMED: NativeTalentGuard = NativeTalentGuard {
+    kind: GD_HIRE_NOT_CONSUMED,
+    condition: "NOT EXISTS(SELECT 1 FROM talent_hire_consumption_receipts WHERE handoff_id=?)",
+    bind_count: 1,
+};
+
+const GUARDS: &[NativeTalentGuard] = &[
+    GUARD_GD_FILE_AUTHORITY,
+    GUARD_GD_SENSITIVE_CANDIDATE_VERSION,
+    GUARD_GD_SENSITIVE_OFFER_VERSION,
+    GUARD_GD_HIRE_SOURCE,
+    GUARD_GD_HIRE_NOT_CONSUMED,
+];
+
+/// Resolve an allow-listed owner guard kind. Any unregistered kind fails closed.
+pub fn guard_condition(kind: &str) -> Option<&'static NativeTalentGuard> {
+    GUARDS.iter().find(|guard| guard.kind == kind)
 }
 
 #[cfg(test)]
@@ -379,9 +649,22 @@ mod tests {
             assert_eq!(statement.kind, kind);
             assert_eq!(statement.sql, sql);
             assert_eq!(statement.bind_count, 1);
-            assert!(sql.starts_with("SELECT "), "owner read must be SELECT-only: {sql}");
-            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-                assert!(!sql.contains(forbidden), "owner read must not mutate: {forbidden}");
+            assert!(
+                sql.starts_with("SELECT "),
+                "owner read must be SELECT-only: {sql}"
+            );
+            for forbidden in [
+                "INSERT",
+                "UPDATE ",
+                "DELETE",
+                "RETURNING",
+                ";",
+                "FOR UPDATE",
+            ] {
+                assert!(
+                    !sql.contains(forbidden),
+                    "owner read must not mutate: {forbidden}"
+                );
             }
             assert!(
                 sql.contains("talent_"),
@@ -389,7 +672,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), 1);
         }
-        assert_eq!(STATEMENTS.len(), 28);
+        assert_eq!(STATEMENTS.len(), 49);
     }
 
     #[test]
@@ -425,9 +708,22 @@ mod tests {
             assert_eq!(statement.kind, kind);
             assert_eq!(statement.sql, sql);
             assert_eq!(statement.bind_count, binds);
-            assert!(sql.starts_with("SELECT "), "owner read must be SELECT-only: {sql}");
-            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-                assert!(!sql.contains(forbidden), "owner read must not mutate: {forbidden}");
+            assert!(
+                sql.starts_with("SELECT "),
+                "owner read must be SELECT-only: {sql}"
+            );
+            for forbidden in [
+                "INSERT",
+                "UPDATE ",
+                "DELETE",
+                "RETURNING",
+                ";",
+                "FOR UPDATE",
+            ] {
+                assert!(
+                    !sql.contains(forbidden),
+                    "owner read must not mutate: {forbidden}"
+                );
             }
             assert!(
                 sql.contains(table),
@@ -452,7 +748,11 @@ mod tests {
     #[test]
     fn workspace_list_reads_are_owner_authored_select_only() {
         let expected = [
-            (RD_WORKSPACE_REQUISITIONS, SQL_RD_WORKSPACE_REQUISITIONS, 5usize),
+            (
+                RD_WORKSPACE_REQUISITIONS,
+                SQL_RD_WORKSPACE_REQUISITIONS,
+                5usize,
+            ),
             (RD_WORKSPACE_CANDIDATES, SQL_RD_WORKSPACE_CANDIDATES, 1usize),
         ];
         for (kind, sql, binds) in expected {
@@ -460,9 +760,22 @@ mod tests {
             assert_eq!(statement.kind, kind);
             assert_eq!(statement.sql, sql);
             assert_eq!(statement.bind_count, binds);
-            assert!(sql.starts_with("SELECT "), "owner read must be SELECT-only: {sql}");
-            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-                assert!(!sql.contains(forbidden), "owner read must not mutate: {forbidden}");
+            assert!(
+                sql.starts_with("SELECT "),
+                "owner read must be SELECT-only: {sql}"
+            );
+            for forbidden in [
+                "INSERT",
+                "UPDATE ",
+                "DELETE",
+                "RETURNING",
+                ";",
+                "FOR UPDATE",
+            ] {
+                assert!(
+                    !sql.contains(forbidden),
+                    "owner read must not mutate: {forbidden}"
+                );
             }
             assert!(
                 sql.contains("talent_"),
@@ -478,9 +791,23 @@ mod tests {
         assert_eq!(statement.kind, RD_SENSITIVE_OFFER);
         assert_eq!(statement.sql, SQL_RD_SENSITIVE_OFFER);
         assert_eq!(statement.bind_count, 2);
-        assert!(statement.sql.starts_with("SELECT "), "owner read must be SELECT-only: {sql}", sql = statement.sql);
-        for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-            assert!(!statement.sql.contains(forbidden), "owner read must not mutate: {forbidden}");
+        assert!(
+            statement.sql.starts_with("SELECT "),
+            "owner read must be SELECT-only: {sql}",
+            sql = statement.sql
+        );
+        for forbidden in [
+            "INSERT",
+            "UPDATE ",
+            "DELETE",
+            "RETURNING",
+            ";",
+            "FOR UPDATE",
+        ] {
+            assert!(
+                !statement.sql.contains(forbidden),
+                "owner read must not mutate: {forbidden}"
+            );
         }
         for table in [
             "talent_offers",
@@ -499,13 +826,28 @@ mod tests {
 
     #[test]
     fn sensitive_application_read_is_owner_authored_select_only() {
-        let statement = read_statement(RD_SENSITIVE_APPLICATIONS).expect("registered owner read kind");
+        let statement =
+            read_statement(RD_SENSITIVE_APPLICATIONS).expect("registered owner read kind");
         assert_eq!(statement.kind, RD_SENSITIVE_APPLICATIONS);
         assert_eq!(statement.sql, SQL_RD_SENSITIVE_APPLICATIONS);
         assert_eq!(statement.bind_count, 5);
-        assert!(statement.sql.starts_with("SELECT "), "owner read must be SELECT-only: {sql}", sql = statement.sql);
-        for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-            assert!(!statement.sql.contains(forbidden), "owner read must not mutate: {forbidden}");
+        assert!(
+            statement.sql.starts_with("SELECT "),
+            "owner read must be SELECT-only: {sql}",
+            sql = statement.sql
+        );
+        for forbidden in [
+            "INSERT",
+            "UPDATE ",
+            "DELETE",
+            "RETURNING",
+            ";",
+            "FOR UPDATE",
+        ] {
+            assert!(
+                !statement.sql.contains(forbidden),
+                "owner read must not mutate: {forbidden}"
+            );
         }
         for table in [
             "talent_candidates",
@@ -522,20 +864,31 @@ mod tests {
 
     #[test]
     fn hire_handoff_reads_are_owner_authored_select_only() {
-        let expected = [
-            (
-                RD_CONSUME_HIRE_HANDOFF_RECEIPT,
-                SQL_RD_CONSUME_HIRE_HANDOFF_RECEIPT,
-            ),
-        ];
+        let expected = [(
+            RD_CONSUME_HIRE_HANDOFF_RECEIPT,
+            SQL_RD_CONSUME_HIRE_HANDOFF_RECEIPT,
+        )];
         for (kind, sql) in expected {
             let statement = read_statement(kind).expect("registered owner read kind");
             assert_eq!(statement.kind, kind);
             assert_eq!(statement.sql, sql);
             assert_eq!(statement.bind_count, 2);
-            assert!(sql.starts_with("SELECT "), "owner read must be SELECT-only: {sql}");
-            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-                assert!(!sql.contains(forbidden), "owner read must not mutate: {forbidden}");
+            assert!(
+                sql.starts_with("SELECT "),
+                "owner read must be SELECT-only: {sql}"
+            );
+            for forbidden in [
+                "INSERT",
+                "UPDATE ",
+                "DELETE",
+                "RETURNING",
+                ";",
+                "FOR UPDATE",
+            ] {
+                assert!(
+                    !sql.contains(forbidden),
+                    "owner read must not mutate: {forbidden}"
+                );
             }
             assert!(
                 sql.contains("talent_"),
@@ -553,9 +906,23 @@ mod tests {
         assert_eq!(statement.kind, RD_PRIVACY_HISTORY);
         assert_eq!(statement.sql, SQL_RD_PRIVACY_HISTORY);
         assert_eq!(statement.bind_count, 2);
-        assert!(statement.sql.starts_with("SELECT "), "owner read must be SELECT-only: {sql}", sql = statement.sql);
-        for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-            assert!(!statement.sql.contains(forbidden), "owner read must not mutate: {forbidden}");
+        assert!(
+            statement.sql.starts_with("SELECT "),
+            "owner read must be SELECT-only: {sql}",
+            sql = statement.sql
+        );
+        for forbidden in [
+            "INSERT",
+            "UPDATE ",
+            "DELETE",
+            "RETURNING",
+            ";",
+            "FOR UPDATE",
+        ] {
+            assert!(
+                !statement.sql.contains(forbidden),
+                "owner read must not mutate: {forbidden}"
+            );
         }
         assert!(
             statement.sql.contains("talent_candidate_privacy_events"),
@@ -576,9 +943,22 @@ mod tests {
             assert_eq!(statement.kind, kind);
             assert_eq!(statement.sql, sql);
             assert_eq!(statement.bind_count, binds);
-            assert!(sql.starts_with("SELECT "), "owner read must be SELECT-only: {sql}");
-            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-                assert!(!sql.contains(forbidden), "owner read must not mutate: {forbidden}");
+            assert!(
+                sql.starts_with("SELECT "),
+                "owner read must be SELECT-only: {sql}"
+            );
+            for forbidden in [
+                "INSERT",
+                "UPDATE ",
+                "DELETE",
+                "RETURNING",
+                ";",
+                "FOR UPDATE",
+            ] {
+                assert!(
+                    !sql.contains(forbidden),
+                    "owner read must not mutate: {forbidden}"
+                );
             }
             for table in [
                 "talent_hire_handoffs",
@@ -587,7 +967,10 @@ mod tests {
                 "talent_requisitions",
                 "talent_candidates",
             ] {
-                assert!(sql.contains(table), "hire fact read must stay on owner-local Talent tables: {table}");
+                assert!(
+                    sql.contains(table),
+                    "hire fact read must stay on owner-local Talent tables: {table}"
+                );
             }
             assert_eq!(sql.matches('?').count(), binds);
         }
@@ -595,8 +978,8 @@ mod tests {
 
     #[test]
     fn workspace_record_source_point_read_is_owner_authored_select_only() {
-        let statement = read_statement(RD_WORKSPACE_RECORD_SOURCE)
-            .expect("registered owner read kind");
+        let statement =
+            read_statement(RD_WORKSPACE_RECORD_SOURCE).expect("registered owner read kind");
         assert_eq!(statement.kind, RD_WORKSPACE_RECORD_SOURCE);
         assert_eq!(statement.sql, SQL_RD_WORKSPACE_RECORD_SOURCE);
         assert_eq!(statement.bind_count, 1);
@@ -605,8 +988,19 @@ mod tests {
             "point read must be SELECT-only: {sql}",
             sql = statement.sql
         );
-        for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE", "FOR SHARE"] {
-            assert!(!statement.sql.contains(forbidden), "point read must not mutate or lock: {forbidden}");
+        for forbidden in [
+            "INSERT",
+            "UPDATE ",
+            "DELETE",
+            "RETURNING",
+            ";",
+            "FOR UPDATE",
+            "FOR SHARE",
+        ] {
+            assert!(
+                !statement.sql.contains(forbidden),
+                "point read must not mutate or lock: {forbidden}"
+            );
         }
         for table in [
             "talent_requisitions",
@@ -634,19 +1028,39 @@ mod tests {
     fn application_proposal_image_plans_are_owner_authored_select_only() {
         let expected = [
             (RD_APPLICATION_SOURCE_IMAGE, SQL_RD_APPLICATION_SOURCE_IMAGE),
-            (RD_APPLICATION_SOURCE_IMAGE_FILE, SQL_RD_APPLICATION_SOURCE_IMAGE_FILE),
+            (
+                RD_APPLICATION_SOURCE_IMAGE_FILE,
+                SQL_RD_APPLICATION_SOURCE_IMAGE_FILE,
+            ),
             (RD_PROPOSAL_SOURCE_IMAGE, SQL_RD_PROPOSAL_SOURCE_IMAGE),
-            (RD_PROPOSAL_SOURCE_IMAGE_FILE, SQL_RD_PROPOSAL_SOURCE_IMAGE_FILE),
+            (
+                RD_PROPOSAL_SOURCE_IMAGE_FILE,
+                SQL_RD_PROPOSAL_SOURCE_IMAGE_FILE,
+            ),
         ];
         for (kind, sql) in expected {
-            let statement = read_statement(kind).expect("registered application/proposal image kind");
+            let statement =
+                read_statement(kind).expect("registered application/proposal image kind");
             assert_eq!(statement.kind, kind);
             assert_eq!(statement.sql, sql);
             assert_eq!(statement.bind_count, 6);
             assert_eq!(sql.matches('?').count(), 6);
-            assert!(sql.starts_with("SELECT "), "image read must be SELECT-only: {kind}");
-            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-                assert!(!sql.contains(forbidden), "image read must not mutate: {forbidden}");
+            assert!(
+                sql.starts_with("SELECT "),
+                "image read must be SELECT-only: {kind}"
+            );
+            for forbidden in [
+                "INSERT",
+                "UPDATE ",
+                "DELETE",
+                "RETURNING",
+                ";",
+                "FOR UPDATE",
+            ] {
+                assert!(
+                    !sql.contains(forbidden),
+                    "image read must not mutate: {forbidden}"
+                );
             }
             for fragment in [
                 "jsonb_build_object('record'",
@@ -655,7 +1069,10 @@ mod tests {
                 "iam_principal_active",
                 "ownerEligible',EXISTS(SELECT 1 FROM assignments owner_assignment",
             ] {
-                assert!(sql.contains(fragment), "image read must keep its witness: {fragment}");
+                assert!(
+                    sql.contains(fragment),
+                    "image read must keep its witness: {fragment}"
+                );
             }
             assert_eq!(
                 STATEMENTS.iter().filter(|entry| entry.kind == kind).count(),
@@ -665,8 +1082,10 @@ mod tests {
         }
         assert!(SQL_RD_APPLICATION_SOURCE_IMAGE.contains("t.requisition_version<=r.version"));
         assert!(SQL_RD_PROPOSAL_SOURCE_IMAGE.contains("t.application_version<=a.version"));
-        assert!(SQL_RD_APPLICATION_SOURCE_IMAGE_FILE.contains("'record',to_jsonb(t)-'version'-'updated_at'"));
-        assert!(SQL_RD_PROPOSAL_SOURCE_IMAGE_FILE.contains("'record',to_jsonb(t)-'version'-'updated_at'"));
+        assert!(SQL_RD_APPLICATION_SOURCE_IMAGE_FILE
+            .contains("'record',to_jsonb(t)-'version'-'updated_at'"));
+        assert!(SQL_RD_PROPOSAL_SOURCE_IMAGE_FILE
+            .contains("'record',to_jsonb(t)-'version'-'updated_at'"));
         assert!(read_statement("talent_rd_application_source_image_missing").is_none());
     }
 
@@ -676,7 +1095,10 @@ mod tests {
             (RD_OFFER_SOURCE_IMAGE, SQL_RD_OFFER_SOURCE_IMAGE),
             (RD_OFFER_SOURCE_IMAGE_FILE, SQL_RD_OFFER_SOURCE_IMAGE_FILE),
             (RD_HANDOFF_SOURCE_IMAGE, SQL_RD_HANDOFF_SOURCE_IMAGE),
-            (RD_HANDOFF_SOURCE_IMAGE_FILE, SQL_RD_HANDOFF_SOURCE_IMAGE_FILE),
+            (
+                RD_HANDOFF_SOURCE_IMAGE_FILE,
+                SQL_RD_HANDOFF_SOURCE_IMAGE_FILE,
+            ),
         ];
         for (kind, sql) in expected {
             let statement = read_statement(kind).expect("registered composite image kind");
@@ -684,9 +1106,22 @@ mod tests {
             assert_eq!(statement.sql, sql);
             assert_eq!(statement.bind_count, 6);
             assert_eq!(sql.matches('?').count(), 6);
-            assert!(sql.starts_with("SELECT "), "composite image must be SELECT-only: {kind}");
-            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-                assert!(!sql.contains(forbidden), "composite image must not mutate: {forbidden}");
+            assert!(
+                sql.starts_with("SELECT "),
+                "composite image must be SELECT-only: {kind}"
+            );
+            for forbidden in [
+                "INSERT",
+                "UPDATE ",
+                "DELETE",
+                "RETURNING",
+                ";",
+                "FOR UPDATE",
+            ] {
+                assert!(
+                    !sql.contains(forbidden),
+                    "composite image must not mutate: {forbidden}"
+                );
             }
             for fragment in [
                 "jsonb_build_object('record'",
@@ -695,7 +1130,10 @@ mod tests {
                 "iam_principal_active",
                 "owner_assignment.scope_kind='branch'",
             ] {
-                assert!(sql.contains(fragment), "composite image must keep its projection: {fragment}");
+                assert!(
+                    sql.contains(fragment),
+                    "composite image must keep its projection: {fragment}"
+                );
             }
             assert_eq!(
                 STATEMENTS.iter().filter(|entry| entry.kind == kind).count(),
@@ -703,8 +1141,11 @@ mod tests {
                 "composite image kind must resolve once: {kind}"
             );
         }
-        assert!(SQL_RD_OFFER_SOURCE_IMAGE_FILE.contains("'record',to_jsonb(t)-'version'-'updated_at'"));
-        assert!(SQL_RD_HANDOFF_SOURCE_IMAGE_FILE.contains("'record',to_jsonb(t)-'version'-'updated_at'"));
+        assert!(
+            SQL_RD_OFFER_SOURCE_IMAGE_FILE.contains("'record',to_jsonb(t)-'version'-'updated_at'")
+        );
+        assert!(SQL_RD_HANDOFF_SOURCE_IMAGE_FILE
+            .contains("'record',to_jsonb(t)-'version'-'updated_at'"));
         assert!(SQL_RD_HANDOFF_SOURCE_IMAGE.contains("'people',hired.image"));
         assert!(SQL_RD_HANDOFF_SOURCE_IMAGE.contains("hr_compensation_revisions"));
         assert!(read_statement("talent_rd_offer_source_image_missing").is_none());
@@ -714,7 +1155,10 @@ mod tests {
     fn requisition_image_plans_are_owner_authored_select_only() {
         let expected = [
             (RD_REQUISITION_SOURCE_IMAGE, SQL_RD_REQUISITION_SOURCE_IMAGE),
-            (RD_REQUISITION_SOURCE_IMAGE_FILE, SQL_RD_REQUISITION_SOURCE_IMAGE_FILE),
+            (
+                RD_REQUISITION_SOURCE_IMAGE_FILE,
+                SQL_RD_REQUISITION_SOURCE_IMAGE_FILE,
+            ),
         ];
         for (kind, sql) in expected {
             let statement = read_statement(kind).expect("registered requisition image kind");
@@ -722,12 +1166,33 @@ mod tests {
             assert_eq!(statement.sql, sql);
             assert_eq!(statement.bind_count, 6);
             assert_eq!(sql.matches('?').count(), 6);
-            assert!(sql.starts_with("SELECT "), "requisition image read must be SELECT-only: {kind}");
-            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
-                assert!(!sql.contains(forbidden), "requisition image read must not mutate: {forbidden}");
+            assert!(
+                sql.starts_with("SELECT "),
+                "requisition image read must be SELECT-only: {kind}"
+            );
+            for forbidden in [
+                "INSERT",
+                "UPDATE ",
+                "DELETE",
+                "RETURNING",
+                ";",
+                "FOR UPDATE",
+            ] {
+                assert!(
+                    !sql.contains(forbidden),
+                    "requisition image read must not mutate: {forbidden}"
+                );
             }
-            for table in ["talent_requisitions", "r.company_id=?", "r.branch_id=?", "r.department_id=?"] {
-                assert!(sql.contains(table), "requisition image read must stay on its owner scope: {table}");
+            for table in [
+                "talent_requisitions",
+                "r.company_id=?",
+                "r.branch_id=?",
+                "r.department_id=?",
+            ] {
+                assert!(
+                    sql.contains(table),
+                    "requisition image read must stay on its owner scope: {table}"
+                );
             }
             assert_eq!(
                 STATEMENTS.iter().filter(|entry| entry.kind == kind).count(),
@@ -756,14 +1221,17 @@ mod tests {
             assert_eq!(statement.kind, kind);
             assert_eq!(statement.bind_count, binds);
             assert_eq!(statement.sql.matches('?').count(), binds);
-            assert!(statement.sql.starts_with("SELECT "), "cutover read must be SELECT-only: {kind}");
+            assert!(
+                statement.sql.starts_with("SELECT "),
+                "cutover read must be SELECT-only: {kind}"
+            );
             assert_eq!(
                 STATEMENTS.iter().filter(|entry| entry.kind == kind).count(),
                 1,
                 "cutover kind must resolve to exactly one statement: {kind}"
             );
         }
-        assert_eq!(STATEMENTS.len(), 28);
+        assert_eq!(STATEMENTS.len(), 49);
         // A SQL literal, a case variant and a truncated kind never resolve.
         for forged in [
             "SELECT * FROM talent_offers",
@@ -771,7 +1239,10 @@ mod tests {
             "talent_rd_offer",
             "talent_rd_candidate",
         ] {
-            assert!(read_statement(forged).is_none(), "forged kind must fail closed: {forged}");
+            assert!(
+                read_statement(forged).is_none(),
+                "forged kind must fail closed: {forged}"
+            );
         }
     }
 
@@ -788,7 +1259,14 @@ mod tests {
             sql = statement.sql
         );
         for forbidden in [
-            "INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE", "FOR SHARE", "LOCK TABLE",
+            "INSERT",
+            "UPDATE ",
+            "DELETE",
+            "RETURNING",
+            ";",
+            "FOR UPDATE",
+            "FOR SHARE",
+            "LOCK TABLE",
         ] {
             assert!(
                 !statement.sql.contains(forbidden),
