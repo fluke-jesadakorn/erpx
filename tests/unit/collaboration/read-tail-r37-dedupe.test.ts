@@ -79,7 +79,7 @@ describe('Collaboration read-tail r37 call sites and bind order', () => {
   test('Rank2 all three team-member sites use the helper and keep their binds', () => {
     expect(ownerProjections).toBe("import {messagingTeamMemberGuard} from './read-tail-sql';\nexport const messagingTeamMemberPredicate=`AND ${messagingTeamMemberGuard('tm','?','a.user_id')}`;\n");
     expect(sourcePolicy).toContain("${messagingTeamMemberGuard('t','r.team_id','?')}");
-    expect(messaging).toContain("${teamId ? ` AND ${messagingTeamMemberGuard('','?','?')}` : ''}");
+    expect(messaging).toContain("teamId ? 'messaging_team_member_access_guard' : 'messaging_member_access_guard', key, value, [companyId, id, ...value2]");
     expect(sourcePolicy).toContain('export const messagingRoomAccessArgs=(actor:WorkContext)=>[actor.userId,actor.userId,actor.userId,actor.userId,actor.userId];');
     expect(messaging).toContain('[companyId, id, ...value2]');
     for (const text of [ownerProjections, sourcePolicy, messaging]) {

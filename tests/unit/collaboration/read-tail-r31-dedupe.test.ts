@@ -22,8 +22,8 @@ describe('Collaboration read-tail r31 parameterized family', () => {
   test('retains the scoped Team point reader and moves the Overview list to Axum', () => {
     expect(messagingTeamAccessSql('t.id=? AND ', MANAGED, '')).toBe(TEAM_BY_ID);
     expect(shared.match(/export const messagingTeamAccessSql=/g) ?? []).toHaveLength(1);
-    expect(messaging).toContain("messagingTeamAccessSql('t.id=? AND ',messagingManagedTeamSql(\"t\", \"?\"),'')");
-    expect((messaging.match(/messagingTeamAccessSql\(/g) ?? []).length).toBe(1);
+    expect(messaging).toContain("nativeOwnerReadFirst<MessagingTeam>(db, companyId, 'messaging_team_read', [id, companyId, userId, userId2])");
+    expect((messaging.match(/messagingTeamAccessSql\(/g) ?? []).length).toBe(0);
     const native = readFileSync(resolve(__dirname, "../../../platform/composition/src/collaboration.rs"), "utf8");
     expect(native).toContain("messaging_team_organization_sql");
     expect(native).toContain("m.team_id=t.id AND m.user_id=$2");

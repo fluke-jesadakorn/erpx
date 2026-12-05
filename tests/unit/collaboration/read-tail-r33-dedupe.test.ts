@@ -27,8 +27,8 @@ describe('Collaboration read-tail r33 parameterized families', () => {
     expect(messagingRoomByIdSql('1', ACCESS)).toBe(`SELECT 1 FROM messaging_rooms r WHERE r.id=? AND r.company_id=? AND ${ACCESS}`);
     expect(messagingRoomByIdSql('r.*', ACCESS)).toBe(`SELECT r.* FROM messaging_rooms r WHERE r.id=? AND r.company_id=? AND ${ACCESS}`);
     expect(shared.match(/export const messagingRoomByIdSql=/g) ?? []).toHaveLength(1);
-    expect(messaging).toContain("EXISTS(${messagingRoomByIdSql('1',access)})");
-    expect(messagingRead).toContain("messagingRoomByIdSql('r.*',access)");
+    expect(messaging).toContain("'messaging_room_access_guard', key, value, [roomId, companyId, ...value2]");
+    expect(messagingRead).toContain("'messaging_room_read', [id, companyId, ...value]");
     expect(messaging).not.toContain('EXISTS(SELECT 1 FROM messaging_rooms r WHERE r.id=? AND r.company_id=?');
     expect(messagingRead).not.toContain('SELECT r.* FROM messaging_rooms r WHERE r.id=? AND r.company_id=?');
   });

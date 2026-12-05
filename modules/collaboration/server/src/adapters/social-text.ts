@@ -7,8 +7,7 @@ import { captureJobAuthority } from '@erpx/identity-access-server/public/iam-job
 import { getRecord, searchReferences } from '@erpx/records-server/public/records';
 import { runtimeEnv } from '../../../../../platform/runtime/server/src/public/runtime';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import {sourceAccessSql} from '@erpx/collaboration-server/public/social-source-policy';
-import {socialPostTopicExists,socialCommentTopicExists} from './read-tail-sql';
+import {nativeOwnerReadAll} from './native-owner-read';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { createSocialTextApplication, type SocialTextRepository } from '@erpx/collaboration-server/application/social-text';
 import { collaborationMentionPrincipals } from '@erpx/identity-access-server/public/collaboration-mention-principals';
@@ -36,9 +35,9 @@ async function exposed<T>(action: () => Promise<T>) {
 }
 function application(db: SqlDatabase, actor: WorkContext) {
     const repository: SocialTextRepository<SqlStatement> = { async tagSuggestions(value: string, companyId: string, userId: string, now: number, now2: number) {
-            return db.prepare(`SELECT DISTINCT t.tag FROM social_topics t WHERE lower(t.tag) LIKE ? AND EXISTS(SELECT 1 FROM social_posts p WHERE p.company_id=? AND p.state='published' AND ${sourceAccessSql()} AND (${socialPostTopicExists('t.tag')} OR ${socialCommentTopicExists('t.tag')})) ORDER BY t.tag LIMIT 12`).bind(value, companyId, userId, now, now2).all<{
+            return nativeOwnerReadAll<{
                 tag: string;
-            }>();
+            }>(db, 'system', 'social_text_tag_suggestions', [value, companyId, userId, now, now2]);
         }, ...nativeSocialTextStatements(db, actor),
      ...owner0(db), ...owner1(db) };
     return createSocialTextApplication({ repository, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, mentionPrincipals: async (ids) => collaborationMentionPrincipals((await runtimeEnv()).CONTROL_DB, ids), getRecord: (...args) => inward(() => getRecord(...args)), searchReferences: (...args) => inward(() => searchReferences(...args)), captureJobAuthority: (...args) => inward(() => captureJobAuthority(db, ...args)) });

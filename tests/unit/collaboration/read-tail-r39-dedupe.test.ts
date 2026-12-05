@@ -76,7 +76,7 @@ describe('Collaboration read-tail r39 call sites and binds', () => {
     expect(purchases).toContain('EXISTS(${socialPurchaseActorCte(`' + queuedBody + '`)}SELECT 1 FROM social_purchase_actor WHERE ');
     expect(readPolicy).not.toContain('prefix:`WITH social_purchase_actor AS MATERIALIZED(SELECT');
     expect(purchases).not.toContain('EXISTS(WITH social_purchase_actor AS MATERIALIZED(SELECT');
-    expect(purchases).toContain("import {workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPostByIdPredicate,socialPostRevisionsAgg,socialPostRevisionsFileAgg,socialTargetImage,socialPurchaseActorCte,requestedSourcesSelect} from './read-tail-sql';");
+    expect(purchases).toContain("import {workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPostRevisionsAgg,socialPostRevisionsFileAgg,socialTargetImage,socialPurchaseActorCte,requestedSourcesSelect} from './read-tail-sql';");
   });
 
   test('Rank3 both sites pass their original bodies and keep the JSON bind order', () => {

@@ -47,9 +47,10 @@ describe('Collaboration read-tail r26 parameterized families', () => {
     expect(agent).toContain("'social_agent_current_lease_guard'");
     expect(messaging).toContain("'messaging_team_owner_guard'");
     expect(messaging).toContain('"messaging_team_owner_version_guard" : "messaging_room_owner_version_guard"');
-    // one import + two guard calls per adapter
+    // one import + two guard calls per adapter; family 2 adds the room and
+    // member access guards to messaging.ts.
     expect(agent.split('nativeCollaborationGuard').length - 1).toBe(3);
-    expect(messaging.split('nativeCollaborationGuard').length - 1).toBe(4);
+    expect(messaging.split('nativeCollaborationGuard').length - 1).toBe(6);
   });
 
   test('keeps the emitted SQL read-only and leaves FOR UPDATE / lock semantics untouched', () => {

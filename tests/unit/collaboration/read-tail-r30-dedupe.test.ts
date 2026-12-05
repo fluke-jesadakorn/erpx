@@ -26,11 +26,14 @@ describe('Collaboration read-tail r30 parameterized families', () => {
     const predicate = "p.version=? AND p.state='published' AND sourceAccess()";
     expect(socialPostByIdPredicate(predicate)).toBe(HEAD + predicate);
     expect(socialPostByIdPredicate('scope.where')).toBe(HEAD + 'scope.where');
-    // The fourth call site moved to the native Social source-link ingress.
-    for (const file of [socialSource, socialHome, readPolicy]) {
+    // The fourth call site moved to the native Social source-link ingress, and
+    // the published-source guard moved to the owner read plan.
+    for (const file of [socialHome, readPolicy]) {
       expect(file).toContain('${socialPostByIdPredicate(');
       expect(file).not.toContain(HEAD);
     }
+    expect(socialSource).toContain("'social_source_published_guard'");
+    expect(socialSource).not.toContain('${socialPostByIdPredicate(');
   });
 
   test('socialPostRecipientExists stays byte-identical to both handover literals', () => {

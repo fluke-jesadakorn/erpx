@@ -10,15 +10,10 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 
 import { requireMessagingPurchase } from '@erpx/collaboration-server/adapters/messaging-purchases';
-import {messagingRoomAccessSql} from '@erpx/collaboration-server/adapters/messaging-source-policy';
 import{createMessagingRead,type createMessagingReadPorts}from '@erpx/collaboration-server/application/messaging';
-import {messagingRoomByIdSql} from './read-tail-sql';
-const access=messagingRoomAccessSql();
+import {nativeOwnerReadFirst} from './native-owner-read';
 export function nativeMessagingReadRepository(db:SqlDatabase):createMessagingReadPorts<SqlStatement>['repository']{return{async room(id: string, companyId: string, value: string[]) {
-            return db
-                .prepare(messagingRoomByIdSql('r.*',access))
-                .bind(id, companyId, ...value)
-                .first<MessagingRoom>();
+            return nativeOwnerReadFirst<MessagingRoom>(db, companyId, 'messaging_room_read', [id, companyId, ...value]);
         }};}
 function application(db: SqlDatabase){return createMessagingRead({repository:{room:(...args)=>nativeMessagingReadRepository(db).room(...args)},});}
 async function exposed<T>(action: () => Promise<T>) {

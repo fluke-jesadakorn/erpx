@@ -55,7 +55,7 @@ describe('Collaboration read-tail r16 parameterized families', () => {
       ['work-social-draft-policy.ts', 'socialPurchaseActorFeature', 1],
       ['work-social-purchases.ts', 'socialPurchaseActorFeature', 0],
       ['work-social-draft-policy.ts', 'socialPostByIdPredicate', 0],
-      ['work-social-purchases.ts', 'socialPostByIdPredicate', 1],
+      ['work-social-purchases.ts', 'socialPostByIdPredicate', 0],
     ] as const) {
       const text = readFileSync(resolve(adapters, file), 'utf8');
       expect(text.split(`${helper}(`).length - 1).toBe(calls);

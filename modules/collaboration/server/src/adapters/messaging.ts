@@ -1,14 +1,12 @@
 import{nativeMessagingReadRepository,messagingRoom}from '@erpx/collaboration-server/adapters/messaging-read';
 export{messagingRoom};
-import { messagingCurrentAccountSql, activeMessagingPeople } from '@erpx/identity-access-server/public/collaboration-messaging-authorization';
-import { messagingManagedTeamSql } from '@erpx/organization-server/public/collaboration-messaging-projections';
+import { activeMessagingPeople } from '@erpx/identity-access-server/public/collaboration-messaging-authorization';
 import 'server-only';
 import { z } from 'zod';
 import { roomSchema, teamSchema, channelSchema, manageSchema, messageSchema } from '@erpx/collaboration-server/domain/messaging';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { MessagingTeam } from "@erpx/collaboration-ui/lib/messaging";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import { prepareAttachmentBinding } from '@erpx/files-server/public/attachments/service';
@@ -20,7 +18,6 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { createMessagingApplication, type MessagingRepository } from '@erpx/collaboration-server/application/messaging';
 import { nativeOwnerWrite } from '@erpx/collaboration-server/adapters/native-owner-write';
 import {requireMessagingCurrentAccount,requireMessagingPurchase,withMessagingPurchasedCommand} from '@erpx/collaboration-server/adapters/messaging-purchases';
-import {messagingTeamAccessSql,messagingRoomByIdSql,messagingTeamMemberGuard} from './read-tail-sql';
 import {nativeCollaborationGuard,nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
 async function inward<T>(action: () => Promise<T>) {
     try {
@@ -42,20 +39,15 @@ async function exposed<T>(action: () => Promise<T>) {
         throw error;
     }
 }
-import {messagingRoomAccessSql} from '@erpx/collaboration-server/adapters/messaging-source-policy';
-const access=messagingRoomAccessSql();
 function application(db: SqlDatabase, actor: WorkContext) {
     const write = (kind: string, values: unknown[], key: string, fragments?: { target?: 'room' | 'team'; predicate?: string }) =>
         nativeOwnerWrite(db, actor, kind, values, key, Date.now(), fragments);
     const repository: MessagingRepository<SqlStatement> = { guardAccess(key: string, value: "messaging-access", roomId: string, companyId: string, value2: string[]) {
-            return assertion(db, key, value, `EXISTS(${messagingRoomByIdSql('1',access)})`, [roomId, companyId, ...value2]);
+            return nativeCollaborationGuard(db, companyId, 'messaging_room_access_guard', key, value, [roomId, companyId, ...value2]);
         }, room(...args){return nativeMessagingReadRepository(db).room(...args);}, async team(id: string, companyId: string, userId: string, userId2: string) {
-            return db
-                .prepare(messagingTeamAccessSql('t.id=? AND ',messagingManagedTeamSql("t", "?"),''))
-                .bind(id, companyId, userId, userId2)
-                .first<MessagingTeam>();
+            return nativeOwnerReadFirst<MessagingTeam>(db, companyId, 'messaging_team_read', [id, companyId, userId, userId2]);
         }, async activePeople(companyId: string, now: number, now2: number, value: string[], teamId: string | undefined) { return activeMessagingPeople(db, companyId, now, now2, value, teamId); }, guardMember(key: string, value: string, companyId: string, id: string, value2: string[], teamId: string | undefined) {
-            return assertion(db, key, value, `${messagingCurrentAccountSql}${teamId ? ` AND ${messagingTeamMemberGuard('','?','?')}` : ''}`, [companyId, id, ...value2]);
+            return nativeCollaborationGuard(db, companyId, teamId ? 'messaging_team_member_access_guard' : 'messaging_member_access_guard', key, value, [companyId, id, ...value2]);
         }, prepareRoom(id: string, companyId: string, kind: "direct" | "group", name: string, userId: string, directKey: string | null, now: number) {
             return write('msg_room_insert', [id, companyId, kind, name, userId, directKey, now], `msg-room:${id}`);
         }, guardTeamOwner(key: string, value: "team-owner", teamId: string, companyId: string, userId: string) {

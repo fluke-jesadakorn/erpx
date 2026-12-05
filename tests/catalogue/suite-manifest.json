@@ -171383,6 +171383,42 @@
    ]
   },
   {
+   "id": "collaboration.native-read-family-2.unit",
+   "lane": "unit",
+   "owner": "collaboration",
+   "modules": [
+    "collaboration",
+    "identity_access",
+    "organization",
+    "operations"
+   ],
+   "files": [
+    "tests/unit/collaboration/native-read-family-2.test.ts"
+   ],
+   "framework": "vitest",
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": false,
+    "reason": "Native read migration coverage."
+   },
+   "apps": [
+    "account",
+    "admin",
+    "portal"
+   ],
+   "packages": [
+    "@erpx/collaboration-server",
+    "@erpx/identity-access-server",
+    "@erpx/organization-server",
+    "@erpx/platform-runtime-server",
+    "@erpx/work-projection-server"
+   ]
+  },
+  {
    "id": "collaboration.native-work-social-guard-read.unit",
    "lane": "unit",
    "owner": "collaboration",
