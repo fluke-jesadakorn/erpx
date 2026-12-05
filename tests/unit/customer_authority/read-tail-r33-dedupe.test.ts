@@ -45,10 +45,10 @@ describe('Customer Authority read-tail r33 company-scope probe family', () => {
     expect(gate).not.toContain('releaseGateRead(');
 
     const read = src('attachment-read.ts');
-    expect(read.match(/companyScopeSelect\(/g) ?? []).toHaveLength(1);
-    expect(read).toContain("`FROM(${companyScopeSelect(',?::text branch_id,?::text department_id')})workforce_actor_scope`");
+    expect(read).toContain('identityAccessWorkforceActorScope');
+    expect(read).not.toContain('companyScopeSelect');
     expect(read).not.toContain('FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope');
-    expect(read).toContain('existenceProbe(');
+    expect(read).not.toContain('existenceProbe(');
   });
 
   test('r21-r32 builders, source locks, native kinds and eligibility helpers stay untouched', () => {

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
 vi.mock('server-only', () => ({}));
 import {
+  CA_GD_PORTAL_BINDING_VERSION,
   CA_RD_ACCESS_EVENTS,
   CA_RD_ACCESS_IDENTITIES,
   CA_RD_ACCESS_READS,
@@ -22,6 +23,7 @@ import {
   nativeOwnerExecute,
   nativeOwnerReadAll,
   nativeOwnerReadStatement,
+  nativePortalGuard,
   nativePortalReadStatement,
 } from '../../../modules/customer-authority/server/src/adapters/native-owner-read';
 import { readExecutiveMetricProjection } from '../../../modules/customer-authority/server/src/adapters/executive-metric-projections';
@@ -503,6 +505,27 @@ describe('customer authority assignment-projection existence core dedupe', () =>
     // The reviewers COUNT reuses the same source and renders byte-identically
     // to the previously inlined projection subquery.
     expect(assignmentSource('COUNT(DISTINCT m.user_id)')).toBe(`SELECT COUNT(DISTINCT m.user_id) FROM (${identity_access.assignments})`);
+  });
+});
+
+describe('customer authority portal binding version guard', () => {
+  it('carries the exact owner discriminator', () => {
+    expect(CA_GD_PORTAL_BINDING_VERSION).toBe('customer_authority_gd_portal_binding_version');
+  });
+
+  it('keeps the fixed binding predicate in the native owner guard registry', async () => {
+    const owner = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/owner_read_sql.rs', import.meta.url), 'utf8');
+    expect(owner).toContain('GD_PORTAL_BINDING_VERSION');
+    expect(owner).toContain(
+      "EXISTS(SELECT 1 FROM customer_access_bindings WHERE id=$1 AND company_id=$2 AND version=$3 ",
+    );
+    expect(owner).toContain("AND status='approved' AND expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)");
+  });
+
+  it('defers planning and the Workflow assertion to the caller unit', () => {
+    const guard = nativePortalGuard(CA_GD_PORTAL_BINDING_VERSION, 'key', 'attachment-owner-0', ['target', 'company', 1], {} as never);
+    expect(guard).toMatchObject({ __nativeWrite: true, __nativeGuard: true });
+    expect(typeof guard.run).toBe('function');
   });
 });
 

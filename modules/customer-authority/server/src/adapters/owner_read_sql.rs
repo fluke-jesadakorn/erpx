@@ -628,9 +628,12 @@ const SQL_RD_EXEC_IDENTITY_READ: &str = concat!(
 );
 
 
-/// Native successor of the TypeScript `portal-release-gate.ts` scheduled
-/// release read. The caller binds `[companyId]` on its open unit. The owner
-/// predicate and gate source stay native; no TypeScript mirror remains.
+/// Retired TypeScript `portal-release-gate.ts` read kind. The caller binds
+/// `[companyId]` on its open unit and receives today's closed `TRUE` value.
+/// This is not the production scheduled-feature decision: that requires the
+/// Platform Administration attested engineering verification and native
+/// database identity, neither of which is a fixed SQL kind. Replace this
+/// statement only after that owner publishes a caller-unit read.
 pub const RD_PORTAL_RELEASE_ALLOWED: &str = "customer_authority_rd_portal_release_allowed";
 
 const SQL_RD_PORTAL_RELEASE_ALLOWED: &str = concat!(
@@ -762,6 +765,7 @@ pub const GD_PORTAL_FILE_SOURCE_STAFF: &str = "customer_authority_gd_portal_file
 pub const GD_PORTAL_FILE_SOURCE_EXTERNAL: &str = "customer_authority_gd_portal_file_source_external";
 pub const GD_PORTAL_FILE_STAFF_AUTHORITY: &str = "customer_authority_gd_portal_file_staff_authority";
 pub const GD_PORTAL_FILE_RELEASE: &str = "customer_authority_gd_portal_file_release";
+pub const GD_PORTAL_BINDING_VERSION: &str = "customer_authority_gd_portal_binding_version";
 
 const SQL_GD_PORTAL_FILE_SOURCE_STAFF: &str = concat!(
     "(SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.k",
@@ -817,6 +821,11 @@ const SQL_GD_PORTAL_FILE_RELEASE: &str = concat!(
     "(SELECT TRUE FROM (SELECT $1::text company_id) portal_release_gate)\n",
 );
 
+const SQL_GD_PORTAL_BINDING_VERSION: &str = concat!(
+    "EXISTS(SELECT 1 FROM customer_access_bindings WHERE id=$1 AND company_id=$2 AND version=$3 ",
+    "AND status='approved' AND expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)",
+);
+
 
 const GUARD_PORTAL_FILE_SOURCE_STAFF: NativeGuardStatement = NativeGuardStatement {
     kind: GD_PORTAL_FILE_SOURCE_STAFF,
@@ -842,11 +851,18 @@ const GUARD_PORTAL_FILE_RELEASE: NativeGuardStatement = NativeGuardStatement {
     bind_count: 1,
 };
 
+const GUARD_PORTAL_BINDING_VERSION: NativeGuardStatement = NativeGuardStatement {
+    kind: GD_PORTAL_BINDING_VERSION,
+    condition: SQL_GD_PORTAL_BINDING_VERSION,
+    bind_count: 3,
+};
+
 const GUARDS: &[NativeGuardStatement] = &[
     GUARD_PORTAL_FILE_SOURCE_STAFF,
     GUARD_PORTAL_FILE_SOURCE_EXTERNAL,
     GUARD_PORTAL_FILE_STAFF_AUTHORITY,
     GUARD_PORTAL_FILE_RELEASE,
+    GUARD_PORTAL_BINDING_VERSION,
 ];
 
 /// Resolve an owner guard condition. `None` for every unregistered
@@ -1173,6 +1189,11 @@ mod tests {
                 GD_PORTAL_FILE_RELEASE,
                 1,
                 "(SELECT TRUE FROM (SELECT $1::text company_id) portal_release_gate)",
+            ),
+            (
+                GD_PORTAL_BINDING_VERSION,
+                3,
+                "EXISTS(SELECT 1 FROM customer_access_bindings WHERE id=$1",
             ),
         ] {
             let guard = guard_statement(kind).expect("guard kind");

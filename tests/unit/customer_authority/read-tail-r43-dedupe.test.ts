@@ -105,9 +105,9 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
     expect(gate).not.toContain('releaseGateRead(');
 
     const read = src('attachment-read.ts');
-    expect(read.match(/companyScopeSelect\(/g) ?? []).toHaveLength(1);
-    expect(read).toContain("`FROM(${companyScopeSelect(',?::text branch_id,?::text department_id')})workforce_actor_scope`");
-    expect(read).toContain('existenceProbe(');
+    expect(read).toContain('identityAccessWorkforceActorScope');
+    expect(read).not.toContain('companyScopeSelect');
+    expect(read).not.toContain('existenceProbe(');
 
     const unit = src('portal-projection-unit.ts');
     expect(unit).toContain('CA_RD_PORTAL_PROJECTION_CORE');

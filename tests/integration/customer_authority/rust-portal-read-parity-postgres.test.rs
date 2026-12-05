@@ -108,7 +108,7 @@ fn fragments_and_source_leases_match_typescript_and_stay_independent() {
     assert!(TS_BINDING_SOURCE.contains("portalBindingOrderCore("));
     assert!(TS_ACCESS.contains("CA_RD_PORTAL_BINDING_LOCK"));
     assert!(TS_ATTACH.contains("CA_RD_PORTAL_BINDING_FACTS_STAFF"));
-    assert!(TS_ATTACH.contains("existenceProbe('FROM customer_access_bindings'"));
+    assert!(TS_ATTACH.contains("CA_GD_PORTAL_BINDING_VERSION"));
     for table in ["responses", "acknowledgements", "closures"] {
         assert!(TS_SUPPORT_SOURCES.contains(&format!("supportSource('{table}')")));
     }

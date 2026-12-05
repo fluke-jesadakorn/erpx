@@ -51,11 +51,16 @@ describe('Customer Authority read-tail r30 owner existence-probe family', () => 
 
     const facts = src('attachments-portal-facts.ts');
     expect(facts.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(facts).toContain("EXISTS(${existenceProbe('FROM customer_access_bindings'");
+    expect(facts).toContain('CA_GD_PORTAL_BINDING_VERSION');
+    expect(facts).toContain('nativePortalGuard');
+    expect(facts).not.toContain('existenceProbe');
+    expect(facts).not.toContain('assertion(');
     expect(facts).not.toContain(VERSION_ORIGINAL);
 
     const read = src('attachment-read.ts');
-    expect(read).toContain("existenceProbe(`FROM(${companyScopeSelect(',?::text branch_id,?::text department_id')})workforce_actor_scope`,current.where)");
+    expect(read).toContain('identityAccessWorkforceActorScope');
+    expect(read).not.toContain('companyScopeSelect');
+    expect(read).not.toContain('existenceProbe');
     expect(read).not.toContain(WORKFORCE_ORIGINAL);
 
     const access = src('portal-access.ts');

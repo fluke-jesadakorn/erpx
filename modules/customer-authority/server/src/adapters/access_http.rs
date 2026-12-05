@@ -302,6 +302,13 @@ mod read_plan_tests {
                 .expect("guard plan");
         assert_eq!(guard_binds, 1);
         assert!(guard_sql.starts_with("(SELECT TRUE FROM"));
+        let (binding_sql, binding_binds) =
+            resolve_read_plan(crate::adapters::owner_read_sql::GD_PORTAL_BINDING_VERSION)
+                .expect("binding version guard plan");
+        assert_eq!(binding_binds, 3);
+        assert!(
+            binding_sql.starts_with("EXISTS(SELECT 1 FROM customer_access_bindings WHERE id=$1")
+        );
     }
 
     #[test]

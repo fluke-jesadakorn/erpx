@@ -80,6 +80,7 @@ export const CA_GD_PORTAL_FILE_SOURCE_STAFF = 'customer_authority_gd_portal_file
 export const CA_GD_PORTAL_FILE_SOURCE_EXTERNAL = 'customer_authority_gd_portal_file_source_external';
 export const CA_GD_PORTAL_FILE_STAFF_AUTHORITY = 'customer_authority_gd_portal_file_staff_authority';
 export const CA_GD_PORTAL_FILE_RELEASE = 'customer_authority_gd_portal_file_release';
+export const CA_GD_PORTAL_BINDING_VERSION = 'customer_authority_gd_portal_binding_version';
 
 /** An exact owner-planned statement: native SQL and its positional values. */
 export type OwnerReadStatement = Readonly<{ sql: string; values: readonly unknown[] }>;
@@ -214,6 +215,41 @@ export async function nativeOwnerGuard(
 ): Promise<SqlStatement> {
   const statement = await nativeOwnerReadStatement(kind, values, holdingSlug);
   return assertionPlan(db, key, step, statement);
+}
+
+type GuardContext = Readonly<{ db?: SqlDatabase; companyId?: string; now?: number }>;
+
+/** One portal-scoped owner guard descriptor. Planning and the unchanged
+ * Workflow assertion run at batch time on the caller's own unit, so this
+ * synchronous effect composes no guard SQL in TypeScript and keeps the
+ * caller's locks in place. The portal read config selects the holding and
+ * fails closed when it is ambiguous. */
+export function nativePortalGuard(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const planned = await nativePortalReadStatement(kind, bound);
+    return assertionPlan(context?.db ?? db, key, step, planned)
+      .withContext({ db: context?.db ?? db, companyId: context?.companyId, now: context?.now })
+      .run();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    __nativeGuard: true as const,
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> { await execute(); return null; },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> { return (await execute()) as unknown as SqlResult<T>; },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }
 
 /** Plan a portal read for a caller that only holds a holding-scoped unit and
