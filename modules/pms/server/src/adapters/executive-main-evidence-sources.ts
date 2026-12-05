@@ -5,9 +5,8 @@ import { type Filters } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { hotelOccupancyMetric, HotelRoomRevenueMetric, HotelOccupancyEvidenceRow, HotelGuestAccountBalanceEvidenceRow, HotelNightAuditBlockerEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
-import { pmsNightLineageStepSql, pmsNightSourceWitnessSql } from "./pms-read-tail-r43-sql";
-import { pmsNightLineageAnchorSql } from "./pms-read-tail-r44-sql";
 import { pmsRecordPropertyJoinSql } from "./pms-read-tail-r45-sql";
+import { nativePmsReadFirst, PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE } from "./native-pms-read";
 function hotelOccupancyRows(db: SqlDatabase, actor: WorkContext, filters: Filters, metric: typeof hotelOccupancyMetric | HotelRoomRevenueMetric = hotelOccupancyMetric, query = "", cursor?: {
     businessDate: string;
     id: string;
@@ -142,27 +141,10 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             invalid_revenue_count: string;
         } | null> {
             if (!(await pmsMetricHistoryAccess(db, actor))["hotel-adr"]) return null;
-            return db.prepare(`WITH RECURSIVE candidate_entries AS (
-      SELECT e.id,e.property_id,e.data_json::jsonb->>'net' net_raw,
-        e.data_json::jsonb->>'sourceKey' source_key,e.data_json::jsonb->>'originalId' original_id
-      FROM pms_records e JOIN pms_properties p ON p.id=e.property_id
-      WHERE p.id=? AND p.company_id=? AND (?::text IS NULL OR p.branch_id=?)
-        AND e.kind='entry' AND e.data_json::jsonb->>'date'=?
-        AND e.data_json::jsonb->>'kind' IN ('charge','adjustment')
-    ), lineage(entry_id,property_id,net_raw,current_id,source_key,original_id,visited) AS (
-${pmsNightLineageAnchorSql('lineage')}
-      UNION ALL
-${pmsNightLineageStepSql('lineage')}
-    )
-    SELECT COALESCE(sum(CASE WHEN e.net_raw ~ '^-?(0|[1-9][0-9]*)$' THEN e.net_raw::numeric ELSE 0::numeric END),0)::text revenue_minor,
-      count(*) FILTER (WHERE e.net_raw IS NULL OR e.net_raw !~ '^-?(0|[1-9][0-9]*)$')::text invalid_revenue_count
-    FROM candidate_entries e
-    WHERE ${pmsNightSourceWitnessSql('lineage')}`)
-                .bind(propertyId, actor.companyId, actor.branchId, actor.branchId, businessDate)
-                .first<{
+            return nativePmsReadFirst<{
                 revenue_minor: string;
                 invalid_revenue_count: string;
-            }>();
+            }>(PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE, [propertyId, actor.companyId, actor.branchId, actor.branchId, businessDate], db);
         }, async factsReadHotelOccupancyEvidence(actor: WorkContext, filters: {
             from: string;
             to: string;

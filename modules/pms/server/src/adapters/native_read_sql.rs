@@ -240,7 +240,8 @@ const READ_INVENTORY_COMMAND: NativeReadStatement = NativeReadStatement {
 };
 
 /// `SELECT request_hash,state FROM pms_booking_changes WHERE id=? AND reservation_id=?`
-const SQL_BOOKING_CHANGE: &str = "SELECT request_hash,state FROM pms_booking_changes WHERE id=? AND reservation_id=?";
+const SQL_BOOKING_CHANGE: &str =
+    "SELECT request_hash,state FROM pms_booking_changes WHERE id=? AND reservation_id=?";
 const READ_BOOKING_CHANGE: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_BOOKING_CHANGE,
     sql: SQL_BOOKING_CHANGE,
@@ -277,7 +278,8 @@ const READ_POSTING_BY_RECORD: NativeReadStatement = NativeReadStatement {
 };
 
 /// `SELECT 1 FROM pms_charge_corrections WHERE entry_id=? AND status='pending'`
-const SQL_CHARGE_CORRECTION_PENDING: &str = "SELECT 1 FROM pms_charge_corrections WHERE entry_id=? AND status='pending'";
+const SQL_CHARGE_CORRECTION_PENDING: &str =
+    "SELECT 1 FROM pms_charge_corrections WHERE entry_id=? AND status='pending'";
 const READ_CHARGE_CORRECTION_PENDING: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_CHARGE_CORRECTION_PENDING,
     sql: SQL_CHARGE_CORRECTION_PENDING,
@@ -307,14 +309,16 @@ const READ_DOCUMENT_BY_ID: NativeReadStatement = NativeReadStatement {
     bind_count: 1,
 };
 /// `SELECT property_id,snapshot_json FROM pms_documents WHERE id=?`
-const SQL_DOCUMENT_SNAPSHOT: &str = "SELECT property_id,snapshot_json FROM pms_documents WHERE id=?";
+const SQL_DOCUMENT_SNAPSHOT: &str =
+    "SELECT property_id,snapshot_json FROM pms_documents WHERE id=?";
 const READ_DOCUMENT_SNAPSHOT: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_DOCUMENT_SNAPSHOT,
     sql: SQL_DOCUMENT_SNAPSHOT,
     bind_count: 1,
 };
 /// `SELECT config_json FROM pms_properties WHERE id=? AND company_id=?`
-const SQL_PROPERTY_CONFIG: &str = "SELECT config_json FROM pms_properties WHERE id=? AND company_id=?";
+const SQL_PROPERTY_CONFIG: &str =
+    "SELECT config_json FROM pms_properties WHERE id=? AND company_id=?";
 const READ_PROPERTY_CONFIG: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_PROPERTY_CONFIG,
     sql: SQL_PROPERTY_CONFIG,
@@ -353,7 +357,8 @@ const READ_HOSPITALITY_SETUP_PROPERTIES: NativeReadStatement = NativeReadStateme
 };
 
 /// `SELECT to_jsonb(p)::text image FROM pms_properties p WHERE p.id=? AND p.company_id=?`
-const SQL_ATTACHMENT_PROPERTY_IMAGE: &str = "SELECT to_jsonb(p)::text image FROM pms_properties p WHERE p.id=? AND p.company_id=?";
+const SQL_ATTACHMENT_PROPERTY_IMAGE: &str =
+    "SELECT to_jsonb(p)::text image FROM pms_properties p WHERE p.id=? AND p.company_id=?";
 const READ_ATTACHMENT_PROPERTY_IMAGE: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_ATTACHMENT_PROPERTY_IMAGE,
     sql: SQL_ATTACHMENT_PROPERTY_IMAGE,
@@ -420,7 +425,8 @@ const READ_STRIPE_PAYMENT_BY_ID: NativeReadStatement = NativeReadStatement {
 };
 /// Retired TypeScript literal (byte-identical in readPmsStripePayments3/16):
 /// `SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=?`
-const SQL_STRIPE_PAYMENT_BY_ID_COMPANY: &str = "SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=?";
+const SQL_STRIPE_PAYMENT_BY_ID_COMPANY: &str =
+    "SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=?";
 const READ_STRIPE_PAYMENT_BY_ID_COMPANY: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY,
     sql: SQL_STRIPE_PAYMENT_BY_ID_COMPANY,
@@ -428,7 +434,8 @@ const READ_STRIPE_PAYMENT_BY_ID_COMPANY: NativeReadStatement = NativeReadStateme
 };
 /// Retired TypeScript literal (byte-identical in readPmsStripePayments9/11):
 /// `SELECT property_id FROM pms_stripe_payments WHERE id=? AND company_id=?`
-const SQL_STRIPE_PAYMENT_PROPERTY: &str = "SELECT property_id FROM pms_stripe_payments WHERE id=? AND company_id=?";
+const SQL_STRIPE_PAYMENT_PROPERTY: &str =
+    "SELECT property_id FROM pms_stripe_payments WHERE id=? AND company_id=?";
 const READ_STRIPE_PAYMENT_PROPERTY: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_STRIPE_PAYMENT_PROPERTY,
     sql: SQL_STRIPE_PAYMENT_PROPERTY,
@@ -561,7 +568,8 @@ const READ_BOOKING_ALLOCATIONS: NativeReadStatement = NativeReadStatement {
     sql: SQL_BOOKING_ALLOCATIONS,
     bind_count: 1,
 };
-const SQL_REFUND_REQUEST_ALLOCATIONS: &str = "SELECT amount_minor,allocations_json FROM pms_booking_refund_requests WHERE payment_id=?";
+const SQL_REFUND_REQUEST_ALLOCATIONS: &str =
+    "SELECT amount_minor,allocations_json FROM pms_booking_refund_requests WHERE payment_id=?";
 const READ_REFUND_REQUEST_ALLOCATIONS: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_REFUND_REQUEST_ALLOCATIONS,
     sql: SQL_REFUND_REQUEST_ALLOCATIONS,
@@ -581,7 +589,8 @@ const READ_GUEST_DOCUMENTS: NativeReadStatement = NativeReadStatement {
     bind_count: 2,
 };
 /// Retired TypeScript literals from `pms.ts`, byte-for-byte.
-const SQL_BOOKING_ALLOCATION_EXISTS: &str = "SELECT id FROM pms_booking_allocations WHERE guest_account_id IN (?,?) LIMIT 1";
+const SQL_BOOKING_ALLOCATION_EXISTS: &str =
+    "SELECT id FROM pms_booking_allocations WHERE guest_account_id IN (?,?) LIMIT 1";
 const READ_BOOKING_ALLOCATION_EXISTS: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_BOOKING_ALLOCATION_EXISTS,
     sql: SQL_BOOKING_ALLOCATION_EXISTS,
@@ -596,13 +605,15 @@ const READ_PENDING_JOBS: NativeReadStatement = NativeReadStatement {
 /// Retired TypeScript literals from `pms-booking.ts`, byte-for-byte. The two
 /// records variants preserve the original bind order (property, departure,
 /// arrival).
-const SQL_BOOKING_PROPERTY_SCOPE: &str = "SELECT id FROM pms_properties WHERE id=? AND company_id=?";
+const SQL_BOOKING_PROPERTY_SCOPE: &str =
+    "SELECT id FROM pms_properties WHERE id=? AND company_id=?";
 const READ_BOOKING_PROPERTY_SCOPE: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_BOOKING_PROPERTY_SCOPE,
     sql: SQL_BOOKING_PROPERTY_SCOPE,
     bind_count: 2,
 };
-const SQL_BOOKING_PROPERTY_SCOPE_BRANCH: &str = "SELECT id FROM pms_properties WHERE id=? AND company_id=? AND branch_id=?";
+const SQL_BOOKING_PROPERTY_SCOPE_BRANCH: &str =
+    "SELECT id FROM pms_properties WHERE id=? AND company_id=? AND branch_id=?";
 const READ_BOOKING_PROPERTY_SCOPE_BRANCH: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH,
     sql: SQL_BOOKING_PROPERTY_SCOPE_BRANCH,
@@ -650,7 +661,8 @@ const READ_CHARGE_CORRECTIONS_FRONT: NativeReadStatement = NativeReadStatement {
     bind_count: 3,
 };
 /// Retired r46 two-column point reads, byte-for-byte.
-const SQL_BOOKING_TOKEN: &str = "SELECT property_id,reservation_id FROM pms_booking_tokens WHERE token_hash=? AND expires_at>?";
+const SQL_BOOKING_TOKEN: &str =
+    "SELECT property_id,reservation_id FROM pms_booking_tokens WHERE token_hash=? AND expires_at>?";
 const READ_BOOKING_TOKEN: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_BOOKING_TOKEN,
     sql: SQL_BOOKING_TOKEN,
@@ -678,7 +690,8 @@ const READ_FAILED_COUNTER_REFUNDS: NativeReadStatement = NativeReadStatement {
     bind_count: 4,
 };
 /// Retired TypeScript literals, byte-for-byte with the closed witnesses inlined.
-const SQL_RESERVATION_PROPERTY: &str = "SELECT property_id FROM pms_records WHERE id=? AND kind='reservation'";
+const SQL_RESERVATION_PROPERTY: &str =
+    "SELECT property_id FROM pms_records WHERE id=? AND kind='reservation'";
 const READ_RESERVATION_PROPERTY: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_RESERVATION_PROPERTY,
     sql: SQL_RESERVATION_PROPERTY,
@@ -828,22 +841,27 @@ const READ_IMPORT_BALANCES: NativeReadStatement = NativeReadStatement {
     sql: SQL_IMPORT_BALANCES,
     bind_count: 2,
 };
-pub const PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING: &str = "pms_rd_booking_payment_probe_property_pending";
-const SQL_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING: &str = "SELECT id FROM pms_booking_payments WHERE property_id=? AND status='payment_pending' LIMIT 1";
+pub const PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING: &str =
+    "pms_rd_booking_payment_probe_property_pending";
+const SQL_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING: &str =
+    "SELECT id FROM pms_booking_payments WHERE property_id=? AND status='payment_pending' LIMIT 1";
 const READ_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING,
     sql: SQL_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING,
     bind_count: 1,
 };
-pub const PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING: &str = "pms_rd_booking_payment_probe_reservation_pending";
+pub const PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING: &str =
+    "pms_rd_booking_payment_probe_reservation_pending";
 const SQL_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING: &str = "SELECT id FROM pms_booking_payments WHERE reservation_id=? AND status='payment_pending' LIMIT 1";
 const READ_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING,
     sql: SQL_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING,
     bind_count: 1,
 };
-pub const PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED: &str = "pms_rd_booking_payment_probe_reservation_confirmed";
-const SQL_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED: &str = "SELECT id FROM pms_booking_payments WHERE reservation_id=? AND status='confirmed' LIMIT 1";
+pub const PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED: &str =
+    "pms_rd_booking_payment_probe_reservation_confirmed";
+const SQL_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED: &str =
+    "SELECT id FROM pms_booking_payments WHERE reservation_id=? AND status='confirmed' LIMIT 1";
 const READ_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED,
     sql: SQL_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED,
@@ -1120,8 +1138,7 @@ const READ_WRITE_CONTEXT: NativeReadStatement = NativeReadStatement {
 /// SQL with one/five/eight positional binds, no ledger/receipt/outbox and no
 /// lock path; the caller runs them on its already-open unit.
 pub const PMS_RD_ALL_RECORDS: &str = "pms_rd_all_records";
-const SQL_ALL_RECORDS: &str =
-    "SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? ORDER BY updated_at,id";
+const SQL_ALL_RECORDS: &str = "SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? ORDER BY updated_at,id";
 const READ_ALL_RECORDS: NativeReadStatement = NativeReadStatement {
     kind: PMS_RD_ALL_RECORDS,
     sql: SQL_ALL_RECORDS,
@@ -1336,8 +1353,10 @@ const SQL_LOCK_BOOKING_PAYMENT_STATUS: &str =
 const SQL_LOCK_BOOKING_REFUND_REQUEST: &str =
     "SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE";
 const SQL_LOCK_BOOKING_CHANGE: &str = "SELECT * FROM pms_booking_changes WHERE id=? FOR UPDATE";
-const SQL_LOCK_CHARGE_CORRECTION: &str = "SELECT * FROM pms_charge_corrections WHERE id=? AND company_id=? AND property_id=? FOR UPDATE";
-const SQL_LOCK_TRANSFER_REQUEST: &str = "SELECT * FROM pms_transfer_requests WHERE id=? AND company_id=? AND property_id=? FOR UPDATE";
+const SQL_LOCK_CHARGE_CORRECTION: &str =
+    "SELECT * FROM pms_charge_corrections WHERE id=? AND company_id=? AND property_id=? FOR UPDATE";
+const SQL_LOCK_TRANSFER_REQUEST: &str =
+    "SELECT * FROM pms_transfer_requests WHERE id=? AND company_id=? AND property_id=? FOR UPDATE";
 const SQL_LOCK_PROPERTY_ID: &str = "SELECT id FROM pms_properties WHERE id=? FOR UPDATE";
 const SQL_LOCK_PROPERTY_POINT: &str = "SELECT * FROM pms_properties WHERE id=? FOR UPDATE";
 const SQL_LOCK_PROPERTY_COMMAND: &str = r#"WITH command_context AS MATERIALIZED (SELECT set_config('erpx.pms_write','on',true),set_config('erpx.pms_property',?::text,true))
@@ -1475,7 +1494,11 @@ pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
     LOCKS
         .iter()
         .find(|statement| statement.kind == kind)
-        .or_else(|| contract_locks().iter().find(|statement| statement.kind == kind))
+        .or_else(|| {
+            contract_locks()
+                .iter()
+                .find(|statement| statement.kind == kind)
+        })
 }
 
 /// A planned caller-unit guard condition. `condition` is the boolean SQL
@@ -1495,9 +1518,433 @@ const GUARD_ROLLOUT_VERSION: NativeGuardStatement = NativeGuardStatement {
     condition: "COALESCE((SELECT version FROM company_feature_rollouts WHERE company_id=? AND module_id=?),0)=?",
     bind_count: 3,
 };
-const GUARDS: &[NativeGuardStatement] = &[GUARD_ROLLOUT_VERSION];
+const GUARDS: &[NativeGuardStatement] = &[
+    GUARD_ROLLOUT_VERSION,
+    GUARD_ATTACHMENT_RECORD_VERSION,
+    GUARD_ATTACHMENT_PROPERTY_VERSION,
+    GUARD_COLLABORATION_SOURCE,
+];
 
-const READS: &[NativeReadStatement] = &[READ_INVENTORY_COMMAND, READ_BOOKING_CHANGE, READ_BOOKING_CHANGE_PENDING, READ_BOOKING_PAYMENT, READ_POSTING_CHARGE, READ_POSTING_BY_RECORD, READ_CHARGE_CORRECTION_PENDING, READ_CHARGE_CORRECTION_PENDING_COUNT, READ_GUEST_COMMAND_RECORD, READ_DOCUMENT_BY_ID, READ_DOCUMENT_SNAPSHOT, READ_PROPERTY_CONFIG, READ_PENDING_HOTEL_TRANSFERS, READ_UNPOSTED_BOOKING_RECEIPTS, READ_UNPOSTED_COUNTER_RECEIPTS, READ_HOSPITALITY_SETUP_PROPERTIES, READ_ATTACHMENT_PROPERTY_IMAGE, READ_ATTACHMENT_RECORD_IMAGE, READ_DOCUMENT_RELATED_POSTINGS, READ_POS_GUEST_HOTELS, READ_POS_GUEST_CHOICES, READ_POS_STRIPE_PAYMENT, READ_POS_BOOKING_PAYMENT, READ_STRIPE_PAYMENT_BY_ID, READ_STRIPE_PAYMENT_BY_ID_COMPANY, READ_STRIPE_PAYMENT_PROPERTY, READ_STAY_COMMAND, READ_CASHIER_COMMAND, READ_POS_COMMAND, READ_NIGHT_COMMAND, READ_HOTEL_SOURCES, READ_HOUSEKEEPING_COMMAND, READ_SECTION_RELATED_RECORDS, READ_GUEST_BOOKING_DOCUMENT, READ_HOTEL_METRICS, READ_BOOKING_RECEIPT_BY_KEY, READ_BOOKING_RECEIPT_BY_ATTEMPT, READ_BOOKING_DOCUMENTS, READ_CHANGE_PAYMENT_PENDING, READ_BOOKING_ALLOCATIONS, READ_REFUND_REQUEST_ALLOCATIONS, READ_TRANSFER_REQUESTS, READ_GUEST_DOCUMENTS, READ_BOOKING_ALLOCATION_EXISTS, READ_PENDING_JOBS, READ_BOOKING_PROPERTY_SCOPE, READ_BOOKING_PROPERTY_SCOPE_BRANCH, READ_BOOKING_RECORDS, READ_BOOKING_RECORDS_SEARCH, READ_GUEST_ACCOUNT_SUMS, READ_CHARGE_CORRECTIONS, READ_CHARGE_CORRECTIONS_FRONT, READ_BOOKING_TOKEN, READ_STRIPE_PAYMENT_KEY, READ_PROPERTY_SCOPE, READ_FAILED_COUNTER_REFUNDS, READ_RESERVATION_PROPERTY, READ_ROLLOUT_SETUP_READY, READ_ATTACHMENT_OWNER_FACT, READ_ATTACHMENT_PROPERTY_OWNER, READ_DASHBOARD_RECORDS, READ_RECORD_DETAIL, READ_PMS_CHOICES, READ_PMS_CHOICES_BLOCK, READ_OPERATION_RELATED_RECORDS, READ_OPERATIONS_PAGE, READ_SECTION_PAGE, READ_IMPORT_BALANCES, READ_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, READ_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, READ_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, READ_RESERVATION_COMMAND_RECORDS, READ_REFUND_BY_ID, READ_REFUND_PROPERTY, READ_REFUND_RECEIPTS, READ_REFUND_PAYMENT, READ_REFUND_PENDING, READ_BOOKING_PAYMENT_BY_ID, READ_STRIPE_PENDING, READ_STRIPE_REFUNDS, READ_BOOKING_GUEST_EMAIL, READ_REFUND_BRIEF, READ_ROLLOUT_LIST, READ_PROPERTY_LIST, READ_PROPERTY_LIST_BRANCH, READ_DOCUMENTS, READ_RECEIPT_ALLOCATION_CREDITS, READ_BOOKING_EMAILS, READ_STRIPE_REFUNDS_PROPERTY, READ_STRIPE_PAYMENTS_PROPERTY, READ_REFUND_DETAIL_RECEIPTS, READ_BOOKING_PAYMENT_PENDING, READ_BOOKING_PAYMENT_REFUNDS, READ_BOOKING_RECORD_MATCH, READ_BOOKING_ALLOCATION_REFUND, READ_BOOKING_ALLOCATION_REFUND_ORDERED, READ_STRIPE_REFUND_QUEUE, READ_PROPERTY_POINT, READ_BOOKING_PROPERTY_POINT, READ_WRITE_CONTEXT, READ_ALL_RECORDS, READ_CONFIGURATION_RECORDS, READ_CALENDAR_RECORDS, READ_FINANCE_LIABILITIES, READ_FINANCE_TRANSFERS, READ_HOTEL_MONEY, READ_FAILED_BOOKING_REFUNDS, READ_CRM_ATTACHMENT_IMAGE, READ_PACKAGE_OBLIGATION_FACTS, READ_HANDOVER_SOURCE, READ_METRIC_HISTORY_ACCESS];
+/// Native successors of the remaining fixed booking, property, source,
+/// purchase, addon and executive reads. Closed branch/package variants keep
+/// the retired TypeScript SQL bytes and positional payloads; no ledger,
+/// receipt or lock path, and the caller runs them on its already-open unit.
+pub const PMS_RD_PUBLIC_BOOKING_HOTELS: &str = "pms_rd_public_booking_hotels";
+const SQL_PUBLIC_BOOKING_HOTELS: &str = r#"SELECT p.id,p.name,p.config_json FROM pms_properties p
+              WHERE p.state IN ('open','closing') AND p.config_json::jsonb->'booking'->>'published'='true' AND TRUE ORDER BY p.name LIMIT 200"#;
+const READ_PUBLIC_BOOKING_HOTELS: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_PUBLIC_BOOKING_HOTELS,
+    sql: SQL_PUBLIC_BOOKING_HOTELS,
+    bind_count: 0,
+};
+pub const PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED: &str = "pms_rd_public_booking_hotels_enforced";
+const SQL_PUBLIC_BOOKING_HOTELS_ENFORCED: &str = r#"WITH purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint observed_at) SELECT p.id,p.name,p.config_json FROM pms_properties p CROSS JOIN purchase_clock
+              WHERE p.state IN ('open','closing') AND p.config_json::jsonb->'booking'->>'published'='true' AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=p.company_id AND purchase.package_id='pms' AND purchase.package_version=1 AND purchase.starts_at<=purchase_clock.observed_at AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>purchase_clock.observed_at)))) ORDER BY p.name LIMIT 200"#;
+const READ_PUBLIC_BOOKING_HOTELS_ENFORCED: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED,
+    sql: SQL_PUBLIC_BOOKING_HOTELS_ENFORCED,
+    bind_count: 0,
+};
+pub const PMS_RD_REFUND_DETAIL_BOOKING: &str = "pms_rd_refund_detail_booking";
+const SQL_REFUND_DETAIL_BOOKING: &str = r#"SELECT r.id,p.property_id,r.amount_minor,p.status,r.state refund_state,r.created_at,r.last_error,r.reason FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id WHERE r.id=? AND p.company_id=?"#;
+const READ_REFUND_DETAIL_BOOKING: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_REFUND_DETAIL_BOOKING,
+    sql: SQL_REFUND_DETAIL_BOOKING,
+    bind_count: 2,
+};
+pub const PMS_RD_REFUND_DETAIL_COUNTER: &str = "pms_rd_refund_detail_counter";
+const SQL_REFUND_DETAIL_COUNTER: &str = r#"SELECT id,property_id,guest_account_id,amount_minor,refund_amount_minor,refund_state,last_error,refund_reason,payer_email FROM pms_stripe_payments WHERE id=? AND company_id=? AND refund_state IS NOT NULL"#;
+const READ_REFUND_DETAIL_COUNTER: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_REFUND_DETAIL_COUNTER,
+    sql: SQL_REFUND_DETAIL_COUNTER,
+    bind_count: 2,
+};
+pub const PMS_RD_PMS_SOURCE: &str = "pms_rd_pms_source";
+const SQL_PMS_SOURCE: &str = r#"SELECT pr.* FROM (SELECT ?::text user_id) recipient CROSS JOIN (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=? AND pr.company_id=?
+    AND (?::text IS NULL OR pr.branch_id=?) AND ?::text IS NULL
+    AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=recipient.user_id AND pa.company_id=pr.company_id
+    
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))"#;
+const READ_PMS_SOURCE: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_PMS_SOURCE,
+    sql: SQL_PMS_SOURCE,
+    bind_count: 6,
+};
+pub const PMS_RD_PMS_SOURCE_ASSIGNMENT: &str = "pms_rd_pms_source_assignment";
+const SQL_PMS_SOURCE_ASSIGNMENT: &str = r#"SELECT pr.* FROM (SELECT ?::text user_id) recipient CROSS JOIN (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=? AND pr.company_id=?
+    AND (?::text IS NULL OR pr.branch_id=?) AND ?::text IS NULL
+    AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=recipient.user_id AND pa.company_id=pr.company_id
+    AND pa.id=?::text
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))"#;
+const READ_PMS_SOURCE_ASSIGNMENT: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_PMS_SOURCE_ASSIGNMENT,
+    sql: SQL_PMS_SOURCE_ASSIGNMENT,
+    bind_count: 7,
+};
+pub const PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION: &str =
+    "pms_rd_property_purchase_replay_reservation";
+const SQL_PROPERTY_PURCHASE_REPLAY_RESERVATION: &str =
+    r#"SELECT 1 FROM pms_booking_receipts WHERE id=? AND property_id=?"#;
+const READ_PROPERTY_PURCHASE_REPLAY_RESERVATION: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION,
+    sql: SQL_PROPERTY_PURCHASE_REPLAY_RESERVATION,
+    bind_count: 2,
+};
+pub const PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE: &str = "pms_rd_property_purchase_replay_change";
+const SQL_PROPERTY_PURCHASE_REPLAY_CHANGE: &str =
+    r#"SELECT 1 FROM pms_booking_changes WHERE id=? AND property_id=?"#;
+const READ_PROPERTY_PURCHASE_REPLAY_CHANGE: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE,
+    sql: SQL_PROPERTY_PURCHASE_REPLAY_CHANGE,
+    bind_count: 2,
+};
+pub const PMS_RD_COMMAND_RECEIPT: &str = "pms_rd_command_receipt";
+const SQL_COMMAND_RECEIPT: &str = r#"SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"#;
+const READ_COMMAND_RECEIPT: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_COMMAND_RECEIPT,
+    sql: SQL_COMMAND_RECEIPT,
+    bind_count: 4,
+};
+pub const PMS_RD_SOCIAL_PURCHASE_SOURCES: &str = "pms_rd_social_purchase_sources";
+const SQL_SOCIAL_PURCHASE_SOURCES: &str = r#"SELECT id,kind FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) social_pms_source WHERE company_id=? AND id IN(SELECT jsonb_array_elements_text(?::jsonb))"#;
+const READ_SOCIAL_PURCHASE_SOURCES: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_SOCIAL_PURCHASE_SOURCES,
+    sql: SQL_SOCIAL_PURCHASE_SOURCES,
+    bind_count: 2,
+};
+pub const PMS_RD_SOCIAL_FINANCE_READ: &str = "pms_rd_social_finance_read";
+const SQL_SOCIAL_FINANCE_READ: &str = r#"SELECT 1 WHERE iam_role_allows(?,?,'finance.read')"#;
+const READ_SOCIAL_FINANCE_READ: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_SOCIAL_FINANCE_READ,
+    sql: SQL_SOCIAL_FINANCE_READ,
+    bind_count: 2,
+};
+pub const PMS_RD_ADDON_PACKAGE_FACTS_POS: &str = "pms_rd_addon_package_facts_pos";
+const SQL_ADDON_PACKAGE_FACTS_POS: &str = r#"WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pos-hotel-charge'::text package_id,p.company_id,s.property_id,s.source_key,s.record_id entry_id,sale.total_minor expected_total FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id
+      JOIN (SELECT package_id,company_id,id,version,state,invoice_id,currency,total_minor,accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) source) sale ON sale.company_id=p.company_id AND s.source_key='pos:'||sale.id||':'||sale.id),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')), scope AS (SELECT ?::text company_id,?::text package_id)
+    SELECT 'source' kind,o.source_key id,0::bigint version,'source-mismatch' state FROM origins o,scope WHERE o.company_id=scope.company_id AND o.package_id=scope.package_id AND NOT EXISTS(SELECT 1 FROM records e WHERE e.company_id=o.company_id AND e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry' AND e.data->>'kind'='charge' AND e.data->>'sourceKey'=o.source_key AND COALESCE((e.data->>'total')::bigint,0)>0 AND (o.expected_total IS NULL OR (e.data->>'total')::bigint=o.expected_total))
+    UNION ALL SELECT 'account',a.id,COALESCE(r.version,0),COALESCE(r.data->>'state','missing') FROM accounts a LEFT JOIN records r ON r.id=a.id AND r.property_id=a.property_id AND r.kind='guest_account',scope WHERE a.company_id=scope.company_id AND a.package_id=scope.package_id AND (
+      r.id IS NULL OR a.track_due AND COALESCE((r.data->>'due')::bigint,0)<>0 OR COALESCE((r.data->>'advance')::bigint,0)<>0 OR COALESCE((r.data->>'refundReserved')::bigint,0)<>0 OR COALESCE((r.data->>'depositRefundReserved')::bigint,0)<>0)
+    UNION ALL SELECT 'refund',r.id,r.version,r.data->>'state' FROM records r,scope WHERE r.company_id=scope.company_id AND r.kind='refund' AND r.data->>'state' NOT IN ('paid','rejected') AND EXISTS(SELECT 1 FROM accounts a WHERE a.package_id=scope.package_id AND a.company_id=r.company_id AND a.property_id=r.property_id AND a.id=r.data->>'guestAccountId')
+    UNION ALL SELECT 'correction',c.id,c.version,c.status FROM pms_charge_corrections c,scope WHERE c.company_id=scope.company_id AND c.status='pending' AND EXISTS(SELECT 1 FROM entries e WHERE e.package_id=scope.package_id AND e.company_id=c.company_id AND e.property_id=c.property_id AND e.id=c.entry_id)
+    UNION ALL SELECT 'linen',r.id,r.version,'custody' FROM records r,scope WHERE scope.package_id='pms-minibar-linen' AND r.company_id=scope.company_id AND r.kind='item' AND r.data->>'kind'='linen' AND (COALESCE((r.data->>'issued')::bigint,0)<>0 OR COALESCE((r.data->>'laundry')::bigint,0)<>0)
+    ORDER BY kind,id"#;
+const READ_ADDON_PACKAGE_FACTS_POS: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_ADDON_PACKAGE_FACTS_POS,
+    sql: SQL_ADDON_PACKAGE_FACTS_POS,
+    bind_count: 2,
+};
+pub const PMS_RD_ADDON_PACKAGE_FACTS_LINEN: &str = "pms_rd_addon_package_facts_linen";
+const SQL_ADDON_PACKAGE_FACTS_LINEN: &str = r#"WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,m.company_id,m.property_id,'minibar:'||m.id source_key,s.record_id entry_id,NULL::bigint expected_total FROM records m LEFT JOIN pms_sources s ON s.property_id=m.property_id AND s.source_key='minibar:'||m.id
+      WHERE m.kind='movement' AND m.data->>'kind'='minibar.charge'),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')), scope AS (SELECT ?::text company_id,?::text package_id)
+    SELECT 'source' kind,o.source_key id,0::bigint version,'source-mismatch' state FROM origins o,scope WHERE o.company_id=scope.company_id AND o.package_id=scope.package_id AND NOT EXISTS(SELECT 1 FROM records e WHERE e.company_id=o.company_id AND e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry' AND e.data->>'kind'='charge' AND e.data->>'sourceKey'=o.source_key AND COALESCE((e.data->>'total')::bigint,0)>0 AND (o.expected_total IS NULL OR (e.data->>'total')::bigint=o.expected_total))
+    UNION ALL SELECT 'account',a.id,COALESCE(r.version,0),COALESCE(r.data->>'state','missing') FROM accounts a LEFT JOIN records r ON r.id=a.id AND r.property_id=a.property_id AND r.kind='guest_account',scope WHERE a.company_id=scope.company_id AND a.package_id=scope.package_id AND (
+      r.id IS NULL OR a.track_due AND COALESCE((r.data->>'due')::bigint,0)<>0 OR COALESCE((r.data->>'advance')::bigint,0)<>0 OR COALESCE((r.data->>'refundReserved')::bigint,0)<>0 OR COALESCE((r.data->>'depositRefundReserved')::bigint,0)<>0)
+    UNION ALL SELECT 'refund',r.id,r.version,r.data->>'state' FROM records r,scope WHERE r.company_id=scope.company_id AND r.kind='refund' AND r.data->>'state' NOT IN ('paid','rejected') AND EXISTS(SELECT 1 FROM accounts a WHERE a.package_id=scope.package_id AND a.company_id=r.company_id AND a.property_id=r.property_id AND a.id=r.data->>'guestAccountId')
+    UNION ALL SELECT 'correction',c.id,c.version,c.status FROM pms_charge_corrections c,scope WHERE c.company_id=scope.company_id AND c.status='pending' AND EXISTS(SELECT 1 FROM entries e WHERE e.package_id=scope.package_id AND e.company_id=c.company_id AND e.property_id=c.property_id AND e.id=c.entry_id)
+    UNION ALL SELECT 'linen',r.id,r.version,'custody' FROM records r,scope WHERE scope.package_id='pms-minibar-linen' AND r.company_id=scope.company_id AND r.kind='item' AND r.data->>'kind'='linen' AND (COALESCE((r.data->>'issued')::bigint,0)<>0 OR COALESCE((r.data->>'laundry')::bigint,0)<>0)
+    ORDER BY kind,id"#;
+const READ_ADDON_PACKAGE_FACTS_LINEN: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_ADDON_PACKAGE_FACTS_LINEN,
+    sql: SQL_ADDON_PACKAGE_FACTS_LINEN,
+    bind_count: 2,
+};
+pub const PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE: &str = "pms_rd_executive_night_room_revenue";
+const SQL_EXECUTIVE_NIGHT_ROOM_REVENUE: &str = r#"WITH RECURSIVE candidate_entries AS (
+      SELECT e.id,e.property_id,e.data_json::jsonb->>'net' net_raw,
+        e.data_json::jsonb->>'sourceKey' source_key,e.data_json::jsonb->>'originalId' original_id
+      FROM pms_records e JOIN pms_properties p ON p.id=e.property_id
+      WHERE p.id=? AND p.company_id=? AND (?::text IS NULL OR p.branch_id=?)
+        AND e.kind='entry' AND e.data_json::jsonb->>'date'=?
+        AND e.data_json::jsonb->>'kind' IN ('charge','adjustment')
+    ), lineage(entry_id,property_id,net_raw,current_id,source_key,original_id,visited) AS (
+      SELECT id,property_id,net_raw,id,source_key,original_id,ARRAY[id]::text[] FROM candidate_entries
+      UNION ALL
+      SELECT l.entry_id,l.property_id,l.net_raw,parent.id,parent.data_json::jsonb->>'sourceKey',
+        parent.data_json::jsonb->>'originalId',l.visited||parent.id
+      FROM lineage l JOIN pms_records parent ON parent.id=l.original_id AND parent.property_id=l.property_id AND parent.kind='entry'
+      WHERE COALESCE(l.source_key,'') NOT LIKE 'night:%' AND NOT (parent.id=ANY(l.visited))
+    )
+    SELECT COALESCE(sum(CASE WHEN e.net_raw ~ '^-?(0|[1-9][0-9]*)$' THEN e.net_raw::numeric ELSE 0::numeric END),0)::text revenue_minor,
+      count(*) FILTER (WHERE e.net_raw IS NULL OR e.net_raw !~ '^-?(0|[1-9][0-9]*)$')::text invalid_revenue_count
+    FROM candidate_entries e
+    WHERE EXISTS(SELECT 1 FROM lineage l WHERE l.entry_id=e.id AND l.source_key LIKE 'night:%')"#;
+const READ_EXECUTIVE_NIGHT_ROOM_REVENUE: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE,
+    sql: SQL_EXECUTIVE_NIGHT_ROOM_REVENUE,
+    bind_count: 5,
+};
+/// Native caller-unit guard conditions for the attachment, collaboration
+/// and property version checks. The unchanged assertion writer wraps each
+/// condition on the caller unit; no SQL crosses the wire.
+pub const PMS_GUARD_ATTACHMENT_RECORD_VERSION: &str = "pms_guard_attachment_record_version";
+const GUARD_ATTACHMENT_RECORD_VERSION: NativeGuardStatement = NativeGuardStatement {
+    kind: PMS_GUARD_ATTACHMENT_RECORD_VERSION,
+    condition: r#"EXISTS(SELECT 1 FROM pms_records r JOIN pms_properties p ON p.id=r.property_id WHERE r.id=? AND p.company_id=? AND r.version=? AND r.kind=?)"#,
+    bind_count: 4,
+};
+pub const PMS_GUARD_ATTACHMENT_PROPERTY_VERSION: &str = "pms_guard_attachment_property_version";
+const GUARD_ATTACHMENT_PROPERTY_VERSION: NativeGuardStatement = NativeGuardStatement {
+    kind: PMS_GUARD_ATTACHMENT_PROPERTY_VERSION,
+    condition: r#"EXISTS(SELECT 1 FROM pms_properties WHERE id=? AND company_id=? AND version=?)"#,
+    bind_count: 3,
+};
+pub const PMS_GUARD_COLLABORATION_SOURCE: &str = "pms_guard_collaboration_source";
+const GUARD_COLLABORATION_SOURCE: NativeGuardStatement = NativeGuardStatement {
+    kind: PMS_GUARD_COLLABORATION_SOURCE,
+    condition: r#"EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr CROSS JOIN (SELECT ?::text user_id) recipient
+        WHERE pr.id=? AND pr.company_id=? AND (?::bigint IS NULL OR pr.version=?) AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=recipient.user_id AND pa.company_id=pr.company_id
+    
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    )))"#,
+    bind_count: 5,
+};
+
+const READS: &[NativeReadStatement] = &[
+    READ_INVENTORY_COMMAND,
+    READ_BOOKING_CHANGE,
+    READ_BOOKING_CHANGE_PENDING,
+    READ_BOOKING_PAYMENT,
+    READ_POSTING_CHARGE,
+    READ_POSTING_BY_RECORD,
+    READ_CHARGE_CORRECTION_PENDING,
+    READ_CHARGE_CORRECTION_PENDING_COUNT,
+    READ_GUEST_COMMAND_RECORD,
+    READ_DOCUMENT_BY_ID,
+    READ_DOCUMENT_SNAPSHOT,
+    READ_PROPERTY_CONFIG,
+    READ_PENDING_HOTEL_TRANSFERS,
+    READ_UNPOSTED_BOOKING_RECEIPTS,
+    READ_UNPOSTED_COUNTER_RECEIPTS,
+    READ_HOSPITALITY_SETUP_PROPERTIES,
+    READ_ATTACHMENT_PROPERTY_IMAGE,
+    READ_ATTACHMENT_RECORD_IMAGE,
+    READ_DOCUMENT_RELATED_POSTINGS,
+    READ_POS_GUEST_HOTELS,
+    READ_POS_GUEST_CHOICES,
+    READ_POS_STRIPE_PAYMENT,
+    READ_POS_BOOKING_PAYMENT,
+    READ_STRIPE_PAYMENT_BY_ID,
+    READ_STRIPE_PAYMENT_BY_ID_COMPANY,
+    READ_STRIPE_PAYMENT_PROPERTY,
+    READ_STAY_COMMAND,
+    READ_CASHIER_COMMAND,
+    READ_POS_COMMAND,
+    READ_NIGHT_COMMAND,
+    READ_HOTEL_SOURCES,
+    READ_HOUSEKEEPING_COMMAND,
+    READ_SECTION_RELATED_RECORDS,
+    READ_GUEST_BOOKING_DOCUMENT,
+    READ_HOTEL_METRICS,
+    READ_BOOKING_RECEIPT_BY_KEY,
+    READ_BOOKING_RECEIPT_BY_ATTEMPT,
+    READ_BOOKING_DOCUMENTS,
+    READ_CHANGE_PAYMENT_PENDING,
+    READ_BOOKING_ALLOCATIONS,
+    READ_REFUND_REQUEST_ALLOCATIONS,
+    READ_TRANSFER_REQUESTS,
+    READ_GUEST_DOCUMENTS,
+    READ_BOOKING_ALLOCATION_EXISTS,
+    READ_PENDING_JOBS,
+    READ_BOOKING_PROPERTY_SCOPE,
+    READ_BOOKING_PROPERTY_SCOPE_BRANCH,
+    READ_BOOKING_RECORDS,
+    READ_BOOKING_RECORDS_SEARCH,
+    READ_GUEST_ACCOUNT_SUMS,
+    READ_CHARGE_CORRECTIONS,
+    READ_CHARGE_CORRECTIONS_FRONT,
+    READ_BOOKING_TOKEN,
+    READ_STRIPE_PAYMENT_KEY,
+    READ_PROPERTY_SCOPE,
+    READ_FAILED_COUNTER_REFUNDS,
+    READ_RESERVATION_PROPERTY,
+    READ_ROLLOUT_SETUP_READY,
+    READ_ATTACHMENT_OWNER_FACT,
+    READ_ATTACHMENT_PROPERTY_OWNER,
+    READ_DASHBOARD_RECORDS,
+    READ_RECORD_DETAIL,
+    READ_PMS_CHOICES,
+    READ_PMS_CHOICES_BLOCK,
+    READ_OPERATION_RELATED_RECORDS,
+    READ_OPERATIONS_PAGE,
+    READ_SECTION_PAGE,
+    READ_IMPORT_BALANCES,
+    READ_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING,
+    READ_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING,
+    READ_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED,
+    READ_RESERVATION_COMMAND_RECORDS,
+    READ_REFUND_BY_ID,
+    READ_REFUND_PROPERTY,
+    READ_REFUND_RECEIPTS,
+    READ_REFUND_PAYMENT,
+    READ_REFUND_PENDING,
+    READ_BOOKING_PAYMENT_BY_ID,
+    READ_STRIPE_PENDING,
+    READ_STRIPE_REFUNDS,
+    READ_BOOKING_GUEST_EMAIL,
+    READ_REFUND_BRIEF,
+    READ_ROLLOUT_LIST,
+    READ_PROPERTY_LIST,
+    READ_PROPERTY_LIST_BRANCH,
+    READ_DOCUMENTS,
+    READ_RECEIPT_ALLOCATION_CREDITS,
+    READ_BOOKING_EMAILS,
+    READ_STRIPE_REFUNDS_PROPERTY,
+    READ_STRIPE_PAYMENTS_PROPERTY,
+    READ_REFUND_DETAIL_RECEIPTS,
+    READ_BOOKING_PAYMENT_PENDING,
+    READ_BOOKING_PAYMENT_REFUNDS,
+    READ_BOOKING_RECORD_MATCH,
+    READ_BOOKING_ALLOCATION_REFUND,
+    READ_BOOKING_ALLOCATION_REFUND_ORDERED,
+    READ_STRIPE_REFUND_QUEUE,
+    READ_PROPERTY_POINT,
+    READ_BOOKING_PROPERTY_POINT,
+    READ_WRITE_CONTEXT,
+    READ_ALL_RECORDS,
+    READ_CONFIGURATION_RECORDS,
+    READ_CALENDAR_RECORDS,
+    READ_FINANCE_LIABILITIES,
+    READ_FINANCE_TRANSFERS,
+    READ_HOTEL_MONEY,
+    READ_FAILED_BOOKING_REFUNDS,
+    READ_CRM_ATTACHMENT_IMAGE,
+    READ_PACKAGE_OBLIGATION_FACTS,
+    READ_HANDOVER_SOURCE,
+    READ_METRIC_HISTORY_ACCESS,
+    READ_PUBLIC_BOOKING_HOTELS,
+    READ_PUBLIC_BOOKING_HOTELS_ENFORCED,
+    READ_REFUND_DETAIL_BOOKING,
+    READ_REFUND_DETAIL_COUNTER,
+    READ_PMS_SOURCE,
+    READ_PMS_SOURCE_ASSIGNMENT,
+    READ_PROPERTY_PURCHASE_REPLAY_RESERVATION,
+    READ_PROPERTY_PURCHASE_REPLAY_CHANGE,
+    READ_COMMAND_RECEIPT,
+    READ_SOCIAL_PURCHASE_SOURCES,
+    READ_SOCIAL_FINANCE_READ,
+    READ_ADDON_PACKAGE_FACTS_POS,
+    READ_ADDON_PACKAGE_FACTS_LINEN,
+    READ_EXECUTIVE_NIGHT_ROOM_REVENUE,
+];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
 pub fn is_read(kind: &str) -> bool {
@@ -1556,9 +2003,18 @@ ORDER BY id"
         let change = read_statement(PMS_RD_BOOKING_CHANGE).expect("booking change read");
         let pending = read_statement(PMS_RD_BOOKING_CHANGE_PENDING).expect("pending change read");
         let payment = read_statement(PMS_RD_BOOKING_PAYMENT).expect("booking payment read");
-        assert_eq!(change.sql, "SELECT request_hash,state FROM pms_booking_changes WHERE id=? AND reservation_id=?");
-        assert_eq!(pending.sql, "SELECT id FROM pms_booking_changes WHERE reservation_id=? AND state='payment_pending' AND expires_at>? LIMIT 1");
-        assert_eq!(payment.sql, "SELECT id FROM pms_booking_payments WHERE proposal_id=?");
+        assert_eq!(
+            change.sql,
+            "SELECT request_hash,state FROM pms_booking_changes WHERE id=? AND reservation_id=?"
+        );
+        assert_eq!(
+            pending.sql,
+            "SELECT id FROM pms_booking_changes WHERE reservation_id=? AND state='payment_pending' AND expires_at>? LIMIT 1"
+        );
+        assert_eq!(
+            payment.sql,
+            "SELECT id FROM pms_booking_payments WHERE proposal_id=?"
+        );
         for read in [change, pending, payment] {
             let upper = read.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT"));
@@ -1579,8 +2035,14 @@ ORDER BY id"
     fn posting_journal_reads_are_fixed_ledger_free_selects() {
         let charge = read_statement(PMS_RD_POSTING_CHARGE).expect("posting charge read");
         let by_record = read_statement(PMS_RD_POSTING_BY_RECORD).expect("posting by record read");
-        assert_eq!(charge.sql, "SELECT journal_id FROM pms_postings WHERE property_id=? AND record_id IN (SELECT id FROM pms_records WHERE property_id=? AND kind='entry' AND data_json::jsonb->>'guestAccountId'=?) AND source_key LIKE '%:charge' ORDER BY business_date,source_key LIMIT 1");
-        assert_eq!(by_record.sql, "SELECT journal_id FROM pms_postings WHERE property_id=? AND record_id=? ORDER BY source_key LIMIT 1");
+        assert_eq!(
+            charge.sql,
+            "SELECT journal_id FROM pms_postings WHERE property_id=? AND record_id IN (SELECT id FROM pms_records WHERE property_id=? AND kind='entry' AND data_json::jsonb->>'guestAccountId'=?) AND source_key LIKE '%:charge' ORDER BY business_date,source_key LIMIT 1"
+        );
+        assert_eq!(
+            by_record.sql,
+            "SELECT journal_id FROM pms_postings WHERE property_id=? AND record_id=? ORDER BY source_key LIMIT 1"
+        );
         for read in [charge, by_record] {
             let upper = read.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT"));
@@ -1598,10 +2060,18 @@ ORDER BY id"
 
     #[test]
     fn charge_correction_pending_reads_are_fixed_ledger_free_selects() {
-        let pending = read_statement(PMS_RD_CHARGE_CORRECTION_PENDING).expect("pending charge-correction read");
-        let count = read_statement(PMS_RD_CHARGE_CORRECTION_PENDING_COUNT).expect("pending charge-correction count read");
-        assert_eq!(pending.sql, "SELECT 1 FROM pms_charge_corrections WHERE entry_id=? AND status='pending'");
-        assert_eq!(count.sql, "SELECT count(*) n FROM pms_charge_corrections WHERE company_id=? AND property_id=? AND status='pending'");
+        let pending = read_statement(PMS_RD_CHARGE_CORRECTION_PENDING)
+            .expect("pending charge-correction read");
+        let count = read_statement(PMS_RD_CHARGE_CORRECTION_PENDING_COUNT)
+            .expect("pending charge-correction count read");
+        assert_eq!(
+            pending.sql,
+            "SELECT 1 FROM pms_charge_corrections WHERE entry_id=? AND status='pending'"
+        );
+        assert_eq!(
+            count.sql,
+            "SELECT count(*) n FROM pms_charge_corrections WHERE company_id=? AND property_id=? AND status='pending'"
+        );
         for read in [pending, count] {
             let upper = read.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT"));
@@ -1620,7 +2090,10 @@ ORDER BY id"
     #[test]
     fn guest_command_record_read_is_fixed_ledger_free_select() {
         let read = read_statement(PMS_RD_GUEST_COMMAND_RECORD).expect("guest command record read");
-        assert_eq!(read.sql, "SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='guest' AND id=?");
+        assert_eq!(
+            read.sql,
+            "SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='guest' AND id=?"
+        );
         let upper = read.sql.to_ascii_uppercase();
         assert!(upper.starts_with("SELECT"));
         assert!(!upper.contains("INSERT INTO"));
@@ -1638,7 +2111,10 @@ ORDER BY id"
         let full = read_statement(PMS_RD_DOCUMENT_BY_ID).expect("document by id read");
         assert_eq!(full.sql, "SELECT * FROM pms_documents WHERE id=?");
         let snapshot = read_statement(PMS_RD_DOCUMENT_SNAPSHOT).expect("document snapshot read");
-        assert_eq!(snapshot.sql, "SELECT property_id,snapshot_json FROM pms_documents WHERE id=?");
+        assert_eq!(
+            snapshot.sql,
+            "SELECT property_id,snapshot_json FROM pms_documents WHERE id=?"
+        );
         for read in [full, snapshot] {
             let upper = read.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT"));
@@ -1656,7 +2132,10 @@ ORDER BY id"
     #[test]
     fn property_config_read_is_fixed_ledger_free_select() {
         let read = read_statement(PMS_RD_PROPERTY_CONFIG).expect("property config read");
-        assert_eq!(read.sql, "SELECT config_json FROM pms_properties WHERE id=? AND company_id=?");
+        assert_eq!(
+            read.sql,
+            "SELECT config_json FROM pms_properties WHERE id=? AND company_id=?"
+        );
         let upper = read.sql.to_ascii_uppercase();
         assert!(upper.starts_with("SELECT"));
         assert!(!upper.contains("INSERT INTO"));
@@ -1672,10 +2151,18 @@ ORDER BY id"
 
     #[test]
     fn day_control_count_reads_match_retired_typescript_literals() {
-        let transfers = read_statement(PMS_RD_PENDING_HOTEL_TRANSFERS).expect("pending transfers read");
-        assert_eq!(transfers.sql, "SELECT count(*) n FROM pms_transfer_requests WHERE company_id=? AND property_id=? AND business_date=? AND state='pending'");
-        let receipts = read_statement(PMS_RD_UNPOSTED_BOOKING_RECEIPTS).expect("unposted receipts read");
-        assert_eq!(receipts.sql, "SELECT count(*) n FROM pms_booking_payments\n    WHERE property_id=? AND company_id=? AND paid_at IS NOT NULL AND status IN ('payment_pending','expired')\n    AND to_char(to_timestamp(paid_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?");
+        let transfers =
+            read_statement(PMS_RD_PENDING_HOTEL_TRANSFERS).expect("pending transfers read");
+        assert_eq!(
+            transfers.sql,
+            "SELECT count(*) n FROM pms_transfer_requests WHERE company_id=? AND property_id=? AND business_date=? AND state='pending'"
+        );
+        let receipts =
+            read_statement(PMS_RD_UNPOSTED_BOOKING_RECEIPTS).expect("unposted receipts read");
+        assert_eq!(
+            receipts.sql,
+            "SELECT count(*) n FROM pms_booking_payments\n    WHERE property_id=? AND company_id=? AND paid_at IS NOT NULL AND status IN ('payment_pending','expired')\n    AND to_char(to_timestamp(paid_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?"
+        );
         for read in [transfers, receipts] {
             let upper = read.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT"));
@@ -1695,8 +2182,12 @@ ORDER BY id"
 
     #[test]
     fn unposted_counter_receipts_read_matches_retired_typescript_literal() {
-        let read = read_statement(PMS_RD_UNPOSTED_COUNTER_RECEIPTS).expect("unposted counter receipts read");
-        assert_eq!(read.sql, "SELECT count(*) n FROM pms_stripe_payments\n    WHERE property_id=? AND company_id=? AND received_at IS NOT NULL AND state IN ('requested','pending','cancelled')\n    AND to_char(to_timestamp(received_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?");
+        let read = read_statement(PMS_RD_UNPOSTED_COUNTER_RECEIPTS)
+            .expect("unposted counter receipts read");
+        assert_eq!(
+            read.sql,
+            "SELECT count(*) n FROM pms_stripe_payments\n    WHERE property_id=? AND company_id=? AND received_at IS NOT NULL AND state IN ('requested','pending','cancelled')\n    AND to_char(to_timestamp(received_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?"
+        );
         let upper = read.sql.to_ascii_uppercase();
         assert!(upper.starts_with("SELECT"));
         assert!(!upper.contains("INSERT INTO"));
@@ -1713,8 +2204,12 @@ ORDER BY id"
 
     #[test]
     fn hospitality_setup_properties_read_matches_retired_typescript_literal() {
-        let read = read_statement(PMS_RD_HOSPITALITY_SETUP_PROPERTIES).expect("hospitality setup properties read");
-        assert_eq!(read.sql, "SELECT id,name,state,business_date FROM pms_properties WHERE company_id=? AND branch_id=? ORDER BY name");
+        let read = read_statement(PMS_RD_HOSPITALITY_SETUP_PROPERTIES)
+            .expect("hospitality setup properties read");
+        assert_eq!(
+            read.sql,
+            "SELECT id,name,state,business_date FROM pms_properties WHERE company_id=? AND branch_id=? ORDER BY name"
+        );
         let upper = read.sql.to_ascii_uppercase();
         assert!(upper.starts_with("SELECT"));
         assert!(!upper.contains("INSERT INTO"));
@@ -1731,10 +2226,17 @@ ORDER BY id"
 
     #[test]
     fn attachment_read_source_images_are_fixed_ledger_free_selects() {
-        let property = read_statement(PMS_RD_ATTACHMENT_PROPERTY_IMAGE).expect("property image read");
+        let property =
+            read_statement(PMS_RD_ATTACHMENT_PROPERTY_IMAGE).expect("property image read");
         let record = read_statement(PMS_RD_ATTACHMENT_RECORD_IMAGE).expect("record image read");
-        assert_eq!(property.sql, "SELECT to_jsonb(p)::text image FROM pms_properties p WHERE p.id=? AND p.company_id=?");
-        assert_eq!(record.sql, "SELECT jsonb_build_object('property',to_jsonb(p),'record',to_jsonb(r))::text image FROM pms_records r JOIN pms_properties p ON p.id=r.property_id WHERE r.id=? AND p.company_id=?");
+        assert_eq!(
+            property.sql,
+            "SELECT to_jsonb(p)::text image FROM pms_properties p WHERE p.id=? AND p.company_id=?"
+        );
+        assert_eq!(
+            record.sql,
+            "SELECT jsonb_build_object('property',to_jsonb(p),'record',to_jsonb(r))::text image FROM pms_records r JOIN pms_properties p ON p.id=r.property_id WHERE r.id=? AND p.company_id=?"
+        );
         for read in [property, record] {
             let upper = read.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT"));
@@ -1754,7 +2256,10 @@ ORDER BY id"
     #[test]
     fn document_related_postings_read_matches_retired_typescript_literal() {
         let read = read_statement(PMS_RD_DOCUMENT_RELATED_POSTINGS).expect("related postings read");
-        assert_eq!(read.sql, "SELECT DISTINCT pp.journal_id FROM pms_postings pp JOIN pms_records r ON r.id=pp.record_id AND r.property_id=pp.property_id\n    WHERE pp.property_id=? AND r.kind='entry' AND r.data_json::jsonb->>'guestAccountId'=(SELECT guest_account_id FROM pms_documents WHERE id=?)");
+        assert_eq!(
+            read.sql,
+            "SELECT DISTINCT pp.journal_id FROM pms_postings pp JOIN pms_records r ON r.id=pp.record_id AND r.property_id=pp.property_id\n    WHERE pp.property_id=? AND r.kind='entry' AND r.data_json::jsonb->>'guestAccountId'=(SELECT guest_account_id FROM pms_documents WHERE id=?)"
+        );
         let upper = read.sql.to_ascii_uppercase();
         assert!(upper.starts_with("SELECT"));
         assert!(!upper.contains("INSERT INTO"));
@@ -1772,11 +2277,17 @@ ORDER BY id"
     #[test]
     fn pos_guest_account_reads_match_retired_typescript_literals() {
         let hotels = read_statement(PMS_RD_POS_GUEST_HOTELS).expect("pos guest hotels read");
-        assert_eq!(hotels.sql, "SELECT id,name,branch_id FROM pms_properties WHERE company_id=? AND (?::text IS NULL OR branch_id=?) ORDER BY name,id LIMIT 100");
+        assert_eq!(
+            hotels.sql,
+            "SELECT id,name,branch_id FROM pms_properties WHERE company_id=? AND (?::text IS NULL OR branch_id=?) ORDER BY name,id LIMIT 100"
+        );
         assert_eq!(hotels.bind_count, 3);
 
         let choices = read_statement(PMS_RD_POS_GUEST_CHOICES).expect("pos guest choices read");
-        assert_eq!(choices.sql, "SELECT p.id property_id,p.version property_version,s.id stay_id,\n        r.data_json::jsonb->>'number' room_number,g.data_json::jsonb->>'name' guest_name\n        FROM pms_properties p JOIN pms_records s ON s.property_id=p.id AND s.kind='stay'\n        JOIN pms_records a ON a.id=s.data_json::jsonb->>'guestAccountId' AND a.property_id=p.id AND a.kind='guest_account'\n        JOIN pms_records r ON r.id=s.data_json::jsonb->>'roomId' AND r.property_id=p.id AND r.kind='room'\n        JOIN pms_records g ON g.id=s.data_json::jsonb->>'guestId' AND g.property_id=p.id AND g.kind='guest'\n        WHERE p.company_id=? AND p.branch_id=? AND p.id=? AND p.state='open' AND p.config_json::jsonb->>'currency'=?\n        AND s.data_json::jsonb->>'state'='in_house' AND a.data_json::jsonb->>'state'='open'\n        AND COALESCE(a.data_json::jsonb->>'invoiceId','')='' ORDER BY r.data_json::jsonb->>'number',s.id LIMIT 100");
+        assert_eq!(
+            choices.sql,
+            "SELECT p.id property_id,p.version property_version,s.id stay_id,\n        r.data_json::jsonb->>'number' room_number,g.data_json::jsonb->>'name' guest_name\n        FROM pms_properties p JOIN pms_records s ON s.property_id=p.id AND s.kind='stay'\n        JOIN pms_records a ON a.id=s.data_json::jsonb->>'guestAccountId' AND a.property_id=p.id AND a.kind='guest_account'\n        JOIN pms_records r ON r.id=s.data_json::jsonb->>'roomId' AND r.property_id=p.id AND r.kind='room'\n        JOIN pms_records g ON g.id=s.data_json::jsonb->>'guestId' AND g.property_id=p.id AND g.kind='guest'\n        WHERE p.company_id=? AND p.branch_id=? AND p.id=? AND p.state='open' AND p.config_json::jsonb->>'currency'=?\n        AND s.data_json::jsonb->>'state'='in_house' AND a.data_json::jsonb->>'state'='open'\n        AND COALESCE(a.data_json::jsonb->>'invoiceId','')='' ORDER BY r.data_json::jsonb->>'number',s.id LIMIT 100"
+        );
         assert_eq!(choices.bind_count, 4);
 
         for read in [hotels, choices] {
@@ -1799,11 +2310,17 @@ ORDER BY id"
     #[test]
     fn pos_stripe_fact_reads_match_retired_typescript_literals() {
         let stripe = read_statement(PMS_RD_POS_STRIPE_PAYMENT).expect("pos stripe payment read");
-        assert_eq!(stripe.sql, "SELECT id FROM pms_stripe_payments WHERE id=? AND company_id=? AND account_id=? AND livemode=?");
+        assert_eq!(
+            stripe.sql,
+            "SELECT id FROM pms_stripe_payments WHERE id=? AND company_id=? AND account_id=? AND livemode=?"
+        );
         assert_eq!(stripe.bind_count, 4);
 
         let booking = read_statement(PMS_RD_POS_BOOKING_PAYMENT).expect("pos booking payment read");
-        assert_eq!(booking.sql, "SELECT id FROM pms_booking_payments WHERE id=? AND company_id=? AND account_id=? AND livemode=?");
+        assert_eq!(
+            booking.sql,
+            "SELECT id FROM pms_booking_payments WHERE id=? AND company_id=? AND account_id=? AND livemode=?"
+        );
         assert_eq!(booking.bind_count, 4);
 
         for read in [stripe, booking] {
@@ -1827,12 +2344,20 @@ ORDER BY id"
         assert_eq!(by_id.sql, "SELECT * FROM pms_stripe_payments WHERE id=?");
         assert_eq!(by_id.bind_count, 1);
 
-        let by_company = read_statement(PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY).expect("stripe payment by id/company read");
-        assert_eq!(by_company.sql, "SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=?");
+        let by_company = read_statement(PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY)
+            .expect("stripe payment by id/company read");
+        assert_eq!(
+            by_company.sql,
+            "SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=?"
+        );
         assert_eq!(by_company.bind_count, 2);
 
-        let property = read_statement(PMS_RD_STRIPE_PAYMENT_PROPERTY).expect("stripe payment property read");
-        assert_eq!(property.sql, "SELECT property_id FROM pms_stripe_payments WHERE id=? AND company_id=?");
+        let property =
+            read_statement(PMS_RD_STRIPE_PAYMENT_PROPERTY).expect("stripe payment property read");
+        assert_eq!(
+            property.sql,
+            "SELECT property_id FROM pms_stripe_payments WHERE id=? AND company_id=?"
+        );
         assert_eq!(property.bind_count, 2);
 
         for read in [by_id, by_company, property] {
@@ -1884,8 +2409,16 @@ ORDER BY id"
         assert_eq!(hotel.bind_count, 11);
         assert_eq!(hotel.sql.matches('?').count(), 11);
         assert_eq!(hotel.sql.split("SELECT ").count() - 1, 6);
-        assert!(hotel.sql.starts_with("WITH RECURSIVE roots AS (\n SELECT r.id FROM pms_records r"));
-        assert!(hotel.sql.contains("UNION ALL SELECT r.id FROM pms_records r JOIN roots e"));
+        assert!(
+            hotel
+                .sql
+                .starts_with("WITH RECURSIVE roots AS (\n SELECT r.id FROM pms_records r")
+        );
+        assert!(
+            hotel
+                .sql
+                .contains("UNION ALL SELECT r.id FROM pms_records r JOIN roots e")
+        );
         assert!(hotel.sql.contains("NOT EXISTS(SELECT 1 FROM pms_records b"));
         assert!(hotel.sql.contains("r.id IN (SELECT id FROM roots)"));
         assert!(hotel.sql.ends_with("ORDER BY kind,id LIMIT 31 OFFSET ?"));
@@ -1894,9 +2427,17 @@ ORDER BY id"
         assert_eq!(housekeeping.bind_count, 4);
         assert_eq!(housekeeping.sql.matches('?').count(), 4);
         assert_eq!(housekeeping.sql.split("SELECT ").count() - 1, 2);
-        assert!(housekeeping.sql.starts_with("WITH target AS (\n          SELECT CASE WHEN kind='task'"));
+        assert!(
+            housekeeping
+                .sql
+                .starts_with("WITH target AS (\n          SELECT CASE WHEN kind='task'")
+        );
         assert!(housekeeping.sql.contains("JOIN target t ON"));
-        assert!(housekeeping.sql.ends_with("WHERE r.property_id=? ORDER BY r.id"));
+        assert!(
+            housekeeping
+                .sql
+                .ends_with("WHERE r.property_id=? ORDER BY r.id")
+        );
 
         for read in [hotel, housekeeping] {
             let upper = read.sql.to_ascii_uppercase();
@@ -1917,14 +2458,18 @@ ORDER BY id"
 
     #[test]
     fn section_related_records_read_matches_retired_typescript_literal() {
-        let read = read_statement(PMS_RD_SECTION_RELATED_RECORDS).expect("section related records read");
+        let read =
+            read_statement(PMS_RD_SECTION_RELATED_RECORDS).expect("section related records read");
         assert_eq!(read.kind, "pms_rd_section_related_records");
         assert_eq!(read.sql.len(), 4281);
         assert_eq!(read.sql.matches('?').count(), 29);
         assert_eq!(read.bind_count, 29);
         assert_eq!(read.sql.split("SELECT ").count() - 1, 45);
         assert!(read.sql.starts_with("WITH chosen AS (\n   SELECT id,kind,data_json::jsonb data FROM pms_records WHERE property_id=? AND id IN (SELECT jsonb_array_elements_text(?::jsonb))"));
-        assert!(read.sql.ends_with(") SELECT * FROM selected_records ORDER BY updated_at,id"));
+        assert!(
+            read.sql
+                .ends_with(") SELECT * FROM selected_records ORDER BY updated_at,id")
+        );
         assert!(read.sql.contains("JOIN LATERAL"));
         let upper = read.sql.to_ascii_uppercase();
         assert!(!upper.contains("INSERT INTO"));
@@ -1935,12 +2480,13 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_section_related_records_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn guest_booking_document_read_matches_retired_typescript_literal() {
-        let read = read_statement(PMS_RD_GUEST_BOOKING_DOCUMENT).expect("guest booking document read");
+        let read =
+            read_statement(PMS_RD_GUEST_BOOKING_DOCUMENT).expect("guest booking document read");
         assert_eq!(read.kind, "pms_rd_guest_booking_document");
         assert_eq!(
             read.sql,
@@ -1959,7 +2505,7 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_guest_booking_document_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
@@ -1982,18 +2528,22 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_hotel_metrics_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn booking_receipt_point_reads_match_retired_typescript_literals() {
         let by_key = read_statement(PMS_RD_BOOKING_RECEIPT_BY_KEY).expect("receipt by key read");
-        let by_attempt = read_statement(PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT).expect("receipt by attempt read");
+        let by_attempt =
+            read_statement(PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT).expect("receipt by attempt read");
         assert_eq!(by_key.kind, "pms_rd_booking_receipt_by_key");
         assert_eq!(by_key.sql, "SELECT * FROM pms_booking_receipts WHERE id=?");
         assert_eq!(by_key.bind_count, 1);
         assert_eq!(by_attempt.kind, "pms_rd_booking_receipt_by_attempt");
-        assert_eq!(by_attempt.sql, "SELECT response_json FROM pms_booking_receipts WHERE reservation_id=? AND response_json::jsonb->>'attemptId'=? LIMIT 1");
+        assert_eq!(
+            by_attempt.sql,
+            "SELECT response_json FROM pms_booking_receipts WHERE reservation_id=? AND response_json::jsonb->>'attemptId'=? LIMIT 1"
+        );
         assert_eq!(by_attempt.bind_count, 2);
         for read in [by_key, by_attempt] {
             assert_eq!(read.sql.matches('?').count(), read.bind_count);
@@ -2008,18 +2558,25 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_receipt_by_key_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn booking_companion_reads_match_retired_typescript_literals() {
         let documents = read_statement(PMS_RD_BOOKING_DOCUMENTS).expect("booking documents read");
-        let pending = read_statement(PMS_RD_CHANGE_PAYMENT_PENDING).expect("change payment pending read");
+        let pending =
+            read_statement(PMS_RD_CHANGE_PAYMENT_PENDING).expect("change payment pending read");
         assert_eq!(documents.kind, "pms_rd_booking_documents");
-        assert_eq!(documents.sql, "SELECT id,kind,created_at FROM pms_documents WHERE property_id=? AND guest_account_id IN (SELECT id FROM pms_records WHERE property_id=? AND kind='guest_account' AND data_json::jsonb->>'reservationId'=?) ORDER BY created_at DESC LIMIT 100");
+        assert_eq!(
+            documents.sql,
+            "SELECT id,kind,created_at FROM pms_documents WHERE property_id=? AND guest_account_id IN (SELECT id FROM pms_records WHERE property_id=? AND kind='guest_account' AND data_json::jsonb->>'reservationId'=?) ORDER BY created_at DESC LIMIT 100"
+        );
         assert_eq!(documents.bind_count, 3);
         assert_eq!(pending.kind, "pms_rd_change_payment_pending");
-        assert_eq!(pending.sql, "SELECT id,expires_at FROM pms_booking_payments WHERE reservation_id=? AND purpose='change' AND status='payment_pending' ORDER BY created_at DESC LIMIT 1");
+        assert_eq!(
+            pending.sql,
+            "SELECT id,expires_at FROM pms_booking_payments WHERE reservation_id=? AND purpose='change' AND status='payment_pending' ORDER BY created_at DESC LIMIT 1"
+        );
         assert_eq!(pending.bind_count, 1);
         for read in [documents, pending] {
             assert_eq!(read.sql.matches('?').count(), read.bind_count);
@@ -2035,18 +2592,26 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_documents_v2"));
         assert!(!is_read("pms_rd_change_payment_pending_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn refund_allocation_reads_match_retired_typescript_literals() {
-        let allocations = read_statement(PMS_RD_BOOKING_ALLOCATIONS).expect("booking allocations read");
-        let refund = read_statement(PMS_RD_REFUND_REQUEST_ALLOCATIONS).expect("refund request allocations read");
+        let allocations =
+            read_statement(PMS_RD_BOOKING_ALLOCATIONS).expect("booking allocations read");
+        let refund = read_statement(PMS_RD_REFUND_REQUEST_ALLOCATIONS)
+            .expect("refund request allocations read");
         assert_eq!(allocations.kind, "pms_rd_booking_allocations");
-        assert_eq!(allocations.sql, "SELECT stay_id,guest_account_id,entry_id,amount_minor FROM pms_booking_allocations WHERE payment_id=? ORDER BY stay_id");
+        assert_eq!(
+            allocations.sql,
+            "SELECT stay_id,guest_account_id,entry_id,amount_minor FROM pms_booking_allocations WHERE payment_id=? ORDER BY stay_id"
+        );
         assert_eq!(allocations.bind_count, 1);
         assert_eq!(refund.kind, "pms_rd_refund_request_allocations");
-        assert_eq!(refund.sql, "SELECT amount_minor,allocations_json FROM pms_booking_refund_requests WHERE payment_id=?");
+        assert_eq!(
+            refund.sql,
+            "SELECT amount_minor,allocations_json FROM pms_booking_refund_requests WHERE payment_id=?"
+        );
         assert_eq!(refund.bind_count, 1);
         for read in [allocations, refund] {
             assert_eq!(read.sql.matches('?').count(), read.bind_count);
@@ -2062,7 +2627,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_allocations_v2"));
         assert!(!is_read("pms_rd_refund_request_allocations_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
@@ -2070,10 +2635,16 @@ ORDER BY id"
         let transfers = read_statement(PMS_RD_TRANSFER_REQUESTS).expect("transfer requests read");
         let documents = read_statement(PMS_RD_GUEST_DOCUMENTS).expect("guest documents read");
         assert_eq!(transfers.kind, "pms_rd_transfer_requests");
-        assert_eq!(transfers.sql, "SELECT * FROM pms_transfer_requests WHERE company_id=? AND property_id=? ORDER BY created_at DESC LIMIT 100");
+        assert_eq!(
+            transfers.sql,
+            "SELECT * FROM pms_transfer_requests WHERE company_id=? AND property_id=? ORDER BY created_at DESC LIMIT 100"
+        );
         assert_eq!(transfers.bind_count, 2);
         assert_eq!(documents.kind, "pms_rd_guest_documents");
-        assert_eq!(documents.sql, "SELECT COALESCE(finance_id,id) id,snapshot_json FROM pms_documents WHERE property_id=? AND guest_account_id=? AND (kind='receipt' OR (kind='opening' AND finance_id IS NOT NULL)) ORDER BY created_at,id");
+        assert_eq!(
+            documents.sql,
+            "SELECT COALESCE(finance_id,id) id,snapshot_json FROM pms_documents WHERE property_id=? AND guest_account_id=? AND (kind='receipt' OR (kind='opening' AND finance_id IS NOT NULL)) ORDER BY created_at,id"
+        );
         assert_eq!(documents.bind_count, 2);
         for read in [transfers, documents] {
             assert_eq!(read.sql.matches('?').count(), read.bind_count);
@@ -2089,18 +2660,25 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_transfer_requests_v2"));
         assert!(!is_read("pms_rd_guest_documents_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn allocation_and_pending_job_reads_match_retired_typescript_literals() {
-        let allocation = read_statement(PMS_RD_BOOKING_ALLOCATION_EXISTS).expect("allocation existence read");
+        let allocation =
+            read_statement(PMS_RD_BOOKING_ALLOCATION_EXISTS).expect("allocation existence read");
         let jobs = read_statement(PMS_RD_PENDING_JOBS).expect("pending jobs read");
         assert_eq!(allocation.kind, "pms_rd_booking_allocation_exists");
-        assert_eq!(allocation.sql, "SELECT id FROM pms_booking_allocations WHERE guest_account_id IN (?,?) LIMIT 1");
+        assert_eq!(
+            allocation.sql,
+            "SELECT id FROM pms_booking_allocations WHERE guest_account_id IN (?,?) LIMIT 1"
+        );
         assert_eq!(allocation.bind_count, 2);
         assert_eq!(jobs.kind, "pms_rd_pending_jobs");
-        assert_eq!(jobs.sql, "SELECT id,property_id,actor_json FROM pms_jobs WHERE state IN ('pending','running') AND (?::text IS NULL OR property_id=?) AND (?::text IS NULL OR id=?) ORDER BY updated_at LIMIT 4");
+        assert_eq!(
+            jobs.sql,
+            "SELECT id,property_id,actor_json FROM pms_jobs WHERE state IN ('pending','running') AND (?::text IS NULL OR property_id=?) AND (?::text IS NULL OR id=?) ORDER BY updated_at LIMIT 4"
+        );
         assert_eq!(jobs.bind_count, 4);
         for read in [allocation, jobs] {
             assert_eq!(read.sql.matches('?').count(), read.bind_count);
@@ -2116,22 +2694,36 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_allocation_exists_v2"));
         assert!(!is_read("pms_rd_pending_jobs_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn booking_property_and_records_variants_match_retired_typescript_literals() {
         let scope = read_statement(PMS_RD_BOOKING_PROPERTY_SCOPE).expect("property scope read");
-        let branch = read_statement(PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH).expect("branch property scope read");
+        let branch = read_statement(PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH)
+            .expect("branch property scope read");
         let records = read_statement(PMS_RD_BOOKING_RECORDS).expect("booking records read");
-        let search = read_statement(PMS_RD_BOOKING_RECORDS_SEARCH).expect("booking records search read");
-        assert_eq!(scope.sql, "SELECT id FROM pms_properties WHERE id=? AND company_id=?");
+        let search =
+            read_statement(PMS_RD_BOOKING_RECORDS_SEARCH).expect("booking records search read");
+        assert_eq!(
+            scope.sql,
+            "SELECT id FROM pms_properties WHERE id=? AND company_id=?"
+        );
         assert_eq!(scope.bind_count, 2);
-        assert_eq!(branch.sql, "SELECT id FROM pms_properties WHERE id=? AND company_id=? AND branch_id=?");
+        assert_eq!(
+            branch.sql,
+            "SELECT id FROM pms_properties WHERE id=? AND company_id=? AND branch_id=?"
+        );
         assert_eq!(branch.bind_count, 3);
-        assert_eq!(records.sql, "SELECT * FROM pms_records WHERE property_id=? ORDER BY id");
+        assert_eq!(
+            records.sql,
+            "SELECT * FROM pms_records WHERE property_id=? ORDER BY id"
+        );
         assert_eq!(records.bind_count, 1);
-        assert_eq!(search.sql, "SELECT * FROM pms_records WHERE property_id=? AND (kind IN ('room_type','room','rate') OR (kind='block' AND data_json::jsonb->>'state'='active') OR (kind='stay' AND data_json::jsonb->>'state' IN ('reserved','in_house') AND data_json::jsonb->>'arrival' < ? AND data_json::jsonb->>'departure' > ?)) ORDER BY id");
+        assert_eq!(
+            search.sql,
+            "SELECT * FROM pms_records WHERE property_id=? AND (kind IN ('room_type','room','rate') OR (kind='block' AND data_json::jsonb->>'state'='active') OR (kind='stay' AND data_json::jsonb->>'state' IN ('reserved','in_house') AND data_json::jsonb->>'arrival' < ? AND data_json::jsonb->>'departure' > ?)) ORDER BY id"
+        );
         assert_eq!(search.bind_count, 3);
         for read in [scope, branch, records, search] {
             assert_eq!(read.sql.matches('?').count(), read.bind_count);
@@ -2146,22 +2738,32 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_records_search_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn guest_account_and_correction_reads_match_retired_typescript_literals() {
         let sums = read_statement(PMS_RD_GUEST_ACCOUNT_SUMS).expect("guest account sums read");
         let pending = read_statement(PMS_RD_CHARGE_CORRECTIONS).expect("pending corrections read");
-        let front = read_statement(PMS_RD_CHARGE_CORRECTIONS_FRONT).expect("front corrections read");
+        let front =
+            read_statement(PMS_RD_CHARGE_CORRECTIONS_FRONT).expect("front corrections read");
         assert_eq!(sums.kind, "pms_rd_guest_account_sums");
-        assert_eq!(sums.sql, "SELECT COALESCE(SUM((data_json::jsonb->>'due')::bigint),0)::double precision due,\n      COALESCE(SUM((data_json::jsonb->>'advance')::bigint),0)::double precision advance,\n      COALESCE(SUM((data_json::jsonb->>'deposit')::bigint),0)::double precision deposit\n      FROM pms_records WHERE property_id=? AND kind='guest_account'");
+        assert_eq!(
+            sums.sql,
+            "SELECT COALESCE(SUM((data_json::jsonb->>'due')::bigint),0)::double precision due,\n      COALESCE(SUM((data_json::jsonb->>'advance')::bigint),0)::double precision advance,\n      COALESCE(SUM((data_json::jsonb->>'deposit')::bigint),0)::double precision deposit\n      FROM pms_records WHERE property_id=? AND kind='guest_account'"
+        );
         assert_eq!(sums.bind_count, 1);
         assert_eq!(pending.kind, "pms_rd_charge_corrections");
-        assert_eq!(pending.sql, "SELECT c.id,c.entry_id,c.guest_account_id,c.status,c.version,c.reason,c.requested_by,c.reviewed_by,c.review_reason,c.reversal_entry_id,c.created_at,\n        e.data_json::jsonb->>'kind' entry_kind,e.data_json::jsonb->>'description' entry_description,(e.data_json::jsonb->>'total')::bigint entry_total\n        FROM pms_charge_corrections c JOIN pms_records e ON e.id=c.entry_id AND e.property_id=c.property_id\n        WHERE c.company_id=? AND c.property_id=? AND c.status='pending' ORDER BY c.created_at DESC LIMIT 100");
+        assert_eq!(
+            pending.sql,
+            "SELECT c.id,c.entry_id,c.guest_account_id,c.status,c.version,c.reason,c.requested_by,c.reviewed_by,c.review_reason,c.reversal_entry_id,c.created_at,\n        e.data_json::jsonb->>'kind' entry_kind,e.data_json::jsonb->>'description' entry_description,(e.data_json::jsonb->>'total')::bigint entry_total\n        FROM pms_charge_corrections c JOIN pms_records e ON e.id=c.entry_id AND e.property_id=c.property_id\n        WHERE c.company_id=? AND c.property_id=? AND c.status='pending' ORDER BY c.created_at DESC LIMIT 100"
+        );
         assert_eq!(pending.bind_count, 2);
         assert_eq!(front.kind, "pms_rd_charge_corrections_front");
-        assert_eq!(front.sql, "SELECT c.id,c.entry_id,c.guest_account_id,c.status,c.version,c.reason,c.requested_by,c.reviewed_by,c.review_reason,c.reversal_entry_id,c.created_at,\n        e.data_json::jsonb->>'kind' entry_kind,e.data_json::jsonb->>'description' entry_description,(e.data_json::jsonb->>'total')::bigint entry_total\n        FROM pms_charge_corrections c JOIN pms_records e ON e.id=c.entry_id AND e.property_id=c.property_id\n        WHERE c.company_id=? AND c.property_id=? AND c.requested_by=? ORDER BY c.created_at DESC LIMIT 100");
+        assert_eq!(
+            front.sql,
+            "SELECT c.id,c.entry_id,c.guest_account_id,c.status,c.version,c.reason,c.requested_by,c.reviewed_by,c.review_reason,c.reversal_entry_id,c.created_at,\n        e.data_json::jsonb->>'kind' entry_kind,e.data_json::jsonb->>'description' entry_description,(e.data_json::jsonb->>'total')::bigint entry_total\n        FROM pms_charge_corrections c JOIN pms_records e ON e.id=c.entry_id AND e.property_id=c.property_id\n        WHERE c.company_id=? AND c.property_id=? AND c.requested_by=? ORDER BY c.created_at DESC LIMIT 100"
+        );
         assert_eq!(front.bind_count, 3);
         for read in [sums, pending, front] {
             assert_eq!(read.sql.matches('?').count(), read.bind_count);
@@ -2176,7 +2778,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_charge_corrections_front_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
@@ -2185,13 +2787,22 @@ ORDER BY id"
         let stripe = read_statement(PMS_RD_STRIPE_PAYMENT_KEY).expect("stripe payment key read");
         let property = read_statement(PMS_RD_PROPERTY_SCOPE).expect("property scope read");
         assert_eq!(token.kind, "pms_rd_booking_token");
-        assert_eq!(token.sql, "SELECT property_id,reservation_id FROM pms_booking_tokens WHERE token_hash=? AND expires_at>?");
+        assert_eq!(
+            token.sql,
+            "SELECT property_id,reservation_id FROM pms_booking_tokens WHERE token_hash=? AND expires_at>?"
+        );
         assert_eq!(token.bind_count, 2);
         assert_eq!(stripe.kind, "pms_rd_stripe_payment_key");
-        assert_eq!(stripe.sql, "SELECT id,request_hash FROM pms_stripe_payments WHERE id=?");
+        assert_eq!(
+            stripe.sql,
+            "SELECT id,request_hash FROM pms_stripe_payments WHERE id=?"
+        );
         assert_eq!(stripe.bind_count, 1);
         assert_eq!(property.kind, "pms_rd_property_scope");
-        assert_eq!(property.sql, "SELECT company_id,branch_id FROM pms_properties WHERE id=?");
+        assert_eq!(
+            property.sql,
+            "SELECT company_id,branch_id FROM pms_properties WHERE id=?"
+        );
         assert_eq!(property.bind_count, 1);
         for read in [token, stripe, property] {
             assert_eq!(read.sql.matches('?').count(), read.bind_count);
@@ -2206,14 +2817,18 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_token_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn failed_counter_refunds_read_matches_retired_typescript_literal() {
-        let read = read_statement(PMS_RD_FAILED_COUNTER_REFUNDS).expect("failed counter refunds read");
+        let read =
+            read_statement(PMS_RD_FAILED_COUNTER_REFUNDS).expect("failed counter refunds read");
         assert_eq!(read.kind, "pms_rd_failed_counter_refunds");
-        assert_eq!(read.sql, "SELECT count(*) n FROM pms_stripe_payments\n    WHERE property_id=? AND company_id=? AND (refund_state='failed' OR (refund_state IN ('approved','processing','requires_action') AND last_error IS NOT NULL))\n    AND to_char(to_timestamp(COALESCE(received_at,created_at)/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?");
+        assert_eq!(
+            read.sql,
+            "SELECT count(*) n FROM pms_stripe_payments\n    WHERE property_id=? AND company_id=? AND (refund_state='failed' OR (refund_state IN ('approved','processing','requires_action') AND last_error IS NOT NULL))\n    AND to_char(to_timestamp(COALESCE(received_at,created_at)/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?"
+        );
         assert_eq!(read.bind_count, 4);
         assert_eq!(read.sql.matches('?').count(), 4);
         let upper = read.sql.to_ascii_uppercase();
@@ -2226,18 +2841,25 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_failed_counter_refunds_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn reservation_property_and_rollout_probe_reads_match_retired_literals() {
-        let reservation = read_statement(PMS_RD_RESERVATION_PROPERTY).expect("reservation property read");
+        let reservation =
+            read_statement(PMS_RD_RESERVATION_PROPERTY).expect("reservation property read");
         let rollout = read_statement(PMS_RD_ROLLOUT_SETUP_READY).expect("rollout readiness read");
         assert_eq!(reservation.kind, "pms_rd_reservation_property");
-        assert_eq!(reservation.sql, "SELECT property_id FROM pms_records WHERE id=? AND kind='reservation'");
+        assert_eq!(
+            reservation.sql,
+            "SELECT property_id FROM pms_records WHERE id=? AND kind='reservation'"
+        );
         assert_eq!(reservation.bind_count, 1);
         assert_eq!(rollout.kind, "pms_rd_rollout_setup_ready");
-        assert_eq!(rollout.sql, "SELECT 1 FROM pms_properties p WHERE p.company_id=? AND p.state='open'\n      AND p.config_json::jsonb->>'currency'='THB'\n      AND COALESCE(p.config_json::jsonb->>'approvedBy','')<>''\n      AND EXISTS(SELECT 1 FROM pms_records r WHERE r.property_id=p.id AND r.kind='room')\n      AND EXISTS(SELECT 1 FROM pms_records r WHERE r.property_id=p.id AND r.kind='rate') LIMIT 1");
+        assert_eq!(
+            rollout.sql,
+            "SELECT 1 FROM pms_properties p WHERE p.company_id=? AND p.state='open'\n      AND p.config_json::jsonb->>'currency'='THB'\n      AND COALESCE(p.config_json::jsonb->>'approvedBy','')<>''\n      AND EXISTS(SELECT 1 FROM pms_records r WHERE r.property_id=p.id AND r.kind='room')\n      AND EXISTS(SELECT 1 FROM pms_records r WHERE r.property_id=p.id AND r.kind='rate') LIMIT 1"
+        );
         assert_eq!(rollout.bind_count, 1);
         for read in [reservation, rollout] {
             assert_eq!(read.sql.matches('?').count(), read.bind_count);
@@ -2252,18 +2874,26 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_rollout_setup_ready_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn attachment_owner_reads_match_retired_typescript_literals() {
-        let fact = read_statement(PMS_RD_ATTACHMENT_OWNER_FACT).expect("attachment owner fact read");
-        let property = read_statement(PMS_RD_ATTACHMENT_PROPERTY_OWNER).expect("attachment property owner read");
+        let fact =
+            read_statement(PMS_RD_ATTACHMENT_OWNER_FACT).expect("attachment owner fact read");
+        let property = read_statement(PMS_RD_ATTACHMENT_PROPERTY_OWNER)
+            .expect("attachment property owner read");
         assert_eq!(fact.kind, "pms_rd_attachment_owner_fact");
-        assert_eq!(fact.sql, "SELECT p.company_id,p.branch_id,NULL::text department_id,r.version,r.kind\n       FROM pms_records r JOIN pms_properties p ON p.id=r.property_id\n       WHERE r.id=? AND p.company_id=?");
+        assert_eq!(
+            fact.sql,
+            "SELECT p.company_id,p.branch_id,NULL::text department_id,r.version,r.kind\n       FROM pms_records r JOIN pms_properties p ON p.id=r.property_id\n       WHERE r.id=? AND p.company_id=?"
+        );
         assert_eq!(fact.bind_count, 2);
         assert_eq!(property.kind, "pms_rd_attachment_property_owner");
-        assert_eq!(property.sql, "SELECT company_id,branch_id,NULL::text department_id,version FROM pms_properties WHERE id=? AND company_id=?");
+        assert_eq!(
+            property.sql,
+            "SELECT company_id,branch_id,NULL::text department_id,version FROM pms_properties WHERE id=? AND company_id=?"
+        );
         assert_eq!(property.bind_count, 2);
         for read in [fact, property] {
             assert_eq!(read.sql.matches('?').count(), read.bind_count);
@@ -2278,7 +2908,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_attachment_owner_fact_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
@@ -2288,9 +2918,18 @@ ORDER BY id"
         assert_eq!(read.bind_count, 4);
         assert_eq!(read.sql.matches('?').count(), 4);
         assert!(read.sql.starts_with("WITH selected_stays AS MATERIALIZED (\n SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='stay' AND (data_json::jsonb->>'state' IN ('reserved','in_house') OR"));
-        assert!(read.sql.contains("), scope AS (SELECT ?::text property_id), selected_records AS ("));
-        assert!(read.sql.contains(" id IN (SELECT data_json::jsonb->>'guestId' FROM selected_stays)"));
-        assert!(read.sql.ends_with(") SELECT * FROM selected_records ORDER BY updated_at,id"));
+        assert!(
+            read.sql
+                .contains("), scope AS (SELECT ?::text property_id), selected_records AS (")
+        );
+        assert!(
+            read.sql
+                .contains(" id IN (SELECT data_json::jsonb->>'guestId' FROM selected_stays)")
+        );
+        assert!(
+            read.sql
+                .ends_with(") SELECT * FROM selected_records ORDER BY updated_at,id")
+        );
         let upper = read.sql.to_ascii_uppercase();
         assert!(!upper.contains("INSERT INTO"));
         assert!(!upper.contains("UPDATE "));
@@ -2300,7 +2939,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_dashboard_records_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
@@ -2316,7 +2955,9 @@ ORDER BY id"
         assert_eq!(choices.kind, "pms_rd_pms_choices");
         assert_eq!(choices.bind_count, 7);
         assert_eq!(choices.sql.matches('?').count(), 7);
-        assert!(choices.sql.starts_with("WITH matched AS (\n  SELECT id FROM pms_records WHERE property_id=? AND kind=? \n"));
+        assert!(choices.sql.starts_with(
+            "WITH matched AS (\n  SELECT id FROM pms_records WHERE property_id=? AND kind=? \n"
+        ));
         assert_eq!(block.kind, "pms_rd_pms_choices_block");
         assert_eq!(block.bind_count, 7);
         assert_eq!(block.sql.matches('?').count(), 7);
@@ -2333,18 +2974,22 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_pms_choices_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn operation_related_records_read_matches_retired_typescript_template() {
-        let read = read_statement(PMS_RD_OPERATION_RELATED_RECORDS).expect("operation related records read");
+        let read = read_statement(PMS_RD_OPERATION_RELATED_RECORDS)
+            .expect("operation related records read");
         assert_eq!(read.kind, "pms_rd_operation_related_records");
         assert_eq!(read.bind_count, 5);
         assert_eq!(read.sql.matches('?').count(), 5);
         assert!(read.sql.starts_with("WITH chosen AS (SELECT id,kind,data_json::jsonb data FROM pms_records WHERE property_id=? AND id IN (SELECT jsonb_array_elements_text(?::jsonb))),\n   reservations AS (SELECT id FROM chosen WHERE kind='reservation' UNION SELECT data->>'reservationId' FROM chosen),"));
         assert!(read.sql.contains("OR (kind='guest' AND id IN (SELECT data->>'guestId' FROM stays UNION SELECT data->>'guestId' FROM chosen))"));
-        assert!(read.sql.ends_with("IN (SELECT id FROM guestAccounts))) ORDER BY updated_at,id"));
+        assert!(
+            read.sql
+                .ends_with("IN (SELECT id FROM guestAccounts))) ORDER BY updated_at,id")
+        );
         let upper = read.sql.to_ascii_uppercase();
         assert!(!upper.contains("INSERT INTO"));
         assert!(!upper.contains("UPDATE "));
@@ -2354,7 +2999,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_operation_related_records_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
@@ -2370,8 +3015,16 @@ ORDER BY id"
         assert_eq!(section.kind, "pms_rd_section_page");
         assert_eq!(section.bind_count, 15);
         assert_eq!(section.sql.matches('?').count(), 15);
-        assert!(section.sql.starts_with("SELECT id FROM pms_records WHERE property_id=? AND kind=?"));
-        assert!(section.sql.ends_with("ELSE '' END,updated_at DESC,id LIMIT 51 OFFSET ?"));
+        assert!(
+            section
+                .sql
+                .starts_with("SELECT id FROM pms_records WHERE property_id=? AND kind=?")
+        );
+        assert!(
+            section
+                .sql
+                .ends_with("ELSE '' END,updated_at DESC,id LIMIT 51 OFFSET ?")
+        );
         for read in [operations, section] {
             let upper = read.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT"));
@@ -2384,17 +3037,33 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_operations_page_v2"));
-        assert_eq!(READS.len(), 111);
+        assert_eq!(READS.len(), 125);
     }
 
     #[test]
     fn next_read_family_statements_match_retired_literals() {
         let cases = [
             (PMS_RD_IMPORT_BALANCES, SQL_IMPORT_BALANCES, 2usize),
-            (PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, SQL_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, 1),
-            (PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, SQL_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, 1),
-            (PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, SQL_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, 1),
-            (PMS_RD_RESERVATION_COMMAND_RECORDS, SQL_RESERVATION_COMMAND_RECORDS, 8),
+            (
+                PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING,
+                SQL_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING,
+                1,
+            ),
+            (
+                PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING,
+                SQL_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING,
+                1,
+            ),
+            (
+                PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED,
+                SQL_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED,
+                1,
+            ),
+            (
+                PMS_RD_RESERVATION_COMMAND_RECORDS,
+                SQL_RESERVATION_COMMAND_RECORDS,
+                8,
+            ),
             (PMS_RD_REFUND_BY_ID, SQL_REFUND_BY_ID, 1),
             (PMS_RD_REFUND_PROPERTY, SQL_REFUND_PROPERTY, 3),
             (PMS_RD_REFUND_RECEIPTS, SQL_REFUND_RECEIPTS, 1),
@@ -2413,16 +3082,25 @@ ORDER BY id"
             assert_eq!(read.bind_count, binds, "{kind}");
             assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
             let upper = read.sql.to_ascii_uppercase();
-            assert!(upper.starts_with("SELECT") || upper.starts_with('\n'), "{kind}");
+            assert!(
+                upper.starts_with("SELECT") || upper.starts_with('\n'),
+                "{kind}"
+            );
             assert!(!upper.contains("INSERT INTO"), "{kind}");
-            assert!(!upper.contains("UPDATE ") || upper.contains("FOR UPDATE "), "{kind}");
+            assert!(
+                !upper.contains("UPDATE ") || upper.contains("FOR UPDATE "),
+                "{kind}"
+            );
             assert!(!upper.contains("DELETE FROM"), "{kind}");
             assert!(!upper.contains("FOR UPDATE"), "{kind}");
             assert!(!upper.contains("FOR SHARE"), "{kind}");
             assert!(!upper.contains("LOCK TABLE"), "{kind}");
             assert!(is_read(kind), "{kind}");
         }
-        assert_eq!(SQL_RESERVATION_COMMAND_RECORDS, "\n          SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind IN ('room_type','room','rate','block','item','credit')\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='stay' AND data_json::jsonb->>'state' IN ('reserved','in_house')\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='guest' AND id=?\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='reservation' AND ?<>'' AND data_json::jsonb->>'source'=? AND data_json::jsonb->>'externalRef'=?\n          ORDER BY id");
+        assert_eq!(
+            SQL_RESERVATION_COMMAND_RECORDS,
+            "\n          SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind IN ('room_type','room','rate','block','item','credit')\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='stay' AND data_json::jsonb->>'state' IN ('reserved','in_house')\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='guest' AND id=?\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='reservation' AND ?<>'' AND data_json::jsonb->>'source'=? AND data_json::jsonb->>'externalRef'=?\n          ORDER BY id"
+        );
         assert!(!is_read("pms_rd_import_balances_v2"));
     }
 
@@ -2503,7 +3181,10 @@ ORDER BY id"
                 "{kind}"
             );
             assert!(!upper.contains("INSERT INTO"), "{kind}");
-            assert!(!upper.contains("UPDATE ") || upper.contains("FOR UPDATE "), "{kind}");
+            assert!(
+                !upper.contains("UPDATE ") || upper.contains("FOR UPDATE "),
+                "{kind}"
+            );
             assert!(!upper.contains("DELETE FROM"), "{kind}");
             assert!(!upper.contains("FOR UPDATE"), "{kind}");
             assert!(!upper.contains("FOR SHARE"), "{kind}");
@@ -2520,12 +3201,36 @@ ORDER BY id"
     #[test]
     fn lock_plan_is_fixed_and_ledger_free() {
         let cases: &[(&str, &str, usize)] = &[
-            (PMS_LOCK_STRIPE_PAYMENT_BY_ID, SQL_LOCK_STRIPE_PAYMENT_BY_ID, 1),
-            (PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY, SQL_LOCK_STRIPE_PAYMENT_BY_COMPANY, 2),
-            (PMS_LOCK_BOOKING_PAYMENT_BY_ID, SQL_LOCK_BOOKING_PAYMENT_BY_ID, 1),
-            (PMS_LOCK_BOOKING_PAYMENT_PROPERTY, SQL_LOCK_BOOKING_PAYMENT_PROPERTY, 2),
-            (PMS_LOCK_BOOKING_PAYMENT_STATUS, SQL_LOCK_BOOKING_PAYMENT_STATUS, 1),
-            (PMS_LOCK_BOOKING_REFUND_REQUEST, SQL_LOCK_BOOKING_REFUND_REQUEST, 1),
+            (
+                PMS_LOCK_STRIPE_PAYMENT_BY_ID,
+                SQL_LOCK_STRIPE_PAYMENT_BY_ID,
+                1,
+            ),
+            (
+                PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY,
+                SQL_LOCK_STRIPE_PAYMENT_BY_COMPANY,
+                2,
+            ),
+            (
+                PMS_LOCK_BOOKING_PAYMENT_BY_ID,
+                SQL_LOCK_BOOKING_PAYMENT_BY_ID,
+                1,
+            ),
+            (
+                PMS_LOCK_BOOKING_PAYMENT_PROPERTY,
+                SQL_LOCK_BOOKING_PAYMENT_PROPERTY,
+                2,
+            ),
+            (
+                PMS_LOCK_BOOKING_PAYMENT_STATUS,
+                SQL_LOCK_BOOKING_PAYMENT_STATUS,
+                1,
+            ),
+            (
+                PMS_LOCK_BOOKING_REFUND_REQUEST,
+                SQL_LOCK_BOOKING_REFUND_REQUEST,
+                1,
+            ),
             (PMS_LOCK_BOOKING_CHANGE, SQL_LOCK_BOOKING_CHANGE, 1),
             (PMS_LOCK_CHARGE_CORRECTION, SQL_LOCK_CHARGE_CORRECTION, 3),
             (PMS_LOCK_TRANSFER_REQUEST, SQL_LOCK_TRANSFER_REQUEST, 3),
@@ -2535,9 +3240,21 @@ ORDER BY id"
             (PMS_LOCK_IMPORT_BATCH, SQL_LOCK_IMPORT_BATCH, 2),
             (PMS_LOCK_PROPERTY_KEY_SHARE, SQL_LOCK_PROPERTY_KEY_SHARE, 1),
             (PMS_LOCK_PROPERTY_DAY, SQL_LOCK_PROPERTY_DAY, 3),
-            (PMS_LOCK_PROVIDER_ASSIGNMENT, SQL_LOCK_PROVIDER_ASSIGNMENT, 8),
-            (PMS_LOCK_SCHEDULED_FEATURE_SOURCES, SQL_LOCK_SCHEDULED_FEATURE_SOURCES, 0),
-            (PMS_LOCK_PACKAGE_OBLIGATION_SOURCES, SQL_LOCK_PACKAGE_OBLIGATION_SOURCES, 0),
+            (
+                PMS_LOCK_PROVIDER_ASSIGNMENT,
+                SQL_LOCK_PROVIDER_ASSIGNMENT,
+                8,
+            ),
+            (
+                PMS_LOCK_SCHEDULED_FEATURE_SOURCES,
+                SQL_LOCK_SCHEDULED_FEATURE_SOURCES,
+                0,
+            ),
+            (
+                PMS_LOCK_PACKAGE_OBLIGATION_SOURCES,
+                SQL_LOCK_PACKAGE_OBLIGATION_SOURCES,
+                0,
+            ),
         ];
         for &(kind, sql, binds) in cases {
             let lock = lock_statement(kind).expect("owner lock kind");
@@ -2547,18 +3264,42 @@ ORDER BY id"
             let upper = lock.sql.to_ascii_uppercase();
             assert!(!upper.contains("INSERT INTO"), "{kind}");
             assert!(!upper.contains("DELETE FROM"), "{kind}");
-            assert!(!upper.contains("UPDATE ") || upper.contains("FOR UPDATE "), "{kind}");
+            assert!(
+                !upper.contains("UPDATE ") || upper.contains("FOR UPDATE "),
+                "{kind}"
+            );
             assert!(is_lock(kind), "{kind}");
             assert!(!is_read(kind), "{kind}");
         }
         for (kind, sql) in [
-            (PMS_LOCK_FEATURE_ROLLOUT, "SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE"),
-            (PMS_LOCK_ATTACHMENT_READ_SOURCES, "LOCK TABLE pms_properties,pms_records IN SHARE ROW EXCLUSIVE MODE"),
-            (PMS_LOCK_CRM_HOTEL_SOURCES, "LOCK TABLE pms_properties,pms_records IN SHARE MODE"),
-            (PMS_LOCK_SOCIAL_SOURCES, "LOCK TABLE pms_records,pms_properties,pms_transfer_requests,pms_charge_corrections IN SHARE MODE"),
-            (PMS_LOCK_SOCIAL_ATTACHMENT_SOURCES, "LOCK TABLE pms_records,pms_properties,pms_transfer_requests,pms_charge_corrections IN SHARE ROW EXCLUSIVE MODE"),
-            (PMS_LOCK_FINANCE_RECORD_SOURCES, "LOCK TABLE pms_properties,pms_documents,pms_postings,pms_import_batches,pms_transfer_requests,pms_import_balances IN SHARE ROW EXCLUSIVE MODE"),
-            (PMS_LOCK_CRM_ATTACHMENT_SOURCES, "LOCK TABLE pms_records,pms_properties IN SHARE ROW EXCLUSIVE MODE"),
+            (
+                PMS_LOCK_FEATURE_ROLLOUT,
+                "SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE",
+            ),
+            (
+                PMS_LOCK_ATTACHMENT_READ_SOURCES,
+                "LOCK TABLE pms_properties,pms_records IN SHARE ROW EXCLUSIVE MODE",
+            ),
+            (
+                PMS_LOCK_CRM_HOTEL_SOURCES,
+                "LOCK TABLE pms_properties,pms_records IN SHARE MODE",
+            ),
+            (
+                PMS_LOCK_SOCIAL_SOURCES,
+                "LOCK TABLE pms_records,pms_properties,pms_transfer_requests,pms_charge_corrections IN SHARE MODE",
+            ),
+            (
+                PMS_LOCK_SOCIAL_ATTACHMENT_SOURCES,
+                "LOCK TABLE pms_records,pms_properties,pms_transfer_requests,pms_charge_corrections IN SHARE ROW EXCLUSIVE MODE",
+            ),
+            (
+                PMS_LOCK_FINANCE_RECORD_SOURCES,
+                "LOCK TABLE pms_properties,pms_documents,pms_postings,pms_import_batches,pms_transfer_requests,pms_import_balances IN SHARE ROW EXCLUSIVE MODE",
+            ),
+            (
+                PMS_LOCK_CRM_ATTACHMENT_SOURCES,
+                "LOCK TABLE pms_records,pms_properties IN SHARE ROW EXCLUSIVE MODE",
+            ),
         ] {
             let lock = lock_statement(kind).expect("contract lock kind");
             assert_eq!(lock.sql, sql, "{kind}");
@@ -2572,18 +3313,46 @@ ORDER BY id"
     #[test]
     fn remaining_fixed_reads_match_retired_literals() {
         for (kind, sql, binds) in [
-            (PMS_RD_PROPERTY_POINT, "SELECT * FROM pms_properties WHERE id=? AND company_id=?", 2),
-            (PMS_RD_BOOKING_PROPERTY_POINT, "SELECT * FROM pms_properties WHERE id=?", 1),
-            (PMS_RD_WRITE_CONTEXT, "SELECT set_config('erpx.pms_write','on',true)", 0),
-            (PMS_RD_ALL_RECORDS, "SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? ORDER BY updated_at,id", 1),
-            (PMS_RD_CONFIGURATION_RECORDS, "SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND (\n   kind IN ('room_type','room','rate') OR (kind='reservation' AND id IN (\n     SELECT reservation_id FROM pms_booking_emails WHERE property_id=? AND state!='sent' ORDER BY created_at DESC LIMIT 50\n   ))) ORDER BY updated_at,id", 2),
-            (PMS_RD_CALENDAR_RECORDS, "SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND (\n    kind IN ('room_type','room')\n    OR (kind='rate' AND data_json::jsonb->>'from'<=? AND data_json::jsonb->>'to'>=?)\n    OR (kind='stay' AND data_json::jsonb->>'state' IN ('reserved','in_house','checked_out')\n      AND data_json::jsonb->>'arrival'<? AND data_json::jsonb->>'departure'>?)\n    OR (kind='block' AND data_json::jsonb->>'state'='active' AND data_json::jsonb->>'from'<?\n      AND (data_json::jsonb->>'kind'='maintenance' OR data_json::jsonb->>'to'>?))\n    ) ORDER BY updated_at,id", 7),
+            (
+                PMS_RD_PROPERTY_POINT,
+                "SELECT * FROM pms_properties WHERE id=? AND company_id=?",
+                2,
+            ),
+            (
+                PMS_RD_BOOKING_PROPERTY_POINT,
+                "SELECT * FROM pms_properties WHERE id=?",
+                1,
+            ),
+            (
+                PMS_RD_WRITE_CONTEXT,
+                "SELECT set_config('erpx.pms_write','on',true)",
+                0,
+            ),
+            (
+                PMS_RD_ALL_RECORDS,
+                "SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? ORDER BY updated_at,id",
+                1,
+            ),
+            (
+                PMS_RD_CONFIGURATION_RECORDS,
+                "SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND (\n   kind IN ('room_type','room','rate') OR (kind='reservation' AND id IN (\n     SELECT reservation_id FROM pms_booking_emails WHERE property_id=? AND state!='sent' ORDER BY created_at DESC LIMIT 50\n   ))) ORDER BY updated_at,id",
+                2,
+            ),
+            (
+                PMS_RD_CALENDAR_RECORDS,
+                "SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND (\n    kind IN ('room_type','room')\n    OR (kind='rate' AND data_json::jsonb->>'from'<=? AND data_json::jsonb->>'to'>=?)\n    OR (kind='stay' AND data_json::jsonb->>'state' IN ('reserved','in_house','checked_out')\n      AND data_json::jsonb->>'arrival'<? AND data_json::jsonb->>'departure'>?)\n    OR (kind='block' AND data_json::jsonb->>'state'='active' AND data_json::jsonb->>'from'<?\n      AND (data_json::jsonb->>'kind'='maintenance' OR data_json::jsonb->>'to'>?))\n    ) ORDER BY updated_at,id",
+                7,
+            ),
             (PMS_RD_FINANCE_LIABILITIES, SQL_FINANCE_LIABILITIES, 5),
             (PMS_RD_FINANCE_TRANSFERS, SQL_FINANCE_TRANSFERS, 5),
             (PMS_RD_HOTEL_MONEY, SQL_HOTEL_MONEY, 8),
             (PMS_RD_FAILED_BOOKING_REFUNDS, SQL_FAILED_BOOKING_REFUNDS, 4),
             (PMS_RD_CRM_ATTACHMENT_IMAGE, SQL_CRM_ATTACHMENT_IMAGE, 2),
-            (PMS_RD_PACKAGE_OBLIGATION_FACTS, SQL_PACKAGE_OBLIGATION_FACTS, 1),
+            (
+                PMS_RD_PACKAGE_OBLIGATION_FACTS,
+                SQL_PACKAGE_OBLIGATION_FACTS,
+                1,
+            ),
             (PMS_RD_HANDOVER_SOURCE, SQL_HANDOVER_SOURCE, 3),
             (PMS_RD_METRIC_HISTORY_ACCESS, SQL_METRIC_HISTORY_ACCESS, 9),
         ] {
@@ -2594,7 +3363,10 @@ ORDER BY id"
             let upper = read.sql.to_ascii_uppercase();
             assert!(!upper.contains("INSERT INTO"), "{kind}");
             assert!(!upper.contains("DELETE FROM"), "{kind}");
-            assert!(!upper.contains("UPDATE ") || upper.contains("FOR UPDATE "), "{kind}");
+            assert!(
+                !upper.contains("UPDATE ") || upper.contains("FOR UPDATE "),
+                "{kind}"
+            );
             assert!(!upper.contains("FOR UPDATE"), "{kind}");
             assert!(!upper.contains("FOR SHARE"), "{kind}");
             assert!(!upper.contains("LOCK TABLE"), "{kind}");
@@ -2602,4 +3374,135 @@ ORDER BY id"
         }
     }
 
+    #[test]
+    fn next_fixed_read_family_matches_retired_typescript_hashes() {
+        use sha2::{Digest, Sha256};
+        for (kind, hash, binds) in [
+            (
+                PMS_RD_PUBLIC_BOOKING_HOTELS,
+                "27a18bdc26552bb3e12e0530e230537c16f8460259fcc0a4246a224d27c9e73e",
+                0,
+            ),
+            (
+                PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED,
+                "96d4966b632588abd253683d5d588fe8f1f8905c8c916b478d5de3a6574adffc",
+                0,
+            ),
+            (
+                PMS_RD_REFUND_DETAIL_BOOKING,
+                "121af8c4366a93f860a5c66ba371719159e831d4696db9860f6b1678f1c08df2",
+                2,
+            ),
+            (
+                PMS_RD_REFUND_DETAIL_COUNTER,
+                "88ec3ca763853f3d8bbb21f49abf9a42d0df376787558aaecf72ce6f5637f63d",
+                2,
+            ),
+            (
+                PMS_RD_PMS_SOURCE,
+                "0624ce703e85c057ec1487d7f084f69cb62e1f777219353ea12f40700e2c2bfb",
+                6,
+            ),
+            (
+                PMS_RD_PMS_SOURCE_ASSIGNMENT,
+                "f973e10a7dd57506bcb8d133de539fdde3a67f78a638871c877aecccea0ceb37",
+                7,
+            ),
+            (
+                PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION,
+                "0a48895768e21aa73477658732597fbb9af486243b290b02ac8d2ab15cfc4449",
+                2,
+            ),
+            (
+                PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE,
+                "8ee8e77dc13b1289dbd8f688e6445a442b842ad1cdd43a7e9ed35a2e9fa1eb6a",
+                2,
+            ),
+            (
+                PMS_RD_COMMAND_RECEIPT,
+                "7fd7a3cfb5c80b2423873745a84487b3021f64f4651a879334a49b1135561c7d",
+                4,
+            ),
+            (
+                PMS_RD_SOCIAL_PURCHASE_SOURCES,
+                "7ffac880c2797e08798aa0f7bd6fb656c3ae4ef6bcd2c01d7e161228bd60d505",
+                2,
+            ),
+            (
+                PMS_RD_SOCIAL_FINANCE_READ,
+                "c11052d61273c1701a576a13828a62b885ea699778374e63ac6f48f764d869ec",
+                2,
+            ),
+            (
+                PMS_RD_ADDON_PACKAGE_FACTS_POS,
+                "aa64a00b91a52958861c0ec7409b95325eea6b15b0c38cbf78f6f9d98168b6af",
+                2,
+            ),
+            (
+                PMS_RD_ADDON_PACKAGE_FACTS_LINEN,
+                "3348079e93ac9f68a0398cd1cfe13038a3569a2ca4b12c866bc26e2d8ea035b4",
+                2,
+            ),
+            (
+                PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE,
+                "464b885d6bdaac124c86cd8323b2ae4f327e5273dc077321fb2bbeacb2a9e902",
+                5,
+            ),
+        ] {
+            let read = read_statement(kind).expect("next fixed owner read");
+            assert_eq!(
+                hex::encode(Sha256::digest(read.sql.as_bytes())),
+                hash,
+                "{kind}"
+            );
+            assert_eq!(read.bind_count, binds, "{kind}");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(!upper.contains("INSERT INTO"), "{kind}");
+            assert!(!upper.contains("DELETE FROM"), "{kind}");
+            assert!(!upper.contains("UPDATE "), "{kind}");
+            assert!(!upper.contains("FOR UPDATE"), "{kind}");
+            assert!(!upper.contains("FOR SHARE"), "{kind}");
+            assert!(!upper.contains("LOCK TABLE"), "{kind}");
+            assert!(is_read(kind), "{kind}");
+        }
+    }
+
+    #[test]
+    fn next_guard_family_matches_retired_typescript_hashes() {
+        use sha2::{Digest, Sha256};
+        for (kind, hash, binds) in [
+            (
+                PMS_GUARD_ATTACHMENT_RECORD_VERSION,
+                "399682228057e221da2487b3fb7fc382cfd6ca705ee1c8a2654c184814dc223e",
+                4,
+            ),
+            (
+                PMS_GUARD_ATTACHMENT_PROPERTY_VERSION,
+                "943393f295daa5d5277df52df80d1ab6c9e53c12df3adc94992869448cd92b2e",
+                3,
+            ),
+            (
+                PMS_GUARD_COLLABORATION_SOURCE,
+                "577fab08b194dd89b1e11c5c03ba2f3993ecd976e0319195beec573d29febb5f",
+                5,
+            ),
+        ] {
+            let guard = guard_statement(kind).expect("next fixed owner guard");
+            assert_eq!(
+                hex::encode(Sha256::digest(guard.condition.as_bytes())),
+                hash,
+                "{kind}"
+            );
+            assert_eq!(guard.bind_count, binds, "{kind}");
+            let upper = guard.condition.to_ascii_uppercase();
+            assert!(!upper.contains("INSERT INTO"), "{kind}");
+            assert!(!upper.contains("DELETE FROM"), "{kind}");
+            assert!(!upper.contains("UPDATE "), "{kind}");
+            assert!(!upper.contains("FOR UPDATE"), "{kind}");
+            assert!(!upper.contains("FOR SHARE"), "{kind}");
+            assert!(!upper.contains("LOCK TABLE"), "{kind}");
+            assert!(is_guard(kind), "{kind}");
+            assert!(!is_read(kind), "{kind}");
+        }
+    }
 }

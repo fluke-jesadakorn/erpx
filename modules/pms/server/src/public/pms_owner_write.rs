@@ -13,5 +13,6 @@ pub use crate::application::pms_owner_write::{
     PmsOwnerWriteRepository, StoredOwnerReceipt, execute as execute_owner_write,
 };
 pub use crate::domain::pms_owner_write::{
-    KINDS, PmsOwnerStatement, statement as owner_write_statement, supported as owner_write_kind_supported,
+    KINDS, PmsOwnerStatement, statement as owner_write_statement,
+    supported as owner_write_kind_supported,
 };

@@ -18,8 +18,7 @@ use sqlx::Row;
 
 /// Scope witness: the property must belong to the company carried on the
 /// request. A foreign property produces `None` (404), never empty facts.
-pub const PROPERTY_SCOPE_SQL: &str =
-    "SELECT 1 FROM pms_properties WHERE id=$1 AND company_id=$2";
+pub const PROPERTY_SCOPE_SQL: &str = "SELECT 1 FROM pms_properties WHERE id=$1 AND company_id=$2";
 
 /// Combined readiness projection. The four EXISTS arms are the retired TS
 /// fragments, with the company scope pushed into each arm.
@@ -65,10 +64,18 @@ impl PropertyReadinessRead for PgPropertyReadinessRead {
                         .await
                         .map_err(|_| super::domain::configuration_unavailable())?;
                     Ok(Some(PropertyReadinessFacts {
-                        has_room_types: row.try_get::<bool, _>("has_room_types").map_err(|_| super::domain::configuration_unavailable())?,
-                        has_active_rooms: row.try_get::<bool, _>("has_active_rooms").map_err(|_| super::domain::configuration_unavailable())?,
-                        has_active_rates: row.try_get::<bool, _>("has_active_rates").map_err(|_| super::domain::configuration_unavailable())?,
-                        has_stays: row.try_get::<bool, _>("has_stays").map_err(|_| super::domain::configuration_unavailable())?,
+                        has_room_types: row
+                            .try_get::<bool, _>("has_room_types")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
+                        has_active_rooms: row
+                            .try_get::<bool, _>("has_active_rooms")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
+                        has_active_rates: row
+                            .try_get::<bool, _>("has_active_rates")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
+                        has_stays: row
+                            .try_get::<bool, _>("has_stays")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
                     }))
                 })
             })
@@ -138,13 +145,27 @@ impl RoomSummaryRead for PgRoomSummaryRead {
                         .await
                         .map_err(|_| super::domain::configuration_unavailable())?;
                     Ok(Some(RoomSummaryFacts {
-                        total: row.try_get::<i32, _>("total").map_err(|_| super::domain::configuration_unavailable())?,
-                        active: row.try_get::<i32, _>("active").map_err(|_| super::domain::configuration_unavailable())?,
-                        dirty: row.try_get::<i32, _>("dirty").map_err(|_| super::domain::configuration_unavailable())?,
-                        clean: row.try_get::<i32, _>("clean").map_err(|_| super::domain::configuration_unavailable())?,
-                        inspected: row.try_get::<i32, _>("inspected").map_err(|_| super::domain::configuration_unavailable())?,
-                        dnd: row.try_get::<i32, _>("dnd").map_err(|_| super::domain::configuration_unavailable())?,
-                        occupied: row.try_get::<i32, _>("occupied").map_err(|_| super::domain::configuration_unavailable())?,
+                        total: row
+                            .try_get::<i32, _>("total")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
+                        active: row
+                            .try_get::<i32, _>("active")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
+                        dirty: row
+                            .try_get::<i32, _>("dirty")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
+                        clean: row
+                            .try_get::<i32, _>("clean")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
+                        inspected: row
+                            .try_get::<i32, _>("inspected")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
+                        dnd: row
+                            .try_get::<i32, _>("dnd")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
+                        occupied: row
+                            .try_get::<i32, _>("occupied")
+                            .map_err(|_| super::domain::configuration_unavailable())?,
                     }))
                 })
             })
@@ -204,15 +225,33 @@ impl ImportBatchRead for PgImportBatchRead {
                     rows.into_iter()
                         .map(|row| {
                             Ok(ImportBatchRow {
-                                id: row.try_get::<String, _>("id").map_err(|_| unavailable.clone())?,
-                                cutover_date: row.try_get::<String, _>("cutover_date").map_err(|_| unavailable.clone())?,
-                                state: row.try_get::<String, _>("state").map_err(|_| unavailable.clone())?,
-                                version: row.try_get::<i32, _>("version").map_err(|_| unavailable.clone())?,
-                                created_by: row.try_get::<String, _>("created_by").map_err(|_| unavailable.clone())?,
-                                approved_by: row.try_get::<Option<String>, _>("approved_by").map_err(|_| unavailable.clone())?,
-                                opening_journal_id: row.try_get::<Option<String>, _>("opening_journal_id").map_err(|_| unavailable.clone())?,
-                                report_json: row.try_get::<String, _>("report_json").map_err(|_| unavailable.clone())?,
-                                created_at: row.try_get::<i64, _>("created_at").map_err(|_| unavailable.clone())?,
+                                id: row
+                                    .try_get::<String, _>("id")
+                                    .map_err(|_| unavailable.clone())?,
+                                cutover_date: row
+                                    .try_get::<String, _>("cutover_date")
+                                    .map_err(|_| unavailable.clone())?,
+                                state: row
+                                    .try_get::<String, _>("state")
+                                    .map_err(|_| unavailable.clone())?,
+                                version: row
+                                    .try_get::<i32, _>("version")
+                                    .map_err(|_| unavailable.clone())?,
+                                created_by: row
+                                    .try_get::<String, _>("created_by")
+                                    .map_err(|_| unavailable.clone())?,
+                                approved_by: row
+                                    .try_get::<Option<String>, _>("approved_by")
+                                    .map_err(|_| unavailable.clone())?,
+                                opening_journal_id: row
+                                    .try_get::<Option<String>, _>("opening_journal_id")
+                                    .map_err(|_| unavailable.clone())?,
+                                report_json: row
+                                    .try_get::<String, _>("report_json")
+                                    .map_err(|_| unavailable.clone())?,
+                                created_at: row
+                                    .try_get::<i64, _>("created_at")
+                                    .map_err(|_| unavailable.clone())?,
                             })
                         })
                         .collect::<Result<Vec<_>, _>>()
@@ -285,14 +324,24 @@ impl CalendarRead for PgCalendarRead {
                     let unavailable = super::domain::configuration_unavailable();
                     rows.into_iter()
                         .map(|row| {
-                            let raw: String = row.try_get("data_json").map_err(|_| unavailable.clone())?;
-                            let data: serde_json::Value = serde_json::from_str(&raw).map_err(|_| unavailable.clone())?;
+                            let raw: String =
+                                row.try_get("data_json").map_err(|_| unavailable.clone())?;
+                            let data: serde_json::Value =
+                                serde_json::from_str(&raw).map_err(|_| unavailable.clone())?;
                             Ok(CalendarRecord {
-                                id: row.try_get::<String, _>("id").map_err(|_| unavailable.clone())?,
-                                kind: row.try_get::<String, _>("kind").map_err(|_| unavailable.clone())?,
+                                id: row
+                                    .try_get::<String, _>("id")
+                                    .map_err(|_| unavailable.clone())?,
+                                kind: row
+                                    .try_get::<String, _>("kind")
+                                    .map_err(|_| unavailable.clone())?,
                                 data,
-                                version: row.try_get::<i32, _>("version").map_err(|_| unavailable.clone())?,
-                                updated_at: row.try_get::<i64, _>("updated_at").map_err(|_| unavailable.clone())?,
+                                version: row
+                                    .try_get::<i32, _>("version")
+                                    .map_err(|_| unavailable.clone())?,
+                                updated_at: row
+                                    .try_get::<i64, _>("updated_at")
+                                    .map_err(|_| unavailable.clone())?,
                             })
                         })
                         .collect::<Result<Vec<_>, _>>()

@@ -19,7 +19,8 @@ pub trait PropertyReadinessRead: Send + Sync {
     ) -> PropertyReadinessFuture<'a, Option<PropertyReadinessFacts>>;
 }
 
-pub type RoomSummaryFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type RoomSummaryFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 /// Bounded room-list filters. Every value is already validated by the inbound
 /// adapter; no caller-supplied SQL reaches this port.
@@ -42,7 +43,8 @@ pub trait RoomSummaryRead: Send + Sync {
     ) -> RoomSummaryFuture<'a, Option<RoomSummaryFacts>>;
 }
 
-pub type CalendarFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type CalendarFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 /// Bounded inclusive calendar window for one Property.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -60,7 +62,8 @@ pub trait CalendarRead: Send + Sync {
     ) -> CalendarFuture<'a, Option<Vec<CalendarRecord>>>;
 }
 
-pub type ImportBatchFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type ImportBatchFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 /// Owner reader port for the bounded cutover-import batch list.
 pub trait ImportBatchRead: Send + Sync {

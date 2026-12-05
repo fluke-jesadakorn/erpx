@@ -8,6 +8,7 @@ import type { SqlDatabase, TransactionalSqlDatabase } from "@erpx/platform-runti
 import { companyPurchaseReadLocks, checkPurchasedCapability, purchaseCommandBoundary, purchaseCommandFailure,
   pmsPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { pmsCommandPurchases } from "@erpx/pms-server/domain/package-commands";
+import { nativePmsReadFirst, PMS_RD_COMMAND_RECEIPT } from "./native-pms-read";
 
 export type PmsPurchaseCommand = { actor: WorkContext; operation: string; input: unknown; key: string };
 /** Staff and durable Night Audit share this adapter. Keep the original Property
@@ -20,8 +21,7 @@ export async function withPmsPurchasedCommand<Result>(owner: TransactionalSqlDat
   try {
     return await owner.transaction(async transaction => {
       await transaction.batch(companyPurchaseReadLocks(transaction, actor.companyId));
-      const replay = !!await transaction.prepare("SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?")
-        .bind(key, `pms.${operation}`, actor.userId, actor.companyId).first();
+      const replay = !!await nativePmsReadFirst(PMS_RD_COMMAND_RECEIPT, [key, `pms.${operation}`, actor.userId, actor.companyId], transaction);
       const scopes = pmsCommandPurchases(operation, input).map(scope => ({ companyId: actor.companyId, ...scope, ...(replay ? { purpose: "history" as const } : {}) }));
       const boundaries = scopes.map((scope, index) => purchaseCommandBoundary(transaction, mode, `${key}:pms-purchase:${index}`, scope)!);
       for (const scope of scopes) await checkPurchasedCapability(transaction, mode, scope);

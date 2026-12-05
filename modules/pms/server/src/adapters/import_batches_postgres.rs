@@ -22,15 +22,21 @@ pub const IMPORT_BATCHES_SQL: &str = "SELECT id,cutover_date,state,version,creat
 fn batch_row(row: &PgRow, unavailable: &BusinessError) -> Result<PmsImportBatchRow, Error> {
     Ok(PmsImportBatchRow {
         id: row.try_get("id").map_err(|_| unavailable.clone())?,
-        cutover_date: row.try_get("cutover_date").map_err(|_| unavailable.clone())?,
+        cutover_date: row
+            .try_get("cutover_date")
+            .map_err(|_| unavailable.clone())?,
         state: row.try_get("state").map_err(|_| unavailable.clone())?,
         version: row.try_get("version").map_err(|_| unavailable.clone())?,
         created_by: row.try_get("created_by").map_err(|_| unavailable.clone())?,
-        approved_by: row.try_get("approved_by").map_err(|_| unavailable.clone())?,
+        approved_by: row
+            .try_get("approved_by")
+            .map_err(|_| unavailable.clone())?,
         opening_journal_id: row
             .try_get("opening_journal_id")
             .map_err(|_| unavailable.clone())?,
-        report_json: row.try_get("report_json").map_err(|_| unavailable.clone())?,
+        report_json: row
+            .try_get("report_json")
+            .map_err(|_| unavailable.clone())?,
         created_at: row.try_get("created_at").map_err(|_| unavailable.clone())?,
     })
 }
@@ -55,7 +61,9 @@ async fn read(
         .fetch_all(&mut *connection)
         .await
         .map_err(|_| unavailable.clone())?;
-    rows.iter().map(|row| batch_row(row, &unavailable)).collect()
+    rows.iter()
+        .map(|row| batch_row(row, &unavailable))
+        .collect()
 }
 
 /// Read-only PMS import-batch repository bound to the caller's connection.

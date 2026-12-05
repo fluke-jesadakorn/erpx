@@ -4,9 +4,9 @@ import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runt
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { assertPmsPackageObligationSources } from "@erpx/pms-server/adapters/package-obligations";
 import { assertPosAddonPackageObligationSources, posAddonPackageSettlementSources as pos } from "@erpx/pos-server/public/addon-package-obligations";
-import { PMS_CORRECTION_FACT_HEAD_SQL } from "./pms-read-tail-r42-sql";
 import { pmsSettlementSourceKeySql } from "./pms-read-tail-r49-sql";
 import { pmsSettledProjectionHeadSql } from "./pms-read-tail-r50-sql";
+import { nativePmsReadAll, PMS_RD_ADDON_PACKAGE_FACTS_LINEN, PMS_RD_ADDON_PACKAGE_FACTS_POS } from "./native-pms-read";
 
 type Input = { companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number };
 /** PMS owns the source-key/entry relationship and the guest-account settlement
@@ -80,15 +80,7 @@ export async function pmsAddonPackageObligations(owner:PostgresDatabase,database
   assertPmsAddonPackageObligationSources(owner,database,input.companyId,input.packageId);
   if(input.moduleId!=='pms'||!['pos-hotel-charge','pms-minibar-linen'].includes(input.packageId)||input.packageVersion!==1||!Number.isSafeInteger(input.now)||input.now<0)
     throw new Error('PMS_ADDON_PACKAGE_OBLIGATION_SCOPE_REQUIRED');
-  const sources=sourceSql(input.packageId);
-  const facts=(await database.prepare(`${sources}, scope AS (SELECT ?::text company_id,?::text package_id)
-    SELECT 'source' kind,o.source_key id,0::bigint version,'source-mismatch' state FROM origins o,scope WHERE o.company_id=scope.company_id AND o.package_id=scope.package_id AND NOT EXISTS(SELECT 1 FROM records e WHERE e.company_id=o.company_id AND e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry' AND e.data->>'kind'='charge' AND e.data->>'sourceKey'=o.source_key AND COALESCE((e.data->>'total')::bigint,0)>0 AND (o.expected_total IS NULL OR (e.data->>'total')::bigint=o.expected_total))
-    UNION ALL SELECT 'account',a.id,COALESCE(r.version,0),COALESCE(r.data->>'state','missing') FROM accounts a LEFT JOIN records r ON r.id=a.id AND r.property_id=a.property_id AND r.kind='guest_account',scope WHERE a.company_id=scope.company_id AND a.package_id=scope.package_id AND (
-      r.id IS NULL OR a.track_due AND COALESCE((r.data->>'due')::bigint,0)<>0 OR COALESCE((r.data->>'advance')::bigint,0)<>0 OR COALESCE((r.data->>'refundReserved')::bigint,0)<>0 OR COALESCE((r.data->>'depositRefundReserved')::bigint,0)<>0)
-    UNION ALL SELECT 'refund',r.id,r.version,r.data->>'state' FROM records r,scope WHERE r.company_id=scope.company_id AND r.kind='refund' AND r.data->>'state' NOT IN ('paid','rejected') AND EXISTS(SELECT 1 FROM accounts a WHERE a.package_id=scope.package_id AND a.company_id=r.company_id AND a.property_id=r.property_id AND a.id=r.data->>'guestAccountId')
-    UNION ALL ${PMS_CORRECTION_FACT_HEAD_SQL},scope WHERE c.company_id=scope.company_id AND c.status='pending' AND EXISTS(SELECT 1 FROM entries e WHERE e.package_id=scope.package_id AND e.company_id=c.company_id AND e.property_id=c.property_id AND e.id=c.entry_id)
-    UNION ALL SELECT 'linen',r.id,r.version,'custody' FROM records r,scope WHERE scope.package_id='pms-minibar-linen' AND r.company_id=scope.company_id AND r.kind='item' AND r.data->>'kind'='linen' AND (COALESCE((r.data->>'issued')::bigint,0)<>0 OR COALESCE((r.data->>'laundry')::bigint,0)<>0)
-    ORDER BY kind,id`).bind(input.companyId,input.packageId).all()).results;
+  const facts=(await nativePmsReadAll(input.packageId==='pos-hotel-charge'?PMS_RD_ADDON_PACKAGE_FACTS_POS:PMS_RD_ADDON_PACKAGE_FACTS_LINEN,[input.companyId,input.packageId],database)).results;
   return {companyId:input.companyId,packageId:input.packageId,moduleId:'pms',observedAt:input.now,
     revision:createHash('sha256').update(JSON.stringify({companyId:input.companyId,packageId:input.packageId,packageVersion:input.packageVersion,facts})).digest('hex'),outstanding:facts.length};
 }

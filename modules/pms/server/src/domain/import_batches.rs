@@ -93,11 +93,7 @@ pub fn ensure_ordered(rows: &[PmsImportBatchRow]) -> Result<(), BusinessError> {
         pair[0].created_at > pair[1].created_at
             || (pair[0].created_at == pair[1].created_at && pair[0].id < pair[1].id)
     });
-    if ordered {
-        Ok(())
-    } else {
-        Err(read_invalid())
-    }
+    if ordered { Ok(()) } else { Err(read_invalid()) }
 }
 
 /// Parse `report_json` into the `report` field and omit the raw column, exactly

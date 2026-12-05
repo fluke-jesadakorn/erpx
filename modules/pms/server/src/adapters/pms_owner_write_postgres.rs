@@ -160,7 +160,9 @@ fn row_json(row: &sqlx::postgres::PgRow) -> Value {
                 None => Value::Null,
             }
         } else if let Ok(value) = row.try_get::<Option<i64>, _>(name) {
-            value.map(|number| Value::Number(number.into())).unwrap_or(Value::Null)
+            value
+                .map(|number| Value::Number(number.into()))
+                .unwrap_or(Value::Null)
         } else if let Ok(value) = row.try_get::<Option<bool>, _>(name) {
             value.map(Value::Bool).unwrap_or(Value::Null)
         } else {
@@ -267,7 +269,10 @@ impl PmsOwnerWriteRepository for PgPmsOwnerWrite<'_> {
                     other => query.bind(other.to_string()),
                 };
             }
-            let row = query.fetch_optional(&mut *self.connection).await.map_err(write_error)?;
+            let row = query
+                .fetch_optional(&mut *self.connection)
+                .await
+                .map_err(write_error)?;
             Ok(row.as_ref().map(row_json))
         })
     }

@@ -9,8 +9,7 @@ use crate::domain::home_metrics::{PmsHotelMetric, PmsHotelMetricsFacts, ensure_o
 use erpx_platform_shared_server::public::BusinessError;
 use std::{future::Future, pin::Pin};
 
-pub type PmsHotelMetricsFuture<'a, T, E> =
-    Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
+pub type PmsHotelMetricsFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
 
 /// Read-only PMS hotel-metrics repository. One method, no authority of its own.
 pub trait PmsHotelMetricsRepository: Send {

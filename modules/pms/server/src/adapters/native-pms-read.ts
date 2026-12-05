@@ -262,10 +262,33 @@ export const PMS_RD_CRM_ATTACHMENT_IMAGE = 'pms_rd_crm_attachment_image';
 export const PMS_RD_PACKAGE_OBLIGATION_FACTS = 'pms_rd_package_obligation_facts';
 export const PMS_RD_HANDOVER_SOURCE = 'pms_rd_handover_source';
 export const PMS_RD_METRIC_HISTORY_ACCESS = 'pms_rd_metric_history_access';
+/** Native successors of the remaining fixed booking/property/source reads.
+ * Public booking hotel lists, refund detail, source point, purchase replay,
+ * social purchase scope, addon package facts and executive night revenue are
+ * fixed SQL with closed branch/package variants; no ledger, receipt or lock
+ * path. The caller runs them on its already-open unit with the same binds. */
+export const PMS_RD_PUBLIC_BOOKING_HOTELS = 'pms_rd_public_booking_hotels';
+export const PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED = 'pms_rd_public_booking_hotels_enforced';
+export const PMS_RD_REFUND_DETAIL_BOOKING = 'pms_rd_refund_detail_booking';
+export const PMS_RD_REFUND_DETAIL_COUNTER = 'pms_rd_refund_detail_counter';
+export const PMS_RD_PMS_SOURCE = 'pms_rd_pms_source';
+export const PMS_RD_PMS_SOURCE_ASSIGNMENT = 'pms_rd_pms_source_assignment';
+export const PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION = 'pms_rd_property_purchase_replay_reservation';
+export const PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE = 'pms_rd_property_purchase_replay_change';
+export const PMS_RD_COMMAND_RECEIPT = 'pms_rd_command_receipt';
+export const PMS_RD_SOCIAL_PURCHASE_SOURCES = 'pms_rd_social_purchase_sources';
+export const PMS_RD_SOCIAL_FINANCE_READ = 'pms_rd_social_finance_read';
+export const PMS_RD_ADDON_PACKAGE_FACTS_POS = 'pms_rd_addon_package_facts_pos';
+export const PMS_RD_ADDON_PACKAGE_FACTS_LINEN = 'pms_rd_addon_package_facts_linen';
+export const PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE = 'pms_rd_executive_night_room_revenue';
+
 /** Native caller-unit guards for owner-local assertion conditions. The guard
  * condition is selected by the Rust allow-list and handed to the unchanged
  * Workflow assertion path on the caller's open unit. */
 export const PMS_GUARD_ROLLOUT_VERSION = 'pms_guard_rollout_version';
+export const PMS_GUARD_ATTACHMENT_RECORD_VERSION = 'pms_guard_attachment_record_version';
+export const PMS_GUARD_ATTACHMENT_PROPERTY_VERSION = 'pms_guard_attachment_property_version';
+export const PMS_GUARD_COLLABORATION_SOURCE = 'pms_guard_collaboration_source';
 
 /** Fixed caller-unit lock kinds shared by the PMS lock-plan route and the
  * synchronous contract bridge used by cross-owner `batch([...])` consumers.

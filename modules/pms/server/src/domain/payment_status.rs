@@ -170,6 +170,9 @@ mod tests {
             company_id: "company".into(),
             id: "x".repeat(201),
         };
-        assert_eq!(validate(&bad).unwrap_err().code, "PMS_PAYMENT_STATUS_REQUEST_INVALID");
+        assert_eq!(
+            validate(&bad).unwrap_err().code,
+            "PMS_PAYMENT_STATUS_REQUEST_INVALID"
+        );
     }
 }

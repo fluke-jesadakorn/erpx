@@ -160,7 +160,10 @@ pub fn project_hotel_metrics(
             }
 
             let (mut sold, mut arrivals, mut departures) = (0_i64, 0_i64, 0_i64);
-            for stay in records.iter().filter(|r| r.property_id == property.id && r.kind == "stay") {
+            for stay in records
+                .iter()
+                .filter(|r| r.property_id == property.id && r.kind == "stay")
+            {
                 let Some(data) = parse(&stay.data_json) else {
                     continue;
                 };
@@ -207,11 +210,7 @@ pub fn ensure_ordered(rows: &[PmsHotelMetric]) -> Result<(), BusinessError> {
     let ordered = rows.windows(2).all(|pair| {
         pair[0].name < pair[1].name || (pair[0].name == pair[1].name && pair[0].id < pair[1].id)
     });
-    if ordered {
-        Ok(())
-    } else {
-        Err(read_invalid())
-    }
+    if ordered { Ok(()) } else { Err(read_invalid()) }
 }
 
 /// Unavailable read error used for a malformed native hotel-metrics read.

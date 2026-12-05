@@ -62,14 +62,18 @@ impl DocumentRead for PgDocumentRead {
                     };
                     let unavailable = crate::domain::native_documents::unavailable();
                     Ok(Some(DocumentRow {
-                        id: row.try_get::<String, _>("id").map_err(|_| unavailable.clone())?,
+                        id: row
+                            .try_get::<String, _>("id")
+                            .map_err(|_| unavailable.clone())?,
                         property_id: row
                             .try_get::<String, _>("property_id")
                             .map_err(|_| unavailable.clone())?,
                         guest_account_id: row
                             .try_get::<String, _>("guest_account_id")
                             .map_err(|_| unavailable.clone())?,
-                        kind: row.try_get::<String, _>("kind").map_err(|_| unavailable.clone())?,
+                        kind: row
+                            .try_get::<String, _>("kind")
+                            .map_err(|_| unavailable.clone())?,
                         finance_id: row
                             .try_get::<Option<String>, _>("finance_id")
                             .map_err(|_| unavailable.clone())?,

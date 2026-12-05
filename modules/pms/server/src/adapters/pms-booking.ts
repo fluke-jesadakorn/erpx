@@ -1,5 +1,4 @@
 import {hydratePmsReceiptAllocationCredits} from "./pms";
-import { PMS_PURCHASE_CLOCK_CTE_SQL } from "./pms-read-tail-r27-sql";
 import {holdingRoutingEnabled,holdingHosts} from '@erpx/platform-contracts/holding-hosts';
 import {bookingEmailDeliveryPayload} from "@erpx/pms-server/adapters/booking-email-delivery";
 import "server-only";
@@ -26,9 +25,8 @@ import { pmsBookingPublications } from "@erpx/files-server/public/pms-booking-pu
 import { pmsBookingPosFacts } from "@erpx/pos-server/public/pms-booking-facts";
 import { pmsPropertyPurchaseAllowed, pmsPropertyPurchaseFlags, requirePmsPropertyPurchase, withPmsPropertyPurchasedTransaction } from "@erpx/pms-server/adapters/property-purchase-boundary";
 import { pmsPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
-import { purchasedCapabilityPredicate } from "@erpx/commercial-server/public/purchased-capability-sql";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING, PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH, PMS_RD_BOOKING_TOKEN, PMS_RD_BOOKING_PAYMENT_BY_ID, PMS_RD_BOOKING_GUEST_EMAIL, PMS_RD_REFUND_BRIEF, PMS_RD_BOOKING_PAYMENT_PENDING, PMS_RD_BOOKING_PAYMENT_REFUNDS, PMS_RD_BOOKING_RECORD_MATCH, PMS_RD_BOOKING_PROPERTY_POINT, PMS_LOCK_PROPERTY_POINT, PMS_LOCK_BOOKING_PAYMENT_BY_ID, PMS_RD_WRITE_CONTEXT } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING, PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH, PMS_RD_BOOKING_TOKEN, PMS_RD_BOOKING_PAYMENT_BY_ID, PMS_RD_BOOKING_GUEST_EMAIL, PMS_RD_REFUND_BRIEF, PMS_RD_BOOKING_PAYMENT_PENDING, PMS_RD_BOOKING_PAYMENT_REFUNDS, PMS_RD_BOOKING_RECORD_MATCH, PMS_RD_BOOKING_PROPERTY_POINT, PMS_LOCK_PROPERTY_POINT, PMS_LOCK_BOOKING_PAYMENT_BY_ID, PMS_RD_WRITE_CONTEXT, PMS_RD_PUBLIC_BOOKING_HOTELS, PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED } from "./native-pms-read";
 export async function bookingEnv(): Promise<BookingEnv> {
     const env = await runtimeEnv();
     return {
@@ -70,10 +68,6 @@ const same = (a: string, b: string) => {
     const x = Buffer.from(a), y = Buffer.from(b);
     return x.length === y.length && timingSafeEqual(x, y);
 };
-const rows = async <T>(db: SqlDatabase, sql: string, ...v: unknown[]) => (await db
-    .prepare(sql)
-    .bind(...v)
-    .all<T>()).results;
 function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = ''): PmsBookingUnit<SqlStatement> {
         const write = (kind: string, values: unknown[]): any => nativePmsOwnerWrite(companyId, kind, values);
     return {
@@ -344,12 +338,9 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             updated_at: number;
         }>(facts.search ? PMS_RD_BOOKING_RECORDS_SEARCH : PMS_RD_BOOKING_RECORDS, [facts.propertyId, ...facts.fact1], db).then(result => result.results),
         readPmsProperties3: async () => {
-            const mode = await pmsPackageEnforcementMode(), enforced = mode === "enforced";
-            const clock = enforced ? PMS_PURCHASE_CLOCK_CTE_SQL : "";
-            const join = enforced ? " CROSS JOIN purchase_clock" : "";
-            const purchase = enforced ? purchasedCapabilityPredicate("p.company_id", "pms.reservations", "new-work", "purchase_clock.observed_at") : "TRUE";
-            const hotels = await rows<{ id: string; name: string; config_json: string }>(db, `${clock}SELECT p.id,p.name,p.config_json FROM pms_properties p${join}
-              WHERE p.state IN ('open','closing') AND p.config_json::jsonb->'booking'->>'published'='true' AND ${purchase} ORDER BY p.name LIMIT 200`);
+            const mode = await pmsPackageEnforcementMode();
+            const hotels = await nativePmsReadAll<{ id: string; name: string; config_json: string }>(
+                mode === "enforced" ? PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED : PMS_RD_PUBLIC_BOOKING_HOTELS, [], db).then(result => result.results);
             if (mode === "shadow") for (const hotel of hotels) await pmsPropertyPurchaseAllowed(db, hotel.id, "new-work");
             return hotels;
         },

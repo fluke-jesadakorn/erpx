@@ -9,8 +9,7 @@ import { companyPurchaseReadLocks, readPurchasedAccess, readPurchasedAccesses, p
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
 import type { PmsPropertyPurchase, PmsPropertyPurchaseRequest } from "@erpx/pms-server/domain/property-purchases";
 import { assertPmsProviderAuthority } from "@erpx/pms-server/adapters/provider-authority";
-import { pmsBookingReplaySql } from "./pms-read-tail-r40-sql";
-import { nativePmsLockFirst, nativePmsReadFirst, PMS_RD_PROPERTY_SCOPE, PMS_LOCK_PROPERTY_KEY_SHARE } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadFirst, PMS_RD_PROPERTY_SCOPE, PMS_LOCK_PROPERTY_KEY_SHARE, PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION, PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE } from "./native-pms-read";
 
 const capabilities = ["pms.reservations", "pms.rooms", "pms.guest-accounts", "finance.hotel-posting"] as const;
 async function checkScopes(database: SqlDatabase, mode: Awaited<ReturnType<typeof pmsPackageEnforcementMode>>, companyId: string, purpose: CapabilityPurpose) {
@@ -65,9 +64,9 @@ export async function withPmsPropertyPurchasedTransaction<Result>(owner: Transac
         if (current?.company_id !== companyId || input.actor && (input.actor.companyId !== companyId || input.actor.branchId && input.actor.branchId !== current.branch_id || input.actor.departmentId || input.actor.beta)) throw new ApiError(409, "PACKAGE_CAPABILITY_CHANGED", "Hotel scope changed. Review this request again.");
       };
       await identity();
-      const replay = input.receipt && !!await transaction.prepare(input.receipt.kind === "reservation"
-        ? pmsBookingReplaySql("receipt") : pmsBookingReplaySql("change"))
-        .bind(input.receipt.id, input.propertyId).first();
+      const replay = input.receipt && !!await nativePmsReadFirst(
+        input.receipt.kind === "reservation" ? PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION : PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE,
+        [input.receipt.id, input.propertyId], transaction);
       const scopes = capabilities.map(capability => ({ companyId, capability, purpose: replay ? "history" as const : input.purpose }));
       await checkScopes(transaction, mode, companyId, replay ? "history" : input.purpose);
       if (input.actor) await assertPmsProviderAuthority(transaction, input.actor, input.permission ?? "pms.read");

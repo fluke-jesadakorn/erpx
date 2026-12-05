@@ -12,15 +12,14 @@ import { createPmsSourceApplication } from "@erpx/pms-server/application/source"
 import type { PmsSource } from "@erpx/pms-server/domain/source";
 import { pmsPackageEnforcementMode, readPurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { purchasedCapabilityPredicate } from "@erpx/commercial-server/public/purchased-capability-sql";
+import { nativePmsReadFirst, PMS_RD_PMS_SOURCE, PMS_RD_PMS_SOURCE_ASSIGNMENT } from "../native-pms-read";
 export { decodePmsSource, pmsSourceLink } from "@erpx/pms-server/domain/source";
 export type { PmsSource } from "@erpx/pms-server/domain/source";
 function application(db: SqlDatabase) {
     return createPmsSourceApplication({ clock: { now: () => Date.now() }, error: (status, code, message) => new ApiError(status, code, message), repository: { source: async (actor, id) => {
       if (!(await readPurchasedAccess(db,await pmsPackageEnforcementMode(),{companyId:actor.companyId,capability:'pms.front-desk'})).history) return null;
-      return db.prepare(`SELECT pr.* ${PMS_RECIPIENT_FROM_SQL} WHERE pr.id=? AND pr.company_id=?
-    AND (?::text IS NULL OR pr.branch_id=?) AND ?::text IS NULL
-    AND ${pmsSourceReadableSql("pr", "recipient.user_id", actor.assignmentId ? "?::text" : undefined)}`)
-                .bind(actor.userId, id, actor.companyId, actor.branchId, actor.branchId, actor.departmentId, ...(actor.assignmentId ? [actor.assignmentId] : [])).first<PmsSource>(); }, recipients: async (actor, now) => {
+      return nativePmsReadFirst<PmsSource>(actor.assignmentId ? PMS_RD_PMS_SOURCE_ASSIGNMENT : PMS_RD_PMS_SOURCE,
+        [actor.userId, id, actor.companyId, actor.branchId, actor.branchId, actor.departmentId, ...(actor.assignmentId ? [actor.assignmentId] : [])], db); }, recipients: async (actor, now) => {
                   if (!(await readPurchasedAccess(db,await pmsPackageEnforcementMode(),{companyId:actor.companyId,capability:'pms.front-desk'})).history) return [];
                   return recipients(db, actor, now);
                 } } });

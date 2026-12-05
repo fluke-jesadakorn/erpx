@@ -96,7 +96,24 @@ import {
   PMS_RD_BOOKING_ALLOCATION_REFUND,
   PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED,
   PMS_RD_STRIPE_REFUND_QUEUE,
+  PMS_RD_PUBLIC_BOOKING_HOTELS,
+  PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED,
+  PMS_RD_REFUND_DETAIL_BOOKING,
+  PMS_RD_REFUND_DETAIL_COUNTER,
+  PMS_RD_PMS_SOURCE,
+  PMS_RD_PMS_SOURCE_ASSIGNMENT,
+  PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION,
+  PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE,
+  PMS_RD_COMMAND_RECEIPT,
+  PMS_RD_SOCIAL_PURCHASE_SOURCES,
+  PMS_RD_SOCIAL_FINANCE_READ,
+  PMS_RD_ADDON_PACKAGE_FACTS_POS,
+  PMS_RD_ADDON_PACKAGE_FACTS_LINEN,
+  PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE,
   PMS_GUARD_ROLLOUT_VERSION,
+  PMS_GUARD_ATTACHMENT_RECORD_VERSION,
+  PMS_GUARD_ATTACHMENT_PROPERTY_VERSION,
+  PMS_GUARD_COLLABORATION_SOURCE,
   nativePmsGuard,
 } from '../../../modules/pms/server/src/adapters/native-pms-read';
 import { readPmsInventoryCommand } from '../../../modules/pms/server/src/adapters/pms/read-repository';
@@ -1751,7 +1768,8 @@ describe('native PMS attachment owner read retirement', () => {
     expect(adapter).toContain('nativePmsReadFirst<Row>(PMS_RD_ATTACHMENT_PROPERTY_OWNER,[facts.targetId,facts.companyId],db)');
     expect(adapter).toContain('versionGuard:');
     expect(adapter).toContain('versionStep:');
-    expect(adapter).toContain('pmsRecordPropertyPointHeadSql');
+    expect(adapter).toContain('nativePmsGuard(PMS_GUARD_ATTACHMENT_RECORD_VERSION');
+    expect(adapter).toContain('nativePmsGuard(PMS_GUARD_ATTACHMENT_PROPERTY_VERSION');
   });
 
   it('carries the byte-identical retired SQL in the Rust registry with two binds each', async () => {
@@ -2299,5 +2317,124 @@ describe('native PMS next read family', () => {
     expect(bound).toEqual(cases.map(([, values]) => values));
     expect(bodies.map(body => body.kind)).toEqual(cases.map(([kind]) => kind));
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
+  });
+});
+
+const nextFixedSql = {
+  [PMS_RD_PUBLIC_BOOKING_HOTELS]: 'SELECT public hotels',
+  [PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED]: 'SELECT enforced hotels',
+  [PMS_RD_REFUND_DETAIL_BOOKING]: 'SELECT booking refund detail',
+  [PMS_RD_REFUND_DETAIL_COUNTER]: 'SELECT counter refund detail',
+  [PMS_RD_PMS_SOURCE]: 'SELECT pms source',
+  [PMS_RD_PMS_SOURCE_ASSIGNMENT]: 'SELECT pms source assignment',
+  [PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION]: 'SELECT reservation replay',
+  [PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE]: 'SELECT change replay',
+  [PMS_RD_COMMAND_RECEIPT]: 'SELECT command receipt',
+  [PMS_RD_SOCIAL_PURCHASE_SOURCES]: 'SELECT social purchase sources',
+  [PMS_RD_SOCIAL_FINANCE_READ]: 'SELECT social finance read',
+  [PMS_RD_ADDON_PACKAGE_FACTS_POS]: 'SELECT addon pos facts',
+  [PMS_RD_ADDON_PACKAGE_FACTS_LINEN]: 'SELECT addon linen facts',
+  [PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE]: 'SELECT executive night revenue',
+} as const;
+
+describe('native PMS remaining fixed read/guard retirement', () => {
+  it('removes the fixed TypeScript SQL and wires closed native kinds', async () => {
+    const source = (name: string) => readFile(new URL('../../../modules/pms/server/src/adapters/' + name, import.meta.url), 'utf8');
+    const booking = await source('pms-booking.ts');
+    expect(booking).not.toContain('SELECT p.id,p.name,p.config_json FROM pms_properties p');
+    expect(booking).toContain('PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED');
+    expect(booking).not.toContain('purchasedCapabilityPredicate');
+
+    const details = await source('pms/record-details.ts');
+    expect(details).not.toContain('PMS_STRIPE_REFUND_COLUMNS_SQL');
+    expect(details).not.toContain("pmsRefundPaymentJoinHeadSql('detail')");
+    expect(details).toContain('PMS_RD_REFUND_DETAIL_BOOKING');
+
+    const sourceRead = await source('pms/source.ts');
+    expect(sourceRead).not.toContain('WHERE pr.id=? AND pr.company_id=?');
+    expect(sourceRead).toContain('PMS_RD_PMS_SOURCE_ASSIGNMENT');
+
+    const purchase = await source('property-purchase-boundary.ts');
+    expect(purchase).not.toContain('pmsBookingReplaySql');
+    expect(purchase).toContain('PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION');
+
+    const boundary = await source('purchase-boundary.ts');
+    expect(boundary).not.toContain('SELECT 1 FROM command_receipts');
+    expect(boundary).toContain('PMS_RD_COMMAND_RECEIPT');
+
+    const social = await source('social-source-purchases.ts');
+    expect(social).not.toContain('SELECT id,kind FROM (');
+    expect(social).not.toContain("SELECT 1 WHERE iam_role_allows(?,?,'finance.read')");
+    expect(social).toContain('PMS_RD_SOCIAL_PURCHASE_SOURCES');
+    expect(social).toContain('PMS_RD_SOCIAL_FINANCE_READ');
+
+    const addon = await source('addon-package-obligations.ts');
+    expect(addon).not.toContain('scope AS (SELECT ?::text company_id,?::text package_id)');
+    expect(addon).toContain('PMS_RD_ADDON_PACKAGE_FACTS_POS');
+
+    const executive = await source('executive-main-evidence-sources.ts');
+    expect(executive).not.toContain('count(*) FILTER (WHERE e.net_raw IS NULL');
+    expect(executive).toContain('PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE');
+
+    const attachments = await source('attachments-finance-facts.ts');
+    expect(attachments).not.toContain('pmsRecordPropertyPointHeadSql');
+    expect(attachments).toContain('PMS_GUARD_ATTACHMENT_RECORD_VERSION');
+    expect(attachments).toContain('PMS_GUARD_ATTACHMENT_PROPERTY_VERSION');
+
+    const collaboration = await source('collaboration-home-sources.ts');
+    expect(collaboration).not.toContain('pmsSourceRecipientProbeSql');
+    expect(collaboration).toContain('PMS_GUARD_COLLABORATION_SOURCE');
+  });
+
+  it('plans every fixed read on the caller unit in bind order', async () => {
+    const bodies: { kind: string; values: unknown[] }[] = [];
+    echo(kind => nextFixedSql[kind as keyof typeof nextFixedSql]!, bodies);
+    const { db, prepared, bound } = fakeDb();
+    const cases: [string, unknown[]][] = [
+      [PMS_RD_PUBLIC_BOOKING_HOTELS, []],
+      [PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED, []],
+      [PMS_RD_REFUND_DETAIL_BOOKING, ['refund-1', 'company-1']],
+      [PMS_RD_REFUND_DETAIL_COUNTER, ['refund-1', 'company-1']],
+      [PMS_RD_PMS_SOURCE, ['user-1', 'source-1', 'company-1', 'branch-1', 'branch-1', 'department-1']],
+      [PMS_RD_PMS_SOURCE_ASSIGNMENT, ['user-1', 'source-1', 'company-1', 'branch-1', 'branch-1', 'department-1', 'assignment-1']],
+      [PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION, ['receipt-1', 'property-1']],
+      [PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE, ['change-1', 'property-1']],
+      [PMS_RD_COMMAND_RECEIPT, ['key-1', 'pms.refund', 'user-1', 'company-1']],
+      [PMS_RD_SOCIAL_PURCHASE_SOURCES, ['company-1', '["source-1"]']],
+      [PMS_RD_SOCIAL_FINANCE_READ, ['role-1', 'company-1']],
+      [PMS_RD_ADDON_PACKAGE_FACTS_POS, ['company-1', 'pos-hotel-charge']],
+      [PMS_RD_ADDON_PACKAGE_FACTS_LINEN, ['company-1', 'pms-minibar-linen']],
+      [PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE, ['property-1', 'company-1', 'branch-1', 'branch-1', '2026-12-05']],
+    ];
+    for (const [kind, values] of cases) await nativePmsReadAll(kind, values, db as never);
+    expect(prepared).toEqual(cases.map(([kind]) => nextFixedSql[kind as keyof typeof nextFixedSql]));
+    expect(bound).toEqual(cases.map(([, values]) => values));
+    expect(bodies.map(body => body.kind)).toEqual(cases.map(([kind]) => kind));
+    for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
+  });
+
+  it('plans the fixed guards and executes their assertion inserts on the caller unit', async () => {
+    const bodies: { kind: string; values: unknown[] }[] = [];
+    echo(kind => `INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN (${kind}) THEN 1 ELSE 0 END)`, bodies);
+    const prepared: string[] = [], bound: unknown[][] = [];
+    const db = {
+      prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; }, async run() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; } }; },
+      async batch<T>() { return [{ results: [], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
+      async exec() { return { count: 0, duration: 0 }; },
+    };
+    await nativePmsGuard(PMS_GUARD_ATTACHMENT_RECORD_VERSION, 'key-1', 'attachment-owner-0', ['record-1', 'company-1', 2, 'reservation']).withContext({ db: db as never }).run();
+    await nativePmsGuard(PMS_GUARD_ATTACHMENT_PROPERTY_VERSION, 'key-2', 'attachment-owner-1', ['property-1', 'company-1', 3]).withContext({ db: db as never }).run();
+    await nativePmsGuard(PMS_GUARD_COLLABORATION_SOURCE, 'key-3', 'pms-source-0', ['user-1', 'source-1', 'company-1', null, null]).withContext({ db: db as never }).run();
+    expect(prepared).toHaveLength(3);
+    expect(bound).toEqual([
+      ['record-1', 'company-1', 2, 'reservation'],
+      ['property-1', 'company-1', 3],
+      ['user-1', 'source-1', 'company-1', null, null],
+    ]);
+    expect(bodies.map(body => body.kind)).toEqual([
+      PMS_GUARD_ATTACHMENT_RECORD_VERSION,
+      PMS_GUARD_ATTACHMENT_PROPERTY_VERSION,
+      PMS_GUARD_COLLABORATION_SOURCE,
+    ]);
   });
 });

@@ -168,7 +168,8 @@ impl PmsRefundRepository for PgPmsRefundRepository<'_> {
         &'a mut self,
         request_id: &'a str,
         company_id: &'a str,
-    ) -> PmsBoardFuture<'a, Option<crate::domain::refund::PmsRefundRequestContext>, Self::Error> {
+    ) -> PmsBoardFuture<'a, Option<crate::domain::refund::PmsRefundRequestContext>, Self::Error>
+    {
         Box::pin(async move {
             let row = sqlx::query(
                 "SELECT r.*,p.property_id,p.account_id,p.livemode \
@@ -818,13 +819,19 @@ mod tests {
                 Some("confirmed".to_owned())
             );
             assert_eq!(
-                repository.payment_status_for_update("missing").await.unwrap(),
+                repository
+                    .payment_status_for_update("missing")
+                    .await
+                    .unwrap(),
                 None
             );
 
             let payment = repository.payment_by_id("pay-1").await.unwrap().unwrap();
             assert_eq!(payment.currency, "THB");
-            assert_eq!(payment.checkout_url.as_deref(), Some("https://pay.example/cs-1"));
+            assert_eq!(
+                payment.checkout_url.as_deref(),
+                Some("https://pay.example/cs-1")
+            );
             assert_eq!(payment.expires_at, 99);
             assert_eq!(payment.refund_state, None);
 

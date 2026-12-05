@@ -7,7 +7,8 @@ use erpx_platform_shared_server::public::BusinessError;
 
 use super::domain::{EvidenceRequest, GuestAccountEvidence, validate_request};
 
-pub type Lane19ReadFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type Lane19ReadFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 /// Composition injects the owner reader behind this port. The reader owns the
 /// SQL, the transaction and the projection; the handler only transports facts.
@@ -43,8 +44,7 @@ mod tests {
             &'a self,
             _request: &'a EvidenceRequest,
         ) -> Lane19ReadFuture<'a, Option<GuestAccountEvidence>> {
-            self.called
-                .store(true, std::sync::atomic::Ordering::SeqCst);
+            self.called.store(true, std::sync::atomic::Ordering::SeqCst);
             Box::pin(async move { Ok(self.evidence.clone()) })
         }
     }

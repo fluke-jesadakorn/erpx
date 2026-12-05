@@ -935,9 +935,7 @@ impl PmsReportRepository for PgPmsReportRead<'_> {
         to: &'a str,
         as_of: &'a str,
     ) -> PmsReportFuture<'a, Vec<PmsChannelReport>, Self::Error> {
-        Box::pin(async move {
-            read_channels(self.connection, property_id, from, to, as_of).await
-        })
+        Box::pin(async move { read_channels(self.connection, property_id, from, to, as_of).await })
     }
 
     fn finance_balance_rows<'a>(

@@ -11,8 +11,7 @@ use crate::domain::import_batches::{
 use erpx_platform_shared_server::public::BusinessError;
 use std::{future::Future, pin::Pin};
 
-pub type PmsImportBatchFuture<'a, T, E> =
-    Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
+pub type PmsImportBatchFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
 
 /// Read-only PMS import-batch repository. One method, no authority of its own.
 pub trait PmsImportBatchRepository: Send {
@@ -100,10 +99,12 @@ mod tests {
     #[tokio::test]
     async fn foreign_property_or_empty_read_is_empty() {
         let mut repo = Fake(vec![]);
-        assert!(pms_import_batches(&facts(), &mut repo)
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            pms_import_batches(&facts(), &mut repo)
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]

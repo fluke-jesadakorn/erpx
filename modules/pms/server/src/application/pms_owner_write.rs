@@ -144,7 +144,8 @@ pub async fn execute<R: PmsOwnerWriteRepository>(
         })
         .unwrap_or_else(|| kind.to_owned());
     let nk = native_key(key, kind);
-    let (request_hash, prior) = prepared(actor, repository, &nk, kind, &record_id, &command.values).await?;
+    let (request_hash, prior) =
+        prepared(actor, repository, &nk, kind, &record_id, &command.values).await?;
     if let Some(result) = prior {
         return serde_json::from_value(result).map_err(|_| R::Error::from(invalid()));
     }

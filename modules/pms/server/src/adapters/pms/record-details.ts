@@ -7,9 +7,7 @@ import { loadPms } from "../../public/pms";
 import { pmsHotelOverview } from "@erpx/pms-server/adapters/pms/home";
 import { pmsRecordDetailFacts } from "@erpx/finance-server/public/pms-record-details-facts";
 import { createPmsRecordDetails, type PmsRecordDetailsRepository } from "@erpx/pms-server/application/record-details";
-import { nativePmsReadFirst, PMS_RD_DOCUMENT_SNAPSHOT } from "../native-pms-read";
-import { PMS_STRIPE_REFUND_COLUMNS_SQL } from "../pms-read-tail-r22-sql";
-import { pmsRefundPaymentJoinHeadSql } from "../pms-read-tail-r34-sql";
+import { nativePmsReadFirst, PMS_RD_DOCUMENT_SNAPSHOT, PMS_RD_REFUND_DETAIL_BOOKING, PMS_RD_REFUND_DETAIL_COUNTER } from "../native-pms-read";
 function repository(db: SqlDatabase): PmsRecordDetailsRepository {
     const financial = pmsRecordDetailFacts(db);
     return {
@@ -17,7 +15,7 @@ function repository(db: SqlDatabase): PmsRecordDetailsRepository {
             id: string;
             companyId: string;
             kind: "booking" | "counter";
-        }) => db.prepare(facts.kind === 'booking' ? `${pmsRefundPaymentJoinHeadSql('detail')} WHERE r.id=? AND p.company_id=?` : `${PMS_STRIPE_REFUND_COLUMNS_SQL} WHERE id=? AND company_id=? AND refund_state IS NOT NULL`).bind(facts.id, facts.companyId).first<Record<string, string | number | null>>(),
+        }) => nativePmsReadFirst<Record<string, string | number | null>>(facts.kind === 'booking' ? PMS_RD_REFUND_DETAIL_BOOKING : PMS_RD_REFUND_DETAIL_COUNTER, [facts.id, facts.companyId], db),
         document: (facts: {
             documentId: string;
         }) => nativePmsReadFirst<{
