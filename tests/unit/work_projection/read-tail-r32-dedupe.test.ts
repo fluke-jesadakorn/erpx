@@ -53,7 +53,7 @@ describe('work_projection read-tail r32 dedupe', () => {
       .toContain('WP_LOCK_PAGE_LAYOUT');
     expect((await readFile(src('work-items.ts'), 'utf8')).length).toBeGreaterThan(0);
     expect((await readFile(src('work-cache.ts'), 'utf8')))
-      .toContain("FROM work_cache_revisions WHERE table_name <> 'legal_runtime_health'");
+      .toContain('WP_RD_WORK_CACHE_FENCE');
   });
 
   it('retirement:ts-statements stays strictly below the r31 BEFORE=48 baseline', () => {
@@ -121,7 +121,7 @@ describe('work_projection read-tail r33 reminder binding', () => {
     expect(facts).toContain('import { nativeOwnerWrite, nativeOwnerWriteRow } from "../native-owner-write";');
   });
 
-  it('moves the owner SELECT pin from 37 to 36', () => {
+  it('pins the owner SELECT count after the fixed-read cuts', () => {
     const count = Number(
       execFileSync(
         'git',
@@ -132,6 +132,6 @@ describe('work_projection read-tail r33 reminder binding', () => {
         .split('\n')
         .filter(Boolean).length,
     );
-    expect(count).toBe(24);
+    expect(count).toBe(17);
   });
 });

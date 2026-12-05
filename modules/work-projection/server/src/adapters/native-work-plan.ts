@@ -14,6 +14,7 @@ import { nativeOwnerWriteRow } from './native-owner-write';
  * The owner resolves the SQL by kind; callers pass positional values only. */
 export const WP_RD_WORK_CACHE_REVISIONS = 'wp_rd_work_cache_revisions';
 export const WP_RD_WORK_CACHE_REVISIONS_FILTERED = 'wp_rd_work_cache_revisions_filtered';
+export const WP_RD_WORK_CACHE_FENCE = 'wp_rd_work_cache_fence';
 export const WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY = 'wp_rd_calendar_announcement_authority';
 export const WP_RD_CALENDAR_APPOINTMENT_AUTHORITY = 'wp_rd_calendar_appointment_authority';
 export const WP_RD_CALENDAR_APPOINTMENT_EXISTS = 'wp_rd_calendar_appointment_exists';
@@ -28,6 +29,9 @@ export const WP_RD_CALENDAR_COMMAND_RECEIPT = 'wp_rd_calendar_command_receipt';
 export const WP_RD_CALENDAR_REMINDER_CONFIGURATION = 'wp_rd_calendar_reminder_configuration';
 export const WP_RD_CALENDAR_REMINDER_RECIPIENTS = 'wp_rd_calendar_reminder_recipients';
 export const WP_RD_CALENDAR_REMINDER_RECIPIENT = 'wp_rd_calendar_reminder_recipient';
+export const WP_RD_CALENDAR_REMINDER_SOURCE = 'wp_rd_calendar_reminder_source';
+export const WP_RD_CALENDAR_OCCURRENCE_EXCEPTION = 'wp_rd_calendar_occurrence_exception';
+export const WP_RD_CALENDAR_ORGANIZER_PERSON = 'wp_rd_calendar_organizer_person';
 export const WP_RD_COLLABORATION_CALENDAR_APPOINTMENT = 'wp_rd_collaboration_calendar_appointment';
 export const WP_RD_COLLABORATION_CALENDAR_RECIPIENT = 'wp_rd_collaboration_calendar_recipient';
 export const WP_RD_PAGE_LAYOUT = 'wp_rd_page_layout';

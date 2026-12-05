@@ -17,7 +17,8 @@ describe('work_projection read-tail r15 dedupe', () => {
 
     const purchases = await readFile(src('calendar/reminder-purchases.ts'), 'utf8');
     expect(purchases).not.toContain("'SELECT a.version,a.status,a.title,a.starts_at,a.ends_at,a.timezone,t.reminder_minutes,t.response FROM calendar_appointments");
-    expect(purchases).toContain("reminderAttendeePointSql('a.version,a.status,a.title,a.starts_at,a.ends_at,a.timezone,t.reminder_minutes,t.response')");
+    expect(purchases).not.toContain("reminderAttendeePointSql('a.version,a.status,a.title");
+    expect(purchases).toContain('WP_RD_CALENDAR_REMINDER_SOURCE');
   });
 
   it('emits the original SQL for both parameterized callers', async () => {

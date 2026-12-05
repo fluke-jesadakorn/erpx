@@ -40,7 +40,8 @@ describe('work_projection read-tail r14 dedupe', () => {
 
     const reminders = await readFile(src('calendar/reminder-purchases.ts'), 'utf8');
     expect(reminders).not.toContain("'SELECT cancelled,start_local FROM calendar_occurrence_exceptions");
-    expect(reminders).toContain("occurrenceExceptionPointSql('cancelled,start_local')");
+    expect(reminders).not.toContain("occurrenceExceptionPointSql('cancelled,start_local')");
+    expect(reminders).toContain('WP_RD_CALENDAR_OCCURRENCE_EXCEPTION');
   });
 
   it('keeps the original SQL in Rust and the retired baselines as evidence', async () => {

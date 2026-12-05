@@ -30,7 +30,8 @@ describe('work_projection read-tail r28 dedupe', () => {
     expect(availability).toContain('nativeMovedOccurrences(');
 
     const reminders = await readFile(src('calendar/reminder-purchases.ts'), 'utf8');
-    expect(reminders).toContain("occurrenceExceptionPointSql('cancelled,start_local')");
+    expect(reminders).not.toContain("occurrenceExceptionPointSql('cancelled,start_local')");
+    expect(reminders).toContain('WP_RD_CALENDAR_OCCURRENCE_EXCEPTION');
   });
 
   it('emits the original byte-identical SQL for every parameterized caller', () => {

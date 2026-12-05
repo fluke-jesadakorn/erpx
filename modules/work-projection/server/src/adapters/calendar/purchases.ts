@@ -12,14 +12,13 @@ import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {appsPackageEnforcementMode,companyPurchaseReadLocks,readPurchasedAccess,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
-import {calendarPeopleProjectionSources} from '@erpx/people-payroll-server/public/calendar-people-projection-sources';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {captureCalendarReminderAuthority} from '@erpx/work-projection-server/adapters/calendar/reminder-authority';
 import {derivedProbeSql,scopeRowSql} from '../read-tail-sql';
-import {nativeWorkAll,nativeWorkFirst,nativeWorkLock,WP_LOCK_CALENDAR_MANUAL_SOURCES,WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY,WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE,WP_RD_CALENDAR_ANNOUNCEMENT_VERSION,WP_RD_CALENDAR_APPOINTMENT_AUTHORITY,WP_RD_CALENDAR_APPOINTMENT_EXISTS,WP_RD_CALENDAR_APPOINTMENT_IMAGE,WP_RD_CALENDAR_APPOINTMENT_VERSION,WP_RD_CALENDAR_COMMAND_RECEIPT,WP_RD_CALENDAR_INVITED_ATTENDEE,WP_RD_CALENDAR_ROLE_MANAGE,WP_RD_CALENDAR_ROLE_PUBLISH} from '../native-work-plan';
+import {nativeWorkFirst,nativeWorkLock,WP_LOCK_CALENDAR_MANUAL_SOURCES,WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY,WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE,WP_RD_CALENDAR_ANNOUNCEMENT_VERSION,WP_RD_CALENDAR_APPOINTMENT_AUTHORITY,WP_RD_CALENDAR_APPOINTMENT_EXISTS,WP_RD_CALENDAR_APPOINTMENT_IMAGE,WP_RD_CALENDAR_APPOINTMENT_VERSION,WP_RD_CALENDAR_COMMAND_RECEIPT,WP_RD_CALENDAR_INVITED_ATTENDEE,WP_RD_CALENDAR_ORGANIZER_PERSON,WP_RD_CALENDAR_ROLE_MANAGE,WP_RD_CALENDAR_ROLE_PUBLISH} from '../native-work-plan';
 const actorScopeSql=(where:string)=>derivedProbeSql(scopeRowSql('company_id,?::text branch_id,?::text department_id'),'workforce_actor_scope',where);
 
 // Calendar historically has no separate Module ID/readiness rule. Its manual
@@ -68,7 +67,7 @@ async function recordAuthority(database:SqlDatabase,actor:WorkContext,input:Pick
  if(input.action==='appointment.respond'||input.action==='appointment.reminder.set'){
   if(!await nativeWorkFirst(WP_RD_CALENDAR_INVITED_ATTENDEE,[id,actor.companyId,actor.userId],database,actor.companyId))throw new ApiError(403,'INVITATION_UNAVAILABLE','The original Calendar invitation is unavailable.');return;
  }
- const own=row.created_by===actor.userId||!!await database.prepare(derivedProbeSql(calendarPeopleProjectionSources.people, 'person', 'person.id=? AND person.company_id=? AND iam_same_person(person.user_id,?,person.company_id)')).bind(row.organizer_person_id??null,actor.companyId,actor.userId).first();
+ const own=row.created_by===actor.userId||!!await nativeWorkFirst(WP_RD_CALENDAR_ORGANIZER_PERSON,[row.organizer_person_id??null,actor.companyId,actor.userId],database,actor.companyId);
  if(!own&&(!hasPermission(actor,'calendar.appointments.manage')||!await nativeWorkFirst<boolean>(WP_RD_CALENDAR_ROLE_MANAGE,[actor.role,actor.companyId],database,actor.companyId,'allowed')))throw new ApiError(403,'PERMISSION_REQUIRED','The current role cannot manage this original Calendar appointment.');
 }
 export async function calendarManualSourceReadLocks(database:SqlDatabase,companyId:string){

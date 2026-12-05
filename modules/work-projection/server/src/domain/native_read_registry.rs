@@ -9,6 +9,7 @@ use serde_json::Value;
 
 pub const WP_RD_WORK_CACHE_REVISIONS: &str = "wp_rd_work_cache_revisions";
 pub const WP_RD_WORK_CACHE_REVISIONS_FILTERED: &str = "wp_rd_work_cache_revisions_filtered";
+pub const WP_RD_WORK_CACHE_FENCE: &str = "wp_rd_work_cache_fence";
 pub const WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY: &str = "wp_rd_calendar_announcement_authority";
 pub const WP_RD_CALENDAR_APPOINTMENT_AUTHORITY: &str = "wp_rd_calendar_appointment_authority";
 pub const WP_RD_CALENDAR_APPOINTMENT_EXISTS: &str = "wp_rd_calendar_appointment_exists";
@@ -23,6 +24,9 @@ pub const WP_RD_CALENDAR_COMMAND_RECEIPT: &str = "wp_rd_calendar_command_receipt
 pub const WP_RD_CALENDAR_REMINDER_CONFIGURATION: &str = "wp_rd_calendar_reminder_configuration";
 pub const WP_RD_CALENDAR_REMINDER_RECIPIENTS: &str = "wp_rd_calendar_reminder_recipients";
 pub const WP_RD_CALENDAR_REMINDER_RECIPIENT: &str = "wp_rd_calendar_reminder_recipient";
+pub const WP_RD_CALENDAR_REMINDER_SOURCE: &str = "wp_rd_calendar_reminder_source";
+pub const WP_RD_CALENDAR_OCCURRENCE_EXCEPTION: &str = "wp_rd_calendar_occurrence_exception";
+pub const WP_RD_CALENDAR_ORGANIZER_PERSON: &str = "wp_rd_calendar_organizer_person";
 pub const WP_RD_COLLABORATION_CALENDAR_APPOINTMENT: &str =
     "wp_rd_collaboration_calendar_appointment";
 pub const WP_RD_COLLABORATION_CALENDAR_RECIPIENT: &str = "wp_rd_collaboration_calendar_recipient";
@@ -39,6 +43,15 @@ pub struct Plan {
 
 const WORK_CACHE_REVISIONS: &str =
     "SELECT table_name,revision FROM work_cache_revisions ORDER BY table_name";
+const WORK_CACHE_FENCE: &str = r#"SELECT current_database() || ':' || (SELECT oid::text FROM pg_database WHERE datname=current_database()) || ':' || coalesce(inet_server_addr()::text, 'local') || ':' || coalesce(inet_server_port()::text, 'socket') database,
+    (SELECT md5(string_agg(table_name || ':' || revision::text, ',' ORDER BY table_name)) FROM work_cache_revisions WHERE table_name <> 'legal_runtime_health') revision,
+    NOT EXISTS (SELECT 1 FROM pg_tables t WHERE t.schemaname='public' AND work_cache_tracks(t.tablename)
+      AND (NOT EXISTS (SELECT 1 FROM work_cache_revisions r WHERE r.table_name=t.tablename)
+        OR (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid=to_regclass(format('public.%I',t.tablename))
+          AND g.tgname IN ('work_cache_change','work_cache_truncate') AND g.tgenabled='O') <> 2)) covered,
+    (SELECT min(deadline) FROM (
+      SELECT valid_from deadline FROM assignments UNION ALL SELECT valid_until FROM assignments UNION ALL SELECT expires_at FROM iam_emergency_sessions UNION ALL SELECT observed_at+300000 FROM iam_identities UNION ALL SELECT effective_at FROM people_access_cutoffs WHERE cancelled_at IS NULL UNION ALL SELECT restored_at FROM people_access_cutoffs WHERE cancelled_at IS NULL UNION ALL SELECT effective_at FROM people_lifecycle_cases WHERE status IN ('scheduled','completed') UNION ALL SELECT valid_from FROM people_applied_packages WHERE ended_at IS NULL UNION ALL SELECT valid_until FROM people_applied_packages WHERE ended_at IS NULL UNION ALL SELECT starts_at FROM overtime_requests UNION ALL SELECT ends_at FROM overtime_requests UNION ALL SELECT (definition->>'validUntil')::bigint FROM um_candidates UNION ALL SELECT starts_at FROM staff_task_delegations WHERE status='active' UNION ALL SELECT expires_at FROM staff_task_delegations WHERE status='active'
+    ) deadlines WHERE deadline > floor(extract(epoch FROM clock_timestamp())*1000)::bigint) deadline"#;
 const CALENDAR_ANNOUNCEMENT_AUTHORITY: &str =
     "SELECT company_id,branch_id,department_id,created_by FROM calendar_announcements WHERE id=? AND company_id=?";
 const CALENDAR_APPOINTMENT_AUTHORITY: &str =
@@ -70,6 +83,12 @@ const CALENDAR_REMINDER_RECIPIENTS: &str =
     "SELECT t.user_id,a.version FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.status='scheduled' AND t.reminder_minutes IS NOT NULL";
 const CALENDAR_REMINDER_RECIPIENT: &str =
     "SELECT t.user_id,a.version FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.status='scheduled' AND t.reminder_minutes IS NOT NULL AND t.user_id=?";
+const CALENDAR_REMINDER_SOURCE: &str =
+    "SELECT a.version,a.status,a.title,a.starts_at,a.ends_at,a.timezone,t.reminder_minutes,t.response FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND t.user_id=?";
+const CALENDAR_OCCURRENCE_EXCEPTION: &str =
+    "SELECT cancelled,start_local FROM calendar_occurrence_exceptions WHERE appointment_id=? AND company_id=? AND occurrence_key=?";
+const CALENDAR_ORGANIZER_PERSON: &str =
+    "SELECT 1 FROM (SELECT id,user_id,company_id,legal_name,merged_into_id FROM hr_people) person WHERE person.id=? AND person.company_id=? AND iam_same_person(person.user_id,?,person.company_id)";
 const COLLABORATION_CALENDAR_APPOINTMENT: &str =
     "SELECT id,version FROM calendar_appointments WHERE id=? AND company_id=?";
 const COLLABORATION_CALENDAR_RECIPIENT: &str =
@@ -95,6 +114,7 @@ pub fn validate(kind: &str, value_count: usize) -> Option<bool> {
             return Some((1..=32).contains(&value_count));
         }
         WP_RD_WORK_CACHE_REVISIONS => 0,
+        WP_RD_WORK_CACHE_FENCE => 0,
         WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY
         | WP_RD_CALENDAR_APPOINTMENT_AUTHORITY
         | WP_RD_CALENDAR_APPOINTMENT_EXISTS
@@ -108,7 +128,10 @@ pub fn validate(kind: &str, value_count: usize) -> Option<bool> {
         | WP_RD_COLLABORATION_CALENDAR_APPOINTMENT => 2,
         WP_RD_CALENDAR_INVITED_ATTENDEE
         | WP_RD_CALENDAR_REMINDER_CONFIGURATION
-        | WP_RD_CALENDAR_REMINDER_RECIPIENT => 3,
+        | WP_RD_CALENDAR_REMINDER_RECIPIENT
+        | WP_RD_CALENDAR_REMINDER_SOURCE
+        | WP_RD_CALENDAR_OCCURRENCE_EXCEPTION
+        | WP_RD_CALENDAR_ORGANIZER_PERSON => 3,
         WP_RD_CALENDAR_COMMAND_RECEIPT => 5,
         WP_RD_COLLABORATION_CALENDAR_RECIPIENT | WP_RD_PAGE_LAYOUT => 6,
         WP_RD_PAGE_LAYOUT_RECEIPT | WP_LOCK_PAGE_LAYOUT => 1,
@@ -121,6 +144,7 @@ pub fn validate(kind: &str, value_count: usize) -> Option<bool> {
 pub fn plan(kind: &str, values: &[Value]) -> Option<Plan> {
     let sql = match kind {
         WP_RD_WORK_CACHE_REVISIONS => WORK_CACHE_REVISIONS,
+        WP_RD_WORK_CACHE_FENCE => WORK_CACHE_FENCE,
         WP_RD_WORK_CACHE_REVISIONS_FILTERED => {
             if values.is_empty() {
                 return None;
@@ -147,6 +171,9 @@ pub fn plan(kind: &str, values: &[Value]) -> Option<Plan> {
         WP_RD_CALENDAR_REMINDER_CONFIGURATION => CALENDAR_REMINDER_CONFIGURATION,
         WP_RD_CALENDAR_REMINDER_RECIPIENTS => CALENDAR_REMINDER_RECIPIENTS,
         WP_RD_CALENDAR_REMINDER_RECIPIENT => CALENDAR_REMINDER_RECIPIENT,
+        WP_RD_CALENDAR_REMINDER_SOURCE => CALENDAR_REMINDER_SOURCE,
+        WP_RD_CALENDAR_OCCURRENCE_EXCEPTION => CALENDAR_OCCURRENCE_EXCEPTION,
+        WP_RD_CALENDAR_ORGANIZER_PERSON => CALENDAR_ORGANIZER_PERSON,
         WP_RD_COLLABORATION_CALENDAR_APPOINTMENT => COLLABORATION_CALENDAR_APPOINTMENT,
         WP_RD_COLLABORATION_CALENDAR_RECIPIENT => COLLABORATION_CALENDAR_RECIPIENT,
         WP_RD_PAGE_LAYOUT => PAGE_LAYOUT,
@@ -170,6 +197,8 @@ mod tests {
     #[test]
     fn every_plan_kind_is_arity_fenced() {
         assert_eq!(validate(WP_RD_WORK_CACHE_REVISIONS, 0), Some(true));
+        assert_eq!(validate(WP_RD_WORK_CACHE_FENCE, 0), Some(true));
+        assert_eq!(validate(WP_RD_WORK_CACHE_FENCE, 1), Some(false));
         assert_eq!(validate(WP_RD_WORK_CACHE_REVISIONS, 1), Some(false));
         assert_eq!(validate(WP_RD_WORK_CACHE_REVISIONS_FILTERED, 2), Some(true));
         assert_eq!(
@@ -177,6 +206,9 @@ mod tests {
             Some(false)
         );
         assert_eq!(validate(WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE, 2), Some(true));
+        assert_eq!(validate(WP_RD_CALENDAR_ORGANIZER_PERSON, 3), Some(true));
+        assert_eq!(validate(WP_RD_CALENDAR_REMINDER_SOURCE, 3), Some(true));
+        assert_eq!(validate(WP_RD_CALENDAR_OCCURRENCE_EXCEPTION, 3), Some(true));
         assert_eq!(validate(WP_RD_PAGE_LAYOUT, 6), Some(true));
         assert_eq!(validate(WP_LOCK_PAGE_LAYOUT, 1), Some(true));
         assert_eq!(validate("wp_cal_appointment_upsert", 21), None);
@@ -191,6 +223,20 @@ mod tests {
         .expect("plan");
         assert!(read.sql.contains("FROM calendar_attendees"));
         assert_eq!(read.values, vec![json!("a"), json!("c"), json!("u")]);
+        let source = plan(
+            WP_RD_CALENDAR_REMINDER_SOURCE,
+            &[json!("a"), json!("c"), json!("u")],
+        )
+        .expect("source");
+        assert!(source.sql.contains("t.reminder_minutes,t.response"));
+        let fence = plan(WP_RD_WORK_CACHE_FENCE, &[]).expect("fence");
+        assert!(fence.sql.contains("work_cache_tracks(t.tablename)"));
+        assert!(
+            fence
+                .sql
+                .contains("FROM staff_task_delegations WHERE status='active'")
+        );
+        assert!(fence.values.is_empty());
         let lock = plan(WP_LOCK_CALENDAR_MANUAL_SOURCES, &[]).expect("lock");
         assert!(lock.sql.starts_with("LOCK TABLE calendar_appointments"));
         assert!(lock.values.is_empty());

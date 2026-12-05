@@ -34,10 +34,16 @@ describe('work_projection read-tail r13 dedupe', () => {
     );
   });
 
-  it('leaves the work-cache fence and daily-plan write untouched', async () => {
+  it('moves the work-cache fence to the native registry and leaves the daily-plan write untouched', async () => {
     const fence = await readFile(src('work-cache.ts'), 'utf8');
-    expect(fence).toContain("FROM work_cache_revisions WHERE table_name <> 'legal_runtime_health'");
-    expect(fence).toContain('NOT EXISTS (SELECT 1 FROM work_cache_revisions r WHERE r.table_name=t.tablename)');
+    expect(fence).not.toContain("FROM work_cache_revisions WHERE table_name <> 'legal_runtime_health'");
+    expect(fence).toContain('WP_RD_WORK_CACHE_FENCE');
+    const rust = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
+    );
+    expect(rust).toContain("FROM work_cache_revisions WHERE table_name <> 'legal_runtime_health'");
+    expect(rust).toContain('NOT EXISTS (SELECT 1 FROM work_cache_revisions r WHERE r.table_name=t.tablename)');
     expect(await readFile(src('daily-plan.ts'), 'utf8')).toContain(
       "nativeOwnerWrite('wp_daily_plan_write'",
     );

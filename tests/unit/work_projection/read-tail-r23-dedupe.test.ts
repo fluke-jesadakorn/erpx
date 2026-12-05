@@ -87,9 +87,10 @@ describe('work_projection read-tail r23 dedupe', () => {
 
 /** r34 native cutover: READ_67/61/63/64 replace the three retired SQL literals.
  * Lane 29 then moved byAppointmentIds and the conflict probes to its native
- * owner route, so the final owner SELECT count is 36 (50 -> 48 at r34,
+ * owner route, and the r35 fixed-read wave moved the work-cache fence to the
+ * native registry, so the final owner SELECT count is 17 (50 -> 48 at r34,
  * 48 -> 46 then 46 -> 45 at lane 29, 40 -> 37 across r68/r69, 37 -> 36 at the
- * r33 reminder-binding read cut). */
+ * r33 reminder-binding read cut, 24 -> 17 at r35). */
 const retiredSql = {
   authorization: 'SELECT * FROM calendar_reminder_execution_authorizations WHERE appointment_id=? AND company_id=? AND recipient_id=? ORDER BY source_version DESC,created_at DESC,command_id DESC LIMIT 1',
   response: 'SELECT response FROM calendar_occurrence_responses WHERE appointment_id=? AND company_id=? AND occurrence_key=? AND user_id=?',
@@ -242,6 +243,6 @@ describe('work_projection native read r34 cutover', () => {
         .split('\n')
         .filter(Boolean).length,
     );
-    expect(count).toBe(24);
+    expect(count).toBe(17);
   });
 });

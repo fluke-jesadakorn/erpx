@@ -24,7 +24,8 @@ describe('work_projection read-tail r27 dedupe', () => {
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).not.toContain('`SELECT 1 FROM (${calendarPeopleProjectionSources.people}) person WHERE');
-    expect(purchases).toContain("derivedProbeSql(calendarPeopleProjectionSources.people, 'person',");
+    expect(purchases).not.toContain('derivedProbeSql(calendarPeopleProjectionSources.people');
+    expect(purchases).toContain('nativeWorkFirst(WP_RD_CALENDAR_ORGANIZER_PERSON');
 
     const facts = await readFile(src('calendar-appointments-facts.ts'), 'utf8');
     expect(facts).not.toContain('EXISTS(SELECT 1 FROM (${calendarPeopleProjectionSources.engagements}) e WHERE');
