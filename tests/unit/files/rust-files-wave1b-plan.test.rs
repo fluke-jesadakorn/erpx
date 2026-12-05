@@ -6,11 +6,12 @@
 //! the caller's already-open unit, so the files command never opens a second
 //! transaction while the caller holds attachment row locks.
 use erpx_files_server::public::files_wave1b::{
-    FilesCommandInput, RD_FINANCE_REFUND_PROOF_SETS, RD_FRONT_LOGO_PUBLICATION,
+    FilesCommandInput, RD_FILES_LEGAL_PRESERVATION_SOURCE, RD_FILES_QUALITY_EVIDENCE_DESCRIPTORS,
+    RD_FINANCE_REFUND_PROOF_SETS, RD_FRONT_LOGO_PUBLICATION,
     RD_LEGAL_CORPUS_SOURCE_LINK, RD_LEGAL_DOCUMENT_CLEAN_SOURCE, RD_OVERTIME_EVIDENCE_SETS,
     RD_PMS_ATTACHMENT_LINK_SET, RD_PMS_BOOKING_PUBLICATIONS, RD_PMS_UPLOAD_FACT,
     RD_POS_IMAGE_SOURCE, RD_PROJECT_ATTACHMENT_TARGET, RD_RECORDS_EVIDENCE_SETS,
-    RD_SUPPORT_ATTACHMENT_TARGET, RD_WORKFLOW_APPROVAL_EVIDENCE, is_read, plan,
+    RD_SUPPORT_ATTACHMENT_TARGET, RD_WORKFLOW_APPROVAL_EVIDENCE, is_read, plan as plan_full,
 };
 use erpx_files_server::public::files_wave1b_http::{
     FilesCommandBackend, FilesCommandFuture, FilesCommandPlanFuture, FilesCommandRequest,
@@ -22,6 +23,17 @@ use std::sync::Arc;
 
 fn company() -> CompanyId {
     CompanyId::new("company").unwrap()
+}
+
+fn plan(
+    company: &CompanyId,
+    key: &str,
+    input: &FilesCommandInput,
+) -> Result<
+    Vec<erpx_files_server::public::files_wave1b::PlannedStatement>,
+    erpx_platform_shared_server::public::BusinessError,
+> {
+    plan_full(company, "test-user", "test-assignment", key, input)
 }
 
 fn input(kind: &str, values: serde_json::Value, now: i64) -> FilesCommandInput {
@@ -726,6 +738,67 @@ fn rd_records_evidence_sets_plans_array_read_without_write_ledger() {
     )
     .unwrap_err();
     assert_eq!(error.code, "FILES_COMMAND_INVALID");
+}
+
+#[test]
+fn rd_legal_preservation_and_quality_evidence_plan_fixed_reads_without_write_ledger() {
+    // Native successors of the retired TypeScript `legalPreservationSource`
+    // and `qualityEvidenceDescriptors` selects. Both statements are fixed and
+    // byte-identical apart from the caller `?` placeholder dialect; the
+    // caller's unit is the read scope, so no write ledger is planned.
+    let now = 1_700_000_000_000i64;
+    assert!(is_read(RD_FILES_LEGAL_PRESERVATION_SOURCE));
+    let statements = plan(
+        &company(),
+        "test-key-legal-preservation-source",
+        &input(
+            RD_FILES_LEGAL_PRESERVATION_SOURCE,
+            serde_json::json!(["attachment-1", "company"]),
+            now,
+        ),
+    )
+    .unwrap();
+    assert_eq!(statements.len(), 1);
+    assert!(statements[0].sql.starts_with(
+        "SELECT a.*,(SELECT l.id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id\n          WHERE l.attachment_id=a.id AND s.company_id=a.company_id AND s.target_type=a.owner_type AND s.target_id=a.owner_id\n            AND l.state IN ('draft','bound') ORDER BY CASE l.state WHEN 'bound' THEN 0 ELSE 1 END,l.created_at LIMIT 1) attachment_link_id\n         FROM attachments a WHERE a.id=? AND a.company_id=? AND a.revoked_at IS NULL"
+    ));
+    assert_eq!(statements[0].sql.matches('?').count(), 2);
+    assert!(!statements[0].sql.contains('$'));
+    assert_eq!(
+        statements[0].values,
+        vec![serde_json::json!("attachment-1"), serde_json::json!("company")]
+    );
+    let upper = statements[0].sql.to_ascii_uppercase();
+    assert!(!upper.contains("INSERT"));
+    assert!(!upper.contains("UPDATE"));
+    assert!(!upper.contains("DELETE"));
+
+    assert!(is_read(RD_FILES_QUALITY_EVIDENCE_DESCRIPTORS));
+    let statements = plan(
+        &company(),
+        "test-key-quality-evidence-descriptors",
+        &input(
+            RD_FILES_QUALITY_EVIDENCE_DESCRIPTORS,
+            serde_json::json!(["hold-1"]),
+            now,
+        ),
+    )
+    .unwrap();
+    assert_eq!(statements.len(), 1);
+    assert_eq!(
+        statements[0].sql,
+        "SELECT ia.inspection_id,ia.ordinal,a.id,a.original_name,a.media_type,a.bytes,a.checksum_sha256 FROM (SELECT \"inspection_id\",\"attachment_id\",\"ordinal\" FROM inventory_quality_inspection_attachments) ia JOIN (SELECT \"id\",\"hold_id\",\"reviewed_version\",\"result\",\"evidence\",\"inspected_by\",\"created_at\",\"spec_id\",\"spec_version\" FROM inventory_quality_inspections) i ON i.id=ia.inspection_id JOIN attachments a ON a.id=ia.attachment_id AND a.revoked_at IS NULL WHERE i.hold_id=? ORDER BY i.created_at,ia.ordinal"
+    );
+    assert_eq!(statements[0].values, vec![serde_json::json!("hold-1")]);
+
+    // Wrong arity fails closed for both kinds.
+    for (kind, values) in [
+        (RD_FILES_LEGAL_PRESERVATION_SOURCE, serde_json::json!(["attachment-1"])),
+        (RD_FILES_QUALITY_EVIDENCE_DESCRIPTORS, serde_json::json!([])),
+    ] {
+        let error = plan(&company(), "test-key-arity", &input(kind, values, now)).unwrap_err();
+        assert_eq!(error.code, "FILES_COMMAND_INVALID");
+    }
 }
 
 #[test]

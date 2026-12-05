@@ -6,7 +6,6 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { AttachmentSourceState, AttachmentComponentKind } from "@erpx/files-server/domain/attachments/types";
 import type { SetRow, LinkRow } from "@erpx/files-server/domain/attachments/service-models";
-import {SELECT_ATTACHMENT_ID_SQL} from "../read-tail-r27-source-sql";
 import {attachmentPublicationByIdSql} from "../read-tail-r31-source-sql";
 import {SANITIZATION_ATTESTED_HEAD_SQL} from "../read-tail-r40-source-sql";
 import {LINK_STATE_EXISTS_HEAD_SQL} from "../read-tail-r51-source-sql";

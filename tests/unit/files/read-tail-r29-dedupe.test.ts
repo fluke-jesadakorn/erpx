@@ -126,9 +126,11 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
     expect(src('commerce-delivery-dedupe-sql.ts')).toContain('export const COMMERCE_DELIVERY_GUARD_SQL =');
     expect(src('social-draft-image-guard-sql.ts')).toContain('export const socialDraftImageExistsSql =');
     const r26 = src('read-tail-r26-source-sql.ts');
-    for (const name of ['preservedObjectExistsSql', 'imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql'])
+    for (const name of ['preservedObjectExistsSql'])
       expect(r26).toContain(`export const ${name} =`);
-    expect(src('read-tail-r27-source-sql.ts')).toContain('export const SELECT_ATTACHMENT_ID_SQL =');
+    for (const name of ['imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql'])
+      expect(r26).not.toContain(`export const ${name} =`);
+    expect(src('read-tail-r27-source-sql.ts')).not.toContain('SELECT_ATTACHMENT_ID_SQL');
     expect(src('read-tail-r28-source-sql.ts')).toContain('export const PRIVATE_IMAGE_COLUMNS_SQL =');
   });
 

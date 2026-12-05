@@ -57,8 +57,7 @@ describe('Files read-tail r31 parameterized families', () => {
       'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
     ]) expect(tail).toContain(`export const ${name} =`);
     for (const [file, names] of [
-      ['read-tail-r26-source-sql.ts', ['preservedObjectExistsSql', 'imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql']],
-      ['read-tail-r27-source-sql.ts', ['SELECT_ATTACHMENT_ID_SQL']],
+      ['read-tail-r26-source-sql.ts', ['preservedObjectExistsSql']],
       ['read-tail-r28-source-sql.ts', ['PRIVATE_IMAGE_COLUMNS_SQL']],
       ['read-tail-r29-source-sql.ts', ['PUBLICATION_ID_PREFIX_SQL', 'STORAGE_LEDGER_PRESENCE_SQL', 'LINK_SET_JOIN_SQL', 'PUBLICATION_EXISTS_SQL', 'packageFileLinkJoinSql']],
       ['read-tail-r30-source-sql.ts', ['reconciliationReadySql']],

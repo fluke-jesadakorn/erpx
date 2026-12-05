@@ -78,7 +78,7 @@ describe('Files read-tail r28 byte-identical private-image projection family', (
   test('locks, advisory statements, native writes and r10-r27 helpers stay untouched', () => {
     expect(src('social-agent-image-sources.ts'))
       .toContain("database.prepare('LOCK TABLE attachments,upload_intents,attachment_scan_attempts IN SHARE ROW EXCLUSIVE MODE')");
-    expect(src('collaboration-home-sources.ts').match(/\$\{SELECT_ATTACHMENT_ID_SQL\}/g) ?? []).toHaveLength(5);
+    expect(src('collaboration-home-sources.ts').match(/\$\{SELECT_ATTACHMENT_ID_SQL\}/g) ?? []).toHaveLength(0);
     const sr = src('attachments/service-repository.ts');
     expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
     expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
@@ -93,10 +93,12 @@ describe('Files read-tail r28 byte-identical private-image projection family', (
     expect(src('commerce-delivery-dedupe-sql.ts')).toContain('export const COMMERCE_DELIVERY_GUARD_SQL =');
     expect(src('social-draft-image-guard-sql.ts')).toContain('export const socialDraftImageExistsSql =');
     const r26 = src('read-tail-r26-source-sql.ts');
-    for (const name of ['preservedObjectExistsSql', 'imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql'])
+    for (const name of ['preservedObjectExistsSql'])
       expect(r26).toContain(`export const ${name} =`);
-    expect(src('read-tail-r27-source-sql.ts')).toContain('export const SELECT_ATTACHMENT_ID_SQL =');
-    expect(src('collaboration-agent-sources.ts')).toContain('${SELECT_ATTACHMENT_ID_SQL}');
+    for (const name of ['imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql'])
+      expect(r26).not.toContain(`export const ${name} =`);
+    expect(src('read-tail-r27-source-sql.ts')).not.toContain('SELECT_ATTACHMENT_ID_SQL');
+    expect(src('collaboration-agent-sources.ts')).not.toContain('${SELECT_ATTACHMENT_ID_SQL}');
   });
 
   test('retirement:ts-statements is strictly below the r28 BEFORE=279 baseline', () => {

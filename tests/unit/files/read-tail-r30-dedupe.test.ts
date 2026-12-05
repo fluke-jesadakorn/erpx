@@ -51,12 +51,11 @@ describe('Files read-tail r30 parameterized readiness SELECT-head family', () =>
     ]) expect(tail).toContain(`export const ${name} =`);
     for (const [file, name] of [
       ['read-tail-r26-source-sql.ts', 'preservedObjectExistsSql'],
-      ['read-tail-r26-source-sql.ts', 'imageSnapshotSql'],
-      ['read-tail-r26-source-sql.ts', 'orphanReconciliationSql'],
-      ['read-tail-r26-source-sql.ts', 'attachmentsByIdCompanySql'],
-      ['read-tail-r27-source-sql.ts', 'SELECT_ATTACHMENT_ID_SQL'],
       ['read-tail-r28-source-sql.ts', 'PRIVATE_IMAGE_COLUMNS_SQL'],
     ] as const) expect(src(file)).toContain(`export const ${name} =`);
+    for (const name of ['imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql'])
+      expect(src('read-tail-r26-source-sql.ts')).not.toContain(`export const ${name} =`);
+    expect(src('read-tail-r27-source-sql.ts')).not.toContain('SELECT_ATTACHMENT_ID_SQL');
     const r29 = src('read-tail-r29-source-sql.ts');
     for (const name of [
       'PUBLICATION_ID_PREFIX_SQL', 'STORAGE_LEDGER_PRESENCE_SQL', 'LINK_SET_JOIN_SQL',

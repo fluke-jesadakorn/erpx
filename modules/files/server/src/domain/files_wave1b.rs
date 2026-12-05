@@ -479,6 +479,8 @@ pub const RD_FILES_SUPPORT_PREVIEW: &str = "RD_FILES_SUPPORT_PREVIEW";
 const SQL_RD_FILES_SUPPORT_PREVIEW: &str = "SELECT attachment.id \"attachmentId\",attachment.preview_object_key \"objectKey\",attachment.preview_media_type \"mediaType\",jsonb_build_array(to_jsonb(evidence_set),to_jsonb(link),to_jsonb(attachment),to_jsonb(intent),(SELECT jsonb_agg(to_jsonb(scan) ORDER BY scan.id) FROM attachment_scan_attempts scan WHERE scan.attachment_id=attachment.id))::text witness FROM attachment_sets evidence_set JOIN attachment_links link ON link.set_id=evidence_set.id AND link.state='bound' JOIN attachments attachment ON attachment.id=link.attachment_id AND attachment.company_id=evidence_set.company_id LEFT JOIN upload_intents intent ON intent.id=COALESCE(link.upload_intent_id,attachment.upload_id) AND intent.company_id=evidence_set.company_id WHERE evidence_set.company_id=$1 AND evidence_set.target_type='support_ticket' AND evidence_set.target_id=$2 AND evidence_set.purpose_key='customer_shareable' AND evidence_set.state='bound' AND attachment.source_state='available' AND attachment.revoked_at IS NULL AND attachment.preview_object_key IS NOT NULL AND link.id=$3"; // binds=3
 pub const RD_FILES_SUPPORT_ACCESS_IMAGE: &str = "RD_FILES_SUPPORT_ACCESS_IMAGE";
 const SQL_RD_FILES_SUPPORT_ACCESS_IMAGE: &str = "SELECT to_jsonb(event)::text image FROM attachment_access_events event WHERE id=$1"; // binds=1
+pub const RD_FILES_QUALITY_EVIDENCE_DESCRIPTORS: &str = "RD_FILES_QUALITY_EVIDENCE_DESCRIPTORS";
+const SQL_RD_FILES_QUALITY_EVIDENCE_DESCRIPTORS: &str = "SELECT ia.inspection_id,ia.ordinal,a.id,a.original_name,a.media_type,a.bytes,a.checksum_sha256 FROM (SELECT \"inspection_id\",\"attachment_id\",\"ordinal\" FROM inventory_quality_inspection_attachments) ia JOIN (SELECT \"id\",\"hold_id\",\"reviewed_version\",\"result\",\"evidence\",\"inspected_by\",\"created_at\",\"spec_id\",\"spec_version\" FROM inventory_quality_inspections) i ON i.id=ia.inspection_id JOIN attachments a ON a.id=ia.attachment_id AND a.revoked_at IS NULL WHERE i.hold_id=$1 ORDER BY i.created_at,ia.ordinal"; // binds=1
 
 const SQL_RD_FILES_DOCUMENT_SOURCE: &str = "SELECT * FROM attachments WHERE id=$1 AND company_id=$2 AND revoked_at IS NULL AND source_state='available' AND owner_type IN ('expense_claim','expense_payment')"; // binds=2
 pub const RD_FILES_DOCUMENT_DERIVATIVE: &str = "RD_FILES_DOCUMENT_DERIVATIVE";
@@ -503,6 +505,8 @@ pub const RD_FILES_LEAVE_PENDING: &str = "RD_FILES_LEAVE_PENDING";
 const SQL_RD_FILES_LEAVE_PENDING: &str = "SELECT count(*)::int count FROM attachment_sets set_row JOIN (SELECT \"id\",\"number\",\"employee_id\",\"company_id\",\"branch_id\",\"start_date\",\"days\",\"handover_note\",\"state\",\"version\",\"created_by\",\"prepared_by\",\"decided_by\",\"decision_note\",\"last_command_id\",\"created_at\",\"updated_at\",\"department_id\",\"person_id\",\"engagement_id\",\"leave_type_id\",\"end_date\",\"start_segment\",\"end_segment\",\"policy_version_id\",\"calculated_units\",\"calculation_snapshot\",\"cancellation_state\",\"evidence_policy_snapshot\",\"evidence_due_at\",\"evidence_version\",\"submitted_at\" FROM leave_requests) request ON request.id=set_row.target_id AND request.company_id=set_row.company_id JOIN attachment_links link ON link.set_id=set_row.id LEFT JOIN attachments source ON source.id=link.attachment_id AND source.company_id=set_row.company_id LEFT JOIN upload_intents intent ON intent.id=link.upload_intent_id AND intent.company_id=set_row.company_id WHERE set_row.target_type='leave_request' AND set_row.target_id=$1 AND set_row.state='draft' AND link.state='draft' AND ((link.attachment_id IS NULL AND intent.id IS NOT NULL) OR (source.id IS NOT NULL AND source.source_state<>'available'))"; // binds=1
 
 const SQL_RD_FILES_LEGAL_CANONICAL_SOURCE: &str = "SELECT id,object_key,checksum_sha256,source_state,legal_hold FROM attachments WHERE id=$1 AND company_id=$2 AND owner_type='legal_item' AND owner_id=$3"; // binds=3
+pub const RD_FILES_LEGAL_PRESERVATION_SOURCE: &str = "RD_FILES_LEGAL_PRESERVATION_SOURCE";
+const SQL_RD_FILES_LEGAL_PRESERVATION_SOURCE: &str = "SELECT a.*,(SELECT l.id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id\n          WHERE l.attachment_id=a.id AND s.company_id=a.company_id AND s.target_type=a.owner_type AND s.target_id=a.owner_id\n            AND l.state IN ('draft','bound') ORDER BY CASE l.state WHEN 'bound' THEN 0 ELSE 1 END,l.created_at LIMIT 1) attachment_link_id\n         FROM attachments a WHERE a.id=$1 AND a.company_id=$2 AND a.revoked_at IS NULL"; // binds=2
 pub const RD_FILES_LEGAL_STORED_LEDGER: &str = "RD_FILES_LEGAL_STORED_LEDGER";
 const SQL_RD_FILES_LEGAL_STORED_LEDGER: &str = "SELECT id,object_key,bytes,variant FROM attachment_storage_ledger WHERE attachment_id=$1 AND state='stored' ORDER BY id"; // binds=1
 pub const RD_FILES_LEGAL_LOCKED_SOURCE: &str = "RD_FILES_LEGAL_LOCKED_SOURCE";
@@ -869,6 +873,7 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_SOCIAL_UPLOADED_IMAGES, SQL_RD_FILES_SOCIAL_UPLOADED_IMAGES),
     (RD_FILES_SOCIAL_COMMENT_IMAGES, SQL_RD_FILES_SOCIAL_COMMENT_IMAGES),
     (RD_FILES_LEGAL_CANONICAL_SOURCE, SQL_RD_FILES_LEGAL_CANONICAL_SOURCE),
+    (RD_FILES_LEGAL_PRESERVATION_SOURCE, SQL_RD_FILES_LEGAL_PRESERVATION_SOURCE),
     (RD_FILES_LEGAL_STORED_LEDGER, SQL_RD_FILES_LEGAL_STORED_LEDGER),
     (RD_FILES_LEGAL_LOCKED_SOURCE, SQL_RD_FILES_LEGAL_LOCKED_SOURCE),
     (RD_FILES_LEGAL_LINK_CURRENT, SQL_RD_FILES_LEGAL_LINK_CURRENT),
@@ -889,6 +894,7 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_SUPPORT_SHARED, SQL_RD_FILES_SUPPORT_SHARED),
     (RD_FILES_SUPPORT_PREVIEW, SQL_RD_FILES_SUPPORT_PREVIEW),
     (RD_FILES_SUPPORT_ACCESS_IMAGE, SQL_RD_FILES_SUPPORT_ACCESS_IMAGE),
+    (RD_FILES_QUALITY_EVIDENCE_DESCRIPTORS, SQL_RD_FILES_QUALITY_EVIDENCE_DESCRIPTORS),
     (RD_FILES_MARKETING_CREATIVE, SQL_RD_FILES_MARKETING_CREATIVE),
     (RD_FILES_MARKETING_IMAGE, SQL_RD_FILES_MARKETING_IMAGE),
     (RD_FILES_APP_PORTAL_RESERVATION, SQL_RD_FILES_APP_PORTAL_RESERVATION),
