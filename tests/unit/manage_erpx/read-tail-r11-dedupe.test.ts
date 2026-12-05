@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { readFile, readdir } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 
 vi.mock('server-only', () => ({}));
 
@@ -43,7 +43,7 @@ describe('manage_erpx beta_slots point-read native cutover (r8)', () => {
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=26 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(10);
+    expect(total).toBe(5);
     expect(total).toBeLessThan(26);
   });
 });
@@ -52,48 +52,36 @@ const OLD_BOUND_COUNT =
   'SELECT count(*) FROM beta_members m JOIN hr_people p ON p.user_id=m.user_id WHERE p.company_id=?';
 const OLD_POSITIONAL_COUNT =
   'SELECT count(*) FROM beta_members m JOIN hr_people p ON p.user_id=m.user_id WHERE p.company_id=$1';
+const OLD_TEAM_CAPACITY =
+  'SELECT (SELECT count(*) FROM beta_members m JOIN hr_people p ON p.user_id=m.user_id WHERE p.company_id=$1)+(SELECT count(*) FROM beta_team_invitations i JOIN organization_nodes b ON b.id=i.branch_id WHERE b.company_id=$1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>$2)<member_limit ok FROM beta_policy WHERE company_id=$1';
 
-describe('manage_erpx beta_members count SELECT-head family (r12)', () => {
-  it('emits byte-identical SQL for both admitted dialect call shapes', async () => {
-    const { betaMemberCountSql } = await import(
-      '../../../modules/manage-erpx/server/src/adapters/beta-member-count-sql'
-    );
-    const { betaManagementPeopleSources } = await import(
-      '@erpx/people-payroll-server/public/beta-management-sources'
-    );
-    const sources = betaManagementPeopleSources({} as never);
-    expect(betaMemberCountSql(sources, 'bound')).toBe(OLD_BOUND_COUNT);
-    expect(betaMemberCountSql(sources, 'positional')).toBe(OLD_POSITIONAL_COUNT);
+describe('manage_erpx beta_members count and invitation-capacity native cutover (r7)', () => {
+  it('owns both member-count statements in the closed Rust read and guard registries', async () => {
+    const reads = await readFile(adapter('native_owner_read_sql.rs'), 'utf8');
+    const guards = await readFile(adapter('native_owner_guard_sql.rs'), 'utf8');
+    expect(reads).toContain(OLD_POSITIONAL_COUNT);
+    expect(reads).toContain(OLD_TEAM_CAPACITY);
+    expect(reads).toContain('ME_RD_BETA_TEAM_CAPACITY');
+    expect(guards).toContain(OLD_BOUND_COUNT);
+    expect(guards).toContain('ME_GD_BETA_MEMBER_CAPACITY');
   });
 
-  it('keeps one SELECT-head declaration and reuses it at both owner call sites', async () => {
-    const helper = await readFile(adapter('beta-member-count-sql.ts'), 'utf8');
-    expect(helper.match(/SELECT count\(\*\) FROM beta_members m /g)).toHaveLength(1);
+  it('cuts the invitation capacity and member guard to closed kinds on the caller client', async () => {
     const team = await readFile(adapter('beta-team.ts'), 'utf8');
-    expect(team.split('betaMemberCountSql(').length - 1).toBe(2);
+    expect(team).toContain('nativeManageOwnerReadRow<{ok:boolean}>(ME_RD_BETA_TEAM_CAPACITY,[companyId,now],c)');
+    expect(team).toContain('ME_GD_BETA_MEMBER_CAPACITY');
+    expect(team).not.toContain('betaMemberCountSql');
     expect(team).not.toMatch(/SELECT count\(\*\) FROM beta_members m/);
+    expect(team).not.toContain('$1');
   });
 
-  it('leaves locks, native authority and beta-policy sources untouched', async () => {
-    const untouched = [
-      'company-provisioning-attachment-read-sources.ts',
-      'native-owner-write.ts',
-      'beta-policy-point-sql.ts',
-      'records-ai-limit-projection.ts',
-      'identity-snapshot-sources.ts',
-      'attachments-service-facts.ts',
-    ];
-    for (const file of untouched) {
-      const text = await readFile(adapter(file), 'utf8');
-      expect(text).not.toContain('betaMemberCountSql');
-    }
-    const team = await readFile(adapter('beta-team.ts'), 'utf8');
-    expect(team).toContain("${betaPolicyPointSql('member_limit')}");
+  it('deletes the replaced TypeScript count helper', async () => {
+    await expect(access(adapter('beta-member-count-sql.ts'))).rejects.toThrow();
   });
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=25 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(10);
+    expect(total).toBe(5);
     expect(total).toBeLessThan(25);
   });
 });
@@ -137,7 +125,7 @@ describe('manage_erpx beta_bootstrap point-read parameterized family (r13)', () 
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=24 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(10);
+    expect(total).toBe(5);
     expect(total).toBeLessThan(24);
   });
 });

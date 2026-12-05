@@ -5,7 +5,6 @@ import { betaPolicyLimitSql } from '../../../modules/manage-erpx/server/src/adap
 import { betaPolicyStorageBytesSql } from '../../../modules/manage-erpx/server/src/adapters/attachments-service-facts';
 import { recordsAiMonthlyLimitSql } from '../../../modules/manage-erpx/server/src/adapters/records-ai-limit-projection';
 import { documentPageStorageLimitSql } from '../../../modules/manage-erpx/server/src/adapters/document-page-storage-limit';
-import { betaPolicyPointSql } from '../../../modules/manage-erpx/server/src/adapters/beta-policy-point-sql';
 
 vi.mock('server-only', () => ({}));
 
@@ -37,9 +36,6 @@ const ORACLES = [
   ['doc-page-limit', documentPageStorageLimitSql,
     'COALESCE((SELECT storage_bytes FROM beta_policy WHERE company_id=?),9007199254740991)', 1,
     '4b35495f99c3c738026d20b340ab8b825e4e815ed328d110196dfbc3d3e8ef6d'],
-  ['point-all-tab', betaPolicyPointSql('*'),
-    'SELECT\t* FROM beta_policy WHERE company_id=?', 1,
-    '62a3aeac19ed92d037f2fc87a7cfc1593fad8eeb61d8c326080e0a6ae8e8e1e2'],
 ] as const;
 
 describe('manage_erpx beta_policy Company-limit head family (r16)', () => {
@@ -53,7 +49,7 @@ describe('manage_erpx beta_policy Company-limit head family (r16)', () => {
     expect(betaPolicyLimitSql('ai_monthly_limit')).toBe('SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?');
   });
 
-  it('renders all four retired call shapes byte-identically with unchanged binds', () => {
+  it('renders all retained call shapes byte-identically with unchanged binds', () => {
     for (const [, sql, expected, binds, hash] of ORACLES) {
       expect(sql).toBe(expected);
       expect(sha256(sql)).toBe(hash);
@@ -96,9 +92,9 @@ describe('manage_erpx beta_policy Company-limit head family (r16)', () => {
     expect(allowance).toContain('ME_RD_BETA_POLICY_POINT_STORAGE');
   });
 
-  it('lowers the owner TS SELECT count from BEFORE=21 to 10', async () => {
+  it('lowers the owner TS SELECT count from BEFORE=21 to 5', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(10);
+    expect(total).toBe(5);
     expect(total).toBeLessThan(20);
   });
 });

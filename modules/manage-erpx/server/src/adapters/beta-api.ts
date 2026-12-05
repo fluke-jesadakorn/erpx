@@ -1,9 +1,5 @@
 import { applicationOrigin } from "@erpx/platform-runtime-ui/lib/application-origins";
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
-import {betaManagementPeopleSources} from '@erpx/people-payroll-server/public/beta-management-sources';
-import {betaManagementCollaborationSources} from '@erpx/collaboration-server/public/beta-management-sources';
-import {betaManagementFinanceSources} from '@erpx/finance-server/public/beta-management-sources';
-import {betaManagementRequestSources} from '@erpx/records-server/public/beta-management-sources';
 import { mentionsSchema, textSuggestions } from "@erpx/collaboration-server/public/social-text";
 import { retryAgentReply } from "@erpx/collaboration-server/public/social-agent";
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -29,9 +25,8 @@ import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { sendBetaEmail } from "@erpx/manage-erpx-server/adapters/beta-email";
 import { nativeOwnerWrite } from "./native-owner-write";
 import { betaPolicyPointKind } from "./beta-policy-point-sql";
-import { nativeManageOwnerReadFirst } from "./native-owner-read";
+import { ME_RD_BETA_AI_USAGE, nativeManageOwnerReadFirst } from "./native-owner-read";
 import { nativeBetaFeedback, nativeBetaInvitations } from "./native-lane-34/client";
-import { usageHeadSql } from "./usage-head-sql";
 import { billingLink } from "@erpx/billing-server/public/beta-billing";
 
 import type {SqlDatabase,SqlStatement} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -44,18 +39,8 @@ import {betaManagementFacts as owner2} from '@erpx/files-server/public/beta-mana
 import {betaManagementFacts as owner3} from '@erpx/billing-server/public/beta-management-facts';
 import {betaManagementFacts as owner4} from '@erpx/identity-access-server/public/beta-management-facts';
 async function inward<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}}
-function repository(db:SqlDatabase,env:RuntimeEnv):BetaApiRepository<SqlStatement>{const people=betaManagementPeopleSources(db),collaboration=betaManagementCollaborationSources(db),finance=betaManagementFinanceSources(db),requests=betaManagementRequestSources(db);return {async policy(companyId:string){return nativeManageOwnerReadFirst(betaPolicyPointKind['*'], [companyId], db);},
-async usage(companyId:string,month:string,companyId2:string,month2:string){return db
-              .prepare(
-                `${usageHeadSql('count(*) requests,sum(input_tokens) inputTokens,sum(output_tokens) outputTokens')}${collaboration.aiUsageSource} UNION ALL ${usageHeadSql('input_tokens,output_tokens')}${people.aiUsageSource} UNION ALL ${requests.aiUsageSource} UNION ALL ${finance.aiUsageSource}) WHERE company_id=? AND month=?)`,
-              )
-              .bind(
-                companyId,
-                month,
-                companyId2,
-                month2,
-              )
-              .first();},
+function repository(db:SqlDatabase,env:RuntimeEnv):BetaApiRepository<SqlStatement>{return {async policy(companyId:string){return nativeManageOwnerReadFirst(betaPolicyPointKind['*'], [companyId], db);},
+async usage(companyId:string,month:string,companyId2:string,month2:string){return nativeManageOwnerReadFirst<Record<string,unknown>>(ME_RD_BETA_AI_USAGE,[companyId,month,companyId2,month2],db);},
 // Native axum owner owns the company-scoped invitations query and the
 // invitation_state projection. This adapter only transports the named Holding.
 async invitations(companyId:string,holdingSlug:string){return nativeBetaInvitations(companyId,holdingSlug);},

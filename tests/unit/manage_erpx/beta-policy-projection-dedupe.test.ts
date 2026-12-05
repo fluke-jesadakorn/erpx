@@ -163,34 +163,37 @@ describe('manage_erpx document page storage-limit projection dedupe', () => {
   });
 });
 
-describe('manage_erpx beta_policy point-read parameterized family', () => {
-  it('keeps the retired point-read bytes after whitespace normalization', async () => {
-    const { betaPolicyPointSql } = await import(
+describe('manage_erpx beta_policy point-read native family', () => {
+  it('keeps the retired point-read bytes in the Rust registry and only a closed kind map in TypeScript', async () => {
+    const { betaPolicyPointKind } = await import(
       '../../../modules/manage-erpx/server/src/adapters/beta-policy-point-sql'
     );
-    const canonical = (value: string) => value.replace(/\s+/g, ' ');
-    expect(canonical(betaPolicyPointSql('*'))).toBe(
-      'SELECT * FROM beta_policy WHERE company_id=?',
-    );
-    expect(canonical(betaPolicyPointSql('member_limit'))).toBe(
-      'SELECT member_limit FROM beta_policy WHERE company_id=?',
-    );
-    expect(canonical(betaPolicyPointSql('branch_limit'))).toBe(
-      'SELECT branch_limit FROM beta_policy WHERE company_id=?',
-    );
-    expect(betaPolicyPointSql('*').match(/\?/g)).toHaveLength(1);
-  });
-
-  it('delegates the standalone reader to the native kinds and keeps composed guards on the authority text', async () => {
+    expect(betaPolicyPointKind).toEqual({
+      '*': 'manage_rd_beta_policy_point_all',
+      member_limit: 'manage_rd_beta_policy_point_member_limit',
+      branch_limit: 'manage_rd_beta_policy_point_branch_limit',
+    });
     const helper = await readFile(adapter('beta-policy-point-sql.ts'), 'utf8');
     expect(helper).not.toContain('SELECT ');
     expect(helper).toContain('betaPolicyPointKind');
+    const rust = await readFile(adapter('native_owner_read_sql.rs'), 'utf8');
+    for (const sql of [
+      'SELECT * FROM beta_policy WHERE company_id=?',
+      'SELECT member_limit FROM beta_policy WHERE company_id=?',
+      'SELECT branch_limit FROM beta_policy WHERE company_id=?',
+    ]) {
+      expect(rust).toContain(`"${sql}"`);
+    }
+  });
+
+  it('delegates the standalone and capacity readers to the native kinds', async () => {
     const api = await readFile(adapter('beta-api.ts'), 'utf8');
     expect(api).toContain('nativeManageOwnerReadFirst(betaPolicyPointKind[\'*\']');
-    expect(api).not.toContain('db\n              .prepare(betaPolicyPointSql(\'*\'))');
+    expect(api).not.toContain('betaPolicyPointSql');
     const team = await readFile(adapter('beta-team.ts'), 'utf8');
-    expect(team).toContain('${betaPolicyPointSql(\'member_limit\')}');
-    expect(team).toContain('${betaPolicyPointSql(\'branch_limit\')}');
+    expect(team).toContain('ME_GD_BETA_MEMBER_CAPACITY');
+    expect(team).toContain('ME_GD_BETA_BRANCH_CAPACITY');
+    expect(team).not.toContain('betaPolicyPointSql');
     expect(team).not.toMatch(
       /SELECT (?:\*|member_limit|branch_limit) FROM beta_policy WHERE company_id=\?/,
     );

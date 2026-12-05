@@ -36,7 +36,7 @@ describe('manage_erpx beta point-by-key native cutover (r8)', () => {
     expect(rust).toContain('READ_SLOT_OWNER');
     expect(rust).toContain('READ_INVITATION_BY_TOKEN');
     expect(rust).toContain('READ_INVITATION_ACCEPTED_USER');
-    expect(rust.match(/pub const ME_RD_/g)).toHaveLength(12);
+    expect(rust.match(/pub const ME_RD_/g)).toHaveLength(14);
   });
 
   it('exports closed native kind constants with no statement text in TypeScript', async () => {
@@ -121,9 +121,9 @@ describe('manage_erpx Company provisioning attachment image native cutover', () 
     expect(ME_LK_BETA_POLICY_SHARE).toBe('manage_lock_beta_policy_share');
   });
 
-  it('lowers the owner TS literal SELECT count from BEFORE=15 to 10', async () => {
+  it('lowers the owner TS literal SELECT count from BEFORE=15 to 5', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(10);
+    expect(total).toBe(5);
     expect(total).toBeLessThan(15);
   });
 });

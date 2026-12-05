@@ -1,6 +1,7 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
 import { Readable } from 'node:stream';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /** The single inert placeholder statement SQL returned to existing caller
@@ -148,7 +149,7 @@ export async function nativeOwnerWrite(
     (options.now !== undefined && !Number.isSafeInteger(options.now))
   )
     return fail();
-  const noop = db.prepare(NATIVE_OWNER_WRITE_NOOP_SQL);
+  const noop = nativeStatement(db, { sql: NATIVE_OWNER_WRITE_NOOP_SQL, values: [] });
   const suffix = options.control ? 'owner-write-control' : 'owner-write';
   const url = new URL(
     `/api/v1/holdings/${encodeURIComponent(config.holdingSlug)}/manage/${suffix}`,

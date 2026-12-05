@@ -1,6 +1,6 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
-import { executeNativeFirst, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeFirst, executeNativeQuery, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
@@ -14,10 +14,15 @@ export const ME_RD_BETA_BOOTSTRAP_BINDING = 'manage_rd_beta_bootstrap_binding';
 export const ME_RD_BETA_BOOTSTRAP_SCOPE = 'manage_rd_beta_bootstrap_scope';
 export const ME_RD_COMPANY_PROVISIONING_ATTACHMENT_OWNER =
   'manage_rd_company_provisioning_attachment_owner';
+export const ME_RD_BETA_TEAM_CAPACITY = 'manage_rd_beta_team_capacity';
+export const ME_RD_BETA_AI_USAGE = 'manage_rd_beta_ai_usage';
 export const ME_LK_BETA_POLICY_SHARE = 'manage_lock_beta_policy_share';
 export const ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE =
   'manage_lock_company_provisioning_share_row_exclusive';
 export const ME_GD_INVITATION_OPEN = 'manage_guard_invitation_open';
+export const ME_GD_COMPANY_PROVISIONING_VERSION = 'manage_guard_company_provisioning_version';
+export const ME_GD_BETA_MEMBER_CAPACITY = 'manage_guard_beta_member_capacity';
+export const ME_GD_BETA_BRANCH_CAPACITY = 'manage_guard_beta_branch_capacity';
 
 /**
  * Strict owner transport for the mounted native Manage ERPX `command-plan`
@@ -218,6 +223,18 @@ export async function nativeManageOwnerReadFirst<T>(
   return executeNativeFirst<T>(db, statement);
 }
 
+/** Planned owner read executed through a caller-owned PostgreSQL client so the
+ * statement stays inside the caller's already-open transaction unit. */
+export async function nativeManageOwnerReadRow<T>(
+  kind: string,
+  values: readonly unknown[],
+  client: { query(sql: string, values: readonly unknown[]): Promise<{ rows: T[] }> },
+): Promise<T | null> {
+  const statement = await plan('command-plan', kind, values);
+  const result = await executeNativeQuery(client, statement);
+  return result.rows[0] ?? null;
+}
+
 /** Plan one owner lock statement for the caller's already-open batch. The
  * returned statement is executed by the caller in its existing lock order. */
 export async function nativeManageOwnerLockStatement(
@@ -310,9 +327,14 @@ const BIND_COUNTS = new Map<string, number>([
   [ME_RD_INVITATION_BY_TOKEN, 1],
   [ME_RD_INVITATION_ACCEPTED_USER, 1],
   [ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE, 2],
+  [ME_RD_BETA_TEAM_CAPACITY, 2],
+  [ME_RD_BETA_AI_USAGE, 4],
   [ME_LK_BETA_POLICY_SHARE, 0],
   [ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE, 0],
   [ME_GD_INVITATION_OPEN, 3],
+  [ME_GD_COMPANY_PROVISIONING_VERSION, 3],
+  [ME_GD_BETA_MEMBER_CAPACITY, 2],
+  [ME_GD_BETA_BRANCH_CAPACITY, 2],
 ]);
 
 const identifier = (value: unknown): value is string =>

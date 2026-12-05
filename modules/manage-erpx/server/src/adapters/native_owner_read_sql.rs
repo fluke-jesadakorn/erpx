@@ -8,9 +8,11 @@
 //! the owner helper: `*`, `member_limit` and `branch_limit`. The four
 //! point-by-key kinds are the byte-identical successors of the retired
 //! `beta_slots` and `beta_team_invitations` single-row reads. The Company
-//! provisioning kind is the byte-identical successor of the retired private
-//! attachment-owner source image read. No other kind or SQL text can cross the
-//! wire. Reads carry no receipt/audit/outbox ledger.
+//! provisioning kinds are the byte-identical successors of the retired private
+//! attachment-owner source image and owner row reads. The capacity and AI-usage
+//! kinds own the retired cross-owner member/invitation aggregate and the
+//! Collaboration/People Payroll/Records/Finance usage UNION. No other kind or
+//! SQL text can cross the wire. Reads carry no receipt/audit/outbox ledger.
 
 /// A planned owner read. `kind` is the allow-listed discriminator, `sql` the
 /// exact statement the retired owner literal bound and `bind_count` the number
@@ -156,6 +158,28 @@ const READ_COMPANY_PROVISIONING_ATTACHMENT_OWNER: NativeManageReadStatement =
         bind_count: 2,
     };
 
+/// Native successor of the TypeScript `beta-team` invitation capacity read.
+/// The caller binds `[company_id, now]`; the People Payroll member source and
+/// Organization invitation pool source are closed owner fragments.
+pub const ME_RD_BETA_TEAM_CAPACITY: &str = "manage_rd_beta_team_capacity";
+const SQL_BETA_TEAM_CAPACITY: &str = "SELECT (SELECT count(*) FROM beta_members m JOIN hr_people p ON p.user_id=m.user_id WHERE p.company_id=$1)+(SELECT count(*) FROM beta_team_invitations i JOIN organization_nodes b ON b.id=i.branch_id WHERE b.company_id=$1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>$2)<member_limit ok FROM beta_policy WHERE company_id=$1";
+const READ_BETA_TEAM_CAPACITY: NativeManageReadStatement = NativeManageReadStatement {
+    kind: ME_RD_BETA_TEAM_CAPACITY,
+    sql: SQL_BETA_TEAM_CAPACITY,
+    bind_count: 2,
+};
+
+/// Native successor of the TypeScript `beta-api` AI-usage UNION aggregate. The
+/// caller binds `[company_id, month, company_id, month]`; every branch remains
+/// the closed Collaboration, People Payroll, Records and Finance projection.
+pub const ME_RD_BETA_AI_USAGE: &str = "manage_rd_beta_ai_usage";
+const SQL_BETA_AI_USAGE: &str = "SELECT count(*) requests,sum(input_tokens) inputTokens,sum(output_tokens) outputTokens FROM (SELECT input_tokens,output_tokens FROM social_ai_usage WHERE company_id=? AND month=? UNION ALL SELECT input_tokens,output_tokens FROM (SELECT company_id,month,input_tokens,output_tokens FROM expense_ai_usage UNION ALL SELECT company_id,month,input_tokens,output_tokens FROM request_ai_usage UNION ALL SELECT company_id,month,input_tokens,output_tokens FROM finance_ai_usage) WHERE company_id=? AND month=?)";
+const READ_BETA_AI_USAGE: NativeManageReadStatement = NativeManageReadStatement {
+    kind: ME_RD_BETA_AI_USAGE,
+    sql: SQL_BETA_AI_USAGE,
+    bind_count: 4,
+};
+
 const STATEMENTS: &[NativeManageReadStatement] = &[
     READ_BETA_POLICY_POINT_ALL,
     READ_BETA_POLICY_POINT_MEMBER,
@@ -169,6 +193,8 @@ const STATEMENTS: &[NativeManageReadStatement] = &[
     READ_INVITATION_BY_TOKEN,
     READ_INVITATION_ACCEPTED_USER,
     READ_COMPANY_PROVISIONING_ATTACHMENT_IMAGE,
+    READ_BETA_TEAM_CAPACITY,
+    READ_BETA_AI_USAGE,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -195,7 +221,7 @@ mod tests {
             assert!(sql.starts_with("SELECT "));
             assert!(sql.ends_with(" FROM beta_policy WHERE company_id=?"));
         }
-        assert_eq!(STATEMENTS.len(), 12);
+        assert_eq!(STATEMENTS.len(), 14);
         assert_eq!(
             SQL_BETA_POLICY_POINT_ALL,
             "SELECT * FROM beta_policy WHERE company_id=?"
@@ -304,6 +330,27 @@ mod tests {
             assert_eq!(statement.bind_count, binds);
             assert_eq!(sql.matches('?').count(), binds);
         }
+    }
+
+    #[test]
+    fn beta_team_capacity_and_ai_usage_reads_render_the_retired_literals() {
+        for (kind, sql, binds) in [
+            (ME_RD_BETA_TEAM_CAPACITY, SQL_BETA_TEAM_CAPACITY, 2),
+            (ME_RD_BETA_AI_USAGE, SQL_BETA_AI_USAGE, 4),
+        ] {
+            let statement = read_statement(kind).expect("registered beta team read");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.sql, sql);
+            assert_eq!(statement.bind_count, binds);
+        }
+        assert_eq!(
+            SQL_BETA_TEAM_CAPACITY,
+            "SELECT (SELECT count(*) FROM beta_members m JOIN hr_people p ON p.user_id=m.user_id WHERE p.company_id=$1)+(SELECT count(*) FROM beta_team_invitations i JOIN organization_nodes b ON b.id=i.branch_id WHERE b.company_id=$1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>$2)<member_limit ok FROM beta_policy WHERE company_id=$1"
+        );
+        assert_eq!(SQL_BETA_TEAM_CAPACITY.matches('$').count(), 4);
+        assert_eq!(SQL_BETA_AI_USAGE.matches('?').count(), 4);
+        assert!(SQL_BETA_AI_USAGE.starts_with("SELECT count(*) requests,"));
+        assert!(SQL_BETA_AI_USAGE.ends_with("WHERE company_id=? AND month=?)"));
     }
 
     #[test]

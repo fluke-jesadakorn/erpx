@@ -16,7 +16,43 @@ const GUARD_INVITATION_OPEN: NativeManageReadStatement = NativeManageReadStateme
     bind_count: 3,
 };
 
-const STATEMENTS: &[NativeManageReadStatement] = &[GUARD_INVITATION_OPEN];
+/// Native successor of the TypeScript Finance attachment version guard. The
+/// caller binds `[target_id, company_id, version]`; the duplicated Company
+/// predicate is retained byte for byte.
+pub const ME_GD_COMPANY_PROVISIONING_VERSION: &str = "manage_guard_company_provisioning_version";
+const SQL_GUARD_COMPANY_PROVISIONING_VERSION: &str = "EXISTS(SELECT 1 FROM company_provisioning WHERE company_id=? AND company_id=? AND version=?)";
+const GUARD_COMPANY_PROVISIONING_VERSION: NativeManageReadStatement = NativeManageReadStatement {
+    kind: ME_GD_COMPANY_PROVISIONING_VERSION,
+    sql: SQL_GUARD_COMPANY_PROVISIONING_VERSION,
+    bind_count: 3,
+};
+
+/// Native successor of the TypeScript `beta-team` member-capacity guard. The
+/// caller binds `[company_id, company_id]`.
+pub const ME_GD_BETA_MEMBER_CAPACITY: &str = "manage_guard_beta_member_capacity";
+const SQL_GUARD_BETA_MEMBER_CAPACITY: &str = "(SELECT count(*) FROM beta_members m JOIN hr_people p ON p.user_id=m.user_id WHERE p.company_id=?)<(SELECT\tmember_limit FROM beta_policy WHERE company_id=?)";
+const GUARD_BETA_MEMBER_CAPACITY: NativeManageReadStatement = NativeManageReadStatement {
+    kind: ME_GD_BETA_MEMBER_CAPACITY,
+    sql: SQL_GUARD_BETA_MEMBER_CAPACITY,
+    bind_count: 2,
+};
+
+/// Native successor of the TypeScript `beta-team` branch-capacity guard. The
+/// caller binds `[company_id, company_id]`.
+pub const ME_GD_BETA_BRANCH_CAPACITY: &str = "manage_guard_beta_branch_capacity";
+const SQL_GUARD_BETA_BRANCH_CAPACITY: &str = "(SELECT count(*) FROM organization_nodes WHERE kind='branch' AND company_id=?)<(SELECT\tbranch_limit FROM beta_policy WHERE company_id=?)";
+const GUARD_BETA_BRANCH_CAPACITY: NativeManageReadStatement = NativeManageReadStatement {
+    kind: ME_GD_BETA_BRANCH_CAPACITY,
+    sql: SQL_GUARD_BETA_BRANCH_CAPACITY,
+    bind_count: 2,
+};
+
+const STATEMENTS: &[NativeManageReadStatement] = &[
+    GUARD_INVITATION_OPEN,
+    GUARD_COMPANY_PROVISIONING_VERSION,
+    GUARD_BETA_MEMBER_CAPACITY,
+    GUARD_BETA_BRANCH_CAPACITY,
+];
 
 /// Resolve an allow-listed owner guard kind. Any unregistered kind fails closed.
 pub fn guard_statement(kind: &str) -> Option<&'static NativeManageReadStatement> {
@@ -39,13 +75,50 @@ mod tests {
     }
 
     #[test]
+    fn capacity_and_provisioning_guards_render_the_retired_predicates() {
+        for (kind, sql, binds) in [
+            (
+                ME_GD_COMPANY_PROVISIONING_VERSION,
+                SQL_GUARD_COMPANY_PROVISIONING_VERSION,
+                3,
+            ),
+            (
+                ME_GD_BETA_MEMBER_CAPACITY,
+                SQL_GUARD_BETA_MEMBER_CAPACITY,
+                2,
+            ),
+            (
+                ME_GD_BETA_BRANCH_CAPACITY,
+                SQL_GUARD_BETA_BRANCH_CAPACITY,
+                2,
+            ),
+        ] {
+            let statement = guard_statement(kind).expect("registered capacity guard");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.sql, sql);
+            assert_eq!(statement.bind_count, binds);
+            assert_eq!(sql.matches('?').count(), binds);
+        }
+        assert_eq!(
+            SQL_GUARD_COMPANY_PROVISIONING_VERSION,
+            "EXISTS(SELECT 1 FROM company_provisioning WHERE company_id=? AND company_id=? AND version=?)"
+        );
+        assert!(SQL_GUARD_BETA_MEMBER_CAPACITY.contains("(SELECT\tmember_limit "));
+        assert!(SQL_GUARD_BETA_BRANCH_CAPACITY.contains("(SELECT\tbranch_limit "));
+    }
+
+    #[test]
     fn unadmitted_guard_kinds_fail_closed() {
         for kind in [
             "manage_guard_invitation",
             "manage_guard_invitation_open_extra",
-            "manage_guard_company_provisioning_version",
+            "manage_guard_company_provisioning_version_extra",
+            "manage_guard_beta_member_capacity_extra",
         ] {
-            assert!(guard_statement(kind).is_none(), "{kind} must stay unregistered");
+            assert!(
+                guard_statement(kind).is_none(),
+                "{kind} must stay unregistered"
+            );
         }
     }
 
@@ -53,7 +126,11 @@ mod tests {
     fn guards_are_predicates_without_locks_or_writes() {
         for statement in STATEMENTS {
             let sql = statement.sql.to_ascii_lowercase();
-            assert!(sql.starts_with("exists(select "));
+            assert!(
+                sql.starts_with("exists(select ") || sql.starts_with("(select "),
+                "{}",
+                statement.kind
+            );
             assert!(!sql.contains(';'));
             assert!(!sql.contains("lock table "));
             assert!(!sql.contains("for update"));
