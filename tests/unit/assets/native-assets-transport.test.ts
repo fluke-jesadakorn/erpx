@@ -944,7 +944,7 @@ describe('Assets read-tail r31 permission-probe/projection-from head family',()=
  it('renders the permission probe byte-identically from the projection-from head with unchanged binds',async()=>{
   const {assetPermissionProbeSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-probe');
   const {assetProjectionFromSql,assetScopeTupleSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
-  const {assignmentReadSql}=await import('@erpx/identity-access-server/public/record-source-authority');
+  const {assignmentReadSql}=await import('@erpx/identity-access-server/adapters/record-source-authority');
   for(const [alias,permission] of [['assets_scope','records.read'],['asset_metric_scope','records.read']] as const){
    const before=`SELECT ${assignmentReadSql(alias,permission)} allowed FROM ${assetScopeTupleSql(alias)}`;
    expect(assetPermissionProbeSql(alias,permission)).toBe(before);

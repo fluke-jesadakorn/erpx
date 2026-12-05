@@ -1,6 +1,6 @@
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
+import {currentAssignmentReadScope} from '@erpx/identity-access-server/adapters/record-source-authority';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';

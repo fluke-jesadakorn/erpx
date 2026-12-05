@@ -2,7 +2,7 @@ import "server-only";
 import {hasModuleAccess} from "@erpx/platform-catalogue/module-access";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
+import {assignmentReadSql} from "@erpx/identity-access-server/adapters/record-source-authority";
 import {assetAllRowsSql} from "./asset-all-rows-sql";
 import {assetProjectionFromSql} from "./asset-scope-tuple";
 import {ASSETS_RD_METRIC_PERMISSION,nativeAssetsClockScalar,nativeAssetsReadFirst} from "./native-assets-read";

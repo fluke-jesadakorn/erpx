@@ -1,4 +1,4 @@
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
+import {assignmentReadSql} from "@erpx/identity-access-server/adapters/record-source-authority";
 import {assetProjectionFromSql,assetScopeTupleSql} from "./asset-scope-tuple";
 import "server-only";
 /** Canonical owner-local fixed SQL for an Assets current-assignment permission

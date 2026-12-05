@@ -334,7 +334,7 @@ describe('Assets read-tail r16 native retirement',()=>{
 
   it('runs the closed record-source reads on the caller unit with unchanged bind order',async()=>{
     const {nativeAssetsReadFirst,ASSETS_RD_RECORD_ASSET_SOURCE}=await import('../../../modules/assets/server/src/adapters/native-assets-read');
-    const {assignmentReadSql}=await import('@erpx/identity-access-server/public/record-source-authority');
+    const {assignmentReadSql}=await import('@erpx/identity-access-server/adapters/record-source-authority');
     const sql=`SELECT 1 FROM operational_assets asset_record_source WHERE id=? AND asset_record_source.company_id=? AND (?::text IS NULL OR asset_record_source.branch_id=?) AND (?::text IS NULL OR asset_record_source.department_id=?) AND ${assignmentReadSql('asset_record_source','records.read')} AND TRUE`;
     const key='ERPX_NATIVE_ASSETS_READ_CONFIG',original=process.env[key];
     process.env[key]=JSON.stringify({privateBaseUrl:'http://127.0.0.1:44993',timeoutMs:1000,holdings:[{origin:'https://acme.example.com',holdingSlug:'acme'}]});
@@ -343,6 +343,9 @@ describe('Assets read-tail r16 native retirement',()=>{
     try{
       expect(await nativeAssetsReadFirst(ASSETS_RD_RECORD_ASSET_SOURCE,{targetId:'target',companyId:'company',branchId:null,departmentId:null,assignmentId:'assignment',userId:'user',role:'role'},db))
         .toEqual({id:'target'});
+      const [url,init]=(vi.mocked(globalThis.fetch).mock.calls[0]??[]) as unknown as [URL,RequestInit];
+      expect(String(url)).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/assets/read-plan');
+      expect(JSON.parse(String(init.body))).toEqual({kind:ASSETS_RD_RECORD_ASSET_SOURCE,scope:{targetId:'target',companyId:'company',branchId:null,departmentId:null,assignmentId:'assignment',userId:'user',role:'role'}});
       expect(prepares).toEqual([sql]);
       expect(binds).toEqual([['target','company',null,null,null,null,'assignment','user','role']]);
     }finally{
@@ -353,8 +356,13 @@ describe('Assets read-tail r16 native retirement',()=>{
     const text=readFileSync(resolve(__dirname,'../../../modules/assets/server/src/adapters/record-purchases.ts'),'utf8');
     expect(text).not.toContain('assetSourceReadSql');
     expect(text).not.toContain('database.prepare(');
+    expect(text).not.toMatch(/SELECT|UPDATE |INSERT|DELETE|LOCK TABLE/);
     expect(text).toContain('record:ASSETS_RD_RECORD_ASSET_SOURCE');
     expect(text).toContain('record:ASSETS_RD_RECORD_WORK_SOURCE');
     expect(text).toContain('record:ASSETS_RD_RECORD_PLAN_SOURCE');
+    const rust=readFileSync(resolve(__dirname,'../../../modules/assets/server/src/public/native_read.rs'),'utf8');
+    for(const kind of ['asset-record-source-read','maintenance-work-record-source-read','maintenance-plan-record-source-read'])expect(rust).toContain(`"${kind}"`);
+    expect(rust).toContain('"SELECT 1 FROM "');
+    expect(rust).toContain('" asset_record_source WHERE id=? AND asset_record_source.company_id=?');
   });
 });

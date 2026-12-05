@@ -36,7 +36,7 @@ describe('Assets read-tail r35 scope-tuple universal head family',()=>{
 
  it('keeps every real scope-tuple call site byte-identical with unchanged binds',async()=>{
   const {assetScopeTupleSql,assetProjectionFromSql,assetCurrentScopeProbeSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
-  const {assignmentReadSql}=await import('@erpx/identity-access-server/public/record-source-authority');
+  const {assignmentReadSql}=await import('@erpx/identity-access-server/adapters/record-source-authority');
   const tuple=(alias:string)=>`(SELECT ?::text company_id,?::text branch_id,?::text department_id) ${alias}`;
   // Attachment authority assertion: the FROM fragment still carries the same tuple.
   const authorityFrom=` ${assetScopeTupleSql('asset_file_scope')}`;

@@ -79,7 +79,7 @@ describe('Assets read-tail r33 projection-from head family',()=>{
  it('renders the metric source segment byte-identically with unchanged binds',async()=>{
   const {assetProjectionFromSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
   const {nativeAssetsClockScalar}=await import('../../../modules/assets/server/src/adapters/native-assets-read');
-  const {assignmentReadSql}=await import('@erpx/identity-access-server/public/record-source-authority');
+  const {assignmentReadSql}=await import('@erpx/identity-access-server/adapters/record-source-authority');
   const {purchasedCapabilityPredicate}=await import('@erpx/commercial-server/public/purchased-capability-sql');
   const key='ERPX_NATIVE_ASSETS_READ_CONFIG',original=process.env[key];
   const clockSql='SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms';
