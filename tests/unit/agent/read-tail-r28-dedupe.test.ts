@@ -54,14 +54,18 @@ describe('Agent read-tail r28 dedupe (BEFORE=43)', () => {
     expect(gov).not.toContain('agentPoolChildListSql');
     expect(gov).not.toContain('agentCatalogListSql');
     expect(gov).toContain('AGENT_GUARD_PRIVATE_SESSION');
-    expect(gov).toContain('db.prepare("SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE").bind(sessionId);');
-    expect(gov).toContain('db.prepare("SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c").bind(assignmentId);');
-    expect(gov).toContain('db.prepare("SELECT id FROM agent_pools WHERE id=? FOR SHARE").bind(poolId);');
+    const nativeLocks = await src('adapters/native_lock_sql.rs');
+    expect(gov).toContain('AGENT_LOCK_PRIVATE_SESSION');
+    expect(gov).toContain('AGENT_LOCK_APPROVED_ASSIGNMENT');
+    expect(gov).toContain('AGENT_LOCK_ASSIGNED_POOL');
+    expect(nativeLocks).toContain('SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE');
+    expect(nativeLocks).toContain('SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c');
+    expect(nativeLocks).toContain('SELECT id FROM agent_pools WHERE id=? FOR SHARE');
     expect(gov).toContain('nativeOwnerWrite(');
     expect(gov).toContain('nativeOwnerWriteNoop');
   });
 
-  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 43 to 42', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(20);
+  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 43 to 11', async () => {
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(11);
   });
 });

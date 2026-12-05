@@ -44,6 +44,16 @@ export const AGENT_RD_EXECUTIVE_APPROVED_VERSION_ROWS = 'ag_rd_executive_approve
 export const AGENT_RD_EXECUTIVE_INVOCATION_ROWS = 'ag_rd_executive_invocation_rows';
 export const AGENT_RD_EXECUTIVE_APPROVED_VERSION = 'ag_rd_executive_approved_version';
 export const AGENT_RD_EXECUTIVE_INVOCATION = 'ag_rd_executive_invocation';
+export const AGENT_RD_PROVIDER_SOURCE_WITNESS = 'ag_rd_provider_source_witness';
+export const AGENT_RD_RECORDS_AI_QUOTA = 'ag_rd_records_ai_quota';
+export const AGENT_RD_COLLABORATION_AGENT_QUOTA = 'ag_rd_collaboration_agent_quota';
+export const AGENT_GUARD_RECORDS_AI_QUOTA = 'ag_guard_records_ai_quota';
+export const AGENT_GUARD_COLLABORATION_AGENT_QUOTA = 'ag_guard_collaboration_agent_quota';
+export const AGENT_GUARD_COLLABORATION_AI_QUOTA = 'ag_guard_collaboration_ai_quota';
+export const AGENT_GUARD_EXECUTIVE_GENERATION_QUOTA = 'ag_guard_executive_generation_quota';
+export const AGENT_GUARD_GUIDED_INTAKE_QUOTA = 'ag_guard_guided_intake_quota';
+export const AGENT_GUARD_WORKSPACE_ASSISTANT_QUOTA = 'ag_guard_workspace_assistant_quota';
+export const AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA = 'ag_guard_workspace_translation_quota';
 
 export type NativeAgentPlan = Readonly<{ sql: string; values: readonly unknown[] }>;
 
@@ -141,9 +151,10 @@ export async function nativeAgentReadFirst<T = Record<string, unknown>>(
   kind: string,
   values: readonly unknown[],
   db: SqlDatabase,
+  column?: string,
 ): Promise<T | null> {
   const planned = await nativeAgentReadPlan(kind, values);
-  return executeNativeFirst<T>(db, planned);
+  return executeNativeFirst<T>(db, planned, column);
 }
 
 type GuardContext = Readonly<{

@@ -39,6 +39,6 @@ describe('Agent read-tail r8 monthly-usage source dedupe', () => {
   it('leaves the distinct translation guard untouched', async () => {
     const assistant = await src('adapters/workspace-assistant.ts');
     // The translation guard delegates with the closed `calls` alias.
-    expect(assistant).toContain("`${assistantQuotaSql('calls')}`");
+    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
   });
 });

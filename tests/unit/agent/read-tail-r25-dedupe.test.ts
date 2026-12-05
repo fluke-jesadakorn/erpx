@@ -25,7 +25,6 @@ const collabOracle =
 const execOracle =
   '(SELECT count(*) FROM executive_generation_jobs WHERE company_id=? AND created_at>=?)+(SELECT count(*) FROM ai_workspace_turns WHERE company_id=? AND created_at>=?)+(SELECT count(*) FROM social_ai_usage WHERE company_id=? AND month=?)+(SELECT count(*) FROM expense_ai_usage WHERE company_id=? AND month=?)+(SELECT count(*) FROM (SELECT company_id,month FROM request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage) calls WHERE company_id=? AND month=?)<COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100)';
 
-const renderedQuery = (value: unknown) => (value as { values: unknown[] }).values.at(-1) as string;
 
 describe('Agent read-tail r25 dedupe (BEFORE=49)', () => {
   it('the one monthly-union count head renders both closed alias variants byte-for-byte', async () => {
@@ -38,22 +37,24 @@ describe('Agent read-tail r25 dedupe (BEFORE=49)', () => {
     expect(helper.match(/SELECT /g)).toHaveLength(1);
   });
 
-  it('collaboration AI sources stops authoring the count head and keeps the exact guard bytes', async () => {
+  it('collaboration AI sources delegates the fixed guard to the native registry', async () => {
     const adapter = await src('adapters/collaboration-ai-sources.ts');
+    const registry = await src('adapters/native_read_sql.rs');
     expect(adapter).not.toMatch(/SELECT /);
-    expect(adapter).toContain('collaborationQuotaUnionCountSql = agentMonthlyUnionCountSql(');
-    expect(adapter).toContain('${collaborationQuotaUnionCountSql} < ${recordsAiMonthlyLimitSql}');
+    expect(adapter).toContain('AGENT_GUARD_COLLABORATION_AI_QUOTA');
+    expect(registry.replaceAll('\\"', '"')).toContain(collabOracle);
     const db = {} as never;
-    expect(renderedQuery(collaborationAiSources(db).guardQuota('id', 'quota', 'c', 'm', 'c2', 'm2', 'c3', 'c4', 1, 'u', 2, 3, 4))).toBe(collabOracle);
+    expect((collaborationAiSources(db).guardQuota('id', 'quota', 'c', 'm', 'c2', 'm2', 'c3', 'c4', 1, 'u', 2, 3, 4) as unknown as { __nativeWrite: boolean }).__nativeWrite).toBe(true);
   });
 
-  it('executive generation quota stops authoring the count head and keeps the exact guard bytes', async () => {
+  it('executive generation quota delegates the fixed guard to the native registry', async () => {
     const adapter = await src('adapters/executive-generation-quota.ts');
+    const registry = await src('adapters/native_read_sql.rs');
     expect(adapter).not.toMatch(/SELECT /);
-    expect(adapter).toContain("agentMonthlyUnionCountSql(`${agentRequestMonthlyUsage()} UNION ALL ${agentFinanceMonthlyUsage()}`, 'calls')");
-    expect(adapter).toContain('${executiveQuotaUnionCountSql}<${financeAiCompanyAllowanceSql}');
+    expect(adapter).toContain('AGENT_GUARD_EXECUTIVE_GENERATION_QUOTA');
+    expect(registry).toContain(execOracle);
     const db = {} as never;
-    expect(renderedQuery(executiveGenerationQuota(db).guard7('k', 'executive-quota', 'c', 1, 'c2', 2, 'c3', 'm', 'c4', 'm2', 'c5', 'm3', 'c6'))).toBe(execOracle);
+    expect((executiveGenerationQuota(db).guard7('k', 'executive-quota', 'c', 1, 'c2', 2, 'c3', 'm', 'c4', 'm2', 'c5', 'm3', 'c6') as unknown as { __nativeWrite: boolean }).__nativeWrite).toBe(true);
   });
 
   it('pool-member pair is derived from the one authored head, preserving the p.id witness bytes', async () => {
@@ -69,7 +70,7 @@ describe('Agent read-tail r25 dedupe (BEFORE=49)', () => {
     expect(gov).toContain('AGENT_GUARD_APPROVED_POLICY');
   });
 
-  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 49 to 42', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(20);
+  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 49 to 11', async () => {
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(11);
   });
 });

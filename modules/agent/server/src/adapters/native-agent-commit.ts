@@ -23,6 +23,38 @@ const errorCode = (error: unknown): string | undefined =>
   error && typeof error === 'object' ? (error as { code?: unknown }).code as string | undefined : undefined;
 
 /**
+ * Execute caller-unit guards and owner-planned native locks in array order.
+ * Pending SQL statements are flushed before each already-planned native effect,
+ * so locks keep their position and every effect still runs on the caller's unit.
+ */
+async function runGuardEffects(
+  database: SqlDatabase,
+  effects: SqlStatement[],
+  actor: WorkContext,
+  key: string,
+): Promise<void> {
+  const pending: SqlStatement[] = [];
+  const flush = async () => {
+    if (pending.length) await database.batch(pending.splice(0));
+  };
+  for (const effect of effects) {
+    const candidate = effect as SqlStatement & {
+      __nativeWrite?: boolean;
+      __nativeGuard?: boolean;
+      withContext?: (context: { companyId: string; db: SqlDatabase; key: string; now: number }) => SqlStatement;
+    };
+    if (
+      (candidate.__nativeWrite === true || candidate.__nativeGuard === true) &&
+      typeof candidate.withContext === 'function'
+    ) {
+      await flush();
+      await candidate.withContext({ companyId: actor.companyId, db: database, key, now: Date.now() }).run();
+    } else pending.push(effect);
+  }
+  await flush();
+}
+
+/**
  * Native Agent commit. The owner's business statements have already executed in
  * Rust as their own native kinds; replay and every caller-unit guard stay here.
  * The workflow receipt/audit/outbox ledger is written by the owner crate in the
@@ -74,12 +106,12 @@ export async function nativeAgentCommit<Result>(
   };
 
   try {
-    await db.batch([
+    await runGuardEffects(db, [
       ...workContextGuards(db, actor, key),
       ...iamMutationGuards(db, actor, key),
       workflowAssignmentGuard(db, actor, key),
       ...guards,
-    ]);
+    ], actor, key);
   } catch (error) {
     throw financialConstraintError(error) ?? error;
   }

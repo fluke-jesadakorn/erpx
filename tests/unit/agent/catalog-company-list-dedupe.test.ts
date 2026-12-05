@@ -51,11 +51,13 @@ describe('Agent read-tail r20 catalog-joined company list retired to native', ()
     expect(gov).not.toContain('agentCompanyListSql');
     expect(gov).not.toContain('agentPoolChildListSql');
     expect(gov).toContain('AGENT_RD_ACTIVE_PRIVATE_SESSION');
-    for (const lock of [
-      '"SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE"',
-      '"SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c"',
-      '"SELECT id FROM agent_pools WHERE id=? FOR SHARE"',
-    ]) expect(gov).toContain(lock);
+    const nativeLocks = await src('adapters/native_lock_sql.rs');
+    expect(gov).toContain('AGENT_LOCK_PRIVATE_SESSION');
+    expect(gov).toContain('AGENT_LOCK_APPROVED_ASSIGNMENT');
+    expect(gov).toContain('AGENT_LOCK_ASSIGNED_POOL');
+    expect(nativeLocks).toContain('SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE');
+    expect(nativeLocks).toContain('SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c');
+    expect(nativeLocks).toContain('SELECT id FROM agent_pools WHERE id=? FOR SHARE');
     expect(gov).toContain('guardDefaultPolicy(key:string,value:"agent-default",companyId:string,path:string,userId:string)');
     expect(gov).toContain('guardApprovedPolicy(key:string,value:"approved-agent",assignmentId:string');
     expect(gov).toContain('guardPrivateSession(key:string,value:"private-session",sessionId:string');

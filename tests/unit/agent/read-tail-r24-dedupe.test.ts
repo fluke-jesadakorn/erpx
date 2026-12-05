@@ -39,8 +39,6 @@ const oracle = {
   f3Rate: '(SELECT count(*) FROM ai_workspace_turns WHERE company_id=? AND created_at>?)<20',
 };
 
-const descriptor = (value: unknown) => value as { values: unknown[] };
-const renderedQuery = (value: unknown) => descriptor(value).values.at(-1) as string;
 
 describe('Agent read-tail r24 dedupe (BEFORE=53)', () => {
   it('f1: the parameterized alias renders both pre-dedupe quota statements byte-for-byte', async () => {
@@ -52,33 +50,35 @@ describe('Agent read-tail r24 dedupe (BEFORE=53)', () => {
     expect(helper.match(/SELECT /g)).toHaveLength(2);
   });
 
-  it('f1: all three quota guards delegate with the closed alias and keep 9/9/9 binds in order', async () => {
+  it('f1: all three quota guards delegate to native kinds with 9/9/9 binds in order', async () => {
     const assistant = await src('adapters/workspace-assistant.ts');
     const guided = await src('adapters/collaboration-guided-intake-quota.ts');
-    expect(assistant).toContain("`${assistantQuotaSql('ai_calls')}`,[companyId,value,companyId,value2,companyId,value2,companyId,value2,companyId]");
-    expect(assistant).toContain("`${assistantQuotaSql('calls')}`,[companyId,value,companyId,month,companyId,month,companyId,month,companyId]");
-    expect(guided).toContain("`${assistantQuotaSql('ai_calls')}`, [companyId, value2, companyId2, month, companyId3, month2, companyId4, month3, companyId5]");
-    expect(assistant.match(/assistantQuotaSql\('calls'\)/g)).toHaveLength(1);
-    expect(assistant.match(/assistantQuotaSql\('ai_calls'\)/g)).toHaveLength(1);
-    expect(guided.match(/assistantQuotaSql\('ai_calls'\)/g)).toHaveLength(1);
+    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_ASSISTANT_QUOTA');
+    expect(assistant).toContain('[companyId,value,companyId,value2,companyId,value2,companyId,value2,companyId]');
+    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
+    expect(assistant).toContain('[companyId,value,companyId,month,companyId,month,companyId,month,companyId]');
+    expect(guided).toContain('AGENT_GUARD_GUIDED_INTAKE_QUOTA');
+    expect(guided).toContain('[companyId, value2, companyId2, month, companyId3, month2, companyId4, month3, companyId5]');
+    expect(assistant).not.toContain('assistantQuotaSql');
+    expect(guided).not.toContain('assistantQuotaSql');
   });
 
   it('f2: one builder renders both pre-dedupe records quota counts byte-for-byte', async () => {
     expect(recordsQuotaCountSql('count', 'calls')).toBe(oracle.f2LowerCalls);
     expect(recordsQuotaCountSql('COUNT')).toBe(oracle.f2UpperNoAlias);
     const db = {} as never;
-    expect(renderedQuery(recordsAiQuota(db).guard('k', 's', ['c', 'm'], 'co'))).toContain(oracle.f2UpperNoAlias);
-    expect(renderedQuery(collaborationAgentSources(db).guardQuota('u', 'quota', 'c', 'm', 'c2', 'm2', 'c3', 'm3', 'c4', 'c5', 1, 'u2', 2, 3, 4))).toContain(oracle.f2LowerCalls);
+    expect((recordsAiQuota(db).guard('k', 's', ['c', 'm'], 'co') as unknown as { __nativeWrite: boolean }).__nativeWrite).toBe(true);
+    expect((collaborationAgentSources(db).guardQuota('u', 'quota', 'c', 'm', 'c2', 'm2', 'c3', 'm3', 'c4', 'c5', 1, 'u2', 2, 3, 4) as unknown as { __nativeWrite: boolean }).__nativeWrite).toBe(true);
     const helper = await src('adapters/collaboration-agent-sources.ts');
-    expect(helper).toContain("const agentRecordsQuotaCountSql = recordsQuotaCountSql('count', 'calls');");
-    expect(helper.match(/recordsQuotaCountSql\('count', 'calls'\)/g)).toHaveLength(1);
+    expect(helper).toContain('AGENT_GUARD_COLLABORATION_AGENT_QUOTA');
+    expect(helper).not.toContain('recordsQuotaCountSql');
   });
 
   it('f3: the closed comparator union renders both pre-dedupe heads byte-for-byte', async () => {
     expect(agentTurnCountGuardSql('>=')).toBe(oracle.f3Ge);
     expect(agentTurnCountGuardSql('>')).toBe(oracle.f3Gt);
     const db = {} as never;
-    expect(renderedQuery(executiveGenerationQuota(db).guard7('k', 'executive-quota', 'c', 1, 'c2', 2, 'c3', 'm', 'c4', 'm2', 'c5', 'm3', 'c6'))).toContain(oracle.f3Ge);
+    expect((executiveGenerationQuota(db).guard7('k', 'executive-quota', 'c', 1, 'c2', 2, 'c3', 'm', 'c4', 'm2', 'c5', 'm3', 'c6') as unknown as { __nativeWrite: boolean }).__nativeWrite).toBe(true);
     const guard = GuidedIntakeAgentFacts(db).guard3('id', 'assistant-rate', 'c', 42) as unknown as { __nativeWrite: boolean; values?: unknown[] };
     expect(guard.__nativeWrite).toBe(true);
     expect(guard.values).toBeUndefined();
@@ -87,7 +87,7 @@ describe('Agent read-tail r24 dedupe (BEFORE=53)', () => {
     expect(intake).not.toContain(oracle.f3Rate);
   });
 
-  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 53 to 42', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(20);
+  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 53 to 11', async () => {
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(11);
   });
 });

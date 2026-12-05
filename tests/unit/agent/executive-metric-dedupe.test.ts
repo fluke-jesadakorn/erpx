@@ -42,10 +42,12 @@ describe('Agent read-tail r14 executive metric count family dedupe', () => {
   it('leaves the translation guard and the lock statements untouched', async () => {
     const assistant = await src('adapters/workspace-assistant.ts');
     expect(assistant).toContain('guardTranslationQuota(id:string,companyId:string,value:number,month:string)');
-    expect(assistant).toContain("`${assistantQuotaSql('calls')}`");
+    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
     const governance = await src('adapters/agent-governance.ts');
-    expect(governance).toContain('"SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE"');
-    expect(governance).toContain('"SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c"');
-    expect(governance).toContain('"SELECT id FROM agent_pools WHERE id=? FOR SHARE"');
+    const nativeLocks = await src('adapters/native_lock_sql.rs');
+    expect(governance).toContain('AGENT_LOCK_PRIVATE_SESSION');
+    expect(governance).toContain('AGENT_LOCK_APPROVED_ASSIGNMENT');
+    expect(governance).toContain('AGENT_LOCK_ASSIGNED_POOL');
+    expect(nativeLocks).toContain('SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE');
   });
 });

@@ -200,6 +200,10 @@ pub fn owner_write_router(
             "/api/v1/holdings/{holding_slug}/agent/read-plan",
             post(read_plan),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/agent/lock-plan",
+            post(lock_plan),
+        )
         .with_state(Arc::new(AppState { targets: configured })))
 }
 
@@ -271,6 +275,39 @@ async fn read_plan(
         let _target = target(&state, &headers, &slug)?;
         let command = decode_read(request).await?;
         let data = planned_read(&command.kind, &command.values)?;
+        Ok(serde_json::json!({ "data": data }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded(data),
+        Err(error) => error_response(error),
+    }
+}
+
+fn planned_lock(kind: &str, values: &[Value]) -> Result<Value, BusinessError> {
+    let lock = crate::adapters::native_lock_sql::lock_statement(kind).ok_or_else(invalid)?;
+    if values.len() != lock.bind_count {
+        return Err(invalid());
+    }
+    Ok(serde_json::json!({
+        "kind": lock.kind,
+        "statements": [{ "sql": lock.sql, "values": values }]
+    }))
+}
+
+/// Caller-unit lock plan. The kind is resolved against the Agent native lock
+/// registry; the exact statement is returned for the caller to batch on its own
+/// already-open unit, preserving transaction and lock order.
+async fn lock_plan(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let _target = target(&state, &headers, &slug)?;
+        let command = decode_read(request).await?;
+        let data = planned_lock(&command.kind, &command.values)?;
         Ok(serde_json::json!({ "data": data }))
     }
     .await;
@@ -380,6 +417,28 @@ mod tests {
             .starts_with("SELECT "));
     }
 
+    #[test]
+    fn lock_plan_resolves_only_registered_kinds_and_exact_binds() {
+        let values = vec![serde_json::json!("session-1")];
+        let planned = planned_lock("ag_lock_private_session", &values).unwrap();
+        assert_eq!(planned["kind"], "ag_lock_private_session");
+        assert_eq!(
+            planned["statements"][0]["sql"],
+            "SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE"
+        );
+        assert_eq!(
+            planned["statements"][0]["values"],
+            serde_json::json!(["session-1"])
+        );
+        assert!(planned_lock("ag_lock_unknown", &values).is_err());
+        assert!(planned_lock("ag_lock_private_session", &[]).is_err());
+        let table = planned_lock("ag_lock_provider_sources", &[]).unwrap();
+        assert_eq!(
+            table["statements"][0]["sql"],
+            "LOCK TABLE ai_company_settings,ai_connections,ai_connection_revisions IN SHARE ROW EXCLUSIVE MODE"
+        );
+    }
+
     async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, Value) {
         let bytes = tokio::time::timeout(std::time::Duration::from_secs(5), async {
             let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
@@ -435,6 +494,26 @@ mod tests {
         assert_eq!(
             ok.1["data"]["statements"][0]["values"],
             serde_json::json!(["conn-1", "company-1"])
+        );
+
+        let lockBody = r#"{"kind":"ag_lock_private_session","values":["session-1"]}"#;
+        let lock = http(
+            addr,
+            format!(
+                "POST /api/v1/holdings/acme/agent/lock-plan HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{lockBody}",
+                lockBody.len()
+            ),
+        )
+        .await;
+        assert_eq!(lock.0, 200);
+        assert_eq!(lock.1["data"]["kind"], "ag_lock_private_session");
+        assert_eq!(
+            lock.1["data"]["statements"][0]["sql"],
+            "SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE"
+        );
+        assert_eq!(
+            lock.1["data"]["statements"][0]["values"],
+            serde_json::json!(["session-1"])
         );
 
         let short = r#"{"kind":"ag_rd_ai_connection","values":["conn-1"]}"#;

@@ -320,6 +320,107 @@ const READ_EXECUTIVE_INVOCATION: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Retired provider source snapshot witness read.
+pub const AG_RD_PROVIDER_SOURCE_WITNESS: &str = "ag_rd_provider_source_witness";
+const SQL_PROVIDER_SOURCE_WITNESS: &str = "SELECT jsonb_build_object('settings',(SELECT to_jsonb(s) FROM ai_company_settings s WHERE s.company_id=?),'connection',(SELECT to_jsonb(c) FROM ai_connections c WHERE c.company_id=? AND c.id=?),'revision',(SELECT to_jsonb(r) FROM ai_connection_revisions r WHERE r.connection_id=? AND r.revision=?))::text image";
+const READ_PROVIDER_SOURCE_WITNESS: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_PROVIDER_SOURCE_WITNESS,
+    sql: SQL_PROVIDER_SOURCE_WITNESS,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Retired records AI quota read. The fixed composition reuses the exported
+/// records/social/expense/finance/executive projections byte for byte.
+pub const AG_RD_RECORDS_AI_QUOTA: &str = "ag_rd_records_ai_quota";
+const SQL_RECORDS_AI_QUOTA_READ: &str = "SELECT (SELECT COUNT(*) FROM social_ai_usage WHERE company_id=? AND month=?)+(SELECT COUNT(*) FROM expense_ai_usage WHERE company_id=? AND month=?)+(SELECT COUNT(*) FROM (SELECT company_id,month FROM request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT \"company_id\",\"created_at\" FROM executive_generation_jobs) executive_generation_jobs) WHERE company_id=? AND month=?) used,COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100) allowance";
+const READ_RECORDS_AI_QUOTA: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_RECORDS_AI_QUOTA,
+    sql: SQL_RECORDS_AI_QUOTA_READ,
+    bind_count: 7,
+    scope: "holding",
+};
+
+/// Retired collaboration quota decision read.
+pub const AG_RD_COLLABORATION_AGENT_QUOTA: &str = "ag_rd_collaboration_agent_quota";
+const SQL_COLLABORATION_AGENT_QUOTA_READ: &str = "SELECT CASE WHEN\n      (SELECT count(*) FROM social_ai_usage WHERE company_id=? AND month=?) +\n      (SELECT COUNT(*) FROM expense_ai_usage WHERE company_id=? AND month=?) +\n      (SELECT count(*) FROM (SELECT company_id,month FROM request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT \"company_id\",\"created_at\" FROM executive_generation_jobs) executive_generation_jobs) calls WHERE company_id=? AND month=?) < COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100)\n      AND (SELECT count(*) FROM social_ai_usage WHERE company_id=? AND state='reserved' AND lease_until>?)<? AND (SELECT count(*) FROM social_ai_usage WHERE actor_id=? AND created_at>?)<? THEN 1 ELSE 0 END AS allowed";
+const READ_COLLABORATION_AGENT_QUOTA: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_COLLABORATION_AGENT_QUOTA,
+    sql: SQL_COLLABORATION_AGENT_QUOTA_READ,
+    bind_count: 13,
+    scope: "holding",
+};
+
+/// Retired records AI quota guard.
+pub const AG_GUARD_RECORDS_AI_QUOTA: &str = "ag_guard_records_ai_quota";
+const SQL_RECORDS_AI_QUOTA_GUARD: &str = "(SELECT COUNT(*) FROM social_ai_usage WHERE company_id=? AND month=?)+(SELECT COUNT(*) FROM expense_ai_usage WHERE company_id=? AND month=?)+(SELECT COUNT(*) FROM (SELECT company_id,month FROM request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT \"company_id\",\"created_at\" FROM executive_generation_jobs) executive_generation_jobs) WHERE company_id=? AND month=?)<COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100)";
+const GUARD_RECORDS_AI_QUOTA: NativeReadStatement = NativeReadStatement {
+    kind: AG_GUARD_RECORDS_AI_QUOTA,
+    sql: SQL_RECORDS_AI_QUOTA_GUARD,
+    bind_count: 7,
+    scope: "holding",
+};
+
+/// Retired collaboration Agent quota guard.
+pub const AG_GUARD_COLLABORATION_AGENT_QUOTA: &str = "ag_guard_collaboration_agent_quota";
+const SQL_COLLABORATION_AGENT_QUOTA_GUARD: &str = "(SELECT count(*) FROM social_ai_usage WHERE company_id=? AND month=?) + (SELECT COUNT(*) FROM expense_ai_usage WHERE company_id=? AND month=?) + (SELECT count(*) FROM (SELECT company_id,month FROM request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT \"company_id\",\"created_at\" FROM executive_generation_jobs) executive_generation_jobs) calls WHERE company_id=? AND month=?) < COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100) AND (SELECT count(*) FROM social_ai_usage WHERE company_id=? AND state='reserved' AND lease_until>?)<? AND (SELECT count(*) FROM social_ai_usage WHERE actor_id=? AND created_at>?)<?";
+const GUARD_COLLABORATION_AGENT_QUOTA: NativeReadStatement = NativeReadStatement {
+    kind: AG_GUARD_COLLABORATION_AGENT_QUOTA,
+    sql: SQL_COLLABORATION_AGENT_QUOTA_GUARD,
+    bind_count: 13,
+    scope: "holding",
+};
+
+/// Retired collaboration AI quota guard.
+pub const AG_GUARD_COLLABORATION_AI_QUOTA: &str = "ag_guard_collaboration_ai_quota";
+const SQL_COLLABORATION_AI_QUOTA_GUARD: &str = "(SELECT count(*) FROM social_ai_usage WHERE company_id=? AND month=?) + (SELECT count(*) FROM (SELECT company_id,month FROM expense_ai_usage UNION ALL SELECT company_id,month FROM request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT \"company_id\",\"created_at\" FROM executive_generation_jobs) executive_generation_jobs) WHERE company_id=? AND month=?) < COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100) AND (SELECT count(*) FROM social_ai_usage WHERE company_id=? AND state='reserved' AND lease_until>?)<? AND (SELECT count(*) FROM social_ai_usage WHERE actor_id=? AND created_at>?)<?";
+const GUARD_COLLABORATION_AI_QUOTA: NativeReadStatement = NativeReadStatement {
+    kind: AG_GUARD_COLLABORATION_AI_QUOTA,
+    sql: SQL_COLLABORATION_AI_QUOTA_GUARD,
+    bind_count: 11,
+    scope: "holding",
+};
+
+/// Retired executive-generation quota guard.
+pub const AG_GUARD_EXECUTIVE_GENERATION_QUOTA: &str = "ag_guard_executive_generation_quota";
+const SQL_EXECUTIVE_GENERATION_QUOTA: &str = "(SELECT count(*) FROM executive_generation_jobs WHERE company_id=? AND created_at>=?)+(SELECT count(*) FROM ai_workspace_turns WHERE company_id=? AND created_at>=?)+(SELECT count(*) FROM social_ai_usage WHERE company_id=? AND month=?)+(SELECT count(*) FROM expense_ai_usage WHERE company_id=? AND month=?)+(SELECT count(*) FROM (SELECT company_id,month FROM request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage) calls WHERE company_id=? AND month=?)<COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100)";
+const GUARD_EXECUTIVE_GENERATION_QUOTA: NativeReadStatement = NativeReadStatement {
+    kind: AG_GUARD_EXECUTIVE_GENERATION_QUOTA,
+    sql: SQL_EXECUTIVE_GENERATION_QUOTA,
+    bind_count: 11,
+    scope: "holding",
+};
+
+/// Retired guided-intake assistant quota guard.
+pub const AG_GUARD_GUIDED_INTAKE_QUOTA: &str = "ag_guard_guided_intake_quota";
+const SQL_GUIDED_INTAKE_QUOTA: &str = "(SELECT count(*) FROM (SELECT company_id,created_at FROM ai_workspace_turns UNION ALL SELECT company_id,created_at FROM executive_generation_jobs UNION ALL SELECT company_id,created_at FROM finance_ai_usage) ai_calls WHERE company_id=? AND created_at>=?)+(SELECT count(*) FROM social_ai_usage WHERE company_id=? AND month=?)+(SELECT count(*) FROM expense_ai_usage WHERE company_id=? AND month=?)+(SELECT count(*)::int count FROM request_ai_usage WHERE company_id=? AND month=?)<COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100)";
+const GUARD_GUIDED_INTAKE_QUOTA: NativeReadStatement = NativeReadStatement {
+    kind: AG_GUARD_GUIDED_INTAKE_QUOTA,
+    sql: SQL_GUIDED_INTAKE_QUOTA,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Retired workspace-assistant quota guard.
+pub const AG_GUARD_WORKSPACE_ASSISTANT_QUOTA: &str = "ag_guard_workspace_assistant_quota";
+const SQL_WORKSPACE_ASSISTANT_QUOTA: &str = "(SELECT count(*) FROM (SELECT company_id,created_at FROM ai_workspace_turns UNION ALL SELECT company_id,created_at FROM executive_generation_jobs UNION ALL SELECT company_id,created_at FROM finance_ai_usage) ai_calls WHERE company_id=? AND created_at>=?)+(SELECT count(*) FROM social_ai_usage WHERE company_id=? AND month=?)+(SELECT count(*) FROM expense_ai_usage WHERE company_id=? AND month=?)+(SELECT count(*)::int count FROM request_ai_usage WHERE company_id=? AND month=?)<COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100)";
+const GUARD_WORKSPACE_ASSISTANT_QUOTA: NativeReadStatement = NativeReadStatement {
+    kind: AG_GUARD_WORKSPACE_ASSISTANT_QUOTA,
+    sql: SQL_WORKSPACE_ASSISTANT_QUOTA,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Retired workspace translation quota guard.
+pub const AG_GUARD_WORKSPACE_TRANSLATION_QUOTA: &str = "ag_guard_workspace_translation_quota";
+const SQL_WORKSPACE_TRANSLATION_QUOTA: &str = "(SELECT count(*) FROM (SELECT company_id,created_at FROM ai_workspace_turns UNION ALL SELECT company_id,created_at FROM executive_generation_jobs UNION ALL SELECT company_id,created_at FROM finance_ai_usage) calls WHERE company_id=? AND created_at>=?)+(SELECT count(*) FROM social_ai_usage WHERE company_id=? AND month=?)+(SELECT count(*) FROM expense_ai_usage WHERE company_id=? AND month=?)+(SELECT count(*)::int count FROM request_ai_usage WHERE company_id=? AND month=?)<COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100)";
+const GUARD_WORKSPACE_TRANSLATION_QUOTA: NativeReadStatement = NativeReadStatement {
+    kind: AG_GUARD_WORKSPACE_TRANSLATION_QUOTA,
+    sql: SQL_WORKSPACE_TRANSLATION_QUOTA,
+    bind_count: 9,
+    scope: "holding",
+};
+
 const KINDS: &[NativeReadStatement] = &[
     READ_POLICY_CANDIDATES,
     READ_ACTIVE_PRIVATE_SESSION,
@@ -349,6 +450,16 @@ const KINDS: &[NativeReadStatement] = &[
     READ_EXECUTIVE_INVOCATION_ROWS,
     READ_EXECUTIVE_APPROVED_VERSION,
     READ_EXECUTIVE_INVOCATION,
+    READ_PROVIDER_SOURCE_WITNESS,
+    READ_RECORDS_AI_QUOTA,
+    READ_COLLABORATION_AGENT_QUOTA,
+    GUARD_RECORDS_AI_QUOTA,
+    GUARD_COLLABORATION_AGENT_QUOTA,
+    GUARD_COLLABORATION_AI_QUOTA,
+    GUARD_EXECUTIVE_GENERATION_QUOTA,
+    GUARD_GUIDED_INTAKE_QUOTA,
+    GUARD_WORKSPACE_ASSISTANT_QUOTA,
+    GUARD_WORKSPACE_TRANSLATION_QUOTA,
 ];
 
 /// Resolve one allow-listed read or guard kind to its exact statement.

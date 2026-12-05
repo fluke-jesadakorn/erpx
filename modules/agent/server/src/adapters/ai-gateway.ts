@@ -8,6 +8,7 @@ import {createAiGatewayApplication,type AiGatewayRepository,type AiGatewayReserv
 import type {AiGatewayFacts,AiPolicyFacts} from '@erpx/agent-server/domain/gateway';
 import {NativeQuotaError,nativeFinishQuota,nativeReserveQuota} from './native-quota-command';
 import {AGENT_RD_AI_GATEWAY_POLICY,nativeAgentReadFirst} from './native-agent-read';
+import {AGENT_LOCK_GATEWAY_HOLDING,nativeAgentLock} from './native-agent-lock';
 export type {AiGatewayPolicyView} from '@erpx/agent-server/domain/gateway';
 export type AiGatewayScope=AiGatewayFacts&{db:SqlDatabase};
 
@@ -44,7 +45,7 @@ function repository(db:SqlDatabase):AiGatewayRepository{
       },`ai-quota-finish:${scope.requestId}`);
       return true;
     },
-    async lockHolding(holdingId:string){await db.prepare("SELECT pg_advisory_xact_lock(hashtext(?))").bind('ai-gateway:'+holdingId).run();},
+    async lockHolding(holdingId:string){await nativeAgentLock(AGENT_LOCK_GATEWAY_HOLDING,['ai-gateway:'+holdingId],db).run();},
     async reservationFacts(scope:AiGatewayFacts){const row=await db.prepare(`SELECT (${bootstrap.scopeFence} OR ${company.scopeFence}) scope_valid,EXISTS(SELECT 1 FROM ai_gateway_requests r WHERE r.id=?) already_reserved`).bind(scope.holdingId,scope.companyId,scope.companyId,scope.requestId).first<{scope_valid:boolean;already_reserved:boolean}>();return {scopeValid:row!.scope_valid,alreadyReserved:row!.already_reserved};},
   };
   return repo;

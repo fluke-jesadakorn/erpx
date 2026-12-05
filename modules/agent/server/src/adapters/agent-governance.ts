@@ -8,6 +8,7 @@ import {holdingResources} from "../../../../../platform/runtime/server/src/publi
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 
 import {nativeAgentGuard,nativeAgentReadAll,nativeAgentReadFirst,AGENT_GUARD_APPROVED_POLICY,AGENT_GUARD_DEFAULT_POLICY,AGENT_GUARD_PRIVATE_SESSION,AGENT_RD_ACTIVE_PRIVATE_SESSION,AGENT_RD_LATEST_PRIVATE_SESSION,AGENT_RD_POLICY_CANDIDATES} from './native-agent-read';
+import {AGENT_LOCK_APPROVED_ASSIGNMENT,AGENT_LOCK_ASSIGNED_POOL,AGENT_LOCK_PRIVATE_SESSION,nativeAgentLock} from './native-agent-lock';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {sha256} from "@erpx/platform-runtime-server/public/crypto";
 
@@ -21,11 +22,11 @@ export type {AssistantGovernance} from '@erpx/agent-server/domain/governance';
 async function exposed<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 function bindRepository(db:SqlDatabase):AgentGovernanceRepository<SqlStatement>{return {async policyCandidates(companyId:string,userId:string){return (await nativeAgentReadAll<Row>(AGENT_RD_POLICY_CANDIDATES,[companyId,userId,userId],db)).results;},
 async activePrivateSession(sessionId:string,companyId:string,userId:string,assignmentId:string,now:number){return nativeAgentReadFirst(AGENT_RD_ACTIVE_PRIVATE_SESSION,[sessionId,companyId,userId,assignmentId,now],db);},
-lockSession(sessionId:string){return db.prepare("SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE").bind(sessionId);},
+lockSession(sessionId:string){return nativeAgentLock(AGENT_LOCK_PRIVATE_SESSION,[sessionId],db);},
 guardPrivateSession(key:string,value:"private-session",sessionId:string,companyId:string,userId:string,assignmentId:string){return nativeAgentGuard(AGENT_GUARD_PRIVATE_SESSION,key,value,[sessionId,companyId,userId,assignmentId],db,companyId);},
 guardDefaultPolicy(key:string,value:"agent-default",companyId:string,path:string,userId:string){return nativeAgentGuard(AGENT_GUARD_DEFAULT_POLICY,key,value,[companyId,path,path,path,userId,userId],db,companyId);},
-lockApprovedAssignment(assignmentId:string){return db.prepare("SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c").bind(assignmentId);},
-lockAssignedPool(poolId:string){return db.prepare("SELECT id FROM agent_pools WHERE id=? FOR SHARE").bind(poolId);},
+lockApprovedAssignment(assignmentId:string){return nativeAgentLock(AGENT_LOCK_APPROVED_ASSIGNMENT,[assignmentId],db);},
+lockAssignedPool(poolId:string){return nativeAgentLock(AGENT_LOCK_ASSIGNED_POOL,[poolId],db);},
 guardApprovedPolicy(key:string,value:"approved-agent",assignmentId:string,companyId:string,assignmentVersion:number | null,agentVersionId:string | null,agentVersionRevision:number | null,catalogVersion:number | null,userId:string,poolId:string | null,poolVersion:number | null){return nativeAgentGuard(AGENT_GUARD_APPROVED_POLICY,key,value,[assignmentId,companyId,assignmentVersion,agentVersionId,agentVersionRevision,catalogVersion,userId,poolId,poolVersion,userId],db,companyId);},
 /** The latest generation read is owned by the native Agent read registry. */
 async latestPrivateSession(companyId:string,userId:string,assignmentId:string,scopeKey:string,conversationKey:string){return nativeAgentReadFirst<{id:string;generation:number;status:string;expires_at:number}>(AGENT_RD_LATEST_PRIVATE_SESSION,[companyId,userId,assignmentId,scopeKey,conversationKey],db);},

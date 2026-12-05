@@ -68,7 +68,7 @@ describe('Agent read-tail r26 dedupe (BEFORE=47)', () => {
     expect(rt).not.toMatch(/SELECT /);
     expect(wa).not.toMatch(/SELECT /);
     expect(intake.match(/SELECT /g)).toHaveLength(1);
-    expect(gov.match(/SELECT /g)).toHaveLength(3);
+    expect(gov).not.toMatch(/SELECT /);
     expect(gov).toContain('AGENT_RD_POLICY_CANDIDATES');
     expect(rt).toContain('AGENT_RD_AI_COMPANY_SETTINGS');
     expect(wa).toContain('AGENT_RD_WORKSPACE_CONVERSATION_TURNS');
@@ -78,9 +78,13 @@ describe('Agent read-tail r26 dedupe (BEFORE=47)', () => {
 
   it('keeps locks, native writes and cross-owner call sites byte-unchanged', async () => {
     const gov = await src('adapters/agent-governance.ts');
-    expect(gov).toContain('db.prepare("SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE").bind(sessionId)');
-    expect(gov).toContain('db.prepare("SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c").bind(assignmentId)');
-    expect(gov).toContain('db.prepare("SELECT id FROM agent_pools WHERE id=? FOR SHARE").bind(poolId)');
+    const nativeLocks = await src('adapters/native_lock_sql.rs');
+    expect(gov).toContain('AGENT_LOCK_PRIVATE_SESSION');
+    expect(gov).toContain('AGENT_LOCK_APPROVED_ASSIGNMENT');
+    expect(gov).toContain('AGENT_LOCK_ASSIGNED_POOL');
+    expect(nativeLocks).toContain('SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE');
+    expect(nativeLocks).toContain('SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c');
+    expect(nativeLocks).toContain('SELECT id FROM agent_pools WHERE id=? FOR SHARE');
     expect(gov).toContain('nativeOwnerWriteNoop');
     expect(gov).not.toContain('.bind(companyId)\n          .all<Row>()).results;},');
 
@@ -92,7 +96,7 @@ describe('Agent read-tail r26 dedupe (BEFORE=47)', () => {
     expect(intake).toContain('AGENT_RD_GUIDED_INTAKE_PREVIOUS');
   });
 
-  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 47 to 42', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(20);
+  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 47 to 11', async () => {
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(11);
   });
 });

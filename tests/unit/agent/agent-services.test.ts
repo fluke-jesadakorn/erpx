@@ -11,9 +11,10 @@ import {collaborationHomeSources} from '@erpx/agent-server/adapters/collaboratio
 import {collaborationTextSources} from '@erpx/agent-server/adapters/collaboration-text-sources';
 import {collaborationAgentSources} from '@erpx/agent-server/adapters/collaboration-agent-sources';
 import {collaborationAiSources} from '@erpx/agent-server/adapters/collaboration-ai-sources';
-import {agentWorkspaceMonthlyUsageSql,recordsAiQuota} from '@erpx/agent-server/adapters/records-ai-quota';
+import {agentWorkspaceMonthlyUsageSql} from '@erpx/agent-server/adapters/records-ai-quota';
 import {GuidedIntakeAgentFacts} from '@erpx/agent-server/adapters/operations-guided-intake-facts';
 import {AGENT_GUARD_PRIVATE_SESSION,AGENT_RD_AI_CONNECTION,AGENT_RD_HOME_AI_NAME,AGENT_RD_HOME_NAME_HISTORY_EXISTS,AGENT_RD_WORKSPACE_TURN,nativeAgentGuard,nativeAgentReadAll,nativeAgentReadFirst,nativeAgentReadPlan} from '../../../modules/agent/server/src/adapters/native-agent-read';
+import {AGENT_LOCK_PRIVATE_SESSION,nativeAgentLock} from '../../../modules/agent/server/src/adapters/native-agent-lock';
 const actor:WorkContext={userId:'author',name:'Owner',email:'owner@example.test',assignmentId:'assignment',role:'holding_owner',companyId:'company',branchId:null,departmentId:null,holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',scope:{kind:'holding',holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',companyId:'company'},assignmentScope:'holding',inherited:false,modules:['agent','collaboration'],assignments:[],workspaces:[]};
 const policy:AiPolicyFacts={platform_enabled:true,monthly_request_limit:10,monthly_spend_cap_satang:100,reservation_satang:10,updated_by:'owner',updated_at:42,monthly_requests:1,monthly_reserved_or_verified_satang:0,pending_platform_cost_requests:0};
 const scope:AiGatewayFacts={holdingId:'holding',companyId:'company',branchId:null,connectionId:null,fundingSource:'erpx',feature:'assistant',requestId:'request'};
@@ -79,7 +80,6 @@ describe('Agent home AI name native read family',()=>{
 });
 describe('Agent workspace-turns monthly usage fixed-SQL read family',()=>{
  const sql="SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM ai_workspace_turns";
- function fakeDb(){const calls:{sql:string;values:unknown[]}[]=[];const db={prepare(source:string){const statement={bind(...values:unknown[]){calls.push({sql:source,values});return statement;},async first(){return {used:1,allowance:10};},async all(){return {results:[]};}};return statement;}};return {db:db as never,calls};}
  test('the canonical owner fixed SQL is the only authored monthly usage literal',async()=>{
   expect(agentWorkspaceMonthlyUsageSql).toBe(sql);
   const {readFile}=await import('node:fs/promises');
@@ -93,21 +93,20 @@ describe('Agent workspace-turns monthly usage fixed-SQL read family',()=>{
   expect(await read('agent-monthly-usage-source.ts')).toContain("SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')");
   expect(await read('records-ai-quota.ts')).toContain("import { agentMonthlyUsageColsSql } from './agent-monthly-usage-source';");
   expect(await read('records-ai-quota.ts')).toContain('`${agentMonthlyUsageColsSql} AS month FROM ai_workspace_turns`');
-  expect(await read('collaboration-agent-sources.ts')).toContain('recordsQuotaCountSql');
-  expect(await read('collaboration-ai-sources.ts')).toContain('agentWorkspaceMonthlyUsageSql');
+  expect(await read('records-ai-quota.ts')).toContain('AGENT_RD_RECORDS_AI_QUOTA');
+  expect(await read('collaboration-agent-sources.ts')).toContain('AGENT_RD_COLLABORATION_AGENT_QUOTA');
+  expect(await read('collaboration-ai-sources.ts')).toContain('AGENT_GUARD_COLLABORATION_AI_QUOTA');
  });
- test('quota reads compose the one fixed SQL with unchanged binds',async()=>{
-  const reads:[(db:never)=>Promise<unknown>,unknown[]][]=[
-   [db=>recordsAiQuota(db).read([],'company'),['company']],
-   [db=>collaborationAgentSources(db).quotaAllowed('company','2026-11','c2','m2','c3','m3','c4','c5',42,'user',1,2,3),['company','2026-11','c2','m2','c3','m3','c4','c5',42,2,'user',1,3]],
-  ];
-  for(const [read,values] of reads){
-   const {db,calls}=fakeDb();
-   await expect(read(db)).resolves.toBeDefined();
-   expect(calls).toHaveLength(1);
-   expect(calls[0]!.sql).toContain(agentWorkspaceMonthlyUsageSql);
-   expect(calls[0]!.values).toEqual(values);
-  }
+ test('quota reads and guards delegate to the native registries with closed kinds',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const base=new URL('../../../modules/agent/server/src/adapters/',import.meta.url);
+  const read=async(name:string)=>(await readFile(new URL(name,base),'utf8'));
+  expect(await read('records-ai-quota.ts')).toContain('nativeAgentReadFirst<{');
+  expect(await read('records-ai-quota.ts')).toContain('nativeAgentGuard(AGENT_GUARD_RECORDS_AI_QUOTA');
+  expect(await read('collaboration-agent-sources.ts')).toContain('nativeAgentReadFirst<{ allowed: number }>(AGENT_RD_COLLABORATION_AGENT_QUOTA');
+  expect(await read('collaboration-agent-sources.ts')).toContain('nativeAgentGuard(AGENT_GUARD_COLLABORATION_AGENT_QUOTA');
+  expect(await read('collaboration-guided-intake-quota.ts')).toContain('AGENT_GUARD_GUIDED_INTAKE_QUOTA');
+  expect(await read('executive-generation-quota.ts')).toContain('AGENT_GUARD_EXECUTIVE_GENERATION_QUOTA');
  });
 });
 describe('Agent assistant-rate fixed-SQL read family',()=>{
@@ -202,6 +201,18 @@ describe('native Agent caller-unit read plan',()=>{
   await expect(collaborationTextSources(db).previousAssistantName('company','Guide')).resolves.toEqual({one:1});
   expect(calls).toEqual([{sql,values:['company','Guide']}]);
  });
+ test('the lock descriptor plans lazily and runs the owner statement on the caller unit',async()=>{
+  const sql='SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE';
+  const fetchMock=vi.fn(async()=>reply({data:{kind:AGENT_LOCK_PRIVATE_SESSION,statements:[{sql,values:['session-1']}]}}));vi.stubGlobal('fetch',fetchMock);
+  const {db,calls}=nativeReadDb([]);
+  const lock=nativeAgentLock(AGENT_LOCK_PRIVATE_SESSION,['session-1'],db) as unknown as {__nativeWrite:boolean;run():Promise<unknown>};
+  expect(lock.__nativeWrite).toBe(true);
+  expect(fetchMock).not.toHaveBeenCalled();
+  await lock.run();
+  expect(calls).toEqual([{sql,values:['session-1']}]);
+  const body=JSON.parse((fetchMock.mock.calls[0] as unknown as [URL,RequestInit])[1].body as string) as {kind:string;values:unknown[]};
+  expect(body).toEqual({kind:AGENT_LOCK_PRIVATE_SESSION,values:['session-1']});
+ });
 });
 
 describe('Agent read-tail r29 native read family',()=>{
@@ -232,5 +243,28 @@ describe('Agent read-tail r29 native read family',()=>{
   expect(gateway).toContain('AGENT_RD_AI_GATEWAY_POLICY');
   expect(gateway).not.toContain('FROM ai_gateway_policies');
   expect(gateway).not.toContain('aiGatewayRequestCountSql');
+ });
+ test('the lock registry owns all six retired lock statements byte for byte',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const registry=await readFile(new URL('../../../modules/agent/server/src/adapters/native_lock_sql.rs',import.meta.url),'utf8');
+  for(const [kind,sql] of Object.entries({
+   ag_lock_private_session:'SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE',
+   ag_lock_approved_assignment:'SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c',
+   ag_lock_assigned_pool:'SELECT id FROM agent_pools WHERE id=? FOR SHARE',
+   ag_lock_gateway_holding:'SELECT pg_advisory_xact_lock(hashtext(?))',
+   ag_lock_request_budget:'SELECT pg_advisory_xact_lock(hashtextextended(?,0))',
+   ag_lock_provider_sources:'LOCK TABLE ai_company_settings,ai_connections,ai_connection_revisions IN SHARE ROW EXCLUSIVE MODE',
+  })){
+   expect(registry,kind).toContain(kind);
+   expect(registry,kind).toContain(sql);
+  }
+ });
+ test('the quota and witness registries own the fixed composed statements',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const registry=(await readFile(new URL('../../../modules/agent/server/src/adapters/native_read_sql.rs',import.meta.url),'utf8')).replaceAll('\\n','\n');
+  for(const kind of ['AG_RD_RECORDS_AI_QUOTA','AG_RD_COLLABORATION_AGENT_QUOTA','AG_GUARD_RECORDS_AI_QUOTA','AG_GUARD_COLLABORATION_AGENT_QUOTA','AG_GUARD_COLLABORATION_AI_QUOTA','AG_GUARD_EXECUTIVE_GENERATION_QUOTA','AG_GUARD_GUIDED_INTAKE_QUOTA','AG_GUARD_WORKSPACE_ASSISTANT_QUOTA','AG_GUARD_WORKSPACE_TRANSLATION_QUOTA','AG_RD_PROVIDER_SOURCE_WITNESS']){
+   expect(registry,kind).toContain(kind);
+  }
+  expect(registry).toContain("SELECT jsonb_build_object('settings',(SELECT to_jsonb(s) FROM ai_company_settings s WHERE s.company_id=?)");
  });
 });
