@@ -113,8 +113,9 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
       expect(text, `${site.id} retired literal (quoted)`).not.toContain(`'${site.before}'`);
       expect(text, `${site.id} retired literal (quoted)`).not.toContain(`"${site.before}"`);
     }
-    // The distinct source witnesses keep their own binds; no bind was hoisted.
-    expect(norm(read('workflow-flow-routing-facts.ts'))).toContain(norm('.bind(id).first()'));
+    // The remaining workflow witnesses delegate to native kinds; no bind was hoisted.
+    expect(norm(read('workflow-flow-routing-facts.ts'))).toContain(norm('nativeCommerceReadFirst(RD_FLOW_DEFINITIONS_READY,[id],database)'));
+    expect(norm(read('workflow-flow-routing-facts.ts'))).toContain(norm('nativeCommerceReadFirst(RD_FLOW_DEFINITIONS_STOCK_GL,[id],database)'));
     expect(norm(read('ecommerce-sources.ts'))).toContain(norm('nativeCommerceReadFirst<unknown>(RD_FULFILLMENT_CURRENT, [id, orderId, version], db)'));
     expect(norm(read('commerce.ts'))).toContain(norm('facts.values)'));
   });
@@ -181,14 +182,14 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
     expect(read('commerce-goods-accounting.ts')).toContain('"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"');
     expect(read('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 119);');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 131);');
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
     expect(noop()).toBe('SELECT 1');
     expect(sha(noop())).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
     expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(17);
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 291 (before 337)', () => {
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -198,10 +199,10 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(291);
-    expect((read('commerce.ts').match(/SELECT /g) ?? []).length).toBe(6);
+    expect(total).toBe(275);
+    expect((read('commerce.ts').match(/SELECT /g) ?? []).length).toBe(5);
     expect((read('ecommerce-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
-    expect((read('workflow-flow-routing-facts.ts').match(/SELECT /g) ?? []).length).toBe(7);
+    expect((read('workflow-flow-routing-facts.ts').match(/SELECT /g) ?? []).length).toBe(3);
     expect((read('attachment-read-sources.ts').match(/SELECT /g) ?? []).length).toBe(15);
   });
 });

@@ -99,10 +99,10 @@ describe('Commerce read-tail r21 protected families and retirement', () => {
     expect(read(SP)).toContain('COMMERCE_WAREHOUSE_IDENTITY_SQL');
     expect(read(PP)).toContain('COMMERCE_WAREHOUSE_IDENTITY_SQL');
     const plans = read('native_commerce_read_sql.rs');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
   });
 
-  test('pins the owner TypeScript SELECT KPI at 291 (before 337)', () => {
+  test('pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
     const src = resolve(root, 'modules/commerce/server/src');
     let total = 0;
     const walk = (dir: string) => {
@@ -113,6 +113,6 @@ describe('Commerce read-tail r21 protected families and retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(291);
+    expect(total).toBe(275);
   });
 });

@@ -76,6 +76,24 @@ export const RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE = 'commerce_rd_guard_wareh
 export const RD_GUARD_PRODUCT_COMPANY_VERSION = 'commerce_rd_guard_product_company_version';
 export const RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION = 'commerce_rd_guard_warehouse_company_branch_version';
 
+/** Allow-listed Commerce stock guard predicates. */
+export const RD_GUARD_STOCK_ABSENT = 'commerce_rd_guard_stock_absent';
+export const RD_GUARD_STOCK_VERSION = 'commerce_rd_guard_stock_version';
+export const RD_GUARD_STOCK_SNAPSHOT = 'commerce_rd_guard_stock_snapshot';
+export const RD_GUARD_STOCK_ISSUE = 'commerce_rd_guard_stock_issue';
+export const RD_GUARD_STOCK_RESERVE_AVAILABILITY = 'commerce_rd_guard_stock_reserve_availability';
+export const RD_GUARD_STOCK_WAREHOUSE_EMPTY = 'commerce_rd_guard_stock_warehouse_empty';
+
+/** Allow-listed refund cash/foreign-credit guards and Service owner-shape probe. */
+export const RD_GUARD_REFUND_CASH_ACCOUNT = 'commerce_rd_guard_refund_cash_account';
+export const RD_GUARD_REFUND_FOREIGN_CREDIT = 'commerce_rd_guard_refund_foreign_credit';
+export const RD_SERVICE_REFUND_CASH_OWNER_SHAPE = 'commerce_rd_service_refund_cash_owner_shape';
+
+/** Allow-listed flow-routing readiness witnesses and parent lookup. */
+export const RD_FLOW_DEFINITIONS_READY = 'commerce_rd_flow_definitions_ready';
+export const RD_FLOW_DEFINITIONS_STOCK_GL = 'commerce_rd_flow_definitions_stock_gl';
+export const RD_FLOW_PARENT = 'commerce_rd_flow_parent';
+
 /** Allow-listed billing-correction open-return probe. */
 export const RD_BILLING_CORRECTION_EXTERNAL_CREDIT = 'commerce_rd_billing_correction_external_credit';
 

@@ -412,7 +412,7 @@ describe('commerce read-tail r13 posting receipt native cutover', () => {
     expect(plans).toContain("pub const RD_GUARD_POSTING_ABSENT: &str = \"commerce_rd_guard_posting_absent\";");
     expect(plans).toContain('"NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"');
     expect(bridge).toContain("export const RD_GUARD_POSTING_ABSENT = 'commerce_rd_guard_posting_absent';");
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
     expect(plans).toContain("pub const RD_POSTING_HISTORY_STATE: &str = \"commerce_rd_posting_history_state\";");
     expect(bridge).toContain("export const RD_POSTING_HISTORY_STATE = 'commerce_rd_posting_history_state';");
   });
@@ -548,7 +548,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
         `export const ${kind} = '${wire}';`,
       );
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
     expect(plans).toContain('fn schema_ready_probes_keep_their_exact_literals()');
     expect(readFileSync(adapters('read-tail-r15-dedupe-sql.ts'), 'utf8')).not.toContain('to_regclass');
   });
@@ -585,7 +585,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_LEGACY_ATTACHMENT_SCOPE,');
     expect(plans).toContain('fn legacy_attachment_scope_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
     expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
       "export const RD_LEGACY_ATTACHMENT_SCOPE = 'commerce_rd_legacy_attachment_scope';",
     );
@@ -1015,9 +1015,17 @@ const nativeGuardCases = [
   ['RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE', 'commerce_rd_guard_warehouse_branch_version_active', "EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND company_id=? AND branch_id=? AND version=? AND status='active')"],
   ['RD_GUARD_PRODUCT_COMPANY_VERSION', 'commerce_rd_guard_product_company_version', 'EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND version=?)'],
   ['RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION', 'commerce_rd_guard_warehouse_company_branch_version', 'EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND company_id=? AND branch_id=? AND version=?)'],
+  ["RD_GUARD_STOCK_ABSENT", "commerce_rd_guard_stock_absent", "NOT EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=?)"],
+  ["RD_GUARD_STOCK_VERSION", "commerce_rd_guard_stock_version", "EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=? AND version=?)"],
+  ["RD_GUARD_STOCK_SNAPSHOT", "commerce_rd_guard_stock_snapshot", "EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=? AND version=? AND quantity_milli=? AND value_minor=?)"],
+  ["RD_GUARD_STOCK_ISSUE", "commerce_rd_guard_stock_issue", "EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=? AND version=? AND quantity_milli>=? AND value_minor>=?)"],
+  ["RD_GUARD_STOCK_RESERVE_AVAILABILITY", "commerce_rd_guard_stock_reserve_availability", "COALESCE((SELECT quantity_milli FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=?),0)-COALESCE((SELECT sum(quantity_milli) FROM inventory_active_reservations WHERE warehouse_id=? AND product_id=?),0)>=?"],
+  ["RD_GUARD_STOCK_WAREHOUSE_EMPTY", "commerce_rd_guard_stock_warehouse_empty", "NOT EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND quantity_milli>0)"],
+  ["RD_GUARD_REFUND_CASH_ACCOUNT", "commerce_rd_guard_refund_cash_account", "EXISTS(SELECT 1 FROM (SELECT \"id\",\"chart_id\",\"company_id\",\"code\",\"name\",\"category\",\"parent_id\",\"currency\",\"is_control\",\"status\",\"version\",\"created_at\",\"updated_at\",\"control_kind\" FROM finance_accounts) finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND category='asset' AND status='active' AND id<>? AND (id=(SELECT cash_account_id FROM commerce_settings WHERE company_id=finance_accounts.company_id) OR (?::text IS NOT NULL AND control_kind='bank')))"],
+  ["RD_GUARD_REFUND_FOREIGN_CREDIT", "commerce_rd_guard_refund_foreign_credit", "EXISTS(SELECT 1 FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"return_id\",\"invoice_id\",\"party_id\",\"direction\",\"currency\",\"chart_id\",\"balance_account_id\",\"amount_minor\",\"outstanding_minor\",\"status\",\"beneficiary_name\",\"beneficiary_account\",\"approval_reason\",\"created_by\",\"approved_by\",\"approved_at\",\"version\",\"created_at\",\"updated_at\",\"base_amount_minor\",\"base_outstanding_minor\",\"source_credit_journal_id\",\"billing_correction_id\" FROM finance_refund_obligations) o JOIN commerce_returns r ON r.id=o.return_id JOIN (SELECT \"id\",\"company_id\",\"chart_id\",\"period_id\",\"journal_number\",\"entry_date\",\"currency\",\"fx_rate_micros\",\"source_type\",\"source_id\",\"memo\",\"status\",\"is_opening\",\"version\",\"created_by\",\"posted_by\",\"posted_at\",\"reversed_by\",\"reversed_at\",\"created_at\",\"updated_at\" FROM finance_journals) j ON j.id=o.source_credit_journal_id AND j.id=r.credit_journal_id AND j.company_id=o.company_id AND j.chart_id=o.chart_id WHERE o.id=? AND o.base_outstanding_minor=? AND j.status IN ('posted','reversed'))"],
 ] as const;
 
-describe('Commerce owner-local guards are native command-plan kinds', () => {
+describe('Commerce guards and probes are native command-plan kinds', () => {
   const source = (file: string) => readFileSync(adapters(file), 'utf8');
 
   it('registers every exact guard literal in Rust and the TS bridge', () => {
@@ -1026,11 +1034,11 @@ describe('Commerce owner-local guards are native command-plan kinds', () => {
     for (const [kind, wire, sql] of nativeGuardCases) {
       expect(plans).toContain(`pub const ${kind}: &str =`);
       expect(plans).toContain(`"${wire}"`);
-      expect(plans).toContain(`"${sql}"`);
+      expect(plans).toContain(`"${sql.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('\n', '\\n')}"`);
       expect(plans).toContain(`kind: ${kind},`);
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
     expect(plans).not.toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(bridge).toContain('export function nativeCommerceGuard(');
     expect(bridge).toContain('assertionPlan(db, key, step, { sql: statement.sql, values: statement.values })');
@@ -1100,11 +1108,28 @@ describe('Commerce owner-local guards are native command-plan kinds', () => {
 
   it('leaves cross-owner projections and caller-unit locks unchanged', () => {
     expect(source('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
-    expect(source('commerce.ts')).toContain('COMMERCE_STOCK_VERSION_GUARD_SQL');
+    expect(source('commerce.ts')).not.toContain('COMMERCE_STOCK_VERSION_GUARD_SQL');
     expect(source('inventory-counts-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
     expect(source('inventory-transfers-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
     expect(source('production-command-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
     expect(source('production-command-sources.ts')).toContain('COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL');
+  });
+
+  it('owns the refund and flow probes as native read kinds', () => {
+    const plans = source('native_commerce_read_sql.rs');
+    const bridge = source('native-commerce-read.ts');
+    for (const [kind, wire, sql] of [
+      ['RD_SERVICE_REFUND_CASH_OWNER_SHAPE', 'commerce_rd_service_refund_cash_owner_shape', "SELECT 1 FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"return_id\",\"invoice_id\",\"party_id\",\"direction\",\"currency\",\"chart_id\",\"balance_account_id\",\"amount_minor\",\"outstanding_minor\",\"status\",\"beneficiary_name\",\"beneficiary_account\",\"approval_reason\",\"created_by\",\"approved_by\",\"approved_at\",\"version\",\"created_at\",\"updated_at\",\"base_amount_minor\",\"base_outstanding_minor\",\"source_credit_journal_id\",\"billing_correction_id\" FROM finance_refund_obligations) refund\n JOIN commerce_returns returned ON returned.id=refund.return_id AND returned.company_id=refund.company_id\n JOIN commerce_orders sale ON sale.id=returned.order_id AND sale.company_id=refund.company_id AND sale.kind='sales'\n JOIN commerce_fulfillments fulfilled ON fulfilled.id=returned.fulfillment_id AND fulfilled.order_id=sale.id\n WHERE refund.id=? AND refund.company_id=? AND refund.billing_correction_id IS NULL AND refund.direction='outgoing' AND refund.branch_id IS NULL AND refund.department_id IS NULL\n AND returned.kind='customer_return' AND returned.branch_id IS NULL AND sale.branch_id IS NULL AND sale.department_id IS NULL AND sale.warehouse_id IS NULL AND fulfilled.completion_kind='service' AND fulfilled.journal_id IS NULL\n AND NOT EXISTS(SELECT 1 FROM commerce_settings configured WHERE configured.company_id=refund.company_id)"],
+      ['RD_FLOW_DEFINITIONS_READY', 'commerce_rd_flow_definitions_ready', "SELECT 1 FROM commerce_fulfillments f WHERE f.order_id=? AND f.invoice_id IS NULL AND (NOT EXISTS(SELECT 1 FROM (SELECT \"id\",\"match_id\",\"fulfillment_id\",\"captured_version\",\"active\" FROM procurement_bill_match_receipts) br WHERE br.fulfillment_id=f.id AND br.active=TRUE) OR EXISTS(SELECT 1 FROM (SELECT \"id\",\"match_id\",\"fulfillment_id\",\"captured_version\",\"active\" FROM procurement_bill_match_receipts) br JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"order_id\",\"fulfillment_id\",\"supplier_id\",\"currency\",\"chart_id\",\"clearing_account_id\",\"payable_account_id\",\"tax_account_id\",\"reference\",\"invoice_date\",\"due_date\",\"evidence\",\"expected_subtotal_minor\",\"subtotal_minor\",\"tax_minor\",\"quantity_matches\",\"variance_account_id\",\"reviewed_by\",\"review_reason\",\"invoice_id\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\" FROM procurement_bill_matches) m ON m.id=br.match_id WHERE br.fulfillment_id=f.id AND br.active=TRUE AND m.status='approved')) LIMIT 1"],
+      ['RD_FLOW_DEFINITIONS_STOCK_GL', 'commerce_rd_flow_definitions_stock_gl', "SELECT 1 FROM commerce_fulfillments f JOIN (SELECT \"id\",\"company_id\",\"chart_id\",\"period_id\",\"journal_number\",\"entry_date\",\"currency\",\"fx_rate_micros\",\"source_type\",\"source_id\",\"memo\",\"status\",\"is_opening\",\"version\",\"created_by\",\"posted_by\",\"posted_at\",\"reversed_by\",\"reversed_at\",\"created_at\",\"updated_at\" FROM finance_journals) j ON j.id=f.journal_id WHERE f.order_id=? AND j.status IN ('draft','in_review') LIMIT 1"],
+      ['RD_FLOW_PARENT', 'commerce_rd_flow_parent', "SELECT f.order_id FROM commerce_fulfillments f JOIN (SELECT \"id\",\"company_id\",\"chart_id\",\"period_id\",\"journal_number\",\"entry_date\",\"currency\",\"fx_rate_micros\",\"source_type\",\"source_id\",\"memo\",\"status\",\"is_opening\",\"version\",\"created_by\",\"posted_by\",\"posted_at\",\"reversed_by\",\"reversed_at\",\"created_at\",\"updated_at\" FROM finance_journals) j ON j.id=f.journal_id WHERE j.id=? AND j.company_id=?"],
+    ] as const) {
+      expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
+      expect(plans).toContain(`"${sql.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('\n', '\\n')}"`);
+      expect(plans).toContain(`kind: ${kind},`);
+      expect(bridge).toContain(`export const ${kind} = '${wire}';`);
+    }
+    expect(source('workflow-flow-routing-facts.ts')).toContain('RD_FLOW_PARENT');
   });
 });
 
@@ -1144,7 +1169,7 @@ describe('Commerce r32 source witnesses are native command-plan kinds', () => {
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
     expect(plans).toContain('fn order_attachment_return_and_service_sources_keep_their_exact_literals()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
   });
 
   it('rewires every caller and deletes the owner SQL literal', () => {

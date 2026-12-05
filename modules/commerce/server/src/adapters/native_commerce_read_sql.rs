@@ -739,6 +739,86 @@ const READ_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION: NativeCommerceReadStatement =
         bind_count: 4,
     };
 
+/// Native successor of the Commerce→Inventory stock absence guard. The caller binds `[warehouse_id, product_id]`.
+pub const RD_GUARD_STOCK_ABSENT: &str = "commerce_rd_guard_stock_absent";
+const SQL_GUARD_STOCK_ABSENT: &str = "NOT EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=?)";
+const READ_GUARD_STOCK_ABSENT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_STOCK_ABSENT,
+    sql: SQL_GUARD_STOCK_ABSENT,
+    bind_count: 2,
+};
+
+/// Native successor of the Commerce→Inventory stock version guard. The caller binds `[warehouse_id, product_id, version]`.
+pub const RD_GUARD_STOCK_VERSION: &str = "commerce_rd_guard_stock_version";
+const SQL_GUARD_STOCK_VERSION: &str = "EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=? AND version=?)";
+const READ_GUARD_STOCK_VERSION: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_STOCK_VERSION,
+    sql: SQL_GUARD_STOCK_VERSION,
+    bind_count: 3,
+};
+
+/// Native successor of the Commerce→Inventory stock snapshot guard. The caller binds `[warehouse_id, product_id, version, quantity_milli, value_minor]`.
+pub const RD_GUARD_STOCK_SNAPSHOT: &str = "commerce_rd_guard_stock_snapshot";
+const SQL_GUARD_STOCK_SNAPSHOT: &str = "EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=? AND version=? AND quantity_milli=? AND value_minor=?)";
+const READ_GUARD_STOCK_SNAPSHOT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_STOCK_SNAPSHOT,
+    sql: SQL_GUARD_STOCK_SNAPSHOT,
+    bind_count: 5,
+};
+
+/// Native successor of the production stock issue guard. The caller binds `[warehouse_id, product_id, version, quantity_milli, value_minor]`.
+pub const RD_GUARD_STOCK_ISSUE: &str = "commerce_rd_guard_stock_issue";
+const SQL_GUARD_STOCK_ISSUE: &str = "EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=? AND version=? AND quantity_milli>=? AND value_minor>=?)";
+const READ_GUARD_STOCK_ISSUE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_STOCK_ISSUE,
+    sql: SQL_GUARD_STOCK_ISSUE,
+    bind_count: 5,
+};
+
+/// Native successor of the production reserve-availability guard, including the Inventory reservation sum. The caller binds `[warehouse_id, product_id, warehouse_id, product_id, required]`.
+pub const RD_GUARD_STOCK_RESERVE_AVAILABILITY: &str = "commerce_rd_guard_stock_reserve_availability";
+const SQL_GUARD_STOCK_RESERVE_AVAILABILITY: &str = "COALESCE((SELECT quantity_milli FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=?),0)-COALESCE((SELECT sum(quantity_milli) FROM inventory_active_reservations WHERE warehouse_id=? AND product_id=?),0)>=?";
+const READ_GUARD_STOCK_RESERVE_AVAILABILITY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_STOCK_RESERVE_AVAILABILITY,
+    sql: SQL_GUARD_STOCK_RESERVE_AVAILABILITY,
+    bind_count: 5,
+};
+
+/// Native successor of the empty-warehouse stock guard. The caller binds `[warehouse_id]`.
+pub const RD_GUARD_STOCK_WAREHOUSE_EMPTY: &str = "commerce_rd_guard_stock_warehouse_empty";
+const SQL_GUARD_STOCK_WAREHOUSE_EMPTY: &str = "NOT EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND quantity_milli>0)";
+const READ_GUARD_STOCK_WAREHOUSE_EMPTY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_STOCK_WAREHOUSE_EMPTY,
+    sql: SQL_GUARD_STOCK_WAREHOUSE_EMPTY,
+    bind_count: 1,
+};
+
+/// Native successor of the refund cash-account guard. The caller binds `[cash_account_id, company_id, chart_id, balance_account_id, billing_correction_id]`.
+pub const RD_GUARD_REFUND_CASH_ACCOUNT: &str = "commerce_rd_guard_refund_cash_account";
+const SQL_GUARD_REFUND_CASH_ACCOUNT: &str = "EXISTS(SELECT 1 FROM (SELECT \"id\",\"chart_id\",\"company_id\",\"code\",\"name\",\"category\",\"parent_id\",\"currency\",\"is_control\",\"status\",\"version\",\"created_at\",\"updated_at\",\"control_kind\" FROM finance_accounts) finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND category='asset' AND status='active' AND id<>? AND (id=(SELECT cash_account_id FROM commerce_settings WHERE company_id=finance_accounts.company_id) OR (?::text IS NOT NULL AND control_kind='bank')))";
+const READ_GUARD_REFUND_CASH_ACCOUNT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_REFUND_CASH_ACCOUNT,
+    sql: SQL_GUARD_REFUND_CASH_ACCOUNT,
+    bind_count: 5,
+};
+
+/// Native successor of the foreign-credit refund guard. The caller binds `[refund_id, base_outstanding_minor]`.
+pub const RD_GUARD_REFUND_FOREIGN_CREDIT: &str = "commerce_rd_guard_refund_foreign_credit";
+const SQL_GUARD_REFUND_FOREIGN_CREDIT: &str = "EXISTS(SELECT 1 FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"return_id\",\"invoice_id\",\"party_id\",\"direction\",\"currency\",\"chart_id\",\"balance_account_id\",\"amount_minor\",\"outstanding_minor\",\"status\",\"beneficiary_name\",\"beneficiary_account\",\"approval_reason\",\"created_by\",\"approved_by\",\"approved_at\",\"version\",\"created_at\",\"updated_at\",\"base_amount_minor\",\"base_outstanding_minor\",\"source_credit_journal_id\",\"billing_correction_id\" FROM finance_refund_obligations) o JOIN commerce_returns r ON r.id=o.return_id JOIN (SELECT \"id\",\"company_id\",\"chart_id\",\"period_id\",\"journal_number\",\"entry_date\",\"currency\",\"fx_rate_micros\",\"source_type\",\"source_id\",\"memo\",\"status\",\"is_opening\",\"version\",\"created_by\",\"posted_by\",\"posted_at\",\"reversed_by\",\"reversed_at\",\"created_at\",\"updated_at\" FROM finance_journals) j ON j.id=o.source_credit_journal_id AND j.id=r.credit_journal_id AND j.company_id=o.company_id AND j.chart_id=o.chart_id WHERE o.id=? AND o.base_outstanding_minor=? AND j.status IN ('posted','reversed'))";
+const READ_GUARD_REFUND_FOREIGN_CREDIT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_REFUND_FOREIGN_CREDIT,
+    sql: SQL_GUARD_REFUND_FOREIGN_CREDIT,
+    bind_count: 2,
+};
+
+/// Native successor of the Service refund cash owner-shape probe. The caller binds `[refund_id, company_id]`.
+pub const RD_SERVICE_REFUND_CASH_OWNER_SHAPE: &str = "commerce_rd_service_refund_cash_owner_shape";
+const SQL_SERVICE_REFUND_CASH_OWNER_SHAPE: &str = "SELECT 1 FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"return_id\",\"invoice_id\",\"party_id\",\"direction\",\"currency\",\"chart_id\",\"balance_account_id\",\"amount_minor\",\"outstanding_minor\",\"status\",\"beneficiary_name\",\"beneficiary_account\",\"approval_reason\",\"created_by\",\"approved_by\",\"approved_at\",\"version\",\"created_at\",\"updated_at\",\"base_amount_minor\",\"base_outstanding_minor\",\"source_credit_journal_id\",\"billing_correction_id\" FROM finance_refund_obligations) refund\n JOIN commerce_returns returned ON returned.id=refund.return_id AND returned.company_id=refund.company_id\n JOIN commerce_orders sale ON sale.id=returned.order_id AND sale.company_id=refund.company_id AND sale.kind='sales'\n JOIN commerce_fulfillments fulfilled ON fulfilled.id=returned.fulfillment_id AND fulfilled.order_id=sale.id\n WHERE refund.id=? AND refund.company_id=? AND refund.billing_correction_id IS NULL AND refund.direction='outgoing' AND refund.branch_id IS NULL AND refund.department_id IS NULL\n AND returned.kind='customer_return' AND returned.branch_id IS NULL AND sale.branch_id IS NULL AND sale.department_id IS NULL AND sale.warehouse_id IS NULL AND fulfilled.completion_kind='service' AND fulfilled.journal_id IS NULL\n AND NOT EXISTS(SELECT 1 FROM commerce_settings configured WHERE configured.company_id=refund.company_id)";
+const READ_SERVICE_REFUND_CASH_OWNER_SHAPE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SERVICE_REFUND_CASH_OWNER_SHAPE,
+    sql: SQL_SERVICE_REFUND_CASH_OWNER_SHAPE,
+    bind_count: 2,
+};
 /// Native successor of the Finance billing-correction open-return probe. The
 /// caller binds `[invoice_id]`.
 pub const RD_BILLING_CORRECTION_EXTERNAL_CREDIT: &str =
@@ -1243,6 +1323,32 @@ const READ_FLOW_FULFILLMENT_PENDING: NativeCommerceReadStatement = NativeCommerc
     bind_count: 1,
 };
 
+/// Native successor of the flow-routing ready-fulfillment witness. The caller binds `[order_id]`.
+pub const RD_FLOW_DEFINITIONS_READY: &str = "commerce_rd_flow_definitions_ready";
+const SQL_FLOW_DEFINITIONS_READY: &str = "SELECT 1 FROM commerce_fulfillments f WHERE f.order_id=? AND f.invoice_id IS NULL AND (NOT EXISTS(SELECT 1 FROM (SELECT \"id\",\"match_id\",\"fulfillment_id\",\"captured_version\",\"active\" FROM procurement_bill_match_receipts) br WHERE br.fulfillment_id=f.id AND br.active=TRUE) OR EXISTS(SELECT 1 FROM (SELECT \"id\",\"match_id\",\"fulfillment_id\",\"captured_version\",\"active\" FROM procurement_bill_match_receipts) br JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"order_id\",\"fulfillment_id\",\"supplier_id\",\"currency\",\"chart_id\",\"clearing_account_id\",\"payable_account_id\",\"tax_account_id\",\"reference\",\"invoice_date\",\"due_date\",\"evidence\",\"expected_subtotal_minor\",\"subtotal_minor\",\"tax_minor\",\"quantity_matches\",\"variance_account_id\",\"reviewed_by\",\"review_reason\",\"invoice_id\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\" FROM procurement_bill_matches) m ON m.id=br.match_id WHERE br.fulfillment_id=f.id AND br.active=TRUE AND m.status='approved')) LIMIT 1";
+const READ_FLOW_DEFINITIONS_READY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FLOW_DEFINITIONS_READY,
+    sql: SQL_FLOW_DEFINITIONS_READY,
+    bind_count: 1,
+};
+
+/// Native successor of the flow-routing draft/review stock-JL witness. The caller binds `[order_id]`.
+pub const RD_FLOW_DEFINITIONS_STOCK_GL: &str = "commerce_rd_flow_definitions_stock_gl";
+const SQL_FLOW_DEFINITIONS_STOCK_GL: &str = "SELECT 1 FROM commerce_fulfillments f JOIN (SELECT \"id\",\"company_id\",\"chart_id\",\"period_id\",\"journal_number\",\"entry_date\",\"currency\",\"fx_rate_micros\",\"source_type\",\"source_id\",\"memo\",\"status\",\"is_opening\",\"version\",\"created_by\",\"posted_by\",\"posted_at\",\"reversed_by\",\"reversed_at\",\"created_at\",\"updated_at\" FROM finance_journals) j ON j.id=f.journal_id WHERE f.order_id=? AND j.status IN ('draft','in_review') LIMIT 1";
+const READ_FLOW_DEFINITIONS_STOCK_GL: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FLOW_DEFINITIONS_STOCK_GL,
+    sql: SQL_FLOW_DEFINITIONS_STOCK_GL,
+    bind_count: 1,
+};
+
+/// Native successor of the flow parent lookup shared by prepare and assign. The caller binds `[journal_id, company_id]`.
+pub const RD_FLOW_PARENT: &str = "commerce_rd_flow_parent";
+const SQL_FLOW_PARENT: &str = "SELECT f.order_id FROM commerce_fulfillments f JOIN (SELECT \"id\",\"company_id\",\"chart_id\",\"period_id\",\"journal_number\",\"entry_date\",\"currency\",\"fx_rate_micros\",\"source_type\",\"source_id\",\"memo\",\"status\",\"is_opening\",\"version\",\"created_by\",\"posted_by\",\"posted_at\",\"reversed_by\",\"reversed_at\",\"created_at\",\"updated_at\" FROM finance_journals) j ON j.id=f.journal_id WHERE j.id=? AND j.company_id=?";
+const READ_FLOW_PARENT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FLOW_PARENT,
+    sql: SQL_FLOW_PARENT,
+    bind_count: 2,
+};
 /// Native successor of the r32 operational-attachment purchase-order scope
 /// read. The caller binds `[target_id, company_id]`.
 pub const RD_ORDER_ATTACHMENT_PURCHASE: &str = "commerce_rd_order_attachment_purchase";
@@ -1547,7 +1653,16 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE,
     READ_GUARD_PRODUCT_COMPANY_VERSION,
     READ_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION,
+    READ_GUARD_STOCK_ABSENT,
+    READ_GUARD_STOCK_VERSION,
+    READ_GUARD_STOCK_SNAPSHOT,
+    READ_GUARD_STOCK_ISSUE,
+    READ_GUARD_STOCK_RESERVE_AVAILABILITY,
+    READ_GUARD_STOCK_WAREHOUSE_EMPTY,
     READ_BILLING_CORRECTION_EXTERNAL_CREDIT,
+    READ_GUARD_REFUND_CASH_ACCOUNT,
+    READ_GUARD_REFUND_FOREIGN_CREDIT,
+    READ_SERVICE_REFUND_CASH_OWNER_SHAPE,
     READ_POS_WAREHOUSES_ALL,
     READ_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE,
     READ_SALES_NOTIFICATION_LINES,
@@ -1592,6 +1707,9 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_TRANSFER_ACTIVE_WAREHOUSES,
     READ_FLOW_SERVICE_ORDER,
     READ_FLOW_FULFILLMENT_PENDING,
+    READ_FLOW_DEFINITIONS_READY,
+    READ_FLOW_DEFINITIONS_STOCK_GL,
+    READ_FLOW_PARENT,
     READ_ORDER_ATTACHMENT_PURCHASE,
     READ_ORDER_ATTACHMENT_QUOTE_SALES,
     READ_POLICY_SALES_DELIVERY,
@@ -1776,10 +1894,39 @@ mod tests {
                 SQL_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION,
                 4usize,
             ),
+            (RD_GUARD_STOCK_ABSENT, SQL_GUARD_STOCK_ABSENT, 2usize),
+            (RD_GUARD_STOCK_VERSION, SQL_GUARD_STOCK_VERSION, 3usize),
+            (RD_GUARD_STOCK_SNAPSHOT, SQL_GUARD_STOCK_SNAPSHOT, 5usize),
+            (RD_GUARD_STOCK_ISSUE, SQL_GUARD_STOCK_ISSUE, 5usize),
+            (
+                RD_GUARD_STOCK_RESERVE_AVAILABILITY,
+                SQL_GUARD_STOCK_RESERVE_AVAILABILITY,
+                5usize,
+            ),
+            (
+                RD_GUARD_STOCK_WAREHOUSE_EMPTY,
+                SQL_GUARD_STOCK_WAREHOUSE_EMPTY,
+                1usize,
+            ),
             (
                 RD_BILLING_CORRECTION_EXTERNAL_CREDIT,
                 SQL_BILLING_CORRECTION_EXTERNAL_CREDIT,
                 1usize,
+            ),
+            (
+                RD_GUARD_REFUND_CASH_ACCOUNT,
+                SQL_GUARD_REFUND_CASH_ACCOUNT,
+                5usize,
+            ),
+            (
+                RD_GUARD_REFUND_FOREIGN_CREDIT,
+                SQL_GUARD_REFUND_FOREIGN_CREDIT,
+                2usize,
+            ),
+            (
+                RD_SERVICE_REFUND_CASH_OWNER_SHAPE,
+                SQL_SERVICE_REFUND_CASH_OWNER_SHAPE,
+                2usize,
             ),
             (RD_POS_WAREHOUSES_ALL, SQL_POS_WAREHOUSES_ALL, 3usize),
             (
@@ -2008,6 +2155,8 @@ mod tests {
                     || sql.contains("commerce_returns")
                     || sql.contains("commerce_return_lines")
                     || sql.contains("commerce_return_lot_allocations")
+                    || sql.contains("commerce_stock")
+                    || sql.contains("inventory_active_reservations")
                     || sql.contains("commerce_mfg_existing_posting_confirmations")
                     || sql.contains("command_receipts")
                     || sql.contains("to_regclass("),
@@ -2015,7 +2164,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 119);
+        assert_eq!(STATEMENTS.len(), 131);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep
@@ -2624,6 +2773,13 @@ mod tests {
                 SQL_FLOW_FULFILLMENT_PENDING,
                 1usize,
             ),
+            (RD_FLOW_DEFINITIONS_READY, SQL_FLOW_DEFINITIONS_READY, 1usize),
+            (
+                RD_FLOW_DEFINITIONS_STOCK_GL,
+                SQL_FLOW_DEFINITIONS_STOCK_GL,
+                1usize,
+            ),
+            (RD_FLOW_PARENT, SQL_FLOW_PARENT, 2usize),
         ] {
             let plan = read_statement(kind).expect("r16 owner read");
             assert_eq!(plan.sql, sql, "{kind}");
@@ -2730,6 +2886,78 @@ mod tests {
         assert_eq!(
             SQL_GUARD_RETURN_CREDIT_CAPACITY,
             "COALESCE((SELECT SUM(r.total_minor) FROM commerce_returns r WHERE r.invoice_id=? AND r.id<>? AND r.status IN ('approved','posted')),0)=?"
+        );
+    }
+
+    /// Stock, refund and flow guard/probe plans keep their retired literals,
+    /// bind order and multiline whitespace.
+    #[test]
+    fn stock_refund_and_flow_reads_keep_their_exact_literals() {
+        for (kind, sql, binds) in [
+            (RD_GUARD_STOCK_ABSENT, SQL_GUARD_STOCK_ABSENT, 2usize),
+            (RD_GUARD_STOCK_VERSION, SQL_GUARD_STOCK_VERSION, 3usize),
+            (RD_GUARD_STOCK_SNAPSHOT, SQL_GUARD_STOCK_SNAPSHOT, 5usize),
+            (RD_GUARD_STOCK_ISSUE, SQL_GUARD_STOCK_ISSUE, 5usize),
+            (
+                RD_GUARD_STOCK_RESERVE_AVAILABILITY,
+                SQL_GUARD_STOCK_RESERVE_AVAILABILITY,
+                5usize,
+            ),
+            (
+                RD_GUARD_STOCK_WAREHOUSE_EMPTY,
+                SQL_GUARD_STOCK_WAREHOUSE_EMPTY,
+                1usize,
+            ),
+            (
+                RD_GUARD_REFUND_CASH_ACCOUNT,
+                SQL_GUARD_REFUND_CASH_ACCOUNT,
+                5usize,
+            ),
+            (
+                RD_GUARD_REFUND_FOREIGN_CREDIT,
+                SQL_GUARD_REFUND_FOREIGN_CREDIT,
+                2usize,
+            ),
+            (
+                RD_SERVICE_REFUND_CASH_OWNER_SHAPE,
+                SQL_SERVICE_REFUND_CASH_OWNER_SHAPE,
+                2usize,
+            ),
+            (
+                RD_FLOW_DEFINITIONS_READY,
+                SQL_FLOW_DEFINITIONS_READY,
+                1usize,
+            ),
+            (
+                RD_FLOW_DEFINITIONS_STOCK_GL,
+                SQL_FLOW_DEFINITIONS_STOCK_GL,
+                1usize,
+            ),
+            (RD_FLOW_PARENT, SQL_FLOW_PARENT, 2usize),
+        ] {
+            let plan = read_statement(kind).expect("stock/refund/flow read");
+            assert_eq!(plan.sql, sql, "{kind}");
+            assert_eq!(plan.bind_count, binds, "{kind}");
+            assert_eq!(sql.matches('?').count(), binds, "{kind}");
+            assert!(!sql.contains(';'), "{kind}");
+            assert!(!sql.contains("FOR UPDATE"), "{kind}");
+        }
+        assert_eq!(
+            SQL_GUARD_STOCK_ABSENT,
+            "NOT EXISTS(SELECT 1 FROM (SELECT \"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"version\" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=?)"
+        );
+        assert!(SQL_GUARD_STOCK_RESERVE_AVAILABILITY.contains(
+            "-COALESCE((SELECT sum(quantity_milli) FROM inventory_active_reservations WHERE warehouse_id=? AND product_id=?),0)>=?"
+        ));
+        assert!(SQL_SERVICE_REFUND_CASH_OWNER_SHAPE
+            .contains("\n JOIN commerce_returns returned ON returned.id=refund.return_id"));
+        assert!(SQL_GUARD_REFUND_FOREIGN_CREDIT
+            .contains(" AND j.status IN ('posted','reversed'))"));
+        assert!(SQL_FLOW_DEFINITIONS_READY
+            .contains(" AND (NOT EXISTS(SELECT 1 FROM (SELECT \"id\",\"match_id\""));
+        assert_eq!(
+            SQL_FLOW_PARENT,
+            "SELECT f.order_id FROM commerce_fulfillments f JOIN (SELECT \"id\",\"company_id\",\"chart_id\",\"period_id\",\"journal_number\",\"entry_date\",\"currency\",\"fx_rate_micros\",\"source_type\",\"source_id\",\"memo\",\"status\",\"is_opening\",\"version\",\"created_by\",\"posted_by\",\"posted_at\",\"reversed_by\",\"reversed_at\",\"created_at\",\"updated_at\" FROM finance_journals) j ON j.id=f.journal_id WHERE j.id=? AND j.company_id=?"
         );
     }
 

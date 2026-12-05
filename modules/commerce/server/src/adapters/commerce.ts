@@ -16,9 +16,8 @@ import {ensureCustomerReceipt} from '@erpx/finance-server/public/customer-receip
 import { commerceFinalOwnerProjectionSources as procurementProjectionSources } from "@erpx/procurement-server/public/commerce-final-owner-projection-sources";
 import { commerceFinalOwnerProjectionSources as recordsProjectionSources } from "@erpx/records-server/public/commerce-final-owner-projection-sources";
 import {commerceCommerceStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
-import { commercialOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/commercial-owner-projection-sources";
-import { COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL, COMMERCE_STOCK_VERSION_GUARD_SQL } from "./stock-source-dedupe-sql";
-import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, RD_GUARD_ORDER_LINE_FULFILLABLE, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_PRODUCT_COMPANY_VERSION, RD_GUARD_RETURN_LINE_REMAINING, RD_GUARD_RETURN_REQUESTED_VERSION, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
+import { COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL } from "./stock-source-dedupe-sql";
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, RD_GUARD_ORDER_LINE_FULFILLABLE, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_PRODUCT_COMPANY_VERSION, RD_GUARD_RETURN_LINE_REMAINING, RD_GUARD_RETURN_REQUESTED_VERSION, RD_GUARD_STOCK_VERSION, RD_GUARD_STOCK_WAREHOUSE_EMPTY, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
 
 /** r19/r20: normalized authority text for owner-planned master reads. The
  * statements execute only in the mounted native command-plan resolver. */
@@ -523,7 +522,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => assertion(db, facts.key, facts.guardId, COMMERCE_STOCK_VERSION_GUARD_SQL, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_STOCK_VERSION, facts.values),
         guardRule11: facts => CommerceInventoryFacts(db).guardRule11(facts),
         guardRule12: facts => CommerceInventoryFacts(db).guardRule12(facts),
         guardRule13: facts => CommerceFinanceFacts(db).guardRule13(facts),
@@ -550,7 +549,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => assertion(db, facts.key, facts.guardId, COMMERCE_STOCK_VERSION_GUARD_SQL, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_STOCK_VERSION, facts.values),
         guardRule30: (facts: {
             key: string;
             guardId: string;
@@ -589,7 +588,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: string[];
-        }) => assertion(db, facts.key, facts.guardId, `NOT EXISTS(SELECT 1 FROM (${inventoryProjectionSources.commerce_stock}) commerce_stock WHERE warehouse_id=? AND quantity_milli>0)`, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_STOCK_WAREHOUSE_EMPTY, facts.values),
         snapshotMoney: (arg0: WorkContext, arg1: {
             amountUnits: string;
             currencyScale: number;

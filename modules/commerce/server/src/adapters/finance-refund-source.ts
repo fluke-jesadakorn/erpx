@@ -4,7 +4,7 @@ import 'server-only';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {nativeCommerceReadFirst, RD_BILLING_CORRECTION_EXTERNAL_CREDIT} from './native-commerce-read';
+import {nativeCommerceGuard,nativeCommerceReadFirst, RD_BILLING_CORRECTION_EXTERNAL_CREDIT, RD_GUARD_REFUND_CASH_ACCOUNT, RD_GUARD_REFUND_FOREIGN_CREDIT, RD_SERVICE_REFUND_CASH_OWNER_SHAPE} from './native-commerce-read';
 type Row = Record<string, string | number | null>;
 export async function refundCashAccounts(db:SqlDatabase,actor:WorkContext,owner:Row){
  if(await serviceRefundCashOwnerShape(db,actor,String(owner.id)))return (await db.prepare(`SELECT account_id id,code,name FROM (${serviceCashSources}) source WHERE source.company_id=? AND source.obligation_id=? ORDER BY code`).bind(actor.companyId,owner.id).all<Row>()).results;
@@ -12,13 +12,7 @@ export async function refundCashAccounts(db:SqlDatabase,actor:WorkContext,owner:
 }
 /** Shape only: this chooses an owned constructor, never an account or authority. */
 export async function serviceRefundCashOwnerShape(db:SqlDatabase,actor:WorkContext,id:string){
- return !!await db.prepare(`SELECT 1 FROM (${financeProjectionSources.finance_refund_obligations}) refund
- JOIN commerce_returns returned ON returned.id=refund.return_id AND returned.company_id=refund.company_id
- JOIN commerce_orders sale ON sale.id=returned.order_id AND sale.company_id=refund.company_id AND sale.kind='sales'
- JOIN commerce_fulfillments fulfilled ON fulfilled.id=returned.fulfillment_id AND fulfilled.order_id=sale.id
- WHERE refund.id=? AND refund.company_id=? AND refund.billing_correction_id IS NULL AND refund.direction='outgoing' AND refund.branch_id IS NULL AND refund.department_id IS NULL
- AND returned.kind='customer_return' AND returned.branch_id IS NULL AND sale.branch_id IS NULL AND sale.department_id IS NULL AND sale.warehouse_id IS NULL AND fulfilled.completion_kind='service' AND fulfilled.journal_id IS NULL
- AND NOT EXISTS(SELECT 1 FROM commerce_settings configured WHERE configured.company_id=refund.company_id)`).bind(id,actor.companyId).first();
+ return !!await nativeCommerceReadFirst(RD_SERVICE_REFUND_CASH_OWNER_SHAPE,[id,actor.companyId],db);
 }
 export function refundCashAccountGuard(db: SqlDatabase, actor: WorkContext, key: string, facts: {
     cashAccountId: string;
@@ -31,8 +25,8 @@ export function refundCashAccountGuard(db: SqlDatabase, actor: WorkContext, key:
   if(facts.serviceCash.cashAccountId!==facts.cashAccountId)throw new Error('SERVICE_REFUND_CASH_SELECTION_MISMATCH');
   return serviceRefundCashSourceGuard(db,actor,key,facts.serviceCash);
  }
- return assertion(db, key, 'cash-account', `EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_accounts}) finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND category='asset' AND status='active' AND id<>? AND (id=(SELECT cash_account_id FROM commerce_settings WHERE company_id=finance_accounts.company_id) OR (?::text IS NOT NULL AND control_kind='bank')))`, [facts.cashAccountId, actor.companyId, facts.chartId, facts.balanceAccountId, facts.billingCorrectionId]); }
-export function refundForeignCreditGuard(db: SqlDatabase, key: string, id: Row[string], sourceBase: number) { return assertion(db, key, 'source-credit', `EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_refund_obligations}) o JOIN commerce_returns r ON r.id=o.return_id JOIN (${financeProjectionSources.finance_journals}) j ON j.id=o.source_credit_journal_id AND j.id=r.credit_journal_id AND j.company_id=o.company_id AND j.chart_id=o.chart_id WHERE o.id=? AND o.base_outstanding_minor=? AND j.status IN ('posted','reversed'))`, [id, sourceBase]); }
+ return nativeCommerceGuard(db, key, 'cash-account', RD_GUARD_REFUND_CASH_ACCOUNT, [facts.cashAccountId, actor.companyId, facts.chartId, facts.balanceAccountId, facts.billingCorrectionId]); }
+export function refundForeignCreditGuard(db: SqlDatabase, key: string, id: Row[string], sourceBase: number) { return nativeCommerceGuard(db, key, 'source-credit', RD_GUARD_REFUND_FOREIGN_CREDIT, [id, sourceBase]); }
 export async function billingCorrectionExternalCredit(db: SqlDatabase, invoiceId: string) { return nativeCommerceReadFirst<Record<string, unknown>>(RD_BILLING_CORRECTION_EXTERNAL_CREDIT, [invoiceId], db); }
 
 /** Closed original Service receipt provenance. No account/source SQL is accepted. */
