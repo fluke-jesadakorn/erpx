@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28302,
+    "revision": 28311,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261205-g5-lead-p",
       "agentId": "g5-lead",
       "startedAt": "2026-12-05T05:08:37.434Z",
-      "heartbeatAt": "2026-12-05T06:15:56.485Z",
-      "expiresAt": "2026-12-05T06:45:56.485Z",
+      "heartbeatAt": "2026-12-05T06:27:07.594Z",
+      "expiresAt": "2026-12-05T06:57:07.594Z",
       "generation": 296,
       "tokenHash": "fcc5a6481ec7c5e6501c25087e886dfd5a61a517867deb1eac3336aaea1b7e84"
     },
@@ -17697,8 +17697,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T05:08:54.308Z",
-          "heartbeatAt": "2026-12-05T06:15:56.485Z",
-          "expiresAt": "2026-12-05T06:45:56.485Z",
+          "heartbeatAt": "2026-12-05T06:27:07.594Z",
+          "expiresAt": "2026-12-05T06:57:07.594Z",
           "generation": 296
         },
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
@@ -18376,15 +18376,22 @@
         "resources": [
           "surface:legal-portal"
         ],
-        "status": "pending",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261205-g5-lead-p",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-05T06:25:56.603Z",
+          "heartbeatAt": "2026-12-05T06:27:07.594Z",
+          "expiresAt": "2026-12-05T06:57:07.594Z",
+          "generation": 296
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: After its owner packets complete, bind the legal-portal surface routes to the native owner ports, run the surface transport tests/typecheck and report the exact diff to the lead.",
+        "nextAction": "Bind legal-portal surface to native Legal + Files ports at ad3e5d014a9c0cc9ccff0ff555eb663a40c510be.",
         "handoff": null,
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -18447,15 +18454,22 @@
         "resources": [
           "surface:forms"
         ],
-        "status": "pending",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261205-g5-lead-p",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-05T06:20:05.466Z",
+          "heartbeatAt": "2026-12-05T06:27:07.594Z",
+          "expiresAt": "2026-12-05T06:57:07.594Z",
+          "generation": 296
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: After its owner packets complete, bind the forms surface routes to the native owner ports, run the surface transport tests/typecheck and report the exact diff to the lead.",
+        "nextAction": "Bind forms surface to native Marketing public-form ports at 9c1b6a269bbce134f9827333e8e6ec4debefacfe.",
         "handoff": null,
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -120671,8 +120685,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T05:51:52.348Z",
-          "heartbeatAt": "2026-12-05T06:15:56.485Z",
-          "expiresAt": "2026-12-05T06:45:56.485Z",
+          "heartbeatAt": "2026-12-05T06:27:07.594Z",
+          "expiresAt": "2026-12-05T06:57:07.594Z",
           "generation": 296
         },
         "baseSha": "52ad9342fafbc7c17251002caa7ed8a76ac508b5",
@@ -121143,7 +121157,7 @@
         "owner": "customer_authority",
         "title": "Customer authority TS read tail native cutover",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121155,17 +121169,10 @@
         "resources": [
           "owner:customer_authority"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-p",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T05:42:58.125Z",
-          "heartbeatAt": "2026-12-05T06:15:56.485Z",
-          "expiresAt": "2026-12-05T06:45:56.485Z",
-          "generation": 296
-        },
-        "baseSha": "c1712a279fa81b15b9578c04fab1ae694e47f64d",
-        "implementedCommit": "5067c72ce7c08bb96d44ca10d107ba3128317e7a",
-        "lastPushedSha": "5067c72ce7c08bb96d44ca10d107ba3128317e7a",
+        "claim": null,
+        "baseSha": "9c1b6a269bbce134f9827333e8e6ec4debefacfe",
+        "implementedCommit": "ad3e5d014a9c0cc9ccff0ff555eb663a40c510be",
+        "lastPushedSha": "ad3e5d014a9c0cc9ccff0ff555eb663a40c510be",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -121258,18 +121265,38 @@
             "command": "bun run typecheck",
             "result": "passed",
             "sourceSha": "5067c72ce7c08bb96d44ca10d107ba3128317e7a"
+          },
+          {
+            "command": "cargo test -p erpx-customer-authority-server --lib",
+            "result": "passed",
+            "sourceSha": "ad3e5d014a9c0cc9ccff0ff555eb663a40c510be",
+            "detail": "70 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "ad3e5d014a9c0cc9ccff0ff555eb663a40c510be",
+            "detail": "32 suites, 180 tests."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ad3e5d014a9c0cc9ccff0ff555eb663a40c510be",
+            "before": 2,
+            "after": 0,
+            "detail": "CA owner audit zero; portal release predicate remains a documented Platform Administration prerequisite."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Customer Authority residual wave at d63882f351dacb11544f2bcbb618551c7d6aed32.",
+        "blocker": "handoff",
+        "nextAction": "CA owner complete; portal release predicate needs a Platform Administration attested native port.",
         "handoff": {
-          "runId": "run-20261204-g5-lead-h",
+          "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
-          "at": "2026-12-04T13:05:28.662Z",
+          "at": "2026-12-05T06:25:56.121Z",
           "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Portal read-tail and parity oracle native at 5067c72ce7c08bb96d44ca10d107ba3128317e7a."
+          "nextAction": "CA owner complete; portal release predicate needs a Platform Administration attested native port."
         },
         "scopeRefinementRequired": false
       },
@@ -146133,7 +146160,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -146145,17 +146172,10 @@
         "resources": [
           "owner:manage_erpx"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-p",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T05:42:17.076Z",
-          "heartbeatAt": "2026-12-05T06:15:56.485Z",
-          "expiresAt": "2026-12-05T06:45:56.485Z",
-          "generation": 296
-        },
-        "baseSha": "cd00f2884e7e8fc1af8accd7116ca2b246732333",
-        "implementedCommit": "ca51531a61f6af631b395df03b5e711f7a816a81",
-        "lastPushedSha": "ca51531a61f6af631b395df03b5e711f7a816a81",
+        "claim": null,
+        "baseSha": "00abc60d5ac4d0596fafe88f44f0546c86434c6e",
+        "implementedCommit": "9c1b6a269bbce134f9827333e8e6ec4debefacfe",
+        "lastPushedSha": "9c1b6a269bbce134f9827333e8e6ec4debefacfe",
         "checks": [
           {
             "command": "manage_erpx byte-identical scan (13 files, 30 literals)",
@@ -146185,18 +146205,38 @@
             "result": "failed",
             "sourceSha": "ca51531a61f6af631b395df03b5e711f7a816a81",
             "detail": "Manage ERPX 21 -> 7 sites."
+          },
+          {
+            "command": "cargo test -p erpx-manage-erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "9c1b6a269bbce134f9827333e8e6ec4debefacfe",
+            "detail": "87 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "9c1b6a269bbce134f9827333e8e6ec4debefacfe",
+            "detail": "13 files, 208 tests."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "9c1b6a269bbce134f9827333e8e6ec4debefacfe",
+            "before": 7,
+            "after": 1,
+            "detail": "Only the IA workforce actor-scope predicate remains."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Manage ERPX residual wave at 55eae7cbbbd341e8a216529689c1d0ab64757096.",
+        "blocker": "handoff",
+        "nextAction": "Manage ERPX residual 1: IA workforce actor scope.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-m",
+          "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
-          "at": "2026-12-05T01:40:16.119Z",
+          "at": "2026-12-05T06:20:04.978Z",
           "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Manage ERPX residual 7: cross-owner capacity/usage/guard, dynamic actor scope, inert no-op."
+          "nextAction": "Manage ERPX residual 1: IA workforce actor scope."
         },
         "scopeRefinementRequired": false
       },
@@ -162674,8 +162714,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:15:33.626Z",
-          "heartbeatAt": "2026-12-05T06:15:56.485Z",
-          "expiresAt": "2026-12-05T06:45:56.485Z",
+          "heartbeatAt": "2026-12-05T06:27:07.594Z",
+          "expiresAt": "2026-12-05T06:57:07.594Z",
           "generation": 296
         },
         "baseSha": "65b40b7e2d863e4c77d3de4ed763b984586448db",
@@ -212934,8 +212974,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T05:57:59.946Z",
-          "heartbeatAt": "2026-12-05T06:15:56.485Z",
-          "expiresAt": "2026-12-05T06:45:56.485Z",
+          "heartbeatAt": "2026-12-05T06:27:07.594Z",
+          "expiresAt": "2026-12-05T06:57:07.594Z",
           "generation": 296
         },
         "baseSha": "94018d5a18b3020eb3342057dc262e6f25d1eda7",
@@ -233823,8 +233863,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:15:35.585Z",
-          "heartbeatAt": "2026-12-05T06:15:56.485Z",
-          "expiresAt": "2026-12-05T06:45:56.485Z",
+          "heartbeatAt": "2026-12-05T06:27:07.594Z",
+          "expiresAt": "2026-12-05T06:57:07.594Z",
           "generation": 296
         },
         "baseSha": "bd93fefcca0d352e2e86a46d275970a1737d8c04",
@@ -235822,8 +235862,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:15:34.600Z",
-          "heartbeatAt": "2026-12-05T06:15:56.485Z",
-          "expiresAt": "2026-12-05T06:45:56.485Z",
+          "heartbeatAt": "2026-12-05T06:27:07.594Z",
+          "expiresAt": "2026-12-05T06:57:07.594Z",
           "generation": 296
         },
         "baseSha": "9e1704330e39338427822dc5777f344896331205",
@@ -239271,8 +239311,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T05:48:08.415Z",
-          "heartbeatAt": "2026-12-05T06:15:56.485Z",
-          "expiresAt": "2026-12-05T06:45:56.485Z",
+          "heartbeatAt": "2026-12-05T06:27:07.594Z",
+          "expiresAt": "2026-12-05T06:57:07.594Z",
           "generation": 296
         },
         "baseSha": "12e46e22cc226a40c3475f378a531668739c6206",
@@ -293274,9 +293314,9 @@
       "totalPackets": 2634,
       "migratedPackets": 1969,
       "statusCounts": {
-        "pending": 17,
+        "pending": 15,
         "in_progress": 9,
-        "ready_for_integration": 101,
+        "ready_for_integration": 103,
         "integrating": 0,
         "migrated": 1969,
         "blocked": 538,
@@ -293285,7 +293325,7 @@
       }
     },
     "lastCoordinatorGeneration": 296,
-    "updatedAt": "2026-12-05T06:15:56.492Z",
+    "updatedAt": "2026-12-05T06:27:07.602Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
