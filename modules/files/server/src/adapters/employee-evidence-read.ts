@@ -1,7 +1,7 @@
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
-import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
+import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
@@ -14,7 +14,6 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,attachmentReadChanged,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/adapters/private-attachment-reads';
 import {attachmentDeniedReadAudits} from '@erpx/files-server/adapters/attachment-denied-read-audits';
-import {workforceActorScopeSql} from './read-tail-dedupe-sql';
 export type EmployeeEvidenceAttachmentType='employee_request'|'expense_claim'|'leave_request'|'expense_payment'|'invoice_payment';
 export function isEmployeeEvidenceAttachmentType(kind:string):kind is EmployeeEvidenceAttachmentType{return ['employee_request','expense_claim','leave_request','expense_payment','invoice_payment'].includes(kind);}
 const identity=(actor:WorkContext)=>JSON.stringify([actor.holdingId,actor.companyId,actor.userId,actor.email,actor.assignmentId,actor.role,actor.branchId,actor.departmentId,actor.assignmentScope,actor.scope,actor.modules,actor.authority??null,actor.iam??null]);
@@ -35,7 +34,7 @@ export async function withEmployeeEvidenceAttachmentContentRead<Result extends {
   await database.batch([...leases(database,actor.companyId,kind),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyLocks.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw attachmentReadChanged();
-  const before=await image(database,actor.companyId,kind,source.targetId),current=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(workforceActorScopeSql(current.where)).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args).first();
+  const before=await image(database,actor.companyId,kind,source.targetId),initiallyCurrent=!!await (await identityAccessWorkforceActorScope(database,actor)).first();
   const invalidAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor);
   const check=async(authorizeSource:boolean)=>{
    if(identity(actor)!==context)throw attachmentReadChanged();if(authorizeSource||initiallyCurrent)await requirePrivateAttachmentReaderCurrent(database,actor);else if(await privateFileDenialAuthorityWitness(database,actor)!==invalidAuthority)throw attachmentReadChanged();

@@ -220,4 +220,14 @@ describe('native Files orphan-reference and beta-storage reads', () => {
     expect(registry).toContain('staff_tasks');
     expect(registry).toContain('social_post_drafts');
   });
+
+  it('uses the published Identity Access actor-scope helper at both private readers', () => {
+    for (const file of ['employee-evidence-read.ts', 'hospitality-attachment-read.ts']) {
+      const source = src(`../../../modules/files/server/src/adapters/${file}`);
+      expect(source).toContain("import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority'");
+      expect(source).toContain('initiallyCurrent=!!await (await identityAccessWorkforceActorScope(database,actor)).first()');
+      expect(source).not.toContain('workforceActorScopeSql');
+      expect(source).not.toContain('currentAssignmentReadScope');
+    }
+  });
 });
