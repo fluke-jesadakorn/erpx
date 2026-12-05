@@ -1,18 +1,15 @@
 import {nativeDepartmentReadPorts}from '@erpx/organization-server/adapters/department-authority-reads';
-import { platformOwnerProjectionSources as people_payrollPlatformSources } from "@erpx/people-payroll-server/public/platform-owner-projection-sources";
 import "server-only";
 import type {SqlDatabase,SqlStatement} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {nativeOrganizationCommandCommit} from './native-organization-command';
 
-import { stageOrganizationSelfCeo, organizationAuthorityHolderGuard } from '@erpx/people-payroll-server/public/organization-authority-people';
+import { stageOrganizationSelfCeo, organizationAuthorityHolderGuard, organizationFlowPublisherGuard } from '@erpx/people-payroll-server/public/organization-authority-people';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import { createDepartmentAuthorityApplication } from '@erpx/organization-server/application/department-authority';
 import { nativeOrgGuard, nativeOrgStatement } from './native-organization-owner-write';
-import { authoritySeatHolderGuard } from './organization-read-tail-sources-r48';
 
 export {appointmentInput,departmentFlowInput} from '@erpx/organization-server/domain/department-authority';
 export type {FlowSelector} from '@erpx/organization-server/domain/department-authority';
@@ -33,7 +30,7 @@ function application(db:SqlDatabase,actor:WorkContext){return createDepartmentAu
   ],{companyId:actor.companyId,branchId:null,departmentId:input.kind==="head"?scopeId:null});
  },publish:async(input,key,authority,now)=>{const operation='department.flow.publish',recordId=input.departmentId,version=input.expectedVersion+1;
   return nativeOrganizationCommandCommit(db,actor,key,operation,input,recordId,version,{departmentId:recordId,version,steps:input.steps},[
-    assertion(db,key,"flow-publisher",authoritySeatHolderGuard(people_payrollPlatformSources.hr_people,people_payrollPlatformSources.hr_engagements,`kind=? AND s.scope_id=? AND iam_same_person(p.user_id,?,s.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint`),[actor.companyId,authority,authority==="head"?input.departmentId:actor.companyId,actor.userId]),
+    (organizationFlowPublisherGuard(key,actor.companyId,authority,authority==="head"?input.departmentId:actor.companyId,actor.userId) as UnitGuard).withContext({db,companyId:actor.companyId,now}),
     nativeOrgGuard('dept_auth_guard_flow_version',key,"flow-version",[actor.companyId,input.departmentId,input.expectedVersion],db,actor.companyId),
     await nativeOrgStatement(db,actor.companyId,'department_flow_version_insert',[`department-flow-${key}`,actor.companyId,input.departmentId,version,JSON.stringify(input.steps),actor.userId,input.reason,key,now],key,now),
   ],{companyId:actor.companyId,branchId:null,departmentId:input.departmentId});

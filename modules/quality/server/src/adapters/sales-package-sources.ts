@@ -5,6 +5,7 @@ import {qualitySourceRows} from './quality-source-rows-sql';
 import {qualityLineageSeedSql,qualityLineageStepSql} from './quality-lineage-recursion-sql';
 import {qualityLineageTerminalSql} from './quality-lineage-terminal-sql';
 import {qualityReturnAnchorSql} from './quality-return-anchor-sql';
+import {nativeQualityLockContract,QUALITY_LOCK_SALES_SETTLEMENT} from './native-quality-lock';
 /** Raw retained quarantine and immutable decisions. The Inventory withdrawal
  * reader proves actual Sales return identity; a source_type alone never grants
  * a Count or Quality command. Invalid declared origins remain unresolved. */
@@ -19,4 +20,4 @@ const returnHoldSources=`WITH RECURSIVE anchors AS(
  WHERE parent.depth<64)
  ${qualityLineageTerminalSql("DISTINCT ON(h.id,lineage.source_company) h.*,lineage.source_company,lineage.depth source_depth","JOIN inventory_quality_holds h ON h.id=lineage.id ORDER BY h.id,lineage.source_company,lineage.depth DESC")}`;
 export const salesQualitySettlementSources={returnOrigins:commerceQualityOriginRows,holds:qualitySourceRows('inventory_quality_holds'),returnHoldSources,inspections:qualitySourceRows('inventory_quality_inspections'),dispositions:qualitySourceRows('inventory_quality_disposition_events'),cancellations:qualitySourceRows('inventory_quality_cancellations')} as const;
-export function salesQualitySettlementSourceReadLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations,inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE')];}
+export function salesQualitySettlementSourceReadLocks(database:SqlDatabase){return nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT,database);}

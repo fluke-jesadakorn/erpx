@@ -54,18 +54,16 @@ describe('Collaboration read-tail r54 Work scope-source CTE family', () => {
     expect(shared.match(/export const workScopeSourceCte=/g) ?? []).toHaveLength(1);
     expect(sha(rendererLine)).toBe(sha('export const workScopeSourceCte=(name:string,rows:string)=>`${name} AS MATERIALIZED(SELECT t.* FROM (${rows})t CROSS JOIN scope WHERE t.company_id=scope.company_id AND t.project_id IS NULL),`;'));
     expect(rendererLine.match(/SELECT /g) ?? []).toHaveLength(1);
-    expect(obligations).toContain("${workScopeSourceCte('tasks',operations.tasks)}");
-    expect(obligations).toContain("${workScopeSourceCte('templates',operations.templates)}");
-    expect(obligations.split('workScopeSourceCte').length - 1).toBe(3); // import + 2 call sites
+    expect(obligations).toContain("'work_package_obligation_facts'");
+    expect(obligations).not.toContain('workScopeSourceCte');
     expect(obligations).not.toContain('tasks AS MATERIALIZED(SELECT t.* FROM (${operations.tasks})');
     expect(obligations).not.toContain('templates AS MATERIALIZED(SELECT t.* FROM (${operations.templates})');
   });
 
   test('stays read-only and leaves the caller scope, binds and locks untouched', () => {
     expect(rendererLine).not.toMatch(lockRe);
-    expect(obligations).toContain('WITH scope AS(SELECT ?::text company_id,?::text package_id,?::bigint now_ms');
-    expect(obligations).toContain('.bind(input.companyId,input.packageId,input.now,input.now)');
-    expect(obligations).toContain('LOCK TABLE social_posts,social_post_sources');
+    expect(obligations).toContain("'work_package_obligation_facts',[input.companyId,input.packageId,input.now,input.now]");
+    expect(obligations).not.toContain('WITH scope AS(SELECT ?::text company_id');
   });
 });
 

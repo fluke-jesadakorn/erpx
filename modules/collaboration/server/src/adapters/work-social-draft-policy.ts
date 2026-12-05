@@ -8,10 +8,6 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {StaffActor} from '@erpx/operations-server/public/staff-policy';
-import { workOperationsSettlementSources } from '@erpx/operations-server/public/work-package-obligation-sources';
-import { projectSocialPurchaseSources } from '@erpx/projects-server/public/social-purchase-sources';
-
-import { socialPmsSourceFacts } from '@erpx/pms-server/public/social-source-facts';
 import { pmsSocialSourcePurchaseScopes } from '@erpx/pms-server/public/social-source-purchases';
 
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
@@ -21,7 +17,7 @@ import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 
 import { appsPackageEnforcementMode, projectsPackageEnforcementMode, readPurchasedAccesses, checkPurchasedCapability } from '@erpx/commercial-server/public/purchase-command-boundary';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
-import {socialPurchaseActorFeature,socialPmsSourceFactExists,requestedSourcesSelect} from './read-tail-sql';
+import {socialPurchaseActorFeature} from './read-tail-sql';
 import {nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
 
 export type Source={kind:'staff_task'|'staff_project'|'pms_record';id:string};
@@ -33,7 +29,7 @@ export async function actualSources(database:SqlDatabase,actor:Pick<StaffActor,'
  rows.push(...command.sources??[]);return [...new Map(rows.map(row=>[`${row.kind}:${row.id}`,row])).values()];
 }
 export async function capabilities(database:SqlDatabase,actor:StaffActor,command:Command,sources:Source[],purpose:CapabilityPurpose){
- const rows=(await database.prepare(requestedSourcesSelect(`r.kind,r.id,p.project_id,(r.kind='pms_record' AND ${socialPmsSourceFactExists(socialPmsSourceFacts,'s','r.id','?')}) pms,t.id task_id,t.template_id FROM requested r LEFT JOIN (${projectSocialPurchaseSources}) p ON p.source_kind=r.kind AND p.source_id=r.id AND p.company_id=? LEFT JOIN (${workOperationsSettlementSources.tasks}) t ON r.kind='staff_task' AND t.id=r.id AND t.company_id=?`)).bind(JSON.stringify(sources),actor.companyId,actor.companyId,actor.companyId).all<{kind:string;id:string;project_id:string|null;pms:boolean;task_id:string|null;template_id:string|null}>()).results;
+ const rows=(await nativeOwnerReadAll<{kind:string;id:string;project_id:string|null;pms:boolean;task_id:string|null;template_id:string|null}>(database,actor.companyId,'work_social_capability_sources',[JSON.stringify(sources),actor.companyId,actor.companyId,actor.companyId])).results;
  const handover=units.get(database)?.handover,typedUnit=handover&&(command.operation==='work.handover.publish'&&command.key===`${handover.key}-operations`||command.operation==='social.draft.save'&&command.key===handover.key&&command.id===`post-draft-${handover.key}`||command.operation==='social.post.publish'&&command.key===`${handover.key}-publish`&&command.id===`post-draft-${handover.key}`),typedPost=command.type==='post'&&command.id?await nativeOwnerReadFirst(database,actor.companyId,'work_social_typed_handover_post',[command.id,actor.companyId]):null;
  const codes=new Set<string>(),project=await projectsPackageEnforcementMode(),social=(await readPurchasedAccesses(database,await appsPackageEnforcementMode(),actor.companyId,['work.social']))['work.social'],socialAllowed=purpose==='new-work'?social.newWork:purpose==='settle-existing'?social.settleExisting:social.history;
  if(typedUnit||typedPost){for(const row of rows){if(row.kind==='staff_task'&&row.task_id&&!row.project_id){codes.add('work.actions');if(row.template_id)codes.add('work.advanced-routines');}else if(row.project_id&&project==='enforced'){codes.add('projects.wbs');codes.add('projects.handover');if(row.kind==='staff_task')codes.add('projects.tasks');}else if(!row.pms&&!row.project_id)codes.add('work.social');}return [...codes];}

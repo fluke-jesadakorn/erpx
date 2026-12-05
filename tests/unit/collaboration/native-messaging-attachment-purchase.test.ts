@@ -28,7 +28,7 @@ describe('Messaging attachment purchase witness and guard', () => {
     for (const kind of KINDS) expect(adapter).toContain(`'${kind}'`);
     expect(adapter).toContain("const source=async(companyId:string)=>`${await nativeInboxSqlFragment(companyId,'messaging_attachment_witness_head')}${messagingRoomMembersAgg}");
     expect(adapter).toContain("${messagingTeamMembersAgg('r.team_id')}${await nativeInboxSqlFragment(companyId,'messaging_attachment_witness_tail')}`;");
-    expect(adapter).toContain('database.prepare(await source(actor.companyId))');
+    expect(adapter).toContain("nativeOwnerReadFirst<{id:string;company_id:string;witness:string}>(database,actor.companyId,'messaging_attachment_witness',[id,actor.companyId])");
     expect(adapter).toContain("'messaging_attachment_guard_head')}${await source(scope.companyId)}${await nativeInboxSqlFragment(scope.companyId,'messaging_attachment_guard_room')}${messagingRoomAccessSql()})");
     expect(adapter).toContain('[scope.targetId,scope.companyId,scope.witness,...messagingRoomAccessArgs(actor)');
   });

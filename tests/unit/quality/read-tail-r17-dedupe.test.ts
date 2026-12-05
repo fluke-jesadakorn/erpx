@@ -38,7 +38,7 @@ describe('quality alert recipient family dedupe (r17)', () => {
     const helper = read('adapters/quality-alert-recipient-sql.ts');
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
-    expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_specs');
+    expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     for (const name of ['quality-work-scope-sql', 'native-source-wrapper-sql', 'inspection-evidence-source-sql', 'quality-lineage-recursion-sql']) {
       expect(read(`adapters/${name}.ts`).match(/SELECT /g) ?? []).toHaveLength(name === 'native-source-wrapper-sql' || name === 'quality-lineage-recursion-sql' || name === 'quality-work-scope-sql' ? 0 : 1);
     }

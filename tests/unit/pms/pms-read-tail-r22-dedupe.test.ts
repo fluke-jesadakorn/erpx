@@ -39,15 +39,16 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
     expect(await src(STRIPE_CALL_SITES[0])).toContain('PMS_RD_STRIPE_REFUNDS');
   });
 
-  it('routes every rollout reader through the shared fragments with no inline literal', async () => {
+  it('routes every rollout reader through native kinds with no inline literal', async () => {
     for (const name of ENABLED_CALL_SITES) {
       const text = await src(name);
-      expect(text.split('PMS_ROLLOUT_ENABLED_SQL').length - 1).toBe(2); // import + use
+      expect(text).toContain('PMS_RD_ROLLOUT_ENABLED');
+      expect(text).toContain('PMS_RD_ROLLOUT_ACTIVE');
       expect(text).not.toContain(ROLLOUT_ENABLED);
       expect(text).not.toContain(ROLLOUT_ACTIVE);
     }
-    expect((await src(ENABLED_CALL_SITES[0])).split('PMS_ROLLOUT_ACTIVE_SQL').length - 1).toBe(3); // import + 2 uses
-    expect((await src(ENABLED_CALL_SITES[1])).split('PMS_ROLLOUT_ACTIVE_SQL').length - 1).toBe(2); // import + use
+    expect(await src(ENABLED_CALL_SITES[0])).toContain('PMS_ROLLOUT_ACTIVE_SQL');
+    expect(await src(ENABLED_CALL_SITES[1])).not.toContain('PMS_ROLLOUT_ACTIVE_SQL');
   });
 
   it('routes both source-scoped readers through the shared recipient FROM fragment', async () => {

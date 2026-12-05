@@ -105288,7 +105288,8 @@
    ],
    "id": "pms.native-pms-read-plan.unit",
    "files": [
-    "tests/unit/pms/native-pms-read-plan.test.ts"
+    "tests/unit/pms/native-pms-read-plan.test.ts",
+    "tests/unit/pms/native-pms-dynamic-read.test.ts"
    ],
    "framework": "vitest"
   },

@@ -1,7 +1,7 @@
 import "server-only";
 import {Agent, request as httpRequest} from "node:http";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {executeNativeAll,executeNativeFirst} from "@erpx/platform-runtime-server/public/native-plan";
+import {executeNativeAll,executeNativeFirst,nativeStatement} from "@erpx/platform-runtime-server/public/native-plan";
 import type {SqlDatabase,SqlResult,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";
 
@@ -167,6 +167,31 @@ export async function nativeQualityPlanFirst<T>(kind:string,values:readonly unkn
 export async function nativeQualityPlanAll<T>(kind:string,values:readonly unknown[],db:SqlDatabase):Promise<SqlResult<T>>{
   const statement=await nativeQualityReadSql(kind,values);
   return executeNativeAll<T>(db, {sql:statement.sql,values:statement.values});
+}
+
+/** Plan one fixed owner lock on the mounted lock-plan route and prepare it for
+ * the caller's already-open unit. The caller batches the statement in its
+ * existing lock order; no SQL or bind value is accepted from the wire. */
+export async function nativeQualityLock(kind:string,db:SqlDatabase):Promise<SqlStatement[]>{
+  if(!/^quality_lock_[a-z0-9_]{1,100}$/.test(kind))return fail("QUALITY_LOCK_PLAN_INVALID");
+  const cfg=config();
+  const target=cfg.holdings[0];
+  let response:{status:number;value:unknown};
+  try{
+   response=await post(new URL(`/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/quality/lock-plan`,cfg.base),{
+    host:new URL(target.origin).host,
+    origin:target.origin,
+    accept:"application/json",
+    "content-type":"application/json",
+   },JSON.stringify({kind,values:[]}),cfg.timeoutMs);
+  }catch{return fail("QUALITY_NATIVE_READ_UNAVAILABLE");}
+  const value:unknown=response.value;
+  if(response.status!==200)throw failure(response.status,value);
+  const statements=record(value)&&record(value.data)?value.data.statements:undefined;
+  if(!Array.isArray(statements)||statements.length!==1)return fail("QUALITY_LOCK_PLAN_RESPONSE_INVALID");
+  const entry=statements[0];
+  if(!record(entry)||typeof entry.sql!=="string"||!Array.isArray(entry.values)||entry.values.length)return fail("QUALITY_LOCK_PLAN_RESPONSE_INVALID");
+  return [nativeStatement(db, {sql:entry.sql,values:[]})];
 }
 
 type GuardContext = Readonly<{companyId?:string;db?:SqlDatabase;now?:number;key?:string}>;

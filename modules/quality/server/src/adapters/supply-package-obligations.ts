@@ -10,14 +10,15 @@ import {qualityPackageScopeCte,scopeSql} from "@erpx/quality-server/adapters/qua
 import {qualityChildAggSql} from "./quality-child-agg-sql";
 import {evidenceHead} from "./inspection-evidence-source-sql";
 import {qualityReceiptGuardSql} from "./quality-receipt-guard-sql";
+import {nativeQualityLock} from "./native-quality-read";
+import {QUALITY_LOCK_SUPPLY_OBLIGATIONS} from "./native-quality-lock";
 
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockSupplyQualityPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
  const {database,companyId}=packageSettlementSource(owner,lock);
  await database.batch(qualityPurchaseSourceReadLocks(database));
- await database.prepare(`LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_cancellations,inventory_quality_disposition_events,
- inventory_quality_alerts,inventory_quality_specs,inventory_quality_spec_metrics,inventory_quality_measurements,inventory_quality_inspection_attachments,command_receipts IN SHARE MODE`).run();
+ await database.batch(await nativeQualityLock(QUALITY_LOCK_SUPPLY_OBLIGATIONS,database));
  sources.set(database,companyId);
 }
 /** Actual basic receiving and advanced Supply Quality retain their unfinished

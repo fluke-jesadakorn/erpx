@@ -3,7 +3,7 @@ import {headers} from 'next/headers';
 import {iamServiceNodeSubquerySql} from './read-tail-family-r34';
 import {createIamServiceReads} from '@erpx/identity-access-server/application/iam-service-reads';
 import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
-import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
+import {identityServicePeopleScope} from '@erpx/people-payroll-server/public/iam-subject-facts';
 import {iamDb} from '@erpx/identity-access-server/public/iam-db';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
@@ -18,7 +18,7 @@ const assertCompanyScope=createAssertCompanyScope({error:(...args)=>new ApiError
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {nativeDirectoryConfig,nativeRole,nativeRoleIds} from './native-lane-11/client';
 import {nativeSessionList} from '@erpx/identity-access-server/public/native-session-list';
-const organizationSources=organizationSnapshotSources(),peoplepayrollSources=peoplepayrollSnapshotSources();
+const organizationSources=organizationSnapshotSources();
 export async function iamAuditHistory(db: PostgresDatabase, actor: IamActor, search: string, cursor?: string) { return readService(db).iamAuditHistory(actor, search, cursor); }
 export async function listIamRoles(db: PostgresDatabase, companyId: string): Promise<RoleRevision[]> { return readService(db).listIamRoles(companyId); }
 export async function iamOverview(db: PostgresDatabase, actor: IamActor, self = false) { return readService(db).iamOverview(actor, self); }
@@ -37,16 +37,12 @@ function readService(database: PostgresDatabase) {
                 : []))
                 .all<Record<string, unknown>>()).results;
         },
-        people: async (actor) => {
-            return (await db
-                .prepare(`SELECT id,user_id,legal_name ${peoplepayrollSources.iam_service_hr_people_from} WHERE company_id=? AND status='active' AND (? OR EXISTS(SELECT 1 ${peoplepayrollSources.iam_service_hr_engagements_e_from} WHERE e.person_id=hr_people.id AND e.status='active' AND (e.branch_id=? OR e.department_id=?)))`)
-                .bind(actor.companyId, actor.scopeKind === "holding", actor.scopeNodeId, actor.scopeNodeId)
-                .all<{
+        people: async (actor) =>
+            (await identityServicePeopleScope<{
                 id: string;
                 user_id: string | null;
                 legal_name: string;
-            }>()).results;
-        },
+            }>(db, actor.companyId, actor.scopeKind === "holding", actor.scopeNodeId as string)).results,
         nodes: async (actor) => {
             return (await db
                 .prepare(`SELECT id,display_name,kind,branch_id ${organizationSources.iam_service_organization_nodes_from} WHERE company_id=? AND status='active' AND (? OR id=? OR branch_id=?) ORDER BY kind,display_name`)

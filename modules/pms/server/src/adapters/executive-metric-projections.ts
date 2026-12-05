@@ -12,13 +12,11 @@ import { pmsNightLineageStepSql, pmsNightSourceWitnessSql } from "./pms-read-tai
 import { pmsNightLineageAnchorSql } from "./pms-read-tail-r44-sql";
 import { pmsRecordPropertyAnchorSql, pmsRecordPropertyJoinSql } from "./pms-read-tail-r45-sql";
 import { pmsExecutiveMetricLabelHeadSql } from "./pms-read-tail-r51-sql";
+import { nativePmsReadAll, PMS_RD_EXEC_METRIC_HOTEL_ADR, PMS_RD_EXEC_METRIC_HOTEL_GUEST_ACCOUNT_BALANCE, PMS_RD_EXEC_METRIC_HOTEL_NIGHT_AUDIT_BLOCKERS, PMS_RD_EXEC_METRIC_HOTEL_OCCUPANCY, PMS_RD_EXEC_METRIC_HOTEL_REVPAR, PMS_RD_EXEC_METRIC_HOTEL_ROOMS } from "./native-pms-read";
 /** Closed branch label shared by the occupancy and guest-account-balance metrics. No caller SQL is accepted. */
 const EXEC_BRANCH_LABEL_SQL = pmsBranchLabelSql('n');
-export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
-    await requirePmsMetricPurchase(sourceDb, a, id);
-    const spec = specs[id];
+export function executiveMetricSql(a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): { sql: string; values: unknown[] } {
     let sql = '', values: unknown[] = [];
-    const referenceAtOverride: number | null = null;
     if (id === "hotel-rooms") {
         sql = pmsRecordPropertyJoinSql('roomCount') + " WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='room' GROUP BY p.id,p.name ORDER BY 1";
         values = [a.companyId, a.branchId, a.branchId];
@@ -120,6 +118,21 @@ ${pmsNightLineageStepSql('entry_lineage')}
       GROUP BY 1 ORDER BY 1`;
         values = [a.companyId, a.branchId, a.branchId, f.from, f.to];
     }
-    const raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
+    return { sql, values };
+}
+
+export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
+    await requirePmsMetricPurchase(sourceDb, a, id);
+    const spec = specs[id];
+    const referenceAtOverride: number | null = null;
+    const { sql, values } = executiveMetricSql(a, id, f, breakdown);
+    const kind = id === "hotel-rooms" ? PMS_RD_EXEC_METRIC_HOTEL_ROOMS
+        : id === "hotel-occupancy" ? PMS_RD_EXEC_METRIC_HOTEL_OCCUPANCY
+            : id === "hotel-adr" ? PMS_RD_EXEC_METRIC_HOTEL_ADR
+                : id === "hotel-revpar" ? PMS_RD_EXEC_METRIC_HOTEL_REVPAR
+                    : id === "hotel-guest-account-balance" ? PMS_RD_EXEC_METRIC_HOTEL_GUEST_ACCOUNT_BALANCE
+                        : PMS_RD_EXEC_METRIC_HOTEL_NIGHT_AUDIT_BLOCKERS;
+    const planValues = id === "hotel-rooms" ? values : [breakdown, ...values];
+    const raw = (await nativePmsReadAll<RawMetricRow>(kind, planValues, sourceDb)).results;
     return { raw, referenceAtOverride, source: async (group, reported) => { await requirePmsMetricPurchase(sourceDb, a, id); return readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported); }, watermarks: async () => [] };
 }

@@ -27,7 +27,8 @@ describe('Collaboration read-tail r22 parameterized publish-receipt witness fami
 
   test('the shared fragment is declared once, inline literals are gone and the obligation call remains', () => {
     expect(shared.match(/export const socialPostPublishReceipt=/g) ?? []).toHaveLength(1);
-    expect(obligations.split('socialPostPublishReceipt').length - 1).toBe(2);
+    expect(obligations.split('socialPostPublishReceipt').length - 1).toBe(0);
+    expect(obligations).toContain("'work_package_obligation_facts'");
     expect(purchases.split('socialPostPublishReceipt').length - 1).toBe(0);
     expect(purchases).toContain("'work_social_published_replay_read'");
     expect(obligations).not.toContain(INLINE);

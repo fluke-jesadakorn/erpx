@@ -27,7 +27,7 @@ describe('Audience and source-witness reads on the native planner', () => {
   });
 
   it('adapter uses owner reads and fragments instead of inline audience/witness SQL', () => {
-    for (const kind of ['work_social_audience_by_post','work_social_audience_by_draft_read',...KINDS.slice(2)]) expect(purchases).toContain(`'${kind}'`);
+    for (const kind of ['work_social_audience_by_post','work_social_audience_by_draft_read']) expect(purchases).toContain(`'${kind}'`);
     expect(purchases).not.toContain('"SELECT audience_id id FROM social_posts WHERE id=? AND company_id=?');
     expect(purchases).not.toContain(' UNION SELECT p.audience_id FROM social_post_drafts d');
     expect(purchases).not.toContain('drafts AS(SELECT d.* FROM social_post_drafts d');
@@ -35,7 +35,8 @@ describe('Audience and source-witness reads on the native planner', () => {
     expect(purchases).not.toContain('native_sources AS(SELECT source.source_kind kind');
     expect(purchases).toContain("nativeOwnerReadAll<{id:string}>(database,actor.companyId,'work_social_audience_by_post',[command.id,actor.companyId])");
     expect(purchases).toContain("nativeOwnerReadAll<{id:string}>(database,actor.companyId,'work_social_audience_by_draft_read',[command.id,actor.companyId,command.id,actor.companyId])");
-    expect(purchases).toContain('.bind(id,companyId,id,companyId,type,id,type,companyId,companyId)');
+    expect(purchases).toContain("const kind=type==='social_draft'?'work_social_witness_image_draft':'work_social_witness_image_post';");
+    expect(purchases).toContain("nativeOwnerReadFirst<{image:string;sources:string}>(database,companyId,kind,[id,companyId,id,companyId,type,id,type,companyId,companyId])");
   });
 
   it('protects locked claim and finalize reads', () => {

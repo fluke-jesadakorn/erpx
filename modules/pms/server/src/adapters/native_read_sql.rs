@@ -1948,7 +1948,7 @@ const READS: &[NativeReadStatement] = &[
 
 /// Whether a kind is an allow-listed owner read (never a write command).
 pub fn is_read(kind: &str) -> bool {
-    read_statement(kind).is_some()
+    read_statement(kind).is_some() || crate::adapters::native_read_dynamic::is_dynamic_read(kind)
 }
 
 /// Resolve an owner read kind to its planned statement.

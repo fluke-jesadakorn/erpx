@@ -86,7 +86,7 @@ describe('quality read-tail r32 lineage head dedupe', () => {
     expect(consumers.match(/qualityLineageTerminalSql\(/g)).toHaveLength(3);
     for (const [, before] of [...seeds, ...steps]) expect(consumers).not.toContain(before);
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
-    expect(read('adapters/sales-package-sources.ts')).toContain('LOCK TABLE inventory_quality_holds');
+    expect(read('adapters/sales-package-sources.ts')).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
     // The terminal head is a different shape and stays independent.
     expect(read('adapters/quality-lineage-terminal-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0); // r39 fold
   });

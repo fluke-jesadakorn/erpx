@@ -41,16 +41,17 @@ describe('Collaboration read-tail r30 parameterized families', () => {
     expect(socialPostRecipientExists(ACK_TAIL)).toBe(`EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND ${ACK_TAIL})`);
     expect(shared.match(/export const socialPostRecipientExists=/g) ?? []).toHaveLength(1);
     expect(receipts).toContain("${socialPostRecipientExists('recipient.user_id=?')}");
-    expect(obligations).toContain('${socialPostRecipientExists(\'NOT EXISTS(SELECT 1 FROM social_handover_acknowledgements');
+    expect(obligations).toContain("'work_package_obligation_facts'");
+    expect(obligations).not.toContain('socialPostRecipientExists');
     expect(receipts).not.toContain('EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND recipient.user_id=?)');
-    expect(obligations).not.toContain('EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND NOT EXISTS(SELECT 1 FROM social_handover_acknowledgements');
   });
 
   test('messagingTeamMembersAgg is generalized without changing renderings', () => {
     expect(messagingTeamMembersAgg('r.team_id')).toBe('(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members m WHERE m.team_id=r.team_id)');
     expect(messagingTeamMembersAgg('?')).toBe('(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members m WHERE m.team_id=?)');
     expect(shared.match(/export const messagingTeamMembersAgg=/g) ?? []).toHaveLength(1);
-    expect(messaging).toContain("${messagingTeamMembersAgg(team?'?':messagingRoomTeamId)}");
+    expect(messaging).toContain("'messaging_purchase_image_team'");
+    expect(messaging).not.toContain('messagingTeamMembersAgg');
     expect(messaging).not.toContain('(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members m WHERE m.team_id=${team?');
   });
 

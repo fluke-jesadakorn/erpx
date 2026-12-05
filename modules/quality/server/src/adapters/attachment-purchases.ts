@@ -13,7 +13,8 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {AttachmentOperation,AttachmentPolicy} from "@erpx/files-server/public/attachments/types";
 import {qualityPurchaseSourceRows,qualityPurchaseSourceReadLocks} from "@erpx/quality-server/adapters/purchase-sources";
 import {qualityAttachmentSourceSelect} from "./quality-attachment-source-select-sql";
-import {nativeQualityPlanFirst,RD_ATTACHMENT_PURCHASE_HOLD_SOURCE,RD_ATTACHMENT_PURCHASE_SPEC_SOURCE} from "./native-quality-read";
+import {nativeQualityPlanFirst,nativeQualityLock,RD_ATTACHMENT_PURCHASE_HOLD_SOURCE,RD_ATTACHMENT_PURCHASE_SPEC_SOURCE} from "./native-quality-read";
+import {QUALITY_LOCK_ATTACHMENT_SPECS} from "./native-quality-lock";
 import {requireQualityPurchasedRead} from "@erpx/quality-server/adapters/purchases";
 import {scopeSql} from "./quality-scope-sql";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
@@ -40,7 +41,7 @@ export async function authorizeQualityAttachmentPurchase(database:SqlDatabase,ac
 export async function qualityAttachmentSourceReadLocks(database:SqlDatabase,scopes:readonly QualityAttachmentPurchase[]){
  if(!scopes.length||await commercePackageEnforcementMode()==="disabled")return [];
  const companies=[...new Set(scopes.map(scope=>scope.companyId))].sort(),locks=companies.map(id=>companyPurchaseReadLocks(database,id));
- return [...locks.map(items=>items[0]),...qualityPurchaseSourceReadLocks(database),database.prepare("LOCK TABLE inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE"),...locks.flatMap(items=>items.slice(1))];
+ return [...locks.map(items=>items[0]),...qualityPurchaseSourceReadLocks(database),...(await nativeQualityLock(QUALITY_LOCK_ATTACHMENT_SPECS,database)),...locks.flatMap(items=>items.slice(1))];
 }
 export async function qualityAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly QualityAttachmentPurchase[]){
  const mode=await commercePackageEnforcementMode();if(mode==="disabled"||!scopes.length)return;

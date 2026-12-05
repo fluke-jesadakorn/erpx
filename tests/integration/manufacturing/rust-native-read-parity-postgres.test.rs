@@ -28,8 +28,10 @@ INSERT INTO manufacturing_accounting_profiles VALUES ('profile-1','company-1','a
 
 /// Live `productionCommandSources` statements, copied verbatim from
 /// `modules/manufacturing/server/src/adapters/production-command-sources.ts`.
-const LIVE_SPECIFICATION: &str = "SELECT * FROM manufacturing_specifications WHERE id=? AND company_id=? ";
-const LIVE_SPECIFICATION_LINES: &str = "SELECT * FROM manufacturing_specification_lines WHERE specification_id=? ORDER BY ordinal";
+const LIVE_SPECIFICATION: &str =
+    "SELECT * FROM manufacturing_specifications WHERE id=? AND company_id=? ";
+const LIVE_SPECIFICATION_LINES: &str =
+    "SELECT * FROM manufacturing_specification_lines WHERE specification_id=? ORDER BY ordinal";
 const LIVE_ORDERS: &str = "SELECT o.*,s.name specification_name,p.name output_name FROM manufacturing_orders o JOIN manufacturing_specifications s ON s.id=o.specification_id JOIN commerce_products p ON p.id=s.output_product_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) ORDER BY o.updated_at DESC";
 const LIVE_ACCOUNTING_PROFILES: &str = "SELECT id,status,version,currency,chart_id,inventory_account_id,wip_account_id,labor_account_id,overhead_account_id FROM manufacturing_accounting_profiles WHERE company_id=? ORDER BY updated_at DESC";
 

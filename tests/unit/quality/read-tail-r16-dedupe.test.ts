@@ -92,7 +92,7 @@ describe('quality read-tail r16 retirement check', () => {
     for (const name of ['quality-work-scope-sql', 'native-source-wrapper-sql', 'inspection-evidence-source-sql']) {
       expect(read(`adapters/${name}.ts`)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    expect(read('adapters/sales-package-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations');
+    expect(read('adapters/sales-package-sources.ts')).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
     expect(read('adapters/attachment-read.ts')).toContain('qualityAttachmentReadSourceLocks');
     for (const name of ['quality-child-agg-sql', 'quality-receipt-guard-sql', 'quality-lineage-recursion-sql']) {
       expect(read(`adapters/${name}.ts`).match(/SELECT /g) ?? []).toHaveLength(0);

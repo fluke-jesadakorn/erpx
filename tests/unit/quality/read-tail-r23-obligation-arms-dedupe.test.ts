@@ -82,8 +82,8 @@ describe('quality obligation fact ARM dedupe (r23)', () => {
     const helper = read('adapters/quality-obligation-fact-arm-sql.ts');
     expect(helper).not.toMatch(/\?|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
-    expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_specs');
-    expect(read('adapters/sales-package-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations,inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE');
+    expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
+    expect(read('adapters/sales-package-sources.ts')).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
     expect(read('adapters/attachments-policy-facts.ts')).toContain('descriptorTargets');
     expect(read('adapters/customer_return_hold_statement.rs')).toContain('customer_return_hold_statements');
     expect(read('adapters/customer_return_hold_http.rs')).toContain('customer_return_hold');

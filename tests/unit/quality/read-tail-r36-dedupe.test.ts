@@ -85,8 +85,8 @@ describe('quality read-tail r36 attachment source head dedupe', () => {
 
   test('protected locks and native registry are untouched', () => {
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
-    expect(read('adapters/purchase-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_disposition_events,inventory_counts,inventory_count_lines,inventory_count_lot_lines IN SHARE MODE');
-    expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_specs');
+    expect(read('adapters/purchase-sources.ts')).toContain('nativeQualityLockContract(QUALITY_LOCK_PURCHASE_SOURCES');
+    expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
   });
 
   test('retirement:ts-statements is strictly lower than the BEFORE=26 baseline', () => {

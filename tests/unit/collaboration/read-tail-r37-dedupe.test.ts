@@ -68,11 +68,10 @@ describe('Collaboration read-tail r37 byte oracles', () => {
 
 describe('Collaboration read-tail r37 call sites and bind order', () => {
   test('Rank1 both aggregate sites use the helper and dropped their inline heads', () => {
-    expect(socialPurchases).toContain("${socialPostRevisionsFileAgg('JOIN posts p ON p.id=revision.post_id')}");
     expect(taskSource).toContain('${socialPostRevisionsFileAgg(`JOIN social_posts post ON post.id=revision.post_id WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}`)}');
     expect(socialPurchases).not.toContain('(SELECT jsonb_agg(to_jsonb(revision)');
+    expect(socialPurchases).not.toContain('socialPostRevisionsFileAgg');
     expect(taskSource).not.toContain('(SELECT jsonb_agg(to_jsonb(revision)');
-    expect(socialPurchases).toContain('.bind(id,companyId,id,companyId,type,id,type,companyId,companyId)');
     expect(taskSource).toContain('.bind(taskId,requestedPostId??null,requestedPostId??null,companyId)');
   });
 
@@ -90,11 +89,11 @@ describe('Collaboration read-tail r37 call sites and bind order', () => {
   test('Rank3 all surviving TypeScript PMS source sites use the helper and keep kind/source_kind semantics', () => {
     expect(workSource).toContain("${socialPmsSourceFactExists(socialPmsSourceFacts,'included_pms','native_source.source_id',`${alias}.company_id`)}");
     expect(workSource).toContain("${socialPmsSourceFactExists(socialPmsSourceFacts,'source_pms','unresolved_source.source_id','p.company_id')}");
-    expect(draftPolicy).toContain("${socialPmsSourceFactExists(socialPmsSourceFacts,'s','r.id','?')}");
+    expect(draftPolicy).toContain("'work_social_capability_sources'");
     // `kind` on requested/source rows, `source_kind` on source rows: neither was confused with the fact `id` column.
     expect(workSource).toContain("native_source.source_kind='pms_record'");
     expect(workSource).toContain("unresolved_source.source_kind='pms_record'");
-    expect(draftPolicy).toContain("r.kind='pms_record'");
+    expect(fixed('adapters/notification_statement.rs')).toContain("r.kind='pms_record'");
     for (const text of [workSource, draftPolicy]) {
       expect(text).not.toMatch(/EXISTS\(SELECT 1 FROM \(\$\{socialPmsSourceFacts\}\) \w+ WHERE/);
     }

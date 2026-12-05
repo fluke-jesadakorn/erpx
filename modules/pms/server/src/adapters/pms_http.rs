@@ -496,14 +496,20 @@ async fn plan_read(
                 "statements": [{ "sql": format!("INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN ({}) THEN 1 ELSE 0 END)", guard.condition), "values": values }]
             }));
         }
-        let statement = crate::adapters::native_read_sql::read_statement(&command.kind)
-            .ok_or_else(malformed)?;
-        if command.values.len() != statement.bind_count {
-            return Err(malformed());
+        if let Some(statement) = crate::adapters::native_read_sql::read_statement(&command.kind) {
+            if command.values.len() != statement.bind_count {
+                return Err(malformed());
+            }
+            return Ok(serde_json::json!({
+                "statements": [{ "sql": statement.sql, "values": command.values }]
+            }));
         }
-        Ok(serde_json::json!({
-            "statements": [{ "sql": statement.sql, "values": command.values }]
-        }))
+        if let Some(plan) = crate::adapters::native_read_dynamic::plan_dynamic_read(&command.kind, &command.values) {
+            return Ok(serde_json::json!({
+                "statements": [{ "sql": plan.sql, "values": plan.values }]
+            }));
+        }
+        Err(malformed())
     }
     .await;
     match result {

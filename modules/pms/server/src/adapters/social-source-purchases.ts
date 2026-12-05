@@ -2,13 +2,11 @@ import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {StaffActor} from '@erpx/operations-server/public/staff-policy';
 import {pmsPackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {packageClockSql,purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
+import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {scheduledFeaturePredicate} from '@erpx/pms-server/adapters/feature-availability';
-import {pmsSourcesSql} from '@erpx/pms-server/adapters/pms/source-query';
-import {PMS_IDS_JSONB_MEMBER_SQL} from './pms-read-tail-r26-sql';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {nativePmsReadAll, nativePmsReadFirst, PMS_RD_SOCIAL_FINANCE_READ, PMS_RD_SOCIAL_PURCHASE_SOURCES} from './native-pms-read';
+import {nativePmsReadAll, nativePmsReadFirst, PMS_RD_SOCIAL_FINANCE_READ, PMS_RD_SOCIAL_PURCHASE_SOURCES, PMS_RD_SOCIAL_SOURCE_RELEASE_HISTORY, PMS_RD_SOCIAL_SOURCE_RELEASE_NEW, PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_HISTORY, PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_NEW, PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_SETTLE, PMS_RD_SOCIAL_SOURCE_RELEASE_SETTLE} from './native-pms-read';
 
 const capabilities=['pms.reservations','pms.front-desk','pms.rooms','pms.housekeeping','pms.guest-accounts','pms.night-audit'] as const;
 const capabilityByKind:Readonly<Record<string,typeof capabilities[number]>>={reservation:'pms.reservations',stay:'pms.front-desk',room:'pms.rooms',block:'pms.rooms',task:'pms.housekeeping',guest_account:'pms.guest-accounts',refund:'pms.guest-accounts',correction:'pms.guest-accounts',transfer:'pms.guest-accounts',shift:'pms.guest-accounts',night:'pms.night-audit'};
@@ -33,6 +31,9 @@ export async function pmsSocialSourcePurchaseScopes(database:SqlDatabase,actor:P
   if(!allowed(capability)&&purpose==='history'&&['guest_account','transfer'].includes(row.kind)&&await nativePmsReadFirst(PMS_RD_SOCIAL_FINANCE_READ,[actor.role,actor.companyId],database))capability=['finance.hotel-posting','finance.accounting'].find(allowed)??capability;
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability,purpose});scopes.add(capability);
  }
- if(mode==='enforced'&&!await database.prepare(`WITH social_purchase_actor AS(SELECT ?::text role,${packageClockSql} now_ms) SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM (${pmsSourcesSql}) social_pms_source CROSS JOIN social_purchase_actor WHERE social_pms_source.company_id=? AND social_pms_source.id IN${PMS_IDS_JSONB_MEMBER_SQL} AND NOT (${pmsSocialSourcePurchasePredicate(purpose)}))`).bind(actor.role,actor.companyId,JSON.stringify(ids)).first())throw new ApiError(403,'FEATURE_COMING_SOON','The original Hotel source is not currently released.');
+ if(mode==='enforced'&&!await nativePmsReadFirst(process.env.NODE_ENV==='production'
+   ? purpose==='new-work'?PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_NEW:purpose==='settle-existing'?PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_SETTLE:PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_HISTORY
+   : purpose==='new-work'?PMS_RD_SOCIAL_SOURCE_RELEASE_NEW:purpose==='settle-existing'?PMS_RD_SOCIAL_SOURCE_RELEASE_SETTLE:PMS_RD_SOCIAL_SOURCE_RELEASE_HISTORY,
+   [actor.role,actor.companyId,JSON.stringify(ids)],database))throw new ApiError(403,'FEATURE_COMING_SOON','The original Hotel source is not currently released.');
  return [...scopes].map(capability=>({mode,companyId:actor.companyId,capability,purpose}));
 }

@@ -24,17 +24,14 @@ describe('Attachment witness final projection on the native planner', () => {
     expect(planner).toContain('"work_social_witness_image_head" => " SELECT jsonb_build_object(\'root\',(SELECT image FROM native_root),\'posts\',"');
   });
 
-  it('adapter composes owner bytes around only its registered aggregates', () => {
-    for (const kind of KINDS) expect(purchases).toContain(kind);
+  it('adapter sends the closed draft/post witness kinds', () => {
+    expect(purchases).toContain("type==='social_draft'?'work_social_witness_image_draft':'work_social_witness_image_post'");
+    expect(purchases).toContain("nativeOwnerReadFirst<{image:string;sources:string}>(database,companyId,kind,[id,companyId,id,companyId,type,id,type,companyId,companyId])");
     expect(purchases).not.toContain("SELECT jsonb_build_object('root',(SELECT image FROM native_root)");
     expect(purchases).not.toContain(" 'participants',(SELECT jsonb_agg(to_jsonb(member)");
     expect(purchases).not.toContain(" 'teams',(SELECT jsonb_agg(jsonb_build_object('team'");
     expect(purchases).not.toContain(" COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',kind,'id',id)");
-    expect(purchases).toContain("${await nativeInboxSqlFragment(companyId,'work_social_witness_image_head')}${workSocialPostsAgg}");
-    expect(purchases).toContain("${await nativeInboxSqlFragment(companyId,'work_social_witness_participants')}");
-    expect(purchases).toContain("${await nativeInboxSqlFragment(companyId,'work_social_witness_teams')}");
-    expect(purchases).toContain("${await nativeInboxSqlFragment(companyId,'work_social_witness_sources')}");
-    expect(purchases).toContain('.bind(id,companyId,id,companyId,type,id,type,companyId,companyId)');
+    expect(purchases).not.toContain('workSocialPostsAgg');
   });
 
   it('protects the locked claim and finalize reads', () => {

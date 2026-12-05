@@ -6,7 +6,7 @@ vi.mock('../../../modules/pms/server/src/adapters/metric-purchases', () => ({
   requirePmsMetricPurchase: vi.fn(async () => {}),
   pmsMetricHistoryAccess: vi.fn(),
 }));
-import { readExecutiveMetricProjection } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
+import { executiveMetricSql } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
 import { pmsExecutiveMetricLabelHeadSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r51-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
@@ -58,21 +58,9 @@ const calls = (text: string, name: string) => text.split(`${name}(`).length - 1;
 const names = (text: string, name: string) => text.split(name).length - 1;
 
 async function rendered(id: string, breakdown: string) {
-  const sqls: string[] = [], binds: unknown[][] = [];
-  const db = {
-    prepare(sql: string) {
-      sqls.push(sql);
-      return {
-        bind(...values: unknown[]) { binds.push(values); return this; },
-        async all<T>() { return { results: [] as T[] }; },
-      };
-    },
-  };
   const filters = { from: '2026-01-01', to: '2026-01-31', currency: 'THB' };
-  await readExecutiveMetricProjection(db as never,
-    { companyId: 'company-1', branchId: 'branch-1' } as never,
-    id as never, filters as never, breakdown as never);
-  return { sql: sqls[0]!, binds: binds[0]! };
+  const { sql, values } = executiveMetricSql({ companyId: 'company-1', branchId: 'branch-1' } as never, id as never, filters as never, breakdown as never);
+  return { sql, binds: values };
 }
 
 describe('pms read-tail r51 executive metric label head dedupe', () => {
@@ -125,7 +113,7 @@ describe('pms read-tail r51 executive metric label head dedupe', () => {
     expect(site).toContain('values = [a.companyId, a.branchId, a.branchId, f.from, f.to]');
     expect(site).toContain('values = [a.companyId, a.branchId, a.branchId, f.currency, f.from, f.to, f.from, f.to]');
     expect(site).toContain('values = [a.companyId, a.branchId, a.branchId, f.currency]');
-    expect(site).toContain('.bind(...values).all<RawMetricRow>()');
+    expect(site).toContain('nativePmsReadAll<RawMetricRow>(kind, planValues, sourceDb)');
   });
 
   it('leaves native registry, r47-r50 helpers, locks and prior helpers untouched', async () => {

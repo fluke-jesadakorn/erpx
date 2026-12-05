@@ -1,6 +1,6 @@
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
+import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {companyPurchaseReadLocks} from '@erpx/commercial-server/public/purchase-command-boundary';
@@ -11,8 +11,6 @@ import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-d
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {marketingActorScopeSql} from './marketing-actor-scope-sql';
-import {marketingPointExistsSql} from './marketing-point-exists-sql';
 import {MARKETING_LK_ATTACHMENT_READ,MARKETING_RD_ATTACHMENT_IMAGE_ASSET,MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
 type Target='marketing_asset'|'marketing_campaign';
 export function isMarketingAttachmentReadTarget(target:string):target is Target{return target==='marketing_asset'||target==='marketing_campaign';}
@@ -28,7 +26,7 @@ export async function withMarketingAttachmentContentRead<Result extends {object:
   await lockPackageSettlementSources(database);await database.batch([await nativeMarketingLock(MARKETING_LK_ATTACHMENT_READ,{},database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();const before=await image(database,actor.companyId,target,source.targetId);
-  const current=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(marketingPointExistsSql(`${marketingActorScopeSql}workforce_actor_scope`,current.where,'')).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args).first(),deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
+  const initiallyCurrent=!!await (await identityAccessWorkforceActorScope(database,actor)).first(),deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{if(JSON.stringify(actor)!==context)throw changed();if(denial&&!initiallyCurrent){if(await privateFileDenialAuthorityWitness(database,actor)!==deniedAuthority)throw changed();}else await requirePrivateAttachmentReaderCurrent(database,actor);if(authorizeSource){if(!before)throw changed();await authorize(database,source);}const after=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(source,after);if(after?.witness!==source.witness||await image(database,actor.companyId,target,source.targetId)!==before)throw changed();};
   let result:Result;try{result=await read(database);}catch(error){if(!(error instanceof ApiError)||!([403,404].includes(error.status)||error.status===423&&error.code==='ATTACHMENT_NOT_AVAILABLE'||error.status===503&&error.code==='FILE_UNAVAILABLE'))throw error;const denied=(await attachmentDeniedReadAudits(database,actor,linkId)).filter(event=>!checkpoint.has(event.id));if(denied.length!==1||denied[0].reason!==error.code)throw error;await flushFinanceDeferredEffects(database);await check(false,true);if((await attachmentDeniedReadAudits(database,actor,linkId)).find(event=>event.id===denied[0].id)?.witness!==denied[0].witness)throw changed();return {kind:'denied',error};}
   const bytes=await result.object.arrayBuffer();await flushFinanceDeferredEffects(database);await check(true);return {kind:'read',result:bufferedAttachmentRead(result,bytes)};

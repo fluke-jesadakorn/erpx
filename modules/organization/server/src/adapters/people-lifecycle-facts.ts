@@ -6,7 +6,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { type LifecyclePositionFact } from '@erpx/people-payroll-server/public/people-lifecycle-contract';
 import { transactionDatabase } from '@erpx/platform-runtime-server/public/runtime/postgres';
 import { nativeOrgAll, nativeOrgExecute, nativeOrgLock, nativeOrgOne } from './native-organization-owner-write';
-import { organizationLevelPolicy, organizationPositionPackagesByPackage, organizationPositionPackagesByPosition } from '@erpx/people-payroll-server/public/organization-authority-people';
+import { organizationLevelPolicy, organizationPositionPackageByPosition, organizationPositionPackagesByPackage, organizationPositionPackagesByPosition } from '@erpx/people-payroll-server/public/organization-authority-people';
 export function peopleLifecycleOrganizationFacts(database: SqlDatabase, client?: PoolClient) {
     return { readPeopleLifecycleDataPositions(companyId: string) {
             return organizationPositionPackagesByPosition(database, companyId) as unknown as Promise<{ results: PeopleLifecycleData["positions"][number][] }>;
@@ -27,16 +27,14 @@ export function peopleLifecycleOrganizationFacts(database: SqlDatabase, client?:
             }[]}>;
         },
         readPreviewLifecyclePosition(companyId: string, positionId: string) {
-            return database.prepare(`SELECT p.*,b.package_id,b.revision FROM organization_positions p LEFT JOIN (${people_payrollPlatformSources.people_position_packages}) b ON b.position_id=p.id AND b.company_id=p.company_id WHERE p.company_id=? AND p.id=? AND p.active=1`)
-                .bind(companyId, positionId)
-                .first<{
+            return organizationPositionPackageByPosition<{
                 id: string;
                 branch_id: string | null;
                 department_id: string | null;
                 level_id: string;
                 package_id: string | null;
                 revision: number | null;
-            }>();
+            }>(database, companyId, positionId);
         },
         readPreviewLifecycleRecommendedPay(companyId: string, id: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return nativeOrgOne<{
             currency: string;

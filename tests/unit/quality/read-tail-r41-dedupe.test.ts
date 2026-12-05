@@ -5,6 +5,17 @@ import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
 import { evidenceHead } from '../../../modules/quality/server/src/adapters/inspection-evidence-source-sql';
 import { qualityIdInSourceSql } from '../../../modules/quality/server/src/adapters/quality-id-source-sql';
+import {
+  nativeQualityLockContract,
+  QUALITY_LOCK_ATTACHMENT_READ_SOURCES,
+  QUALITY_LOCK_ATTACHMENT_SPECS,
+  QUALITY_LOCK_COMMERCE_HOLDS,
+  QUALITY_LOCK_COMMERCE_SPECS,
+  QUALITY_LOCK_MANUFACTURING_OBLIGATIONS,
+  QUALITY_LOCK_PURCHASE_SOURCES,
+  QUALITY_LOCK_SALES_SETTLEMENT,
+  QUALITY_LOCK_SUPPLY_OBLIGATIONS,
+} from '../../../modules/quality/server/src/adapters/native-quality-lock';
 
 const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
@@ -112,7 +123,7 @@ describe('quality read-tail r41 id-source membership evidence head dedupe', () =
     expect(read('adapters/native-quality-read.ts')).toContain('RD_ATTACH_SPEC_CAS');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)');
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
-    expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_specs');
+    expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(read('adapters/sales-package-sources.ts')).toContain('salesQualitySettlementSourceReadLocks');
   });
 
@@ -252,10 +263,79 @@ describe('quality read-tail r9 native plan cutover', () => {
 
   test('locks and the retained cross-owner projection consumers stay in place', () => {
     expect(repoRead('modules/quality/server/src/adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
-    expect(repoRead('modules/quality/server/src/adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds');
+    expect(repoRead('modules/quality/server/src/adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(repoRead('modules/quality/server/src/adapters/sales-package-sources.ts')).toContain('salesQualitySettlementSourceReadLocks');
     expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).toContain('qualityPurchaseSourceRows');
     expect(repoRead('modules/quality/server/src/adapters/calendar-quality-facts.ts')).toContain('qualityPurchaseSourceRows');
     expect(repoRead('modules/quality/server/src/adapters/executive-metric-projections.ts')).toContain('qualityBranchDisplayLabelSql');
+  });
+});
+
+describe('quality native caller-unit table locks', () => {
+  const kinds = [
+    QUALITY_LOCK_ATTACHMENT_SPECS,
+    QUALITY_LOCK_ATTACHMENT_READ_SOURCES,
+    QUALITY_LOCK_COMMERCE_HOLDS,
+    QUALITY_LOCK_COMMERCE_SPECS,
+    QUALITY_LOCK_MANUFACTURING_OBLIGATIONS,
+    QUALITY_LOCK_PURCHASE_SOURCES,
+    QUALITY_LOCK_SALES_SETTLEMENT,
+    QUALITY_LOCK_SUPPLY_OBLIGATIONS,
+  ] as const;
+  const plans = JSON.parse(repoRead('modules/quality/server/src/adapters/quality-lock-plans.json')) as Record<string, string>;
+  const retired: Record<string, string> = {
+    [QUALITY_LOCK_ATTACHMENT_SPECS]: 'LOCK TABLE inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE',
+    [QUALITY_LOCK_ATTACHMENT_READ_SOURCES]: 'LOCK TABLE inventory_quality_holds,inventory_quality_specs,inventory_quality_spec_metrics,inventory_quality_inspections,inventory_quality_measurements,inventory_quality_inspection_attachments,inventory_quality_cancellations,inventory_quality_disposition_events,inventory_counts,inventory_count_lines,inventory_count_lot_lines IN SHARE ROW EXCLUSIVE MODE',
+    [QUALITY_LOCK_COMMERCE_HOLDS]: 'LOCK TABLE inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE',
+    [QUALITY_LOCK_COMMERCE_SPECS]: 'LOCK TABLE inventory_quality_specs,inventory_quality_spec_metrics,inventory_quality_disposition_events IN SHARE MODE',
+    [QUALITY_LOCK_MANUFACTURING_OBLIGATIONS]: 'LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_alerts,inventory_quality_disposition_events IN SHARE MODE',
+    [QUALITY_LOCK_PURCHASE_SOURCES]: 'LOCK TABLE inventory_quality_holds,inventory_quality_disposition_events,inventory_counts,inventory_count_lines,inventory_count_lot_lines IN SHARE MODE',
+    [QUALITY_LOCK_SALES_SETTLEMENT]: 'LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations,inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE',
+    [QUALITY_LOCK_SUPPLY_OBLIGATIONS]: 'LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_cancellations,inventory_quality_disposition_events,\ninventory_quality_alerts,inventory_quality_specs,inventory_quality_spec_metrics,inventory_quality_measurements,inventory_quality_inspection_attachments,command_receipts IN SHARE MODE',
+  };
+
+  test('the owner JSON contract carries the eight exact retired table locks', () => {
+    expect(Object.keys(plans).sort()).toEqual([...kinds].sort());
+    expect(plans).toEqual(retired);
+    for (const sql of Object.values(plans)) {
+      expect(sql.startsWith('LOCK TABLE inventory_quality_')).toBe(true);
+      expect(sql.endsWith(' MODE')).toBe(true);
+      expect(sql).not.toContain('?');
+      expect(sql).not.toContain(';');
+    }
+  });
+
+  test('the synchronous contract prepares one bind-free statement per kind', () => {
+    const prepared: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        prepared.push(sql);
+        return { bind(...values: unknown[]) { expect(values).toEqual([]); return this; } };
+      },
+    };
+    for (const kind of kinds) expect(nativeQualityLockContract(kind, database as never)).toHaveLength(1);
+    expect(prepared).toEqual(kinds.map(kind => plans[kind]));
+    expect(() => nativeQualityLockContract('quality_lock_unknown', database as never)).toThrow();
+  });
+
+  test('no Quality adapter owns a raw table lock and each consumer names its kind', () => {
+    const consumers: Array<[string, string]> = [
+      ['attachment-purchases.ts', 'QUALITY_LOCK_ATTACHMENT_SPECS'],
+      ['attachment-read-sources.ts', 'QUALITY_LOCK_ATTACHMENT_READ_SOURCES'],
+      ['commerce-owner-sources.ts', 'QUALITY_LOCK_COMMERCE_HOLDS'],
+      ['commerce-owner-sources.ts', 'QUALITY_LOCK_COMMERCE_SPECS'],
+      ['manufacturing-package-obligations.ts', 'QUALITY_LOCK_MANUFACTURING_OBLIGATIONS'],
+      ['purchase-sources.ts', 'QUALITY_LOCK_PURCHASE_SOURCES'],
+      ['sales-package-sources.ts', 'QUALITY_LOCK_SALES_SETTLEMENT'],
+      ['supply-package-obligations.ts', 'QUALITY_LOCK_SUPPLY_OBLIGATIONS'],
+    ];
+    for (const [file, kind] of consumers) {
+      const source = read(`adapters/${file}`);
+      expect(source, file).not.toContain('LOCK TABLE');
+      expect(source, file).toContain(kind);
+    }
+    const rust = repoRead('modules/quality/server/src/adapters/native_quality_lock_sql.rs');
+    for (const kind of kinds) expect(rust).toContain(kind);
+    expect(repoRead('modules/quality/server/src/adapters/quality_http.rs')).toContain('"/api/v1/holdings/{holding_slug}/quality/lock-plan"');
   });
 });

@@ -16,6 +16,8 @@ pub mod native_documents_postgres;
 pub mod native_lane_19;
 pub mod native_lane_20;
 pub mod native_r3_hospitality_setup_properties;
+pub mod native_read_dynamic;
+pub mod native_read_dynamic_sql;
 pub mod native_read_sql;
 pub mod night_audit_postgres;
 pub mod night_audit_worker;

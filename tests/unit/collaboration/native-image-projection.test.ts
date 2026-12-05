@@ -30,14 +30,14 @@ describe('Work Social image projection family on the native planner', () => {
     }
   });
 
-  it('adapter composes owner bytes around only its registered rowsets and aggregates', () => {
-    for (const kind of KINDS) expect(purchases).toContain(`'${kind}'`);
+  it('adapter sends the closed fact, image and witness kinds', () => {
+    expect(purchases).toContain("'work_social_source_facts'");
+    expect(purchases).toContain("'work_social_image'");
+    expect(purchases).toContain("type==='social_draft'?'work_social_witness_image_draft':'work_social_witness_image_post'");
     expect(purchases).not.toContain("jsonb_build_object('project',(SELECT jsonb_agg");
     expect(purchases).not.toContain("SELECT jsonb_build_object('target',?::text,'post'");
-    expect(purchases).toContain('${project}${projectSocialPurchaseSources}${pms}${socialPmsSourceFacts}${tasksHead}${workOperationsSettlementSources.delegations}${tasksFrom}${workOperationsSettlementSources.tasks}${tasksJoin}${workTaskSocialFileSourceRows}${tail}');
-    expect(purchases).toContain("${head}${workSocialCommentsAgg('WHERE c.post_id=?')}${sourcesFrag}${socialPostRevisionsAgg('WHERE r.post_id=?')}${tail}");
-    expect(purchases).toContain(".bind(JSON.stringify(sources),companyId,companyId,companyId)");
-    expect(purchases).toContain('.bind(await target(database,actor,{...command,id:sourceId}),postId');
+    expect(purchases).not.toContain('workSocialCommentsAgg');
+    expect(purchases).not.toContain('requestedSourcesSelect');
   });
 
   it('AI phase image reads use the owner planner', () => {

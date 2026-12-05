@@ -281,6 +281,25 @@ export const PMS_RD_SOCIAL_FINANCE_READ = 'pms_rd_social_finance_read';
 export const PMS_RD_ADDON_PACKAGE_FACTS_POS = 'pms_rd_addon_package_facts_pos';
 export const PMS_RD_ADDON_PACKAGE_FACTS_LINEN = 'pms_rd_addon_package_facts_linen';
 export const PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE = 'pms_rd_executive_night_room_revenue';
+/** Dynamic owner reads whose closed SQL branches are planned from typed flags,
+ * a runtime module list or the compiled release artifact. */
+export const PMS_RD_ROLLOUT_ENABLED = 'pms_rd_rollout_enabled';
+export const PMS_RD_ROLLOUT_ENABLED_MODULES = 'pms_rd_rollout_enabled_modules';
+export const PMS_RD_ROLLOUT_ACTIVE = 'pms_rd_rollout_active';
+export const PMS_RD_HOME_TASKS = 'pms_rd_home_tasks';
+export const PMS_RD_HOME_TASK_COUNTS = 'pms_rd_home_task_counts';
+export const PMS_RD_SOCIAL_SOURCE_RELEASE_NEW = 'pms_rd_social_source_release_new';
+export const PMS_RD_SOCIAL_SOURCE_RELEASE_SETTLE = 'pms_rd_social_source_release_settle';
+export const PMS_RD_SOCIAL_SOURCE_RELEASE_HISTORY = 'pms_rd_social_source_release_history';
+export const PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_NEW = 'pms_rd_social_source_release_prod_new';
+export const PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_SETTLE = 'pms_rd_social_source_release_prod_settle';
+export const PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_HISTORY = 'pms_rd_social_source_release_prod_history';
+export const PMS_RD_EXEC_METRIC_HOTEL_ROOMS = 'pms_rd_exec_metric_hotel_rooms';
+export const PMS_RD_EXEC_METRIC_HOTEL_OCCUPANCY = 'pms_rd_exec_metric_hotel_occupancy';
+export const PMS_RD_EXEC_METRIC_HOTEL_ADR = 'pms_rd_exec_metric_hotel_adr';
+export const PMS_RD_EXEC_METRIC_HOTEL_REVPAR = 'pms_rd_exec_metric_hotel_revpar';
+export const PMS_RD_EXEC_METRIC_HOTEL_GUEST_ACCOUNT_BALANCE = 'pms_rd_exec_metric_hotel_guest_account_balance';
+export const PMS_RD_EXEC_METRIC_HOTEL_NIGHT_AUDIT_BLOCKERS = 'pms_rd_exec_metric_hotel_night_audit_blockers';
 
 /** Native caller-unit guards for owner-local assertion conditions. The guard
  * condition is selected by the Rust allow-list and handed to the unchanged

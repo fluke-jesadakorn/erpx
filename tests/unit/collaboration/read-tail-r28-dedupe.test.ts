@@ -30,10 +30,9 @@ describe('Collaboration read-tail r28 parameterized revisions-aggregate family',
     expect(shared.match(/export const socialPostRevisionsAgg=/g) ?? []).toHaveLength(1);
     expect(purchases).not.toContain('jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM social_post_revisions r WHERE r.post_id=?');
     expect(taskSource).not.toContain('jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM social_post_revisions r JOIN posts p ON p.id=r.post_id');
-    expect(purchases).toContain(`\${socialPostRevisionsAgg('${WHERE_TAIL}')}`);
     expect(taskSource).toContain(`\${socialPostRevisionsAgg('${JOIN_TAIL}')}`);
-    expect(purchases.split('socialPostRevisionsAgg').length - 1).toBe(2); // one import + one call site
-    expect(taskSource.split('socialPostRevisionsAgg').length - 1).toBe(2);
+    expect(taskSource.split('socialPostRevisionsAgg').length - 1).toBe(2); // one import + one call site
+    expect(purchases.split('socialPostRevisionsAgg').length - 1).toBe(0);
   });
 
   test('lock statements and notification helpers stay untouched', () => {

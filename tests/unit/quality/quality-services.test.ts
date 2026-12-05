@@ -345,7 +345,7 @@ describe('quality source-rows family dedupe (r12)',()=>{
  });
  test('source locks and r10/r11 helpers stay independent and untouched',()=>{
   const adapter=readFileSync(source('modules/quality/server/src/adapters/sales-package-sources.ts'),'utf8');
-  expect(adapter).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations,inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE');
+  expect(adapter).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
   expect(adapter).toContain('export function salesQualitySettlementSourceReadLocks');
   const helper=readFileSync(source('modules/quality/server/src/adapters/quality-source-rows-sql.ts'),'utf8');
   expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);

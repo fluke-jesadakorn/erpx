@@ -76,16 +76,14 @@ describe('Collaboration read-tail r39 call sites and binds', () => {
     expect(purchases).toContain('EXISTS(${socialPurchaseActorCte(`' + queuedBody + '`)}SELECT 1 FROM social_purchase_actor WHERE ');
     expect(readPolicy).not.toContain('prefix:`WITH social_purchase_actor AS MATERIALIZED(SELECT');
     expect(purchases).not.toContain('EXISTS(WITH social_purchase_actor AS MATERIALIZED(SELECT');
-    expect(purchases).toContain("import {workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPostRevisionsAgg,socialPostRevisionsFileAgg,socialTargetImage,socialPurchaseActorCte,requestedSourcesSelect} from './read-tail-sql';");
+    expect(purchases).toContain("import {socialPurchaseActorCte} from './read-tail-sql';");
   });
 
-  test('Rank3 both sites pass their original bodies and keep the JSON bind order', () => {
-    expect(draftPolicy).toContain('database.prepare(requestedSourcesSelect(`r.kind,r.id,p.project_id,');
-    expect(purchases).toContain('database.prepare(requestedSourcesSelect(`${project}${projectSocialPurchaseSources}${pms}');
-    expect(draftPolicy).not.toContain('database.prepare(`WITH requested AS');
-    expect(purchases).not.toContain('database.prepare(`WITH requested AS');
-    expect(draftPolicy).toContain('.bind(JSON.stringify(sources),actor.companyId,actor.companyId,actor.companyId)');
-    expect(purchases).toContain('.bind(JSON.stringify(sources),companyId,companyId,companyId)');
+  test('Rank3 both sites send the closed source kinds with the JSON bind order', () => {
+    expect(draftPolicy).toContain("'work_social_capability_sources',[JSON.stringify(sources),actor.companyId,actor.companyId,actor.companyId]");
+    expect(purchases).toContain("'work_social_source_facts',[JSON.stringify(sources),companyId,companyId,companyId]");
+    expect(draftPolicy).not.toContain('requestedSourcesSelect');
+    expect(purchases).not.toContain('requestedSourcesSelect');
     expect(shared).toContain('export const requestedSourcesJsonb=`(SELECT kind,id FROM jsonb_to_recordset(?::jsonb) AS r(kind text,id text))`');
   });
 });

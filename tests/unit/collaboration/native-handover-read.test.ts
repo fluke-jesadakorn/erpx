@@ -18,8 +18,8 @@ describe('Social-post handover read family on the native planner', () => {
   it('adapter sends only kind + ordered values and composes the owner fragment', () => {
     expect(facts).toContain("ownerRead(database, 'system', 'social_handover_recipients', [postId, author_id])");
     expect(facts).toContain("ownerRead(database, 'system', 'social_handover_acknowledgements', [postId, version, ...ids])");
-    expect(facts).toContain("nativeInboxSqlFragment(companyId, 'social_handover_task_origin_absent')");
-    expect(facts).toContain('${originAbsent}`)');
+    expect(facts).toContain("nativeOwnerReadAll<{\n                id: string;\n                version: number;\n            }>(database, companyId, 'operations_handover_view_versions', [companyId, ...ids])");
+    expect(facts).not.toContain('nativeInboxSqlFragment');
     expect(facts).not.toContain('SELECT user_id FROM social_post_participants WHERE post_id=?');
     expect(facts).not.toContain('SELECT user_id FROM social_handover_acknowledgements\n');
     expect(facts).not.toContain('AND NOT EXISTS(SELECT 1 FROM social_task_origins o WHERE o.task_id=t.id)');

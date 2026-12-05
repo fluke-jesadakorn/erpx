@@ -3,6 +3,7 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {commerceQualityOriginRows,commerceQualityHoldOrigin,commerceQualitySourceReadLocks} from "@erpx/commerce-server/public/quality-purchase-sources";
 import {nativeQualityPlanFirst,RD_HOLD_SOURCE,RD_HOLD_SOURCE_ROOT} from "./native-quality-read";
+import {nativeQualityLockContract,QUALITY_LOCK_PURCHASE_SOURCES} from "./native-quality-lock";
 import {qualityLineageSeedSql,qualityLineageStepSql} from "./quality-lineage-recursion-sql";
 import {qualityLineageTerminalSql} from "./quality-lineage-terminal-sql";
 import {evidenceHead} from "./inspection-evidence-source-sql";
@@ -23,7 +24,7 @@ export async function qualityHoldPurchaseSource(database:SqlDatabase,scope:{comp
  return {hold,kind:"advanced",capabilities:["supply.quality"],stockCapability:"supply.stock",financeCapability:"finance.inventory-valuation",witness:JSON.stringify([image(hold),image(root),"advanced"])};
 }
 /** Named source relation leases, before the first business snapshot. */
-export function qualityPurchaseSourceReadLocks(database:SqlDatabase){return [...commerceQualitySourceReadLocks(database),database.prepare("LOCK TABLE inventory_quality_holds,inventory_quality_disposition_events,inventory_counts,inventory_count_lines,inventory_count_lot_lines IN SHARE MODE")];}
+export function qualityPurchaseSourceReadLocks(database:SqlDatabase){return [...commerceQualitySourceReadLocks(database),...nativeQualityLockContract(QUALITY_LOCK_PURCHASE_SOURCES,database)];}
 
 /** Fixed owner relation for before-limit shared projections and final Files
  * witnesses. The deepest proven remaining-hold ancestry selects its origin. */

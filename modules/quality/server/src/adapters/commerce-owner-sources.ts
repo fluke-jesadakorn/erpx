@@ -1,8 +1,9 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
+import {nativeQualityLockContract,QUALITY_LOCK_COMMERCE_HOLDS,QUALITY_LOCK_COMMERCE_SPECS} from "./native-quality-lock";
 /** Basic protective receipt/return quarantine is an original Commerce effect,
  * including without advanced Quality purchase. Specifications stay read-only. */
 export function commerceOwnerQualitySourceReadLocks(database:SqlDatabase){return [
- database.prepare("LOCK TABLE inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE"),
- database.prepare("LOCK TABLE inventory_quality_specs,inventory_quality_spec_metrics,inventory_quality_disposition_events IN SHARE MODE")
+ ...nativeQualityLockContract(QUALITY_LOCK_COMMERCE_HOLDS,database),
+ ...nativeQualityLockContract(QUALITY_LOCK_COMMERCE_SPECS,database)
 ];}

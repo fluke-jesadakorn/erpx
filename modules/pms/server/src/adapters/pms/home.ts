@@ -15,10 +15,14 @@ import type { TaskRow } from "@erpx/pms-server/domain/home";
 import { createPmsHomeApplication, type PmsHomeRepository, type PmsTaskPageOptions } from "@erpx/pms-server/application/home";
 import { pmsCompanyHistoryAllowed, requirePmsCompanyHistory } from "@erpx/pms-server/adapters/read-purchase-boundary";
 import { requirePmsFinancialRead } from "@erpx/pms-server/adapters/property-purchase-boundary";
-import { nativePmsReadAll, PMS_RD_HOTEL_SOURCES, PMS_RD_HOTEL_MONEY } from "../native-pms-read";
+import { nativePmsReadAll, PMS_RD_HOTEL_SOURCES, PMS_RD_HOTEL_MONEY, PMS_RD_HOME_TASK_COUNTS, PMS_RD_HOME_TASKS } from "../native-pms-read";
 import { nativeHomeMetrics } from "../native-home-metrics/client";
 export type { PmsHomeView, PmsHomeTask, PmsHotelOverview } from "@erpx/pms-server/domain/home";
-function taskQuery(actor: WorkContext, propertyId?: string, mine = false, selectedLabel?: string) {
+const taskFlags = (actor: WorkContext) => [
+    hasPermission(actor, "finance.approve"), hasPermission(actor, "pms.cashier"), hasPermission(actor, "pms.approve"), hasPermission(actor, "pms.audit"),
+    hasPermission(actor, "pms.frontdesk"), hasPermission(actor, "pms.housekeeping"), hasPermission(actor, "pms.inspect"), hasPermission(actor, "pms.maintenance"),
+];
+export function taskQuery(actor: WorkContext, propertyId?: string, mine = false, selectedLabel?: string) {
     const can = (permission: string) => hasPermission(actor, permission) ? "TRUE" : "FALSE";
     const finance = can("finance.approve"), cashier = can("pms.cashier"), approve = can("pms.approve"), audit = can("pms.audit");
     const own = `iam_same_person(pr.data->>'userId',recipient.user_id,pr.company_id)`;
@@ -116,15 +120,13 @@ function repository(db: SqlDatabase): PmsHomeRepository {
             version: number;
             data_json: string;
         }>(PMS_RD_HOTEL_SOURCES, [facts.id, facts.id2, facts.id3, facts.metric, facts.businessDate, facts.metric2, facts.businessDate2, facts.businessDate3, facts.metric3, facts.businessDate4, facts.offset], db),
-        taskPage: (actor, options) => { const query = taskQuery(actor, options.propertyId, options.mine, options.label); return readListPage<TaskRow>(db, { ...query, scope: [actor.companyId, actor.branchId, actor.userId, actor.assignmentId, options.propertyId, options.mine, options.label], cursor: options.cursor, limit: options.limit ?? 12 }); }, tasks: async (actor) => { const query = taskQuery(actor); return (await db.prepare(query.sql).bind(...query.args).all<TaskRow>()).results; }, readablePosts: (actor, loadedIds, now) => readablePmsHomePosts(db, actor, loadedIds, now), counts: (actor, propertyId, mine) => {
+        taskPage: (actor, options) => { const query = taskQuery(actor, options.propertyId, options.mine, options.label); return readListPage<TaskRow>(db, { ...query, scope: [actor.companyId, actor.branchId, actor.userId, actor.assignmentId, options.propertyId, options.mine, options.label], cursor: options.cursor, limit: options.limit ?? 12 }); }, tasks: async (actor) => { const query = taskQuery(actor); return (await nativePmsReadAll<TaskRow>(PMS_RD_HOME_TASKS, [...taskFlags(actor), ...query.args], db)).results; }, readablePosts: (actor, loadedIds, now) => readablePmsHomePosts(db, actor, loadedIds, now), counts: (actor, propertyId, mine) => {
             const taskSql = taskQuery(actor, propertyId, mine);
-            const write = db;
-            return write.prepare(`SELECT label,count(*) count,count(*) FILTER (WHERE urgent) urgent FROM (${taskSql.sql}) tasks GROUP BY label ORDER BY urgent DESC,count DESC,label`)
-                .bind(...taskSql.args).all<{
+            return nativePmsReadAll<{
                 label: string;
                 count: number;
                 urgent: number;
-            }>();
+            }>(PMS_RD_HOME_TASK_COUNTS, [...taskFlags(actor), ...taskSql.args], db);
         }, post: (actor, id) => postView(db, actor, id), posts: (actor, options) => homePosts(db, actor, options), recipients: actor => pmsSourceRecipients(db, actor),
     };
 }

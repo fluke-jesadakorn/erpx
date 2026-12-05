@@ -1,24 +1,17 @@
-import {collaborationNotificationSnapshotSources as operationsSnapshotSources} from '@erpx/operations-server/public/collaboration-notification-snapshot-sources';
-const operationsSources=operationsSnapshotSources();
 import "server-only";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { nativeSystemNotificationStatement } from './native-system-notification';
-import { nativeInboxSqlFragment } from './native-inbox-statements';
-import { nativeOwnerReadFirst } from './native-owner-read';
+import { nativeOwnerReadAll, nativeOwnerReadFirst } from './native-owner-read';
 /** Owner-planned read: no SQL text from the caller, executed on its own unit. */
 const ownerRead = (db: SqlDatabase, company: string, kind: string, values: unknown[]): Promise<SqlStatement> =>
     nativeSystemNotificationStatement(db, company,
         { userId: '', recordType: '', recordId: '', recordVersion: 0, message: '', kind, values_json: JSON.stringify(values) }, '', 0);
 export function HandoverCollaborationFacts(database: SqlDatabase) {
-    return { async readHandoverViewVersions(companyId: string, ids: string[]) {
-            const originAbsent = await nativeInboxSqlFragment(companyId, 'social_handover_task_origin_absent');
-            return database.prepare(`SELECT t.id,t.version ${operationsSources.operations_handover_facts_staff_tasks_t_from}
-    WHERE t.company_id=? AND t.id IN (${ids.map(() => "?").join(",")})
-    ${originAbsent}`)
-                .bind(companyId, ...ids).all<{
+    return { readHandoverViewVersions(companyId: string, ids: string[]) {
+            return nativeOwnerReadAll<{
                 id: string;
                 version: number;
-            }>();
+            }>(database, companyId, 'operations_handover_view_versions', [companyId, ...ids]);
         },
         async readPublishHandoverExisting(value: string, companyId: string, userId: string) {
             return nativeOwnerReadFirst<{

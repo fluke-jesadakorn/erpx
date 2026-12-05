@@ -27,21 +27,16 @@ describe('Work package-obligation fact fragments', () => {
     }
   });
 
-  it('adapter composes owner bytes around its registered rowsets and predicates', () => {
-    for (const kind of KINDS) expect(adapter).toContain(`'${kind}'`);
+  it('adapter sends the closed obligation fact kind', () => {
+    expect(adapter).toContain("'work_package_obligation_facts'");
+    expect(adapter).toContain("nativeOwnerReadAll<{kind:string;id:string;version:number;state:string;image:unknown;pending:boolean}>(database,input.companyId,'work_package_obligation_facts',[input.companyId,input.packageId,input.now,input.now])");
     expect(adapter).not.toContain("OR (n.source_type IN ('handbook','handbook_article')");
     expect(adapter).not.toContain("SELECT 'notification' kind,n.id,n.source_version");
     expect(adapter).not.toContain("UNION ALL SELECT 'handbook',article.id");
     expect(adapter).not.toContain("UNION ALL SELECT 'social-story',story.id");
-    expect(adapter).toContain('${handbookSource}');
-    expect(adapter).toContain('${calendarSource}');
-    expect(adapter).toContain('${notificationFact}');
-    expect(adapter).toContain('${handbookFact}');
-    expect(adapter).toContain('${socialDraftFact}');
-    expect(adapter).toContain('${socialStoryFact}');
-    expect(adapter).toContain('${socialAiDraftFact}');
-    expect(adapter).toContain('${finalSelect}');
-    expect(adapter).toContain('.bind(input.companyId,input.packageId,input.now,input.now)');
+    for (const retired of ['${handbookSource}', '${calendarSource}', '${notificationFact}', '${handbookFact}', '${socialDraftFact}', '${socialStoryFact}', '${socialAiDraftFact}', '${finalSelect}']) {
+      expect(adapter).not.toContain(retired);
+    }
   });
 
   it('leaves advisory and share locks untouched', () => {

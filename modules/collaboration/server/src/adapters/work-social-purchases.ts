@@ -17,17 +17,17 @@ const ownerRead = (db: SqlDatabase, company: string, kind: string, values: unkno
 import {isTransactionalSqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {StaffActor} from '@erpx/operations-server/public/staff-policy';
-import {workOperationsSettlementSources,lockWorkOperationsSettlementSources} from '@erpx/operations-server/public/work-package-obligation-sources';
+import {lockWorkOperationsSettlementSources} from '@erpx/operations-server/public/work-package-obligation-sources';
 
-import { projectSocialPurchaseSources, projectSocialSourceReadLocks } from '@erpx/projects-server/public/social-purchase-sources';
+import { projectSocialSourceReadLocks } from '@erpx/projects-server/public/social-purchase-sources';
 import { socialProjectAudienceSource } from '@erpx/projects-server/public/collaboration-home-sources';
-import {socialPmsSourceFacts,socialPmsSourceReadLocks} from '@erpx/pms-server/public/social-source-facts';
+import {socialPmsSourceReadLocks} from '@erpx/pms-server/public/social-source-facts';
 import { pmsSocialSourcePurchaseScopes } from '@erpx/pms-server/public/social-source-purchases';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
-import {workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPostRevisionsAgg,socialPostRevisionsFileAgg,socialTargetImage,socialPurchaseActorCte,requestedSourcesSelect} from './read-tail-sql';
+import {socialPurchaseActorCte} from './read-tail-sql';
 import {nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
 
 import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
@@ -35,7 +35,7 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-t
 import { checkPurchasedCapability, companyPurchaseReadLocks, purchaseCommandBoundary, purchaseCommandFailure } from '@erpx/commercial-server/public/purchase-command-boundary';
 
 import { operationalHandoverReceiptPredicate } from '@erpx/collaboration-server/adapters/work-social-source';
-import {workTaskSocialFileSourceRows,workTaskSocialAudienceSourceLocks} from '@erpx/collaboration-server/adapters/work-task-purchase-source';
+import {workTaskSocialAudienceSourceLocks} from '@erpx/collaboration-server/adapters/work-task-purchase-source';
 import {COLLABORATION_LOCK_WORK_SOCIAL_SOURCES,nativeCollaborationLock} from './native-collaboration-lock';
 import {sourceAccessSql} from '@erpx/collaboration-server/public/social-source-policy';
 import {readablePost} from '@erpx/collaboration-server/adapters/social-source';
@@ -73,23 +73,12 @@ async function actualAudienceProjects(database:SqlDatabase,actor:StaffActor,comm
  return [...new Set(rows.results.map(row=>row.id))];
 }
 async function sourceFacts(database:SqlDatabase,companyId:string,sources:Source[]){
- const [project,pms,tasksHead,tasksFrom,tasksJoin,tail]=await Promise.all([
-  nativeInboxSqlFragment(companyId,'work_social_facts_project'),
-  nativeInboxSqlFragment(companyId,'work_social_facts_pms'),
-  nativeInboxSqlFragment(companyId,'work_social_facts_tasks_head'),
-  nativeInboxSqlFragment(companyId,'work_social_facts_tasks_from'),
-  nativeInboxSqlFragment(companyId,'work_social_facts_tasks_join'),
-  nativeInboxSqlFragment(companyId,'work_social_facts_tail'),
- ]);
- return database.prepare(requestedSourcesSelect(`${project}${projectSocialPurchaseSources}${pms}${socialPmsSourceFacts}${tasksHead}${workOperationsSettlementSources.delegations}${tasksFrom}${workOperationsSettlementSources.tasks}${tasksJoin}${workTaskSocialFileSourceRows}${tail}`)).bind(JSON.stringify(sources),companyId,companyId,companyId).first<string>('image');
+ return nativeOwnerReadFirst<string>(database,companyId,'work_social_source_facts',[JSON.stringify(sources),companyId,companyId,companyId],'image');
 }
 
 async function image(database:SqlDatabase,actor:Pick<StaffActor,'companyId'>,command:Command,id?:string){
  const sourceId=id??command.id;if(!sourceId)return null;const postId=command.type==='post'?sourceId:command.type==='draft'?await nativeOwnerReadFirst<string>(database,actor.companyId,'work_social_draft_post',[sourceId,actor.companyId],'id'):null;
- const head=await nativeInboxSqlFragment(actor.companyId,'work_social_image_head');
-  const sourcesFrag=await nativeInboxSqlFragment(actor.companyId,'work_social_image_sources');
-  const tail=await nativeInboxSqlFragment(actor.companyId,'work_social_image_tail');
-  return database.prepare(`${head}${workSocialCommentsAgg('WHERE c.post_id=?')}${sourcesFrag}${socialPostRevisionsAgg('WHERE r.post_id=?')}${tail}`).bind(await target(database,actor,{...command,id:sourceId}),postId,actor.companyId,postId,postId,postId,postId,postId,postId,actor.companyId,postId,postId,postId,postId,postId,postId,postId).first<string>('image');
+ return nativeOwnerReadFirst<string>(database,actor.companyId,'work_social_image',[await target(database,actor,{...command,id:sourceId}),postId,actor.companyId,postId,postId,postId,postId,postId,postId,actor.companyId,postId,postId,postId,postId,postId,postId,postId],'image');
 }
 async function inSocialUnit<Result>(owner:SqlDatabase,actor:StaffActor,run:(database:SqlDatabase)=>Promise<Result>,privateImages=false,providerSources=false){
  const existing=units.get(owner);if(existing){if(existing.companyId!==actor.companyId||existing.actorKey!==actorKey(actor)||privateImages&&!existing.imagesLeased||providerSources&&!existing.providerLeased)throw new ApiError(503,'WORK_SOCIAL_TRANSACTION_REQUIRED','The original same-context Social unit is required.');return run(owner);}
@@ -209,18 +198,7 @@ export async function withWorkSocialQueueMaintenance<Result>(owner:SqlDatabase,n
  * post (legacy malformed multi-associations cannot hide a source), and only
  * owner-selected Project/PMS/Task facts; never an input source label. */
 export async function workSocialAttachmentSourceImage(database:SqlDatabase,companyId:string,type:'social_draft'|'social_post',id:string){
- const root=type==='social_draft'?'social_post_drafts':'social_posts';
- const row=await database.prepare(`WITH native_root AS(${socialTargetImage(root,'to_jsonb(root) image','root','root')}),
- ${await nativeInboxSqlFragment(companyId,'work_social_witness_drafts')}
- ${await nativeInboxSqlFragment(companyId,'work_social_witness_post_ids')}
- ${await nativeInboxSqlFragment(companyId,'work_social_witness_posts')}
- ${await nativeInboxSqlFragment(companyId,'work_social_witness_native_sources')}
- ${await nativeInboxSqlFragment(companyId,'work_social_witness_image_head')}${workSocialPostsAgg},
- 'comments',${workSocialCommentsAgg('JOIN posts p ON p.id=c.post_id')},
- 'sources',${workSocialSourcesAgg},
- ${await nativeInboxSqlFragment(companyId,'work_social_witness_participants')}
- ${await nativeInboxSqlFragment(companyId,'work_social_witness_teams')}
- 'revisions',${socialPostRevisionsFileAgg('JOIN posts p ON p.id=revision.post_id')})::text image,
- ${await nativeInboxSqlFragment(companyId,'work_social_witness_sources')}`).bind(id,companyId,id,companyId,type,id,type,companyId,companyId).first<{image:string;sources:string}>();
+ const kind=type==='social_draft'?'work_social_witness_image_draft':'work_social_witness_image_post';
+ const row=await nativeOwnerReadFirst<{image:string;sources:string}>(database,companyId,kind,[id,companyId,id,companyId,type,id,type,companyId,companyId]);
  if(!row)return null;return JSON.stringify([row.image,await sourceFacts(database,companyId,JSON.parse(row.sources) as Source[])]);
 }

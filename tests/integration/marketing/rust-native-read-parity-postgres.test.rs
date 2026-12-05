@@ -134,12 +134,12 @@ fn live_statements_match_typescript_authority() {
     assert!(TS_PURCHASE.contains(
         "marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id"
     ));
-    // r58 retired the FOR SHARE head: both callers plan the closed select on
-    // the owner port and append the lock tail to run it on their own unit.
-    assert!(TS_FORM.contains("nativeMarketingPlan(MARKETING_RD_FORM_LOCK)"));
-    assert!(TS_SUBMISSION.contains("nativeMarketingPlan(MARKETING_RD_FORM_LOCK_VERSIONED)"));
-    assert!(TS_FORM.contains("`${lock.sql} FOR SHARE`"));
-    assert!(TS_SUBMISSION.contains("`${lock.sql} FOR SHARE`"));
+    // r68 retires the FOR SHARE head: both callers plan the closed lock on the
+    // owner port and run it on their own unit.
+    assert!(TS_FORM.contains("nativeMarketingLock(MARKETING_LK_FORM_CONTENT"));
+    assert!(TS_SUBMISSION.contains("nativeMarketingLock(MARKETING_LK_FORM_VERSIONED"));
+    assert!(TS_FORM.contains("{assetId:refs.contentAssetId,companyId}"));
+    assert!(TS_SUBMISSION.contains("{assetId:row.id,companyId:row.company_id,version:row.version}"));
     assert!(TS_PUBLIC_FORM.contains("marketingFormContentSql('1')"));
     assert!(TS_PUBLIC_FORM.contains("LANE40_FORM_CONTENT_ROW"));
     assert!(!TS_PUBLIC_FORM.contains("marketingFormContentSql('id,version,preview_json')"));
@@ -274,15 +274,17 @@ async fn parity(
     let plan = plans::plan(kind).expect("registered plan");
     assert_eq!(plan.sql.trim(), live.trim(), "{kind}: exact SQL");
     let bound = bind(kind, scope).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
-    let expected: Vec<String> = live_values.iter().map(|&v| as_text(v)).collect();
+    let expected: Vec<Option<String>> = live_values.iter().map(|&v| Some(as_text(v))).collect();
     assert_eq!(bound.binds, expected, "{kind}: bind order");
     let native_values: Vec<Val<'_>> = bound
         .binds
         .iter()
         .zip(plan.binds.iter())
         .map(|(value, field)| match field {
-            BindField::Version => Val::Int(value.parse().expect("integer version bind")),
-            _ => Val::Text(value.as_str()),
+            BindField::Version => {
+                Val::Int(value.as_deref().expect("integer version bind").parse().expect("integer version bind"))
+            }
+            _ => Val::Text(value.as_deref().expect("text bind")),
         })
         .collect();
     let live_rows = rows(conn, live, live_values).await;

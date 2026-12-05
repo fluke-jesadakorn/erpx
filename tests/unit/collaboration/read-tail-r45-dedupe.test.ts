@@ -76,22 +76,17 @@ describe('Collaboration read-tail r45 byte oracles', () => {
     }
   });
 
-  test('the four full pre-r45 source lines are pinned byte for byte', () => {
-    for (const site of SITES) {
-      // Re-render the post-r45 line with the production helper: the result is
-      // byte-identical to the retired line at the BEFORE=341 baseline.
-      const body = owner(site.file);
-      const lines = body.split('\n');
-      const at = lines.findIndex(l => l.startsWith(site.marker));
-      // The queued call argument spans two source lines; the retired line did not.
-      const post = site.file === 'work-task-queued-read-sources.ts'
-        ? lines.slice(at, at + 2).join('\n')
-        : lines[at];
-      expect(post).toContain(site.call);
-      const rendered = post.replace(site.call, operationsSourceExists(site.rows, site.alias, site.gap, site.tail));
-      expect(sha(rendered)).toBe(site.lineSha);
-      expect(rendered).toContain(site.sql);
-    }
+  test('the surviving queued line is pinned and the obligation arms are native', () => {
+    const site = SITES[3];
+    const lines = queued.split('\n');
+    const at = lines.findIndex(l => l.startsWith(site.marker));
+    const post = lines.slice(at, at + 2).join('\n');
+    expect(post).toContain(site.call);
+    const rendered = post.replace(site.call, operationsSourceExists(site.rows, site.alias, site.gap, site.tail));
+    expect(sha(rendered)).toBe(site.lineSha);
+    expect(rendered).toContain(site.sql);
+    expect(obligations).toContain("'work_package_obligation_facts'");
+    expect(obligations).not.toContain('operationsSourceExists');
   });
 });
 
@@ -106,18 +101,13 @@ describe('Collaboration read-tail r45 operations-source family', () => {
     expect(sha(line(shared, 'export const operationsSourceExists='))).toBe('100632e4f53c8ee9bbdfd7dd976dfac5b466118c9bce81140e877b58db40933f');
   });
 
-  test('all four call sites keep their quantifiers, rowsets and inline literals are retired', () => {
-    for (const site of SITES) {
-      const body = owner(site.file);
-      expect(body).toContain(site.call);
-      expect(body.match(/operationsSourceExists\(/g) ?? []).toHaveLength(site.file === 'work-package-obligations.ts' ? 3 : 1);
-    }
-    expect(obligations).toContain("AND NOT EXISTS(${operationsSourceExists(operations.tasks,'t','',' WHERE t.id=n.source_id AND t.company_id=n.company_id')})");
-    expect(obligations).toContain("OR NOT EXISTS(${operationsSourceExists(operations.templates,'t','',' WHERE t.id=n.source_id AND t.company_id=n.company_id')})");
-    expect(obligations).toContain("OR NOT EXISTS(${operationsSourceExists(operations.tasks,'other_task','',' WHERE other_task.id=card.source_id AND other_task.company_id=card.company_id')})");
+  test('the surviving queued call keeps its quantifier and the obligation arms are folded', () => {
+    expect(queued.match(/operationsSourceExists\(/g) ?? []).toHaveLength(1);
     expect(queued).toContain("OR EXISTS(${operationsSourceExists(operations.delegations,'delegation',' ',");
     expect(queued).toContain('OR EXISTS(SELECT 1 FROM (${approvals.instances}) instance JOIN (${approvals.steps}) step');
-    for (const site of SITES) expect(owner(site.file)).not.toContain(site.sql);
+    expect(queued).not.toContain(SITES[3].sql);
+    expect(obligations.match(/operationsSourceExists\(/g) ?? []).toHaveLength(0);
+    expect(obligations).toContain("'work_package_obligation_facts'");
   });
 });
 

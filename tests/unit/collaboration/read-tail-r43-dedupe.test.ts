@@ -80,15 +80,15 @@ describe('Collaboration read-tail r43 messaging team image family', () => {
 
   test('all three attachment/messaging call sites keep their team references', () => {
     expect(attachPurchases).toContain("${messagingTeamImage('r.team_id','r.company_id',true)}");
-    expect(messaging).toContain("${messagingTeamImage(team?'?':messagingRoomTeamId,'?')}");
+    expect(messaging).toContain("'messaging_purchase_image_team'");
     expect(attachPurchases.match(/messagingTeamImage\(/g) ?? []).toHaveLength(1);
-    expect(messaging.match(/messagingTeamImage\(/g) ?? []).toHaveLength(1);
+    expect(messaging.match(/messagingTeamImage\(/g) ?? []).toHaveLength(0);
     // The witness head/tail are owner-planned; the three aggregates remain.
     expect(sha(line(attachPurchases, 'const source='))).toBe('20b7c7a0f8a437613acc9e132c77fe3544dd37753e16f9cfc8a55c972c53b6c5');
     // The image head is now an owner-planned fragment ending in 'members',
     // so the team aggregates and binds remain at this call site unchanged.
-    expect(sha(line(messaging, 'async function image('))).toBe('8108ac3f43724d472ad398fa8e0e2db5795b252b065a0a0ff4633e1c672d1916');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9b93a52766b1023c078024d220e64ca3f9e080d99a98a7273e20107cadca54d4');
+    expect(sha(line(messaging, 'async function image('))).toBe('b9418d720ef2e92798470025289b40c3dffc6ea9e3a95e148b52ea85454a0ed5');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
     expect(attachPurchases).not.toContain("(SELECT to_jsonb(t)-'version' FROM messaging_teams t");
   });
 });

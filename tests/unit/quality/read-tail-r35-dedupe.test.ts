@@ -75,8 +75,8 @@ describe('quality read-tail r35 native wrapper evidence head dedupe', () => {
     expect(callers).toContain("nativeSourceWhere(quality.returnOrigins,`native.kind='customer-return' AND native.owner_id ${qualityIdInSourceSql(commerce.returns, 'returned')}`)");
     expect(callers).toContain('nativeSourceWhere(quality.returnHoldSources,`native.id IN (${holdIds})`)');
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
-    expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_specs');
-    expect(read('adapters/sales-package-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations,inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE');
+    expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
+    expect(read('adapters/sales-package-sources.ts')).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
   });
 
   test('retirement:ts-statements is strictly lower than the BEFORE=27 baseline', () => {

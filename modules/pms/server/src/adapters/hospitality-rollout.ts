@@ -1,5 +1,3 @@
-import {activeRolloutPredicate} from "@erpx/pms-server/adapters/feature-availability";
-import { PMS_ROLLOUT_ENABLED_SQL, PMS_ROLLOUT_ACTIVE_SQL } from './pms-read-tail-r22-sql';
 import 'server-only';
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -13,7 +11,7 @@ import { isolatedEngineeringVerification } from "@erpx/platform-administration-s
 import { createPmsRollout, type PmsRolloutRepository, type PmsRolloutRow } from "@erpx/pms-server/application/hospitality-rollout";
 import { productionAccepted } from "@erpx/pms-server/public/hospitality-evidence";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsGuard, nativePmsReadAll, nativePmsReadFirst, PMS_GUARD_ROLLOUT_VERSION, PMS_RD_ROLLOUT_LIST, PMS_RD_ROLLOUT_SETUP_READY } from "./native-pms-read";
+import { nativePmsGuard, nativePmsReadAll, nativePmsReadFirst, PMS_GUARD_ROLLOUT_VERSION, PMS_RD_ROLLOUT_ACTIVE, PMS_RD_ROLLOUT_ENABLED, PMS_RD_ROLLOUT_ENABLED_MODULES, PMS_RD_ROLLOUT_LIST, PMS_RD_ROLLOUT_SETUP_READY } from "./native-pms-read";
 type Readiness = Record<string, boolean>;
 async function setupReadiness(db: SqlDatabase, companyId: string): Promise<Readiness> {
     const posFacts = pmsRolloutPosFacts(db), financeFacts = pmsRolloutFinanceFacts(db), commerceFacts = pmsRolloutCommerceFacts(db), organizationFacts = pmsRolloutOrganizationFacts(db), legalFacts = pmsRolloutLegalFacts(db);
@@ -47,10 +45,10 @@ function repository(write: SqlDatabase): PmsRolloutRepository {
                 nativePmsGuard(PMS_GUARD_ROLLOUT_VERSION, key, 'feature-rollout-version', [actor.companyId, input.moduleId, input.expectedVersion]),
             ]);
         },
-        enabled: (companyId, modules) => write.prepare(`${PMS_ROLLOUT_ENABLED_SQL} ${modules ? `AND module_id IN (${modules.map(() => '?').join(',')})` : ''} AND ${activeRolloutPredicate('f')}`).bind(companyId, ...(modules ?? [])).all<{
+        enabled: (companyId, modules) => nativePmsReadAll<{
             module_id: string;
-        }>().then(rows => rows.results),
-        active: (companyId, moduleId) => write.prepare(`${PMS_ROLLOUT_ACTIVE_SQL} ${activeRolloutPredicate('f')}`).bind(companyId, moduleId).first()
+        }>(modules ? PMS_RD_ROLLOUT_ENABLED_MODULES : PMS_RD_ROLLOUT_ENABLED, modules ? [companyId, ...modules] : [companyId], write).then(rows => rows.results),
+        active: (companyId, moduleId) => nativePmsReadFirst(PMS_RD_ROLLOUT_ACTIVE, [companyId, moduleId], write)
     };
 }
 const application = createPmsRollout({ repository: async (actor) => repository((await holdingResources(actor.holdingId)).write), clock: { now: () => Date.now() }, require: requirePermission, error: (status, code, message) => new ApiError(status, code, message), environment: () => process.env.NODE_ENV, deployment: () => process.env.ERPX_ENVIRONMENT, inventoryAccepted: productionAccepted });

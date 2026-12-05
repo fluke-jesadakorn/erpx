@@ -1,10 +1,7 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { PC_ASSIGNMENT_LIFECYCLE_CLEARANCE, PC_LIFECYCLE_CONNECTION_PROBE, PC_LIFECYCLE_DIRECTORY_GUARD, PC_LIFECYCLE_GPO_ACCOUNTS, PC_LIFECYCLE_GROUP_PROBE, PC_LIFECYCLE_PREVIEW_ASSIGNMENTS, PC_LIFECYCLE_REVIEW_CASE_PROBE, PC_LIFECYCLE_ROLE_REVISION, PC_LIFECYCLE_WORK_REVIEWS, PC_PROTECTED_PERSON_GUARD, PC_PROTECTED_PERSON_OWNER, PC_SAME_PERSON_QUERY, PC_UM_GROUP_LIFECYCLE, planIdentityControlRead, planIdentityGuard } from './native-control-read-plan';
-import { verifiedLifecycleAccountSql } from './read-tail-family-r39';
-import { iamMemberByCompanyPersonSql } from './read-tail-family-r41';
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
-import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
-const peoplepayrollSources=peoplepayrollSnapshotSources();
+import {identityLifecycleCases,identityLifecycleClearanceOwners,identityLifecycleLinkedAccounts,identityLifecyclePreparation} from '@erpx/people-payroll-server/public/iam-subject-facts';
 import "server-only";
 import type { PoolClient, QueryResult } from "pg";
 import { type LifecycleCase, type LifecycleCaseStatus, type PeopleLifecycleData } from "@erpx/people-payroll-ui/lib/people-lifecycle";
@@ -12,21 +9,21 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { executeNativeAll, executeNativeFirst, executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";
 import { type LifecycleRoleFact } from '@erpx/people-payroll-server/public/people-lifecycle-contract';
 export function peopleLifecycleIdentityAccessFacts(database: SqlDatabase, client?: PoolClient) {
-    return { readPeopleLifecycleDataCases(companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null, hrView: boolean) {
-            const caseColumns = hrView ? "c.*" : "c.id,c.company_id,c.person_id,c.engagement_id,c.kind,c.status,c.version,c.effective_at,c.package_id,c.package_revision,c.updated_at,CASE WHEN c.last_error IS NOT NULL THEN 'Preparation needs attention' ELSE NULL END AS last_error";
-            return database.prepare(`SELECT ${caseColumns},CASE WHEN NOT EXISTS(${verifiedLifecycleAccountSql('plain')}) THEN 'not_required' WHEN NOT EXISTS(${verifiedLifecycleAccountSql('disable-probe')}) THEN 'verified' ELSE 'pending' END AS "directoryStatus" ${peoplepayrollSources.people_lifecycle_facts_people_lifecycle_cases_c_from} ${peoplepayrollSources.people_lifecycle_facts_hr_engagements_e_join} ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.company_id=? AND e.worker_type='employee' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY c.updated_at DESC,c.id`)
-                .bind(companyId, branchId, branchId2, departmentId, departmentId2)
-                .all<LifecycleCase | LifecycleCaseStatus>();
+    return {
+        readPeopleLifecycleDataCases(companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null, hrView: boolean) {
+            return identityLifecycleCases<LifecycleCase | LifecycleCaseStatus>(database, companyId, branchId, branchId2, departmentId, departmentId2, hrView);
         },
-        readPeopleLifecycleDataPreparation(now: number, companyId: string) { return database.prepare(`SELECT ap.engagement_id,ap.position_id,ap.package_id,ap.package_revision,people_application_active(ap.id,?) active,op.status,EXISTS(SELECT 1 ${peoplepayrollSources.people_lifecycle_facts_people_provision_grants_g_from} JOIN iam_reviews r ON r.id=g.review_id WHERE g.application_id=ap.id AND r.status='pending') OR EXISTS(SELECT 1 ${peoplepayrollSources.people_lifecycle_facts_people_preparation_tasks_t_from} WHERE t.application_id=ap.id AND t.status='pending') AS pending ${peoplepayrollSources.people_lifecycle_facts_people_applied_packages_ap_from} LEFT ${peoplepayrollSources.people_lifecycle_facts_people_provision_operations_op_join} ON op.id=ap.operation_id WHERE ap.company_id=? AND ap.ended_at IS NULL`).bind(now, companyId).all<{
-            engagement_id: string;
-            position_id: string | null;
-            package_id: string;
-            package_revision: number;
-            active: boolean;
-            status: string | null;
-            pending: boolean;
-        }>(); },
+        readPeopleLifecycleDataPreparation(now: number, companyId: string) {
+            return identityLifecyclePreparation<{
+                engagement_id: string;
+                position_id: string | null;
+                package_id: string;
+                package_revision: number;
+                active: boolean;
+                status: string | null;
+                pending: boolean;
+            }>(database, now, companyId);
+        },
         async readPeopleLifecycleDataGpoAccounts(companyId: string) {
             const plan = await planIdentityControlRead(PC_LIFECYCLE_GPO_ACCOUNTS, [companyId]);
             return executeNativeAll<{
@@ -35,13 +32,13 @@ export function peopleLifecycleIdentityAccessFacts(database: SqlDatabase, client
                 external_id: string;
             }>(database, plan);
         },
-        readPeopleLifecycleDataClearanceOwners(companyId: string, now: number) { return database.prepare(`SELECT a.user_id id,coalesce(max(p.legal_name),a.user_id) name,bool_or(iam_role_allows(a.role,a.company_id,'payroll.prepare') AND a.scope_kind='holding') payroll,bool_or(iam_role_allows(a.role,a.company_id,'finance.write') AND a.scope_kind='holding') finance,true equipment FROM assignments a LEFT ${peoplepayrollSources.people_lifecycle_facts_hr_people_p_join} ON p.user_id=a.user_id AND p.company_id=a.company_id AND p.merged_into_id IS NULL WHERE a.company_id=? AND iam_assignment_active(a.id,?) GROUP BY a.user_id ORDER BY name`).bind(companyId, now).all<NonNullable<PeopleLifecycleData["clearanceOwners"]>[number]>(); },
+        readPeopleLifecycleDataClearanceOwners(companyId: string, now: number) {
+            return identityLifecycleClearanceOwners<NonNullable<PeopleLifecycleData["clearanceOwners"]>[number]>(database, companyId, now);
+        },
         readLinkedAccountsEffect(companyId: string, personId: string, companyId2: string, personId2: string, companyId3: string, activeOnly: boolean, value: "local" | "univention" | "active_directory" | null, value2: "local" | "univention" | "active_directory" | null, value3: string | null) {
-            return database.prepare(`SELECT DISTINCT u.user_id FROM (SELECT user_id ${peoplepayrollSources.people_lifecycle_facts_hr_people_from} WHERE company_id=? AND id=? UNION ${iamMemberByCompanyPersonSql()}) u LEFT JOIN iam_members m ON m.company_id=? AND m.user_id=u.user_id WHERE u.user_id IS NOT NULL AND (NOT ?::boolean OR COALESCE(m.status,'active')='active') AND (?::text IS NULL OR CASE WHEN ?='local' THEN COALESCE(m.login_policy,'local')!='directory' ELSE m.login_policy='directory' AND m.connection_id=? END) ORDER BY u.user_id`)
-                .bind(companyId, personId, companyId2, personId2, companyId3, activeOnly, value, value2, value3)
-                .all<{
+            return identityLifecycleLinkedAccounts<{
                 user_id: string;
-            }>();
+            }>(database, companyId, personId, companyId2, personId2, companyId3, activeOnly, value, value2, value3);
         },
         async readPreviewLifecycleOld(companyId: string, companyId2: string, personId: string) {
             const plan = await planIdentityControlRead(PC_LIFECYCLE_PREVIEW_ASSIGNMENTS, [companyId, companyId2, personId]);

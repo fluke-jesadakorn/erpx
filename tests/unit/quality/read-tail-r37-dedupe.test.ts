@@ -96,9 +96,9 @@ describe('quality read-tail r37 source-rows evidence head dedupe', () => {
     expect(purchase.match(/qualitySourceRows\(/g)).toBeNull();
     expect(purchase).toContain('RD_HOLD_SOURCE');
     expect(sales.match(/qualitySourceRows\(/g)).toHaveLength(4);
-    expect(purchase).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_disposition_events,inventory_counts,inventory_count_lines,inventory_count_lot_lines IN SHARE MODE');
-    expect(sales).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations,inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE');
-    expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_specs');
+    expect(purchase).toContain('nativeQualityLockContract(QUALITY_LOCK_PURCHASE_SOURCES');
+    expect(sales).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
+    expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(purchase).toContain('qualityPurchaseSourceReadLocks');
     expect(sales).toContain('salesQualitySettlementSourceReadLocks');
   });

@@ -101,14 +101,11 @@ describe('Collaboration read-tail r44 absent-social-post guard family', () => {
     expect(sha(line(shared, 'export const absentSocialPostGuard='))).toBe('90aa7d128113bdb5f4da43bce4a8acbf77d112970ea83aa6e27e538e3e7c33ce');
   });
 
-  test('both obligation arms keep their closed refs and existing post predicate', () => {
-    expect(render(line(obligations, ` OR (n.source_type IN ('post','social_post')`))).toBe(ABSENT_NOTICE_LINE);
-    expect(render(line(obligations, ` UNION ALL SELECT 'social-agent-reply'`))).toBe(ABSENT_REPLY_LINE);
-    expect(obligations.match(/absentSocialPostGuard\(/g) ?? []).toHaveLength(2);
-    expect(sha(line(obligations, ` OR (n.source_type IN ('post','social_post')`))).toBe('abe9c6e31a7ba254909ff898a66d23930bfd5c83f46627fa689df566b2064def');
-    expect(sha(line(obligations, ` UNION ALL SELECT 'social-agent-reply'`))).toBe('eba6d83ef2fd29c73c6cc9bf77fa35273666c955cb879679328cc03037dcda33');
-    expect(obligations).toContain("EXISTS(SELECT 1 FROM posts p WHERE p.id=n.source_id)");
-    expect(obligations).toContain("EXISTS(SELECT 1 FROM posts p WHERE p.id=reply.post_id)");
+  test('both obligation arms are folded into the closed obligation kind', () => {
+    expect(obligations).toContain("'work_package_obligation_facts'");
+    expect(obligations).not.toContain('absentSocialPostGuard');
+    expect(obligations).not.toContain("OR (n.source_type IN ('post','social_post')");
+    expect(obligations).not.toContain("UNION ALL SELECT 'social-agent-reply'");
     expect(obligations).not.toContain('NOT EXISTS(SELECT 1 FROM social_posts p WHERE p.id=n.source_id');
     expect(obligations).not.toContain('NOT EXISTS(SELECT 1 FROM social_posts p WHERE p.id=reply.post_id');
   });

@@ -18,7 +18,9 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
 };
-use erpx_platform_shared_server::public::{BusinessError, CommandKey, CompanyId, RecordId, TimestampMillis};
+use erpx_platform_shared_server::public::{
+    BusinessError, CommandKey, CompanyId, RecordId, TimestampMillis,
+};
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, Connection, Row};
 
@@ -72,7 +74,8 @@ fn review(action: ReviewAction, expected_version: i64) -> ReviewRequest {
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();

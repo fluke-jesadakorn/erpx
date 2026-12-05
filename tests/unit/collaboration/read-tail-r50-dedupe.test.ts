@@ -139,12 +139,13 @@ describe('Collaboration read-tail r50 revisions-aggregate fold', () => {
   test('consumers keep their imports, call sites and bind arrays', () => {
     const purchases = src('work-social-purchases.ts');
     const task = src('work-task-purchase-source.ts');
-    expect(purchases).toContain("socialPostRevisionsAgg('WHERE r.post_id=?')");
-    expect(purchases).toContain("socialPostRevisionsFileAgg('JOIN posts p ON p.id=revision.post_id')");
+    expect(purchases).toContain("'work_social_image'");
+    expect(purchases).toContain("'work_social_witness_image_draft':'work_social_witness_image_post'");
+    expect(purchases).not.toContain('socialPostRevisionsAgg');
+    expect(purchases).not.toContain('socialPostRevisionsFileAgg');
     expect(task).toContain("socialPostRevisionsAgg('JOIN posts p ON p.id=r.post_id')");
     expect(task).toContain('${socialPostRevisionsFileAgg(`JOIN social_posts post ON post.id=revision.post_id WHERE post.company_id=t.company_id AND ${socialTaskOriginPostExists}`)}');
     expect(task).toContain('.bind(taskId,requestedPostId??null,requestedPostId??null,companyId)');
-    expect(purchases).toContain('.bind(await target(database,actor,{...command,id:sourceId}),postId,actor.companyId');
   });
 });
 
@@ -152,7 +153,7 @@ describe('Collaboration read-tail r50 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks and notifications are unchanged', () => {
     expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9b93a52766b1023c078024d220e64ca3f9e080d99a98a7273e20107cadca54d4');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     const purchases = src('work-social-purchases.ts');
     const claim = purchases.split('\n').find(l => l.includes("SELECT pending.* FROM social_agent_replies pending WHERE pending.state='pending'"))!;

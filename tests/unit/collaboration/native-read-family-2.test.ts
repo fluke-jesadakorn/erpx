@@ -101,32 +101,27 @@ describe('Collaboration native read family 2 callers', () => {
 
   it('leaves only the exact dynamic purchase/scope/queue/lock residuals', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/collaboration/'));
-    expect(findings).toHaveLength(35);
+    expect(findings).toHaveLength(24);
     const counts = Object.fromEntries([...new Set(findings.map(finding => finding.path))].sort().map(path => [
       path.replace('modules/collaboration/server/src/adapters/', ''),
       findings.filter(finding => finding.path === path).length,
     ]));
     expect(counts).toEqual({
-      'attachment-current.ts': 1,
       'executive-metric-projections.ts': 1,
       'handover-receipts.ts': 1,
       'inbox.ts': 1,
-      'messaging-attachment-purchases.ts': 2,
-      'messaging-purchases.ts': 2,
-      'operations-handover-facts.ts': 1,
-      'pms-home-read-facts.ts': 1,
-      'profile-posts.ts': 1,
+      'messaging-attachment-purchases.ts': 1,
+      'messaging-purchases.ts': 1,
       'social-home.ts': 4,
       'social-source.ts': 1,
       'social.ts': 1,
       'staff-notifications.ts': 2,
-      'work-package-obligations.ts': 1,
-      'work-social-draft-policy.ts': 2,
-      'work-social-purchases.ts': 6,
+      'work-social-draft-policy.ts': 1,
+      'work-social-purchases.ts': 3,
       'work-social-read-policy.ts': 4,
       'work-task-purchase-source.ts': 3,
     });
     const locked = findings.filter(finding => /LOCK TABLE|FOR UPDATE/.test(finding.snippet));
-    expect(locked.map(finding => finding.line).sort((left, right) => left - right)).toEqual([6, 9, 196]);
+    expect(locked.map(finding => finding.line).sort((left, right) => left - right)).toEqual([6, 9, 185]);
   }, 180_000);
 });
