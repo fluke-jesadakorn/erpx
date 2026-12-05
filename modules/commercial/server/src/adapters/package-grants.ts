@@ -1,8 +1,12 @@
 import "server-only";
 import { executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
-import { nativeCommercialOwnerRead, COMMERCIAL_RD_PACKAGE_KEY, COMMERCIAL_RD_PURCHASE_FACTS, COMMERCIAL_RD_REVISION_ANCHOR } from "@erpx/commercial-server/adapters/native-owner-read";
-import { receiptProbe } from "./commercial-read-tail-r5-sources";
-import { companyScopedStarSql } from "./commercial-read-tail-r8-sources";
+import {
+  nativeCommercialOwnerRead, COMMERCIAL_RD_PACKAGE_KEY, COMMERCIAL_RD_PURCHASE_FACTS,
+  COMMERCIAL_RD_REVISION_ANCHOR, COMMERCIAL_RD_GRANT_HISTORY, COMMERCIAL_RD_GRANT_CURRENT,
+  COMMERCIAL_RD_GRANT_RECEIPT, COMMERCIAL_RD_CHANGE_SET_EXISTS,
+  COMMERCIAL_RD_CHANGE_SET_RECEIPT, COMMERCIAL_RD_COMPANY_GRANTS,
+  COMMERCIAL_RD_COMPANY_GRANTS_SHARE,
+} from "@erpx/commercial-server/adapters/native-owner-read";
 import { createHash } from "node:crypto";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
@@ -44,7 +48,7 @@ export async function readCompanyPurchaseFacts(database: SqlDatabase, companyId:
 
 /** Commands call on the same Company-locked owner transaction as grant reads. */
 export async function readCompanyPackageHistoryRights(database: SqlDatabase, companyId: string) {
-  return (await database.prepare(companyScopedStarSql("company_package_history_rights", " ORDER BY package_id,package_version"))
+  return (await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_GRANT_HISTORY))
     .bind(companyId).all<HistoryRow>()).results.map(historyFromRow);
 }
 
@@ -66,12 +70,12 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
       authorize: companyId => ports.authorize(database, companyId),
       lock: async key => { await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)).bind(`commercial.package:${key}`).run(); },
       current: async (companyId, packageId) => {
-        const row = await database.prepare(companyScopedStarSql("company_package_grants", " AND package_id=?")).bind(companyId, packageId).first<Row>();
+        const row = await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_GRANT_CURRENT)).bind(companyId, packageId).first<Row>();
         return row ? grantFromRow(row) : null;
       },
       receipt: async key => {
-        if (await database.prepare(receiptProbe("company_package_change_sets","1")).bind(key).first()) throw new Error("IDEMPOTENCY_CONFLICT");
-        const row = await database.prepare(receiptProbe("company_package_grant_events","request_hash,after_json")).bind(key).first<{ request_hash: string; after_json: CompanyPackageGrant | string }>();
+        if (await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_CHANGE_SET_EXISTS)).bind(key).first()) throw new Error("IDEMPOTENCY_CONFLICT");
+        const row = await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_GRANT_RECEIPT)).bind(key).first<{ request_hash: string; after_json: CompanyPackageGrant | string }>();
         return row ? { hash: row.request_hash, grant: typeof row.after_json === "string" ? JSON.parse(row.after_json) as CompanyPackageGrant : row.after_json } : null;
       },
       obligations: (companyId, packageId) => ports.obligations(database, companyId, packageId),
@@ -119,8 +123,8 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
       revision: packageGrantRevision,
       previewDependencies: async (grant, prospective) => validatePackageDependencies(grant, prospective, now()),
       receipt: async key => {
-        if (await database.prepare(receiptProbe("company_package_grant_events","1")).bind(key).first()) throw new Error("IDEMPOTENCY_CONFLICT");
-        const row = await database.prepare(receiptProbe("company_package_change_sets","request_hash,result_json")).bind(key)
+        if (await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_CHANGE_SET_EXISTS)).bind(key).first()) throw new Error("IDEMPOTENCY_CONFLICT");
+        const row = await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_CHANGE_SET_RECEIPT)).bind(key)
           .first<{ request_hash: string; result_json: PackageGrantBatchPreview | string }>();
         return row ? { hash: row.request_hash, result: typeof row.result_json === "string" ? JSON.parse(row.result_json) as PackageGrantBatchPreview : row.result_json } : null;
       },
@@ -164,7 +168,8 @@ export async function companyPackageGrants(context: WorkContext): Promise<Compan
 
 /** Reads on the supplied owner unit; commands must supply their protected transaction. */
 export async function readCompanyPackageGrants(database: SqlDatabase, companyId: string, forShare = false): Promise<CompanyPackageGrant[]> {
-  return (await database.prepare(companyScopedStarSql("company_package_grants", ` ORDER BY package_id${forShare ? " FOR SHARE" : ""}`)).bind(companyId).all<Row>()).results.map(grantFromRow);
+  const kind = forShare ? COMMERCIAL_RD_COMPANY_GRANTS_SHARE : COMMERCIAL_RD_COMPANY_GRANTS;
+  return (await database.prepare(await nativeCommercialOwnerRead(kind)).bind(companyId).all<Row>()).results.map(grantFromRow);
 }
 
 /** Optimistic Company revision binds every persisted grant, including unchanged packages. */

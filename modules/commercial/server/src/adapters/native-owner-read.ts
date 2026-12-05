@@ -3,13 +3,14 @@ import 'server-only';
 /**
  * Fail-closed transport for the native Commercial owner-read registry.
  *
- * The axum owner plans one of seven exact static SELECTs (four usage/projection
- * reads, the Company purchase-facts snapshot and the two package-grant
- * caller-unit lock statements) for a closed read kind. This bridge emits no SQL
- * and accepts none from a caller: it only returns the registered owner query so
- * the caller can run it on its own already-open unit, keeping its own filters
- * and `FOR UPDATE` inside the caller's transaction. Missing configuration or any
- * configured failure fails closed with no TypeScript fallback.
+ * The axum owner plans one exact static read for a closed read kind: the usage
+ * projections, the Company purchase-facts snapshot, the retired package-grant
+ * and projection read tail, and the caller-unit package-grant lock statements.
+ * This bridge emits no SQL and accepts none from a caller: it only returns the
+ * registered owner query so the caller can run it on its own already-open unit,
+ * keeping its own filters and `FOR UPDATE`/`FOR SHARE` inside the caller's
+ * transaction. Missing configuration or any configured failure fails closed
+ * with no TypeScript fallback.
  *
  * The transport reuses an existing registered Commercial/Billing owner target
  * on the private listener; `ERPX_NATIVE_COMMERCIAL_OWNER_READ_CONFIG` may supply
@@ -85,7 +86,16 @@ function config(): Config {
   return { base: base.origin, timeoutMs: value.timeoutMs, targets };
 }
 
-export type CommercialOwnerReadKind = 'usage.snapshot' | 'usage.meter' | 'usage.seat' | 'principal.events' | 'purchase.facts' | 'package-grants.package-key' | 'package-grants.revision-anchor';
+export type CommercialOwnerReadKind =
+  | 'usage.snapshot' | 'usage.meter' | 'usage.seat' | 'principal.events' | 'purchase.facts'
+  | 'package-grants.package-key' | 'package-grants.revision-anchor'
+  | 'package-grants.history-rights' | 'package-grants.current-grant'
+  | 'package-grants.grant-receipt' | 'package-grants.change-set-exists'
+  | 'package-grants.change-set-receipt' | 'package-grants.company-grants'
+  | 'package-grants.company-grants-for-share'
+  | 'projection.principal-coverage' | 'projection.snapshot-header-lock'
+  | 'projection.history-months' | 'projection.seat-snapshot'
+  | 'projection.seat-summary-rows';
 
 export const COMMERCIAL_RD_USAGE_SNAPSHOT: CommercialOwnerReadKind = 'usage.snapshot';
 export const COMMERCIAL_RD_USAGE_METER: CommercialOwnerReadKind = 'usage.meter';
@@ -98,6 +108,21 @@ export const COMMERCIAL_RD_PACKAGE_KEY: CommercialOwnerReadKind = 'package-grant
 /** Caller-unit revision-anchor row lock before a locking grant read. */
 export const COMMERCIAL_RD_REVISION_ANCHOR: CommercialOwnerReadKind = 'package-grants.revision-anchor';
 
+/** Retired package-grant read tail. */
+export const COMMERCIAL_RD_GRANT_HISTORY: CommercialOwnerReadKind = 'package-grants.history-rights';
+export const COMMERCIAL_RD_GRANT_CURRENT: CommercialOwnerReadKind = 'package-grants.current-grant';
+export const COMMERCIAL_RD_GRANT_RECEIPT: CommercialOwnerReadKind = 'package-grants.grant-receipt';
+export const COMMERCIAL_RD_CHANGE_SET_EXISTS: CommercialOwnerReadKind = 'package-grants.change-set-exists';
+export const COMMERCIAL_RD_CHANGE_SET_RECEIPT: CommercialOwnerReadKind = 'package-grants.change-set-receipt';
+export const COMMERCIAL_RD_COMPANY_GRANTS: CommercialOwnerReadKind = 'package-grants.company-grants';
+export const COMMERCIAL_RD_COMPANY_GRANTS_SHARE: CommercialOwnerReadKind = 'package-grants.company-grants-for-share';
+/** Retired projection and seat reads. */
+export const COMMERCIAL_RD_PRINCIPAL_COVERAGE: CommercialOwnerReadKind = 'projection.principal-coverage';
+export const COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK: CommercialOwnerReadKind = 'projection.snapshot-header-lock';
+export const COMMERCIAL_RD_HISTORY_MONTHS: CommercialOwnerReadKind = 'projection.history-months';
+export const COMMERCIAL_RD_SEAT_SNAPSHOT: CommercialOwnerReadKind = 'projection.seat-snapshot';
+export const COMMERCIAL_RD_SEAT_SUMMARY_ROWS: CommercialOwnerReadKind = 'projection.seat-summary-rows';
+
 const KINDS = new Set<string>([
   COMMERCIAL_RD_USAGE_SNAPSHOT,
   COMMERCIAL_RD_USAGE_METER,
@@ -106,6 +131,18 @@ const KINDS = new Set<string>([
   COMMERCIAL_RD_PURCHASE_FACTS,
   COMMERCIAL_RD_PACKAGE_KEY,
   COMMERCIAL_RD_REVISION_ANCHOR,
+  COMMERCIAL_RD_GRANT_HISTORY,
+  COMMERCIAL_RD_GRANT_CURRENT,
+  COMMERCIAL_RD_GRANT_RECEIPT,
+  COMMERCIAL_RD_CHANGE_SET_EXISTS,
+  COMMERCIAL_RD_CHANGE_SET_RECEIPT,
+  COMMERCIAL_RD_COMPANY_GRANTS,
+  COMMERCIAL_RD_COMPANY_GRANTS_SHARE,
+  COMMERCIAL_RD_PRINCIPAL_COVERAGE,
+  COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK,
+  COMMERCIAL_RD_HISTORY_MONTHS,
+  COMMERCIAL_RD_SEAT_SNAPSHOT,
+  COMMERCIAL_RD_SEAT_SUMMARY_ROWS,
 ]);
 
 /** Return the exact owner-owned query registered for `kind`. */

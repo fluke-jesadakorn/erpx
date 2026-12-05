@@ -1,31 +1,27 @@
-import {describe,expect,test} from 'vitest';
-import {readFileSync} from 'node:fs';
-import {receiptProbe} from '../../../modules/commercial/server/src/adapters/commercial-read-tail-r5-sources';
+import { describe, expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
-const src = (name: string) => readFileSync(new URL(`../../../modules/commercial/server/src/adapters/${name}`, import.meta.url), 'utf8');
-const LITERAL = "SELECT 1 FROM company_package_change_sets WHERE id=?";
-const PROBE = 'receiptProbe("company_package_change_sets","1")';
+const src = (name: string) => readFileSync(resolve(__dirname, '../../../modules/commercial/server/src/adapters', name), 'utf8');
+const domain = () => readFileSync(resolve(__dirname, '../../../modules/commercial/server/src/domain/owner_read.rs'), 'utf8');
 
-describe('Commercial read-tail r1 retired into the r5 receipt probe', () => {
-  test('the r5 probe reproduces the former r1 constant byte-identically', () => {
-    expect(receiptProbe('company_package_change_sets', '1')).toBe(LITERAL);
-    expect(receiptProbe('company_package_change_sets', '1').toUpperCase()).toMatch(/^SELECT /);
-    expect(receiptProbe('company_package_change_sets', '1')).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+describe('Commercial read-tail r1 change-set existence probe retirement', () => {
+  test('the fixed change-set probe is a native owner read kind', () => {
+    expect(() => src('commercial-read-tail-r5-sources.ts')).toThrow();
+    expect(domain()).toContain('pub const CHANGE_SET_EXISTS: &str = "package-grants.change-set-exists";');
+    const grants = src('package-grants.ts');
+    expect(grants).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_CHANGE_SET_EXISTS)');
+    expect(grants).not.toContain('SELECT 1 FROM company_package_change_sets');
+    const lifecycle = src('company-package-lifecycle.ts');
+    expect(lifecycle.match(/nativeCommercialOwnerRead\(COMMERCIAL_RD_CHANGE_SET_EXISTS\)/g)).toHaveLength(2);
+    expect(lifecycle).not.toContain('receiptProbe');
   });
 
-  test('each former site prepares the delegated probe with one unchanged bind', () => {
-    const pg = src('package-grants.ts'), lc = src('company-package-lifecycle.ts');
-    expect(pg).not.toContain('commercialChangeSetReceiptSql');
-    expect(lc).not.toContain('commercialChangeSetReceiptSql');
-    expect(pg.split(PROBE)).toHaveLength(2);
-    expect(lc.split(PROBE)).toHaveLength(3);
-    expect(lc.split('.bind(input.idempotencyKey)')).toHaveLength(3);
-    expect(pg).toContain(`.bind(key).first()) throw new Error("IDEMPOTENCY_CONFLICT")`);
-    for (const name of ['package-grants.ts', 'company-package-lifecycle.ts']) expect(src(name), name).not.toContain(LITERAL);
-  });
-
-  test('the r1 module is gone and the native read plan names the probe caller', () => {
-    expect(() => src('commercial-read-tail-r1-sources.ts')).toThrow();
-    expect(src('../public/native_read.rs')).toContain('caller: "commercial-read-tail-r5-sources.receiptProbe"');
+  test('the native plan registry owns the exact bytes and one bind', () => {
+    const domainSource = domain();
+    expect(domainSource).toContain('"package-grants.change-set-exists"');
+    const rust = src('../public/native_read.rs');
+    expect(rust).toContain('"SELECT 1 FROM company_package_change_sets WHERE id=?"');
+    expect(rust).toContain('binds: &[BindField::EventId]');
   });
 });

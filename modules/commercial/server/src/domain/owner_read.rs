@@ -27,6 +27,74 @@ pub const PACKAGE_KEY: &str = "package-grants.package-key";
 /// Caller-unit revision-anchor row lock before a locking grant read.
 pub const REVISION_ANCHOR: &str = "package-grants.revision-anchor";
 
+/// Package-grant reads retired from the TypeScript grant store.
+pub const GRANT_HISTORY: &str = "package-grants.history-rights";
+pub const GRANT_CURRENT: &str = "package-grants.current-grant";
+pub const GRANT_RECEIPT: &str = "package-grants.grant-receipt";
+pub const CHANGE_SET_EXISTS: &str = "package-grants.change-set-exists";
+pub const CHANGE_SET_RECEIPT: &str = "package-grants.change-set-receipt";
+pub const COMPANY_GRANTS: &str = "package-grants.company-grants";
+pub const COMPANY_GRANTS_SHARE: &str = "package-grants.company-grants-for-share";
+/// Projection and seat reads retired from the usage repositories.
+pub const PRINCIPAL_COVERAGE: &str = "projection.principal-coverage";
+pub const SNAPSHOT_HEADER_LOCK: &str = "projection.snapshot-header-lock";
+pub const HISTORY_MONTHS: &str = "projection.history-months";
+pub const SEAT_SNAPSHOT: &str = "projection.seat-snapshot";
+pub const SEAT_SUMMARY_ROWS: &str = "projection.seat-summary-rows";
+
+/// Fixed caller-unit lock plans. The bytes live in the owner JSON contract
+/// below; the TypeScript callers read the same contract only where an existing
+/// synchronous API must return a batchable statement.
+pub const WRITER_FENCE: &str = "package-grants.writer-fence";
+pub const SETTLEMENT_SOURCES: &str = "package-grants.settlement-sources";
+pub const COMPANY_FENCE: &str = "purchase-boundary.company-fence";
+pub const HOLDING_SWEEP: &str = "purchase-boundary.holding-sweep";
+pub const COMPANY_GRANT_IDS: &str = "purchase-boundary.company-grant-ids";
+pub const HOLDING_GRANT_PAIRS: &str = "purchase-boundary.holding-grant-pairs";
+
+const NATIVE_PLANS_JSON: &str = include_str!("../adapters/commercial-native-plans.json");
+
+#[derive(serde::Deserialize)]
+struct LockPlans {
+    #[serde(rename = "writerFence")]
+    writer_fence: String,
+    #[serde(rename = "settlementSources")]
+    settlement_sources: String,
+    #[serde(rename = "companyFence")]
+    company_fence: String,
+    #[serde(rename = "holdingSweep")]
+    holding_sweep: String,
+    #[serde(rename = "companyGrantIds")]
+    company_grant_ids: String,
+    #[serde(rename = "holdingGrantPairs")]
+    holding_grant_pairs: String,
+}
+
+#[derive(serde::Deserialize)]
+struct FragmentPlans {
+    #[serde(rename = "purchaseAssertion")]
+    purchase_assertion: String,
+    #[serde(rename = "purchaseObservation")]
+    purchase_observation: String,
+    #[serde(rename = "principalEvents")]
+    principal_events: String,
+}
+
+#[derive(serde::Deserialize)]
+struct NativePlans {
+    locks: LockPlans,
+    fragments: FragmentPlans,
+}
+
+static NATIVE_PLANS: std::sync::OnceLock<NativePlans> = std::sync::OnceLock::new();
+
+fn plans() -> &'static NativePlans {
+    NATIVE_PLANS.get_or_init(|| {
+        serde_json::from_str(NATIVE_PLANS_JSON)
+            .expect("commercial native plans contract must be valid JSON")
+    })
+}
+
 /// Exact retired `billing_usage_snapshots` projection literal.
 pub const SQL_USAGE_SNAPSHOT: &str = r#"SELECT "holding_id","month","snapshot_id","refreshed_at","source_count","ai_coverage","storage_coverage","unreconciled_originals","seat_coverage","seat_source_count","active_seat_count","active_seat_observed_at" FROM billing_usage_snapshots"#;
 
@@ -34,8 +102,7 @@ pub const SQL_USAGE_SNAPSHOT: &str = r#"SELECT "holding_id","month","snapshot_id
 pub const SQL_USAGE_METER: &str = r#"SELECT "holding_id","month","source_key","company_id","company_name","branch_id","branch_name","meter_kind","funding_source","pricing_status","quantity","input_tokens","output_tokens","average_daily_bytes","active_at_period_end","snapshot_id","request_status","gateway_status","provider","model","units_json","cost_status","verified_cost_satang","cost_evidence_key","cost_reconciled_at","active_from","active_until","byte_milliseconds" FROM billing_usage_meters"#;
 
 /// Exact retired `billing_seat_usage` projection literal.
-pub const SQL_USAGE_SEAT: &str =
-    r#"SELECT "holding_id","month","user_key","intervals_json","snapshot_id" FROM billing_seat_usage"#;
+pub const SQL_USAGE_SEAT: &str = r#"SELECT "holding_id","month","user_key","intervals_json","snapshot_id" FROM billing_seat_usage"#;
 
 /// Exact retired `billing_principal_status_events` base projection. The caller
 /// appends its own `effective_at` bound, variable-arity user filter and order.
@@ -71,6 +138,24 @@ pub fn statement(kind: &str) -> Option<&'static str> {
         PURCHASE_FACTS => Some(SQL_PURCHASE_FACTS),
         PACKAGE_KEY => Some(SQL_PACKAGE_KEY),
         REVISION_ANCHOR => Some(SQL_REVISION_ANCHOR),
+        WRITER_FENCE => Some(plans().locks.writer_fence.as_str()),
+        SETTLEMENT_SOURCES => Some(plans().locks.settlement_sources.as_str()),
+        COMPANY_FENCE => Some(plans().locks.company_fence.as_str()),
+        HOLDING_SWEEP => Some(plans().locks.holding_sweep.as_str()),
+        COMPANY_GRANT_IDS => Some(plans().locks.company_grant_ids.as_str()),
+        HOLDING_GRANT_PAIRS => Some(plans().locks.holding_grant_pairs.as_str()),
+        _ => crate::public::native_read::plan(kind).map(|plan| plan.sql),
+    }
+}
+
+/// A native dynamic shell with a `${predicate}` or `${ids}` placeholder. It is
+/// not executable on its own; the owner caller substitutes only the value the
+/// versioned capability/projection builder owns.
+pub fn fragment(name: &str) -> Option<&'static str> {
+    match name {
+        "purchase.assertion" => Some(plans().fragments.purchase_assertion.as_str()),
+        "purchase.observation" => Some(plans().fragments.purchase_observation.as_str()),
+        "projection.principal-events" => Some(plans().fragments.principal_events.as_str()),
         _ => None,
     }
 }
@@ -102,15 +187,21 @@ mod tests {
     fn closed_registry_of_owner_reads() {
         assert_eq!(
             statement(USAGE_SNAPSHOT),
-            Some(r#"SELECT "holding_id","month","snapshot_id","refreshed_at","source_count","ai_coverage","storage_coverage","unreconciled_originals","seat_coverage","seat_source_count","active_seat_count","active_seat_observed_at" FROM billing_usage_snapshots"#)
+            Some(
+                r#"SELECT "holding_id","month","snapshot_id","refreshed_at","source_count","ai_coverage","storage_coverage","unreconciled_originals","seat_coverage","seat_source_count","active_seat_count","active_seat_observed_at" FROM billing_usage_snapshots"#
+            )
         );
         assert_eq!(
             statement(USAGE_METER),
-            Some(r#"SELECT "holding_id","month","source_key","company_id","company_name","branch_id","branch_name","meter_kind","funding_source","pricing_status","quantity","input_tokens","output_tokens","average_daily_bytes","active_at_period_end","snapshot_id","request_status","gateway_status","provider","model","units_json","cost_status","verified_cost_satang","cost_evidence_key","cost_reconciled_at","active_from","active_until","byte_milliseconds" FROM billing_usage_meters"#)
+            Some(
+                r#"SELECT "holding_id","month","source_key","company_id","company_name","branch_id","branch_name","meter_kind","funding_source","pricing_status","quantity","input_tokens","output_tokens","average_daily_bytes","active_at_period_end","snapshot_id","request_status","gateway_status","provider","model","units_json","cost_status","verified_cost_satang","cost_evidence_key","cost_reconciled_at","active_from","active_until","byte_milliseconds" FROM billing_usage_meters"#
+            )
         );
         assert_eq!(
             statement(USAGE_SEAT),
-            Some(r#"SELECT "holding_id","month","user_key","intervals_json","snapshot_id" FROM billing_seat_usage"#)
+            Some(
+                r#"SELECT "holding_id","month","user_key","intervals_json","snapshot_id" FROM billing_seat_usage"#
+            )
         );
         assert_eq!(
             statement(PRINCIPAL_EVENTS),
@@ -130,6 +221,110 @@ mod tests {
         assert!(is_owner_read(PACKAGE_KEY));
         assert!(is_owner_read(REVISION_ANCHOR));
         assert!(!is_owner_read("usage.meter-prune"));
+    }
+
+    #[test]
+    fn retired_read_tail_kinds_are_owner_planned() {
+        for (kind, sql) in [
+            (
+                GRANT_HISTORY,
+                "SELECT * FROM company_package_history_rights WHERE company_id=? ORDER BY package_id,package_version",
+            ),
+            (
+                GRANT_CURRENT,
+                "SELECT * FROM company_package_grants WHERE company_id=? AND package_id=?",
+            ),
+            (
+                GRANT_RECEIPT,
+                "SELECT request_hash,after_json FROM company_package_grant_events WHERE id=?",
+            ),
+            (
+                CHANGE_SET_EXISTS,
+                "SELECT 1 FROM company_package_change_sets WHERE id=?",
+            ),
+            (
+                CHANGE_SET_RECEIPT,
+                "SELECT request_hash,result_json FROM company_package_change_sets WHERE id=?",
+            ),
+            (
+                COMPANY_GRANTS,
+                "SELECT * FROM company_package_grants WHERE company_id=? ORDER BY package_id",
+            ),
+            (
+                COMPANY_GRANTS_SHARE,
+                "SELECT * FROM company_package_grants WHERE company_id=? ORDER BY package_id FOR SHARE",
+            ),
+            (
+                PRINCIPAL_COVERAGE,
+                "SELECT since_at FROM billing_principal_status_coverage WHERE singleton=TRUE",
+            ),
+            (
+                SNAPSHOT_HEADER_LOCK,
+                "SELECT refreshed_at FROM billing_usage_snapshots WHERE holding_id=? AND month=? FOR UPDATE",
+            ),
+            (
+                HISTORY_MONTHS,
+                "SELECT month FROM billing_usage_snapshots WHERE holding_id=?",
+            ),
+            (
+                SEAT_SNAPSHOT,
+                "SELECT snapshot_id,seat_coverage,seat_source_count FROM billing_usage_snapshots WHERE holding_id=? AND month=?",
+            ),
+            (
+                SEAT_SUMMARY_ROWS,
+                "SELECT intervals_json::text intervals_json,snapshot_id FROM billing_seat_usage WHERE holding_id=? AND month=?",
+            ),
+        ] {
+            assert_eq!(statement(kind), Some(sql), "{kind}");
+            assert!(is_owner_read(kind), "{kind}");
+        }
+    }
+
+    #[test]
+    fn caller_unit_lock_plans_come_from_the_native_contract() {
+        for (kind, sql) in [
+            (
+                WRITER_FENCE,
+                "LOCK TABLE company_package_grants IN ROW EXCLUSIVE MODE",
+            ),
+            (
+                SETTLEMENT_SOURCES,
+                "LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE",
+            ),
+            (
+                COMPANY_FENCE,
+                "SELECT pg_advisory_xact_lock(hashtextextended(?,0))",
+            ),
+            (
+                HOLDING_SWEEP,
+                "SELECT pg_advisory_xact_lock(hashtextextended('commercial.package:company:'||company_id,0)) FROM (SELECT DISTINCT company_id FROM company_package_grants ORDER BY company_id) companies",
+            ),
+            (
+                COMPANY_GRANT_IDS,
+                "SELECT package_id FROM company_package_grants WHERE company_id=? ORDER BY package_id FOR SHARE",
+            ),
+            (
+                HOLDING_GRANT_PAIRS,
+                "SELECT company_id,package_id FROM company_package_grants ORDER BY company_id,package_id FOR SHARE",
+            ),
+        ] {
+            assert_eq!(statement(kind), Some(sql), "{kind}");
+            assert!(is_owner_read(kind), "{kind}");
+        }
+    }
+
+    #[test]
+    fn dynamic_shells_keep_only_the_versioned_placeholders() {
+        for (name, marker) in [
+            ("purchase.assertion", "${predicate}"),
+            ("purchase.observation", "${predicate}"),
+            ("projection.principal-events", "${ids}"),
+        ] {
+            let sql = fragment(name).expect("native fragment");
+            assert!(sql.contains(marker), "{name}");
+            assert_eq!(sql.matches(marker).count(), 1, "{name}");
+        }
+        assert_eq!(fragment("bogus"), None);
     }
 
     #[test]

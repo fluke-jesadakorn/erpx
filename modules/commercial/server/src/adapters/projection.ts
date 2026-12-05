@@ -1,11 +1,14 @@
 import {commercialSeatProjectionAccounts} from '@erpx/identity-access-server/public/commercial-seat-facts';
-import {coverageProbe} from './commercial-read-tail-r4-sources';
-import {holdingSnapshotReadSql} from './commercial-read-tail-r9-sources';
 import {readNativeProjectionFacts,type Lane37Actor,type ProjectionFacts} from './native-lane-37/client';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
+import {nativeStatement} from '@erpx/platform-runtime-server/public/native-plan';
+import plans from './commercial-native-plans.json' with { type: 'json' };
 
 import { nativeCommercialOwnerWrite, NativeCommercialOwnerWriteError } from "@erpx/commercial-server/adapters/native-owner-write";
-import { nativeCommercialOwnerRead, COMMERCIAL_RD_PRINCIPAL_EVENTS } from "./native-owner-read";
+import {
+  nativeCommercialOwnerRead, COMMERCIAL_RD_PRINCIPAL_COVERAGE,
+  COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK, COMMERCIAL_RD_HISTORY_MONTHS,
+} from "@erpx/commercial-server/adapters/native-owner-read";
 async function ownerWrite(kind: any, values: readonly unknown[], recordId: string, key: string) {
   try { return await nativeCommercialOwnerWrite(kind, values, recordId, 'system', key); }
   catch (error) { if (error instanceof NativeCommercialOwnerWriteError) throw new Error(error.code + ': ' + error.message); throw error; }
@@ -21,14 +24,12 @@ import type {Binding,Snapshot,SnapshotHeader,MeterRow} from '@erpx/commercial-se
 import {readHoldingUsage} from '@erpx/commercial-server/adapters/usage';
 import {readControlSeatSummary} from '@erpx/commercial-server/adapters/seats';
 function transaction(tx:SqlDatabase):UsageProjectionTransaction{return {
- principalCoverage:()=>tx.prepare(coverageProbe("since_at","billing_principal_status_coverage","TRUE"))
-    .first<{since_at:number}>(),principalAccounts:async ids=>{return (await commercialSeatProjectionAccounts(tx,ids)).results;},principalEvents:async(end,ids)=>{const billablePlaceholders=ids.map(()=>'?').join(','),billableIds=ids,native=await nativeCommercialOwnerRead(COMMERCIAL_RD_PRINCIPAL_EVENTS);return (await tx.prepare(`${native} WHERE effective_at<? AND user_id IN (${billablePlaceholders})
-    ORDER BY user_id,effective_at,id`)
-    .bind(end,...billableIds)
+ principalCoverage:async()=>(await tx.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_PRINCIPAL_COVERAGE))
+    .first<{since_at:number}>()),principalAccounts:async ids=>{return (await commercialSeatProjectionAccounts(tx,ids)).results;},principalEvents:async(end,ids)=>{const billablePlaceholders=ids.map(()=>'?').join(','),billableIds=ids,sql=plans.fragments.principalEvents.replace('${ids}',billablePlaceholders);return (await nativeStatement(tx,{sql,values:[end,...billableIds]})
     .all<{id:number;user_id:string;status:string;effective_at:number}>()).results;},
  async ensureHeader(plan){const {binding,month,snapshotId,observedAt,coverage,activeSeat}=plan;
    await ownerWrite('usage.snapshot-ensure', [binding.id, month, snapshotId, observedAt, coverage.ai, coverage.storage,
-     coverage.unreconciledOriginals,activeSeat?.count??null,activeSeat?.asOf??null], binding.id, `usage:${snapshotId}:ensure`);},lockHeader:(holdingId,month)=>{const binding={id:holdingId};return tx.prepare(holdingSnapshotReadSql("refreshed_at", " AND month=? FOR UPDATE")).bind(binding.id, month).first<{refreshed_at:number}>();},async meter(plan,row){const {snapshotId}=plan;
+     coverage.unreconciledOriginals,activeSeat?.count??null,activeSeat?.asOf??null], binding.id, `usage:${snapshotId}:ensure`);},lockHeader:async(holdingId,month)=>{const binding={id:holdingId};return tx.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK)).bind(binding.id, month).first<{refreshed_at:number}>();},async meter(plan,row){const {snapshotId}=plan;
    await ownerWrite('usage.meter', [row.holding_id,row.month,row.source_key,row.company_id,row.company_name,
      row.branch_id,row.branch_name,row.meter_kind,row.funding_source,row.pricing_status,
      row.quantity,row.input_tokens,row.output_tokens,row.average_daily_bytes,
@@ -84,7 +85,7 @@ function repository(control:SqlDatabase,actor?:Lane37Actor):UsageProjectionRepos
       const [ai, storage, existing] = await Promise.all([
         commercialEarliestAIUsage(source,),
         commercialEarliestOriginal(source,{holdingId:binding.id,holdingSlug:binding.slug}),
-        control.prepare(holdingSnapshotReadSql("month", ""))
+        control.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_HISTORY_MONTHS))
           .bind(binding.id).all<{ month: string }>(),
       ]);
       return {ai,storage,existing:existing.results};}};}

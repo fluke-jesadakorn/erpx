@@ -10,6 +10,18 @@ import {
   COMMERCIAL_RD_USAGE_SEAT,
   COMMERCIAL_RD_PACKAGE_KEY,
   COMMERCIAL_RD_REVISION_ANCHOR,
+  COMMERCIAL_RD_GRANT_HISTORY,
+  COMMERCIAL_RD_GRANT_CURRENT,
+  COMMERCIAL_RD_GRANT_RECEIPT,
+  COMMERCIAL_RD_CHANGE_SET_EXISTS,
+  COMMERCIAL_RD_CHANGE_SET_RECEIPT,
+  COMMERCIAL_RD_COMPANY_GRANTS,
+  COMMERCIAL_RD_COMPANY_GRANTS_SHARE,
+  COMMERCIAL_RD_PRINCIPAL_COVERAGE,
+  COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK,
+  COMMERCIAL_RD_HISTORY_MONTHS,
+  COMMERCIAL_RD_SEAT_SNAPSHOT,
+  COMMERCIAL_RD_SEAT_SUMMARY_ROWS,
 } from '../../../modules/commercial/server/src/adapters/native-owner-read';
 
 describe('native Commercial owner-read client', () => {
@@ -85,11 +97,54 @@ describe('native Commercial owner-read client', () => {
     expect(caller).toContain('.bind(companyId).first()');
   });
 
-  it('moves the principal-status event base SELECT out of projection.ts', () => {
+  it('moves every projection read shell into the native owner contract', () => {
     const projection = readFileSync(resolve(__dirname, '../../../modules/commercial/server/src/adapters/projection.ts'), 'utf8');
-    expect(projection).not.toContain('SELECT id,user_id,status,effective_at');
-    expect(projection).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PRINCIPAL_EVENTS)');
-    expect(projection.match(/SELECT\s/g) ?? []).toHaveLength(0);
+    for (const kind of [
+      'COMMERCIAL_RD_PRINCIPAL_COVERAGE',
+      'COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK',
+      'COMMERCIAL_RD_HISTORY_MONTHS',
+    ]) expect(projection).toContain(kind);
+    expect(projection).toContain('plans.fragments.principalEvents');
+    expect(projection).not.toMatch(/SELECT\s/);
+  });
+
+  it('advertises every retired read kind on the one owner-read route', async () => {
+    const kinds: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
+      kinds.push((JSON.parse(String(init.body)) as { kind: string }).kind);
+      return new Response(JSON.stringify({ data: { sql: snapshotSql } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }));
+    for (const kind of [
+      COMMERCIAL_RD_GRANT_HISTORY,
+      COMMERCIAL_RD_GRANT_CURRENT,
+      COMMERCIAL_RD_GRANT_RECEIPT,
+      COMMERCIAL_RD_CHANGE_SET_EXISTS,
+      COMMERCIAL_RD_CHANGE_SET_RECEIPT,
+      COMMERCIAL_RD_COMPANY_GRANTS,
+      COMMERCIAL_RD_COMPANY_GRANTS_SHARE,
+      COMMERCIAL_RD_PRINCIPAL_COVERAGE,
+      COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK,
+      COMMERCIAL_RD_HISTORY_MONTHS,
+      COMMERCIAL_RD_SEAT_SNAPSHOT,
+      COMMERCIAL_RD_SEAT_SUMMARY_ROWS,
+    ]) expect(await nativeCommercialOwnerRead(kind)).toBe(snapshotSql);
+    expect(kinds).toEqual([
+      'package-grants.history-rights',
+      'package-grants.current-grant',
+      'package-grants.grant-receipt',
+      'package-grants.change-set-exists',
+      'package-grants.change-set-receipt',
+      'package-grants.company-grants',
+      'package-grants.company-grants-for-share',
+      'projection.principal-coverage',
+      'projection.snapshot-header-lock',
+      'projection.history-months',
+      'projection.seat-snapshot',
+      'projection.seat-summary-rows',
+    ]);
   });
 
   it('fails closed when configuration is missing', async () => {

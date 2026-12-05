@@ -1,5 +1,6 @@
 import "server-only";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
+import { nativeStatement } from "@erpx/platform-runtime-server/public/native-plan";
 import { nativeOwnerStatement } from "@erpx/commercial-server/adapters/native-owner-write";
 import { createHash } from "node:crypto";
 import type { SqlDatabase, SqlResult } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -8,10 +9,9 @@ import { capabilityRevisionSource } from "@erpx/commercial-server/domain/capabil
 import { purchasedCapability, type CompanyPackageGrant, type CompanyPackageHistoryRight, type CapabilityPurpose } from "@erpx/commercial-server/domain/packages";
 import { readCompanyPurchaseFacts } from "@erpx/commercial-server/adapters/package-grants";
 import { packageWriterFence } from "@erpx/commercial-server/adapters/package-locks";
-import { packageClockSql, purchasedCapabilityPredicate } from "@erpx/commercial-server/adapters/purchased-capability-sql";
-import { purchaseObservationAgg } from "./commercial-read-tail-r6-sources";
-import { purchaseScopeRead } from "./commercial-read-tail-r12-sources";
+import { purchasedCapabilityPredicate } from "@erpx/commercial-server/adapters/purchased-capability-sql";
 import type { PackageEnforcementMode } from "@erpx/commercial-server/adapters/development-package-enforcement";
+import plans from "./commercial-native-plans.json" with { type: "json" };
 
 /** Execute a purchase boundary in order. Owner-authored executable guards run
  * on the caller unit; real SQL statements batch on the same unit in order. */
@@ -80,17 +80,18 @@ export async function readPurchasedAccesses(database: SqlDatabase | (() => Promi
 export function purchaseCommandBoundary(database: SqlDatabase, mode: PackageEnforcementMode, key: string, input: Scope) {
   if (mode === "disabled") return undefined;
   const predicate = purchasedCapabilityPredicate("purchase_scope.company_id", input.capability, input.purpose, "purchase_scope.now");
-  const clock = "WITH purchase_scope AS MATERIALIZED (SELECT ?::text company_id," + packageClockSql + " now) ";
+  const assertion = plans.fragments.purchaseAssertion.replace("${predicate}", predicate);
   // The capability predicate is evaluated as a read on the caller's owned
   // snapshot; the resulting typed boolean is written by the native Commercial
-  // axum command. No SQL text is sent to Rust and no TS writer remains.
+  // axum command. The shell bytes are owner-native; only the versioned
+  // predicate expression is generated in TypeScript.
   const guard = (phase: string) => {
     const step = `commercial-purchase-${phase}`;
     const statement: SqlStatement = {
       bind() { return statement; },
       async run<T>(): Promise<SqlResult<T>> {
-        const row = await database.prepare(clock + purchaseScopeRead(`CASE WHEN ${predicate} THEN 1 ELSE 0 END ok`))
-          .bind(input.companyId).first<{ ok: number }>();
+        const row = await nativeStatement(database, { sql: assertion, values: [input.companyId] })
+          .first<{ ok: number }>();
         // Before/after are distinct native writes sharing one boundary key: the
         // idempotency key carries the phase so the after-guard never replays or
         // conflicts with the before-guard's receipt. values[0] keeps the stable
@@ -106,10 +107,10 @@ export function purchaseCommandBoundary(database: SqlDatabase, mode: PackageEnfo
   };
   const before = [...companyPurchaseReadLocks(database, input.companyId),
     ...(mode === "enforced" ? [guard("before")] : [])];
-  const after = mode === "enforced" ? [guard("after")] : [database.prepare(clock + purchaseScopeRead(`true commercial_purchase_observation,purchase_scope.company_id,?::text capability,?::text purpose,${predicate} allowed,purchase_scope.now observed_at,
-    ${purchaseObservationAgg("purchase_scope.company_id", "company_package_grants", "g", "'companyId',g.company_id,'packageId',g.package_id,'packageVersion',g.package_version,'state',g.state,'startsAt',g.starts_at,'endsAt',g.ends_at,'version',g.version")} grants,
-    ${historyObservationSql("purchase_scope.company_id")} history`))
-    .bind(input.companyId, input.capability, input.purpose)];
+  const observation = plans.fragments.purchaseObservation.replace("${predicate}", predicate);
+  const after = mode === "enforced" ? [guard("after")] : [nativeStatement(database, {
+    sql: observation, values: [input.companyId, input.capability, input.purpose],
+  })];
   return { before, after, observe: mode === "shadow" ? observePurchaseResults : undefined };
 }
 
@@ -117,8 +118,8 @@ export function purchaseCommandBoundary(database: SqlDatabase, mode: PackageEnfo
  * when deciding whether a receipt is a replay under retained history. */
 export function companyPurchaseReadLocks(database: SqlDatabase, companyId: string) {
   return [packageWriterFence(database),
-    database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))").bind(`commercial.package:company:${companyId}`),
-    database.prepare("SELECT package_id FROM company_package_grants WHERE company_id=? ORDER BY package_id FOR SHARE").bind(companyId)];
+    nativeStatement(database, { sql: plans.locks.companyFence, values: [`commercial.package:company:${companyId}`] }),
+    nativeStatement(database, { sql: plans.locks.companyGrantIds, values: [companyId] })];
 }
 
 /** Observational only: may run after a pool batch has committed. */
@@ -139,16 +140,8 @@ export function observePurchaseResults(results: SqlResult[]): undefined {
  * Follow with locks on the owner's source rows before evaluating effects. */
 export function holdingPurchaseReadLocks(database: SqlDatabase) {
   return [packageWriterFence(database),
-    database.prepare("SELECT pg_advisory_xact_lock(hashtextextended('commercial.package:company:'||company_id,0)) FROM (SELECT DISTINCT company_id FROM company_package_grants ORDER BY company_id) companies"),
-    database.prepare("SELECT company_id,package_id FROM company_package_grants ORDER BY company_id,package_id FOR SHARE")];
-}
-
-/** The retired TypeScript `purchaseObservationProjection` SQL builder is gone:
- * native `PURCHASE_SHADOW_OBSERVATION_FIELDS` owns the checked-phase shadow
- * projection contract; this module keeps only the live caller-transaction
- * observation path used by shadow-mode owners until their route cutover. */
-function historyObservationSql(company: string) {
-  return purchaseObservationAgg(company, "company_package_history_rights", "h", "'companyId',h.company_id,'packageId',h.package_id,'packageVersion',h.package_version,'sourceGrantVersion',h.source_grant_version,'sourceEventId',h.source_event_id,'retainedAt',h.retained_at");
+    nativeStatement(database, { sql: plans.locks.holdingSweep, values: [] }),
+    nativeStatement(database, { sql: plans.locks.holdingGrantPairs, values: [] })];
 }
 
 export function purchaseCommandFailure(error: unknown) {

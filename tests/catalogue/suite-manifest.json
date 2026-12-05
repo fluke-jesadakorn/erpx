@@ -175142,6 +175142,34 @@
     "@erpx/work-projection-ui",
     "@erpx/workflow-server"
    ]
+  },
+  {
+   "id": "commercial.native-package-grants-lock-plans.unit",
+   "lane": "unit",
+   "owner": "commercial",
+   "modules": [
+    "commercial"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native Commercial package/lock plans keep the owner SQL and caller-unit locks byte-identical."
+   },
+   "files": [
+    "tests/unit/commercial/native-package-grants-lock-plans.test.ts"
+   ],
+   "framework": "vitest",
+   "apps": [
+    "account",
+    "admin"
+   ],
+   "packages": [
+    "@erpx/commercial-server"
+   ]
   }
  ]
 }

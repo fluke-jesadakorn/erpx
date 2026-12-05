@@ -1,6 +1,10 @@
 use erpx_commercial_server::public::owner_read::{
-    OWNER_READ_OPERATION, PRINCIPAL_EVENTS, SQL_PRINCIPAL_EVENTS, SQL_USAGE_METER, SQL_USAGE_SEAT,
-    SQL_USAGE_SNAPSHOT, USAGE_METER, USAGE_SEAT, USAGE_SNAPSHOT, is_owner_read, statement,
+    CHANGE_SET_EXISTS, CHANGE_SET_RECEIPT, COMPANY_FENCE, COMPANY_GRANT_IDS, COMPANY_GRANTS,
+    COMPANY_GRANTS_SHARE, GRANT_CURRENT, GRANT_HISTORY, GRANT_RECEIPT, HISTORY_MONTHS,
+    HOLDING_GRANT_PAIRS, HOLDING_SWEEP, OWNER_READ_OPERATION, PRINCIPAL_COVERAGE, PRINCIPAL_EVENTS,
+    SEAT_SNAPSHOT, SEAT_SUMMARY_ROWS, SETTLEMENT_SOURCES, SNAPSHOT_HEADER_LOCK,
+    SQL_PRINCIPAL_EVENTS, SQL_USAGE_METER, SQL_USAGE_SEAT, SQL_USAGE_SNAPSHOT, USAGE_METER,
+    USAGE_SEAT, USAGE_SNAPSHOT, WRITER_FENCE, fragment, is_owner_read, statement,
 };
 
 #[test]
@@ -55,4 +59,98 @@ fn owner_selects_keep_filters_and_locks_with_the_caller() {
         assert!(!sql.contains('$'), "{kind}: caller owns the binds");
         assert!(!sql.contains('?'), "{kind}: caller owns the binds");
     }
+}
+
+#[test]
+fn retired_read_tail_and_lock_kinds_are_owner_planned() {
+    for (kind, sql) in [
+        (
+            GRANT_HISTORY,
+            "SELECT * FROM company_package_history_rights WHERE company_id=? ORDER BY package_id,package_version",
+        ),
+        (
+            GRANT_CURRENT,
+            "SELECT * FROM company_package_grants WHERE company_id=? AND package_id=?",
+        ),
+        (
+            GRANT_RECEIPT,
+            "SELECT request_hash,after_json FROM company_package_grant_events WHERE id=?",
+        ),
+        (
+            CHANGE_SET_EXISTS,
+            "SELECT 1 FROM company_package_change_sets WHERE id=?",
+        ),
+        (
+            CHANGE_SET_RECEIPT,
+            "SELECT request_hash,result_json FROM company_package_change_sets WHERE id=?",
+        ),
+        (
+            COMPANY_GRANTS,
+            "SELECT * FROM company_package_grants WHERE company_id=? ORDER BY package_id",
+        ),
+        (
+            COMPANY_GRANTS_SHARE,
+            "SELECT * FROM company_package_grants WHERE company_id=? ORDER BY package_id FOR SHARE",
+        ),
+        (
+            PRINCIPAL_COVERAGE,
+            "SELECT since_at FROM billing_principal_status_coverage WHERE singleton=TRUE",
+        ),
+        (
+            SNAPSHOT_HEADER_LOCK,
+            "SELECT refreshed_at FROM billing_usage_snapshots WHERE holding_id=? AND month=? FOR UPDATE",
+        ),
+        (
+            HISTORY_MONTHS,
+            "SELECT month FROM billing_usage_snapshots WHERE holding_id=?",
+        ),
+        (
+            SEAT_SNAPSHOT,
+            "SELECT snapshot_id,seat_coverage,seat_source_count FROM billing_usage_snapshots WHERE holding_id=? AND month=?",
+        ),
+        (
+            SEAT_SUMMARY_ROWS,
+            "SELECT intervals_json::text intervals_json,snapshot_id FROM billing_seat_usage WHERE holding_id=? AND month=?",
+        ),
+        (
+            WRITER_FENCE,
+            "LOCK TABLE company_package_grants IN ROW EXCLUSIVE MODE",
+        ),
+        (
+            SETTLEMENT_SOURCES,
+            "LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE",
+        ),
+        (
+            COMPANY_FENCE,
+            "SELECT pg_advisory_xact_lock(hashtextextended(?,0))",
+        ),
+        (
+            HOLDING_SWEEP,
+            "SELECT pg_advisory_xact_lock(hashtextextended('commercial.package:company:'||company_id,0)) FROM (SELECT DISTINCT company_id FROM company_package_grants ORDER BY company_id) companies",
+        ),
+        (
+            COMPANY_GRANT_IDS,
+            "SELECT package_id FROM company_package_grants WHERE company_id=? ORDER BY package_id FOR SHARE",
+        ),
+        (
+            HOLDING_GRANT_PAIRS,
+            "SELECT company_id,package_id FROM company_package_grants ORDER BY company_id,package_id FOR SHARE",
+        ),
+    ] {
+        assert_eq!(statement(kind), Some(sql), "{kind}");
+        assert!(is_owner_read(kind), "{kind}");
+    }
+}
+
+#[test]
+fn dynamic_shells_keep_only_versioned_placeholders() {
+    for (name, marker) in [
+        ("purchase.assertion", "${predicate}"),
+        ("purchase.observation", "${predicate}"),
+        ("projection.principal-events", "${ids}"),
+    ] {
+        let sql = fragment(name).expect("native fragment");
+        assert_eq!(sql.matches(marker).count(), 1, "{name}");
+    }
+    assert_eq!(fragment("bogus"), None);
 }
