@@ -2,6 +2,7 @@ import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
+import {executeNativeFirst} from "@erpx/platform-runtime-server/public/native-plan";
 import contract from "./record-probe-sources.json" with { type: "json" };
 
 // Partition identity only. The retained generic Records engine cannot evaluate
@@ -14,8 +15,10 @@ import contract from "./record-probe-sources.json" with { type: "json" };
 // rows. The exact read probes are owned by the Rust `erpx-server-field-service`
 // owner in `record-probe-sources.json` (bound into Rust with `include_str!` and
 // exposed by `public::record_probe::field_record_probe`); this module carries no
-// SQL literal and accepts no caller-supplied relation or statement. Callers
-// execute the owner-fixed statements inside their already-open Holding unit.
+// SQL literal and accepts no caller-supplied relation or statement. The fixed
+// single-record guard executes through the platform native-plan transport on the
+// caller's already-open Holding unit; the scope fragment stays a cross-owner
+// builder for the generic Records WHERE composition.
 const probes=contract as {
   readonly sourceReadScopeProbe:string;
   readonly workspaceRecordProbe:string;
@@ -29,7 +32,7 @@ export async function serviceSourceReadScope(_database:SqlDatabase,_actor:WorkCo
  * partition adapter with the remaining generic Records engine. */
 export async function requireServiceWorkspaceRecordRead(database:SqlDatabase,_actor:WorkContext,moduleId:string,id:string){
  void _actor;
- if(moduleId==="field_service"||await database.prepare(probes.workspaceRecordProbe).bind(id).first())
+ if(moduleId==="field_service"||await executeNativeFirst(database,{sql:probes.workspaceRecordProbe,values:[id]}))
   throw new ApiError(503,"FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED","This Field document requires the native Records transaction.");
 }
 /** Native source-record consumers use the same current source in their
