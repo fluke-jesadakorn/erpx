@@ -68,8 +68,8 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     expect(accrualRunRowsSql('WHERE r.company_id=? ORDER BY r.period_start DESC,r.id DESC LIMIT 200')).toBe(`${ACCRUAL_RUN}WHERE r.company_id=? ORDER BY r.period_start DESC,r.id DESC LIMIT 200`);
     expect(accrualRunRowsSql('WHERE r.id=? AND r.company_id=?')).toBe(`${ACCRUAL_RUN}WHERE r.id=? AND r.company_id=?`);
     const src = read('finance-accruals.ts');
-    expect(count(src, 'accrualScheduleRowsSql(')).toBe(2);
-    expect(count(src, 'accrualRunRowsSql(')).toBe(2);
+    expect(count(src, 'accrualScheduleRowsSql(')).toBe(1);
+    expect(count(src, 'accrualRunRowsSql(')).toBe(1);
     expect(src).not.toContain(ACCRUAL_SCHEDULE.trim());
   });
 
@@ -106,7 +106,7 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
 
     expect(bankImportMarkerExistsSql("result_json::jsonb->'marker'->>'instructionId'")).toBe(`${BANK_MARKER}result_json::jsonb->'marker'->>'instructionId'=?`);
     expect(bankImportMarkerExistsSql("result_json::jsonb->>'refundInstructionId'")).toBe(`${BANK_MARKER}result_json::jsonb->>'refundInstructionId'=?`);
-    expect(count(read('refund-bank-evidence.ts'), 'bankImportMarkerExistsSql(')).toBe(2);
+    expect(count(read('refund-bank-evidence.ts'), 'bankImportMarkerExistsSql(')).toBe(1);
   });
 
   test('each r42 family is defined exactly once and locks/tax/assertions/native/r15-r41 stay in place', () => {

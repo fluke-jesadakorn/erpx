@@ -1,9 +1,7 @@
-import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { financeReferenceListSql } from './finance-read-tail-r42-sql';
 import { bankTxnGuardSql } from './finance-read-tail-r48-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
-import { OPEN_PERIOD_LIST_ASC_SQL } from './finance-read-tail-r34-sql';
 import { instrumentRunExistsSql } from './finance-read-tail-r64-sql';
 import { nativeFinanceInstruments } from '@erpx/collaboration-server/public/native/native-finance-instruments';
 import "server-only";
@@ -24,7 +22,7 @@ import { prepareOwnedJournalReversal } from "@erpx/finance-server/public/finance
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,FINANCE_RD_INSTRUMENT_HISTORY,FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION,FINANCE_RD_INSTRUMENT_EDITION_ROW,FINANCE_RD_INSTRUMENT_RUN_ROW,FINANCE_RD_INSTRUMENT_CHART_POINT,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,FINANCE_RD_INSTRUMENT_HISTORY,FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION,FINANCE_RD_INSTRUMENT_EDITION_ROW,FINANCE_RD_INSTRUMENT_RUN_ROW,FINANCE_RD_INSTRUMENT_CHART_POINT,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS,FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT,FINANCE_GUARD_INSTRUMENT_RUN_DRAFT} from './native-finance-read';
 import {createFinanceInstruments,type InstrumentRepository} from '@erpx/finance-server/application/instruments';
 import type {InstrumentRow as Row,instrumentEditionSchema} from '@erpx/finance-server/domain/instruments';
 import type {instrumentDecisionSchema,instrumentReversalSchema} from '@erpx/finance-server/domain/instrument-decisions';
@@ -96,11 +94,10 @@ decideRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,journalId,st
         ]
       : [];
     steps.push(
-      assertion(
-        db,
+      nativeFinanceGuard(
+        FINANCE_GUARD_INSTRUMENT_RUN_DRAFT,
         key,
         "instrument-run-version",
-        versionStatusGuardSql('finance_instrument_runs', "'draft'", ''),
         [id, actor.companyId, input.expectedVersion],
       ),
     );
@@ -175,12 +172,7 @@ function nativeInstruments(ownedTransaction?:SqlDatabase,readDatabase?:SqlDataba
       )
       .bind(actor.companyId)
       .all<Row>(),
-    write
-      .prepare(
-        OPEN_PERIOD_LIST_ASC_SQL,
-      )
-      .bind(actor.companyId)
-      .all<Row>(),
+    nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS,[actor.companyId],write),
     nativeFinanceReadAll<Row>(FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,[actor.companyId],write),
   ]);
   return {

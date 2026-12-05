@@ -1,11 +1,9 @@
 import { companyIdRowsSql } from './finance-read-tail-r56-sql';
-import { financeReferenceListSql } from './finance-read-tail-r42-sql';
-import { ASSET_DRAFT_DISPOSAL_SQL } from './finance-read-tail-r39-sql';
 import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { DIMENSION_DEFINITIONS_SQL } from './finance-read-tail-r17-sql';
 import { nativeFinanceAssets } from '@erpx/collaboration-server/public/native/native-finance-assets';
-import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, nativeFinanceGuard, FINANCE_GUARD_ASSET_POLICY_ABSENT, FINANCE_GUARD_ASSET_DRAFT_DISPOSAL_ABSENT, FINANCE_GUARD_ASSET_VERSION, FINANCE_GUARD_ASSET_DISPOSAL_DRAFT, FINANCE_RD_ASSET_ROW, FINANCE_RD_ASSET_DISPOSAL_ROW, FINANCE_RD_ASSET_DEPRECIATIONS, FINANCE_RD_SECONDARY_CHART_RULE_APPROVED, FINANCE_RD_ASSET_ACCOUNT_ROWS, FINANCE_RD_ASSET_EVENT_LIST, FINANCE_RD_ASSET_DISPOSAL_LIST, FINANCE_RD_ASSET_REVIEWED_POLICY, FINANCE_RD_ASSET_DEPRECIATION_HISTORY, FINANCE_RD_ASSET_LATEST_DEPRECIATION, FINANCE_RD_ASSET_RETAINED_POLICY_HASH, FINANCE_RD_ASSET_DIMENSION_VALUES } from './native-finance-read';
+import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, nativeFinanceGuard, FINANCE_GUARD_ASSET_POLICY_ABSENT, FINANCE_GUARD_ASSET_DRAFT_DISPOSAL_ABSENT, FINANCE_GUARD_ASSET_VERSION, FINANCE_GUARD_ASSET_DISPOSAL_DRAFT, FINANCE_RD_ASSET_ROW, FINANCE_RD_ASSET_DISPOSAL_ROW, FINANCE_RD_ASSET_DEPRECIATIONS, FINANCE_RD_ASSET_REFERENCE_LIST, FINANCE_RD_ASSET_DRAFT_DISPOSAL, FINANCE_RD_SECONDARY_CHART_RULE_APPROVED, FINANCE_RD_ASSET_ACCOUNT_ROWS, FINANCE_RD_ASSET_EVENT_LIST, FINANCE_RD_ASSET_DISPOSAL_LIST, FINANCE_RD_ASSET_REVIEWED_POLICY, FINANCE_RD_ASSET_DEPRECIATION_HISTORY, FINANCE_RD_ASSET_LATEST_DEPRECIATION, FINANCE_RD_ASSET_RETAINED_POLICY_HASH, FINANCE_RD_ASSET_DIMENSION_VALUES } from './native-finance-read';
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { z } from "zod";
@@ -58,10 +56,10 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
         events: async (actor, id) => (await nativeFinanceReadAll<AssetRow>(FINANCE_RD_ASSET_EVENT_LIST, [id], await database(actor))).results,
         depreciations: async (actor, id) => (await nativeFinanceReadAll<AssetRow>(FINANCE_RD_ASSET_DEPRECIATIONS,[id],await database(actor))).results,
         disposals: async (actor, id) => (await nativeFinanceReadAll<AssetRow>(FINANCE_RD_ASSET_DISPOSAL_LIST, [id], await database(actor))).results,
-        page: async (actor) => (await (await database(actor)).prepare(financeReferenceListSql('finance_assets','company_id=?','asset_number,id')).bind(actor.companyId).all()).results,
+        page: async (actor) => (await nativeFinanceReadAll<AssetRow>(FINANCE_RD_ASSET_REFERENCE_LIST,[actor.companyId],await database(actor))).results,
         options: async (actor) => { const write = await database(actor), [accounts, periods, dimensions, dimensionValues] = await Promise.all([write.prepare(`SELECT a.id,a.chart_id,a.code,a.name,a.category,a.status,a.currency FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND c.status='active' AND ${APPROVED_SECONDARY_CHART_CORRELATED_GUARD} ORDER BY a.code,a.id`).bind(actor.companyId).all(), write.prepare(companyIdRowsSql('id,name,start_date,end_date,state','finance_periods',' ORDER BY end_date DESC,id')).bind(actor.companyId).all(), write.prepare(DIMENSION_DEFINITIONS_SQL).bind(actor.companyId).all(), nativeFinanceReadAll(FINANCE_RD_ASSET_DIMENSION_VALUES, [actor.companyId], write)]); return { accounts: accounts.results as AssetRow[], periods: periods.results as AssetRow[], dimensions: dimensions.results as AssetRow[], dimensionValues: dimensionValues.results as AssetRow[] }; },
         reviewedPolicy: async (actor, id) => !!await nativeFinanceReadFirst(FINANCE_RD_ASSET_REVIEWED_POLICY, [id], await database(actor)),
-        pendingDisposal: async (actor, id) => !!await (await database(actor)).prepare(ASSET_DRAFT_DISPOSAL_SQL).bind(id).first(),
+        pendingDisposal: async (actor, id) => !!await nativeFinanceReadFirst(FINANCE_RD_ASSET_DRAFT_DISPOSAL,[id],await database(actor)),
         depreciationHistory: async (actor, id) => (await nativeFinanceReadAll<{ ordinal: number; amount_minor: number }>(FINANCE_RD_ASSET_DEPRECIATION_HISTORY, [id], await database(actor))).results,
         latestDepreciation: async (actor, id) => await nativeFinanceReadScalarFirst<string | null>(FINANCE_RD_ASSET_LATEST_DEPRECIATION, [id], await database(actor), 'date') ?? null,
         disposalAccounts: async (actor, chart, input) => (await (await database(actor)).prepare(companyIdRowsSql('id,category','finance_accounts'," AND chart_id=? AND status='active' AND id IN (?,?,?)")).bind(actor.companyId, chart, input.proceedsAccountId ?? null, input.gainAccountId, input.lossAccountId).all<{

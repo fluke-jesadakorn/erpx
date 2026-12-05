@@ -49,7 +49,7 @@ describe('Finance read-tail r41 byte-identical NEW families', () => {
     expect(withholdingRemittedGuardSql('a.id')).toBe(`${WITHHOLDING_LITERAL}a.id AND r.status='confirmed'`);
     expect(whRemittance.split("withholdingRemittedGuardSql('?')").length - 1).toBe(1);
     expect(whRemittance.split("withholdingRemittedGuardSql('a.id')").length - 1).toBe(1);
-    expect(withholding.split("withholdingRemittedGuardSql('?')").length - 1).toBe(1);
+    expect(withholding.split("withholdingRemittedGuardSql('?')").length - 1).toBe(0);
     for (const src of [whRemittance, withholding]) {
       expect(src).not.toContain(WITHHOLDING_LITERAL);
     }

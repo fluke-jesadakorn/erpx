@@ -19,7 +19,6 @@ const RANK1: RefCase[] = [
   { file: 'finance-workspace.ts', table: 'finance_charts', predicate: 'company_id=?', orderBy: 'created_at', expected: 'SELECT * FROM finance_charts WHERE company_id=? ORDER BY created_at' },
   { file: 'finance-company-tools.ts', table: 'finance_company_tools', predicate: 'company_id=?', orderBy: 'tool', expected: 'SELECT * FROM finance_company_tools WHERE company_id=? ORDER BY tool' },
   { file: 'finance-ai.ts', table: 'finance_ai_proposals', predicate: 'company_id=?', orderBy: 'updated_at DESC,id LIMIT 30', expected: 'SELECT * FROM finance_ai_proposals WHERE company_id=? ORDER BY updated_at DESC,id LIMIT 30' },
-  { file: 'finance-assets.ts', table: 'finance_assets', predicate: 'company_id=?', orderBy: 'asset_number,id', expected: 'SELECT * FROM finance_assets WHERE company_id=? ORDER BY asset_number,id' },
   { file: 'finance-invoice-read.ts', table: 'finance_charts', predicate: 'company_id=?', orderBy: 'name', expected: 'SELECT * FROM finance_charts WHERE company_id=? ORDER BY name' },
   { file: 'finance-bank-automation.ts', table: 'finance_bank_csv_mappings', predicate: 'company_id=?', orderBy: 'name', expected: 'SELECT * FROM finance_bank_csv_mappings WHERE company_id=? ORDER BY name' },
 ];
@@ -31,8 +30,8 @@ const RANK2: AccountCase[] = [
 ];
 
 describe('Finance read-tail r51 Rank1 ordered company lists', () => {
-  test('all 10 r42 reference-list calls render byte-identically to the retired literals', () => {
-    expect(RANK1).toHaveLength(10);
+  test('all 9 r42 reference-list calls render byte-identically to the retired literals', () => {
+    expect(RANK1).toHaveLength(9);
     for (const c of RANK1) {
       expect(financeReferenceListSql(c.table, c.predicate, c.orderBy)).toBe(c.expected);
       expect(read(c.file)).not.toContain(JSON.stringify(c.expected));
@@ -49,7 +48,7 @@ describe('Finance read-tail r51 Rank1 ordered company lists', () => {
       'finance-workspace.ts': 1,
       'finance-company-tools.ts': 1,
       'finance-ai.ts': 1,
-      'finance-assets.ts': 1,
+      'finance-assets.ts': 0,
       'finance-books.ts': 0,
       'finance-invoice-read.ts': 1,
       'finance-bank-automation.ts': 1,
@@ -97,7 +96,8 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     expect(read('finance-asset-policies.ts')).toContain('nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION');
     expect(read('finance-instruments.ts')).toContain('FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT');
     expect(read('finance-instruments.ts')).not.toContain("versionStatusGuardSql('finance_instrument_editions'");
-    expect(read('finance-instruments.ts')).toContain("versionStatusGuardSql('finance_instrument_runs', \"'draft'\", '')");
+    expect(read('finance-instruments.ts')).toContain('FINANCE_GUARD_INSTRUMENT_RUN_DRAFT');
+    expect(read('finance-instruments.ts')).not.toContain("versionStatusGuardSql('finance_instrument_runs'");
     expect(read('advisory-lock-dedupe-sql.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
     expect(read('pos-core-facts.ts')).toContain('FOR SHARE');
     expect(read('commerce-facts.ts')).toContain('FOR UPDATE');

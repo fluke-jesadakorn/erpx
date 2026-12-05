@@ -14,15 +14,14 @@ type Case = { file: string; table: string; status: string; tail: string; expecte
 const CASES: Case[] = [
   { file: 'accounting-profiles.ts', table: 'finance_accounting_profiles', status: "'draft'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE id=? AND company_id=? AND version=? AND status='draft')", binds: '[id, actor.companyId, input.expectedVersion]' },
   { file: 'finance-bank-automation.ts', table: 'finance_journals', status: "'posted'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND version=? AND status='posted')", binds: '[l.journal_id, actor.companyId, l.version]' },
-  { file: 'finance-instruments.ts', table: 'finance_instrument_runs', status: "'draft'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_instrument_runs WHERE id=? AND company_id=? AND version=? AND status='draft')", binds: '[id, actor.companyId, input.expectedVersion]' },
   { file: 'finance-planning.ts', table: 'finance_plan_editions', status: "'approved'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_plan_editions WHERE id=? AND company_id=? AND version=? AND status='approved')", binds: '[base.parentId, actor.companyId, base.expectedVersion!]' },
   { file: 'finance-planning.ts', table: 'finance_plan_editions', status: "'draft'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_plan_editions WHERE id=? AND company_id=? AND version=? AND status='draft')", binds: '[id, actor.companyId, input.expectedVersion]' },
   { file: 'finance-withholding-remittance.ts', table: 'finance_accounts', status: "'active'", tail: " AND control_kind='bank'", expected: "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND version=? AND status='active' AND control_kind='bank')", binds: '[String(row.bank_account), actor.companyId, Number(row.account_version)]' },
 ];
 
 describe('Finance read-tail r52 version/status guards', () => {
-  test('all 6 sites render byte-identically with version before status', () => {
-    expect(CASES).toHaveLength(6);
+  test('all 5 sites render byte-identically with version before status', () => {
+    expect(CASES).toHaveLength(5);
     for (const c of CASES) {
       const rendered = versionStatusGuardSql(c.table, c.status, c.tail);
       expect(rendered).toBe(c.expected);
@@ -46,7 +45,7 @@ describe('Finance read-tail r52 version/status guards', () => {
     const expected: Record<string, number> = {
       'accounting-profiles.ts': 1, 'finance-accruals.ts': 0, 'finance-asset-policies.ts': 0,
       'finance-assets.ts': 0, 'finance-bank-automation.ts': 1, 'finance-collections.ts': 0,
-      'finance-instruments.ts': 1, 'finance-planning.ts': 2, 'finance-tax-register.ts': 0,
+      'finance-instruments.ts': 0, 'finance-planning.ts': 2, 'finance-tax-register.ts': 0,
       'finance-withholding-remittance.ts': 1, 'finance-withholding.ts': 0, 'refunds.ts': 0, 'finance.ts': 0,
     };
     for (const [file, n] of Object.entries(expected)) expect(count(read(file), 'versionStatusGuardSql(')).toBe(n);
@@ -92,7 +91,7 @@ describe('Finance read-tail r52 protected families and retirement', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(CASES).toHaveLength(6);
+    expect(CASES).toHaveLength(5);
     expect(total).toBe(1321);
     expect(total).toBeLessThan(1783);
   });
