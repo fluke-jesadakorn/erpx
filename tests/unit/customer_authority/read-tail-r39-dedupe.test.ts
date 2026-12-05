@@ -82,7 +82,7 @@ describe('Customer Authority read-tail r39 canonical select-one probe family', (
     expect(access).not.toContain('selectOneProbe');
 
     const locks = src('portal-source-locks.ts');
-    expect(locks).toContain('LOCK TABLE');
+    expect(locks).toContain('CA_LOCK_PORTAL_SOURCES');
     expect(locks).not.toContain('selectOneProbe');
 
     const kinds = src('portal-purchase-binding-source.ts');
@@ -93,7 +93,7 @@ describe('Customer Authority read-tail r39 canonical select-one probe family', (
       expect(src(name), name).not.toContain('selectOneProbe');
     }
     const facts = src('package-obligations.ts');
-    expect(facts).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(facts).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
   });
 
   test('retirement:ts-statements is strictly below the recorded BEFORE=39', () => {

@@ -64,7 +64,7 @@ describe('Customer Authority read-tail r24 binding-joined fact family', () => {
     }
     expect(caller.match(/bindingFactProjection\(/g) ?? []).toHaveLength(0);
     expect(caller).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
-    expect(caller).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(caller).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
   });
 
   test('r21/r22/r23 builders, source locks and native kinds stay untouched', () => {
@@ -93,7 +93,7 @@ describe('Customer Authority read-tail r24 binding-joined fact family', () => {
       'portalFilePackageObligationFacts',
       'latestSupportVersion(',
       'supportAbsent(',
-      'LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE',
+      'CA_LOCK_COMMAND_LEDGER',
     ]) expect(caller, ref).toContain(ref);
     // Every fact kind moved to the fixed owner statement; no TS copy remains.
     const rust = src('owner_read_sql.rs');

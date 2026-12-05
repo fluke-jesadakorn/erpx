@@ -2,13 +2,14 @@ import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {allColumnsProjection} from './customer-authority-read-tail-r37-sources';
 import {CA_RD_PORTAL_INSTALLED,nativePortalReadFirst} from './native-owner-read';
+import {CA_LOCK_PORTAL_SUPPORT_SOURCES,nativeCustomerAuthorityLock} from './native-lock-plan';
 /** Used outside a new owned transaction only to preserve installed old-schema
  * compatibility. The readiness probe is planned by the owner native portal
  * read port; no TypeScript statement mirror remains. */
 export async function portalSupportInstalled(database:SqlDatabase){return !!await nativePortalReadFirst<boolean>(CA_RD_PORTAL_INSTALLED,[],database,'installed');}
 /** No query before these leases. Native response/ack writers must enter a fresh
  * owned transaction and retain this same closed source chain until commit. */
-export function portalSupportSourceReadLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE customer_portal_support_responses,customer_portal_support_acknowledgements,customer_portal_support_closures IN SHARE ROW EXCLUSIVE MODE')];}
+export function portalSupportSourceReadLocks(database:SqlDatabase){return [nativeCustomerAuthorityLock(database,CA_LOCK_PORTAL_SUPPORT_SOURCES)];}
 /** One byte-identical support-table source shared by the settlement fact map,
  * the portal support thread LATERAL and the closed-table facts readers. Each
  * caller owns its table suffix so its rendered SQL stays exactly the same while

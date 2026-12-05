@@ -85,7 +85,7 @@ describe('Customer Authority read-tail r23 JSONB image projection family', () =>
     for (const ref of [
       'export async function portalAuthorityPackageObligations',
       'lockPortalAuthorityPackageObligationSources',
-      "database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()",
+      "nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()",
       'portalFilePackageObligationFacts',
     ]) expect(facts, ref).toContain(ref);
   });

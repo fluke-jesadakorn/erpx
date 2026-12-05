@@ -85,9 +85,9 @@ describe('Customer Authority read-tail r40 universal projection head family', ()
 
     expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(src('portal-access.ts')).toContain('nativePortalReadFirst');
-    expect(src('portal-source-locks.ts')).toContain('LOCK TABLE');
+    expect(src('portal-source-locks.ts')).toContain('CA_LOCK_PORTAL_SOURCES');
     expect(src('portal-purchase-binding-source.ts')).toContain('o.kind IN (${kinds})');
-    expect(src('package-obligations.ts')).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(src('package-obligations.ts')).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
     for (const name of [
       'assignment-eligibility-source.ts', 'manager-eligibility.ts',
       'portal-purchase-binding-source.ts', 'portal-access.ts',

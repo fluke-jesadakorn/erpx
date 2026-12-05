@@ -76,7 +76,7 @@ describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
     expect(read).toContain('CA_RD_PORTAL_IDENTITY_CURRENT');
     expect(read).not.toContain('.bind(id,actor.companyId)');
     expect(read).toContain('PORTAL_ATTACHMENT_TARGET_NOT_FOUND');
-    expect(read).toContain('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE');
+    expect(read).toContain('CA_LOCK_COMPANY_PACKAGE_GRANTS');
     expect(read).toContain('customerPortalSourceReadLocks(database)');
     expect(read).toContain('privateFileDenialAuthorityWitness(database,actor)');
     expect(read).not.toContain('bindingIdentityCurrentSql');
@@ -89,7 +89,7 @@ describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
 
     expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(src('portal-access.ts')).toContain('nativePortalReadFirst');
-    expect(src('portal-source-locks.ts')).toContain('LOCK TABLE');
+    expect(src('portal-source-locks.ts')).toContain('CA_LOCK_PORTAL_SOURCES');
     expect(src('assignment-eligibility-source.ts')).toContain('export const assignmentSource');
     expect(src('manager-eligibility.ts')).toContain('export const');
     expect(src('native-owner-read.ts')).toContain('export');

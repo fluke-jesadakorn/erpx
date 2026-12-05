@@ -35,7 +35,7 @@ describe('Customer Authority read-tail r31 support-conclusion identity family', 
     expect(caller.match(/supportConclusionIdentity\(/g) ?? []).toHaveLength(2);
     expect(caller).not.toContain(ACK);
     expect(caller).not.toContain(CLOSED);
-    expect(caller).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(caller).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
     for (const kind of ['acknowledged', 'closed_without_customer_acknowledgement', 'response', 'closure']) {
       expect(caller, kind).toContain(kind);
     }

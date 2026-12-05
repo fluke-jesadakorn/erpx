@@ -63,7 +63,7 @@ describe('Customer Authority read-tail r27 customer-access event evidence probe 
 
     // The existing package-obligation source lock and native fact kinds are unchanged.
     const caller = src('package-obligations.ts');
-    expect(caller).toContain("LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE");
+    expect(caller).toContain("CA_LOCK_COMMAND_LEDGER");
     const rust = src('owner_read_sql.rs');
     for (const kind of ['binding-event', 'identity', 'read', 'portal-invitation-event']) {
       expect(rust, kind).toContain(`SELECT '${kind}'`);

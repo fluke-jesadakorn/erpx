@@ -15,6 +15,7 @@ import {customerPortalSourceReadLocks} from '@erpx/customer-authority-server/ada
 import {existenceProbe} from './customer-authority-read-tail-r30-sources';
 import {companyScopeSelect} from './customer-authority-read-tail-r33-sources';
 import {CA_RD_PORTAL_ATTACHMENT_WITNESS,CA_RD_PORTAL_IDENTITY_CURRENT,nativeOwnerReadFirst} from './native-owner-read';
+import {CA_LOCK_COMPANY_PACKAGE_GRANTS,nativeCustomerAuthorityLock} from './native-lock-plan';
 
 export async function portalAttachmentSourceWitness(database:SqlDatabase,actor:WorkContext,id:string){
  return nativeOwnerReadFirst<string>(CA_RD_PORTAL_ATTACHMENT_WITNESS,[id,actor.companyId],database,actor.holdingSlug,'image');
@@ -31,7 +32,7 @@ export async function withPortalAttachmentContentRead<Result extends {object:Sto
  const outcome=await owner.transaction(async(database):Promise<Outcome>=>{
   const locks=companyPurchaseReadLocks(database,actor.companyId);
   // Match the original public Portal's package fence before shared sources.
-  await database.batch([database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE'),...commerceCompleteOwnerSourceReadLocks(database),...customerPortalSourceReadLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+  await database.batch([nativeCustomerAuthorityLock(database,CA_LOCK_COMPANY_PACKAGE_GRANTS),...commerceCompleteOwnerSourceReadLocks(database),...customerPortalSourceReadLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(locks.slice(1));
   const before=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selectedRoute,before);if(!before)throw attachmentReadChanged();
   const image=await portalAttachmentSourceWitness(database,actor,before.targetId);if(!image)throw new ApiError(404,'PORTAL_ATTACHMENT_TARGET_NOT_FOUND','The original Portal evidence owner is unavailable.');

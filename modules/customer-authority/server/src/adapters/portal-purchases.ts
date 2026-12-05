@@ -11,6 +11,7 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtim
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {customerPortalSourceReadLocks} from '@erpx/customer-authority-server/adapters/portal-source-locks';
+import {CA_LOCK_COMPANY_PACKAGE_GRANTS,nativeCustomerAuthorityLock} from './native-lock-plan';
 type BindingSource={id:string;company_id:string;branch_id:string;department_id:string|null;created_by:string;version:number;source_state:string;identity:string;image:string};
 async function source(database:SqlDatabase,actor:WorkContext,id:string){
  const row=await nativeOwnerReadFirst<BindingSource>(CA_RD_PORTAL_PURCHASE_SOURCE,[id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database,actor.holdingSlug);
@@ -31,5 +32,5 @@ export async function requireCustomerAccessPurchasedRead(database:SqlDatabase,ac
  * binding/order/action chain. It creates no staff authority or entitlement. */
 export async function customerPortalOwnedUnit<Result>(owner:SqlDatabase,run:(database:SqlDatabase)=>Promise<Result>){
  const mode=await commercePackageEnforcementMode();if(mode==='disabled')return run(owner);if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'CUSTOMER_PORTAL_TRANSACTION_REQUIRED','Customer portal access requires its owned Holding transaction.');
- try{return await owner.transaction(async database=>{await database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE').run();await database.batch([...commerceCompleteOwnerSourceReadLocks(database),...customerPortalSourceReadLocks(database)]);return run(database);});}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
+ try{return await owner.transaction(async database=>{await nativeCustomerAuthorityLock(database,CA_LOCK_COMPANY_PACKAGE_GRANTS).run();await database.batch([...commerceCompleteOwnerSourceReadLocks(database),...customerPortalSourceReadLocks(database)]);return run(database);});}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }

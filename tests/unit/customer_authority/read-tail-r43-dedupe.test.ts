@@ -97,7 +97,7 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
     const obligations = src('package-obligations.ts');
     expect(obligations.match(/companyScopeSelect\(/g) ?? []).toHaveLength(0);
     expect(obligations).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
-    expect(obligations).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(obligations).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
 
     const gate = src('portal-release-gate.ts');
     expect(gate).toContain('CA_RD_PORTAL_RELEASE_ALLOWED');
@@ -114,7 +114,7 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
     expect(unit).not.toContain("allColumnsProjection('customer_access_bindings',' WHERE email=?')");
     const support = src('portal-support-sources.ts');
     expect(support).toContain('allColumnsProjection(`customer_portal_support_${table}`)');
-    expect(support).toContain('LOCK TABLE customer_portal_support_responses,customer_portal_support_acknowledgements,customer_portal_support_closures IN SHARE ROW EXCLUSIVE MODE');
+    expect(support).toContain('CA_LOCK_PORTAL_SUPPORT_SOURCES');
     expect(support).toContain('export function portalSupportSourceReadLocks');
 
     const exec = src('executive-main-evidence-sources.ts');
@@ -129,7 +129,7 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
 
     expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(src('portal-access.ts')).toContain('nativePortalReadFirst');
-    expect(src('portal-source-locks.ts')).toContain('LOCK TABLE');
+    expect(src('portal-source-locks.ts')).toContain('CA_LOCK_PORTAL_SOURCES');
     expect(src('portal-purchase-binding-source.ts')).toContain('o.kind IN (${kinds})');
     expect(src('assignment-eligibility-source.ts')).toContain('export const assignmentSource');
     expect(src('manager-eligibility.ts')).toContain('export const');

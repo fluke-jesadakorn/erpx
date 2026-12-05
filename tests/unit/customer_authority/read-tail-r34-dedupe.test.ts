@@ -86,7 +86,7 @@ describe('Customer Authority read-tail r34 union fact row scaffold', () => {
     for (const row of ["UNION ALL SELECT 'binding-event'", "UNION ALL SELECT 'identity'", "UNION ALL SELECT 'read'", "UNION ALL SELECT 'portal-invitation'", "UNION ALL SELECT 'portal-invitation-event'", "UNION ALL SELECT 'response'", "UNION ALL SELECT 'closure'"]) {
       expect(rust, row).toContain(row);
     }
-    expect(facts).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(facts).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
     expect(facts).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
     expect(rust).toContain('ORDER BY kind,id');
     for (const helper of ['bindingFactProjection(', 'accessEventEvidenceProbe(', 'companyScopeSelect(']) {

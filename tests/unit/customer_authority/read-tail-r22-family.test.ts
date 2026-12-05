@@ -55,8 +55,8 @@ describe('Customer Authority read-tail r22 byte-identical / parameterized famili
     expect(pkg.match(/latestSupportVersion\(/g) ?? []).toHaveLength(2);
     expect(pkg.match(/supportAbsent\(/g) ?? []).toHaveLength(3);
     expect(pkg.match(/commandAuditProbe\(/g) ?? []).toHaveLength(0);
-    // The source lock still prepares on the caller unit; the fact read is native.
-    expect(pkg).toContain('database.prepare(');
+    // The source lock is planned by the owner registry; the fact read is native.
+    expect(pkg).toContain('nativeCustomerAuthorityLock(');
     expect(pkg).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
   });
 
@@ -69,7 +69,7 @@ describe('Customer Authority read-tail r22 byte-identical / parameterized famili
     expect(pkg).toContain('export async function portalAuthorityPackageObligations');
     expect(pkg).toContain('export const portalSupportConclusions');
     expect(pkg).toContain('lockPortalAuthorityPackageObligationSources');
-    expect(pkg).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(pkg).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
     expect(pkg).toContain('portalFilePackageObligationFacts');
     expect(pkg).toContain('outstanding:');
   });

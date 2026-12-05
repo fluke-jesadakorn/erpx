@@ -11,9 +11,10 @@ import {latestSupportVersion,supportAbsent} from './package-obligation-sql';
 import {supportConclusionIdentity} from './customer-authority-read-tail-r31-sources';
 import {factExistenceWitness} from './customer-authority-read-tail-r32-sources';
 import {CA_RD_PACKAGE_OBLIGATION_FACTS,nativeCompanyReadAll} from './native-owner-read';
+import {CA_LOCK_COMMAND_LEDGER,nativeCustomerAuthorityLock} from './native-lock-plan';
 const sources=new WeakMap<SqlDatabase,string>();
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
-export async function lockPortalAuthorityPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch([...commerceCompleteOwnerSourceReadLocks(database),...customerPortalSourceReadLocks(database),...portalSupportSourceReadLocks(database)]);await database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run();await lockPortalFilePackageObligationSources(owner,lock);sources.set(database,companyId);}
+export async function lockPortalAuthorityPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch([...commerceCompleteOwnerSourceReadLocks(database),...customerPortalSourceReadLocks(database),...portalSupportSourceReadLocks(database)]);await nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run();await lockPortalFilePackageObligationSources(owner,lock);sources.set(database,companyId);}
 export function assertPortalAuthorityPackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){owner.assertActiveTransaction(database);if(sources.get(database)!==companyId)throw Error('PORTAL_AUTHORITY_PACKAGE_OBLIGATION_SOURCE_REQUIRED');}
 /** Closed immutable conclusion proof, consumed by the original customer-action
  * owner. A response alone never represents delivery/customer acknowledgement. */

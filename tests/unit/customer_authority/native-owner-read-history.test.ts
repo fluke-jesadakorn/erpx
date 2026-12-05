@@ -27,6 +27,13 @@ import {
 import { readExecutiveMetricProjection } from '../../../modules/customer-authority/server/src/adapters/executive-metric-projections';
 import { portalPurchaseBindingSource } from '../../../modules/customer-authority/server/src/adapters/portal-purchase-binding-source';
 import { assignmentEligibilityExists, assignmentSource } from '../../../modules/customer-authority/server/src/adapters/assignment-eligibility-source';
+import {
+  CA_LOCK_COMMAND_LEDGER,
+  CA_LOCK_COMPANY_PACKAGE_GRANTS,
+  CA_LOCK_PORTAL_SOURCES,
+  CA_LOCK_PORTAL_SUPPORT_SOURCES,
+  nativeCustomerAuthorityLock,
+} from '../../../modules/customer-authority/server/src/adapters/native-lock-plan';
 import { finalRootOwnerProjectionSources as commerce } from '../../../modules/commerce/server/src/public/final-root-owner-projection-sources';
 import { finalRootOwnerProjectionSources as identity_access } from '../../../modules/identity-access/server/src/public/final-root-owner-projection-sources';
 

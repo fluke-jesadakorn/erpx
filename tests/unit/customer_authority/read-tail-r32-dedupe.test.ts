@@ -48,7 +48,7 @@ describe('Customer Authority read-tail r32 fact-existence witness family', () =>
     expect(caller).not.toContain('NOT EXISTS(SELECT 1 FROM customer_access_events event');
     expect(caller).not.toContain('EXISTS(SELECT 1 FROM customer_portal_invitation_events issued');
     expect(caller).not.toContain('FROM (${portalSupportConclusions}) conclusion WHERE');
-    expect(caller).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(caller).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
     for (const kind of ['acknowledged', 'closed_without_customer_acknowledgement', 'response', 'closure']) {
       expect(caller, kind).toContain(kind);
     }

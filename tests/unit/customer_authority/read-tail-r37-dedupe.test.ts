@@ -40,7 +40,7 @@ describe('Customer Authority read-tail r37 full-row projection family', () => {
     expect(support).toContain('allColumnsProjection(`customer_portal_support_${table}`)');
     expect(support).not.toContain(PROJECTION_SUPPORT('responses'));
     // Lock statements stay byte-identical.
-    expect(support).toContain('LOCK TABLE customer_portal_support_responses,customer_portal_support_acknowledgements,customer_portal_support_closures IN SHARE ROW EXCLUSIVE MODE');
+    expect(support).toContain('CA_LOCK_PORTAL_SUPPORT_SOURCES');
     expect(support).toContain('export function portalSupportSourceReadLocks');
 
     const access = src('portal-access.ts');

@@ -99,7 +99,7 @@ describe('Customer Authority read-tail r47 byte-identical aggregate head family'
     expect(eligibility).not.toContain('jsonbAggHead(');
     expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(src('portal-access.ts')).toContain('nativePortalReadFirst');
-    expect(src('portal-source-locks.ts')).toContain('LOCK TABLE');
+    expect(src('portal-source-locks.ts')).toContain('CA_LOCK_PORTAL_SOURCES');
     expect(publicSrc('portal_commerce_locks.rs')).toBeTruthy();
     expect(src('native-owner-read.ts')).toBeTruthy();
 

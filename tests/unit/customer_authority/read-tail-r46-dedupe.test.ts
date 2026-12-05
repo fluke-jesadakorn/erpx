@@ -73,7 +73,7 @@ describe('Customer Authority read-tail r46 projection head family', () => {
     expect(src('customer-authority-read-tail-r29-sources.ts')).toContain('selectProjection(');
     expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(src('portal-access.ts')).toContain('nativePortalReadFirst');
-    expect(src('portal-source-locks.ts')).toContain('LOCK TABLE');
+    expect(src('portal-source-locks.ts')).toContain('CA_LOCK_PORTAL_SOURCES');
     expect(publicSrc('portal_commerce_locks.rs')).toBeTruthy();
     expect(src('native-owner-read.ts')).toBeTruthy();
 

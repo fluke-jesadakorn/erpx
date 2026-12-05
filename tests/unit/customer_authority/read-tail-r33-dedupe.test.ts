@@ -36,7 +36,7 @@ describe('Customer Authority read-tail r33 company-scope probe family', () => {
     expect(obligations.match(/companyScopeSelect\(/g) ?? []).toHaveLength(0);
     expect(obligations).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
     expect(src('owner_read_sql.rs')).toContain('WITH scope AS(SELECT $1::text company_id)');
-    expect(obligations).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(obligations).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
 
     const gate = src('portal-release-gate.ts');
     expect(gate).toContain('CA_RD_PORTAL_RELEASE_ALLOWED');

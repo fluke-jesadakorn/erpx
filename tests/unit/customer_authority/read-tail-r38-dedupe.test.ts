@@ -86,7 +86,7 @@ describe('Customer Authority read-tail r38 canonical projection/source head fami
     expect(access).not.toContain('unionFactRow');
 
     const locks = src('portal-source-locks.ts');
-    expect(locks).toContain('LOCK TABLE');
+    expect(locks).toContain('CA_LOCK_PORTAL_SOURCES');
     expect(locks).not.toContain('ownerColumnProjection');
     expect(locks).not.toContain('unionFactRow');
 
@@ -105,7 +105,7 @@ describe('Customer Authority read-tail r38 canonical projection/source head fami
     const facts = src('package-obligations.ts');
     expect(facts.match(/unionFactRow\(/g) ?? []).toHaveLength(0);
     expect(facts).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
-    expect(facts).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(facts).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
   });
 
   test('retirement:ts-statements is strictly below the recorded BEFORE=40', () => {
