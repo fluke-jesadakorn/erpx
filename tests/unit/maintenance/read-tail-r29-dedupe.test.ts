@@ -7,30 +7,19 @@ const adapters = new URL('../../../modules/maintenance/server/src/adapters/', im
 const src = (name: string) => readFile(new URL(name, adapters), 'utf8');
 const srcRoot = resolve(__dirname, '../../../modules/maintenance/server/src');
 
-/** Pre-r29 byte oracles: the descriptor head shared by the operational
- * (module-scoped) and policy (permission-checked) attachment fact sources was
- * rendered by the inline `SELECT company_id,${branch},${department},${version}
- * FROM ${table} WHERE id=? AND company_id=?${extra}` literal. r29 keeps every
- * composed string byte-identical while delegating that head to the owner-local
- * settlementRefSource renderer. Binds stay in the two callers. */
+/** r29's descriptor head still renders through settlementRefSource; the local
+ * package facts read that used the same head moved to the native registry. */
 const noExtra = 'SELECT company_id,branch_id branch_id,department_id department_id,version FROM maintenance_work_orders WHERE id=? AND company_id=?';
-const withAliases = 'SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM maintenance_work_orders WHERE id=? AND company_id=?';
-const withExtra = "SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM maintenance_preventive_plans WHERE id=? AND company_id=? AND plan.status='active'";
 
 describe('maintenance read-tail r29 descriptor-head delegation', () => {
-  it('renders all descriptor callers byte-identically through settlementRefSource', async () => {
+  it('renders the descriptor caller byte-identically through settlementRefSource', async () => {
     const { settlementRefSource } = await import('../../../modules/maintenance/server/src/adapters/asset-settlement-refs');
-    // The family's head is exactly the canonical settlementRefSource head; the
-    // empty-tail case stays byte-identical to the r19/r26/r27/r28 callers.
     expect(settlementRefSource('company_id,branch_id branch_id,department_id department_id,version', 'maintenance_work_orders', ' WHERE id=? AND company_id=?')).toBe(noExtra);
     expect(settlementRefSource('x', 't')).toBe('SELECT x FROM t');
-    for (const sql of [noExtra, withAliases, withExtra]) {
-      expect(sql.startsWith('SELECT company_id,')).toBe(true);
-      expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    }
+    expect(noExtra).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
-  it('leaves the canonical head, locks, native reads and r3-r28 families untouched', async () => {
+  it('leaves the canonical head, retained locks and native Work reads intact', async () => {
     const names = [
       'asset-settlement-refs.ts', 'projection-lookup.ts', 'work.ts',
       'package-obligations.ts', 'finance-record-sources.ts', 'purchase-sources.ts',
@@ -40,14 +29,16 @@ describe('maintenance read-tail r29 descriptor-head delegation', () => {
     expect(texts[0].match(/SELECT/g)).toBeNull();
     expect(texts[0]).toContain('renderHead(heads.settlementRef');
     expect((JSON.parse(await src('read-head-sources.json')) as { settlementRef: string }).settlementRef).toBe('SELECT {columns} FROM {source}{tail}');
-    expect(texts[0]).toContain('export const settlementRefSource');
     expect(texts[0]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE');
     for (const symbol of ['export const projectionHead', 'export const projectionLookup', 'export const existsGuardPrefix', 'export const notExistsGuardPrefix']) {
       expect(texts[1]).toContain(symbol);
     }
-    expect(texts[2]).toContain('export const workAssetSource');
-    expect(texts[3]).toContain('export const factRow=');
-    expect(texts[3]).toContain('export const scopedSourceCte=');
+    expect(texts[2]).not.toContain('SELECT');
+    expect(texts[2]).toContain('MAINTENANCE_RD_WORK_DOWNTIME');
+    expect(texts[3]).toContain('MAINTENANCE_RD_PACKAGE_FACTS');
+    expect(texts[3]).not.toContain('export const factRow=');
+    expect(texts[3]).not.toContain('export const scopedSourceCte=');
+    expect(texts[3]).not.toContain('LOCK TABLE');
     expect(texts[4]).toContain('const journalLineSum=');
     expect(texts[5]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');
     expect(texts[6]).toContain('export const scheduledSourceSql');
@@ -57,7 +48,7 @@ describe('maintenance read-tail r29 descriptor-head delegation', () => {
     }
   });
 
-  it('retirement:ts-statements stays strictly below the r31 BEFORE=18 baseline', async () => {
+  it('retirement:ts-statements stays strictly below the pre-cutover baseline', async () => {
     let total = 0;
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -67,7 +58,7 @@ describe('maintenance read-tail r29 descriptor-head delegation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(8);
+    expect(total).toBe(7);
     expect(total).toBeLessThan(18);
   });
 });

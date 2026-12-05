@@ -8,6 +8,7 @@ use crate::application::work_commands::{
     MaintenanceCommandInputJson, MaintenanceWorkCommand, NormalizedMaintenanceChange,
     NormalizedMaintenanceCreate,
 };
+use crate::adapters::native_read_sql;
 use crate::adapters::work_wire::{
     normalize_maintenance_change, normalize_maintenance_create,
     normalize_maintenance_preventive_action, normalize_preventive_plan_save,
@@ -16,7 +17,7 @@ use crate::application::preventive_plan::PreventivePlanCommand;
 use crate::application::read::{MaintenanceDowntimeCursor, MaintenanceDowntimeQuery};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, body::to_bytes, header, routing::get, serde_json,
+    StatusCode, body::to_bytes, header, routing::get, routing::post, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, RecordId};
 use std::{
@@ -27,6 +28,14 @@ use std::{
 };
 
 const BODY_LIMIT: usize = 64 * 1024;
+const PLAN_BODY_LIMIT: usize = 64 * 1024;
+
+fn plan_invalid() -> BusinessError {
+    BusinessError::invalid(
+        "MAINTENANCE_PLAN_QUERY_INVALID",
+        "Use one registered Maintenance plan kind and its bounded values.",
+    )
+}
 
 pub type MaintenanceHttpFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -370,6 +379,10 @@ pub fn maintenance_router(targets: Vec<MaintenanceHttpTarget>) -> Result<Router,
             "/api/v1/holdings/{holding_slug}/maintenance/downtime-evidence",
             get(read_downtime_evidence),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/maintenance/command-plan",
+            post(plan_read),
+        )
         .with_state(Arc::new(MaintenanceHttpState {
             targets: configured,
         })))
@@ -544,6 +557,69 @@ fn downtime_query(request: &Request) -> Result<MaintenanceDowntimeQuery, Busines
         cursor,
         record_id,
     })
+}
+
+/// Resolve one closed plan kind to its fixed owner statement. The route returns
+/// SQL for the caller to execute on its already-open unit; it never executes a
+/// statement, accepts SQL from the wire or opens a transaction.
+async fn plan_read(
+    State(state): State<Arc<MaintenanceHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        target(&state, request.headers(), &slug)?;
+        if request.uri().query().is_some() {
+            return Err(plan_invalid());
+        }
+        if !unique_header(request.headers(), header::CONTENT_TYPE)?.is_some_and(|value| {
+            value
+                .split(';')
+                .next()
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
+        }) {
+            return Err(plan_invalid());
+        }
+        let bytes = to_bytes(request.into_body(), PLAN_BODY_LIMIT)
+            .await
+            .map_err(|_| plan_invalid())?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|_| plan_invalid())?;
+        let object = value.as_object().ok_or_else(plan_invalid)?;
+        if object.len() != 2 {
+            return Err(plan_invalid());
+        }
+        let kind = object
+            .get("kind")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(plan_invalid)?;
+        let values = object
+            .get("values")
+            .and_then(serde_json::Value::as_array)
+            .cloned()
+            .ok_or_else(plan_invalid)?;
+        if values.len() > 64 {
+            return Err(plan_invalid());
+        }
+        let statement = native_read_sql::plan_statement(kind).ok_or_else(plan_invalid)?;
+        if values.len() != statement.bind_count {
+            return Err(plan_invalid());
+        }
+        Ok(serde_json::json!({
+            "data": {
+                "statements": [{
+                    "sql": statement.sql,
+                    "values": values,
+                    "class": statement.class.as_str(),
+                }]
+            }
+        }))
+    }
+    .await;
+    match result {
+        Ok(value) => bounded(value),
+        Err(error) => error_response(error),
+    }
 }
 
 async fn read_downtime_evidence(
@@ -1231,6 +1307,71 @@ mod tests {
             .unwrap();
         let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
         (status, serde_json::from_str(body).unwrap_or(serde_json::Value::Null))
+    }
+
+    #[tokio::test]
+    async fn command_plan_returns_only_registered_fixed_statements() {
+        let router = maintenance_router(vec![MaintenanceHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: std::sync::Arc::new(Noop),
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router)
+                .await;
+        });
+        let post = |host: &str, body: &str| {
+            format!(
+                "POST /api/v1/holdings/acme/maintenance/command-plan HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        let (status, body) = http(
+            addr,
+            post(
+                "acme.example.test",
+                r#"{"kind":"maintenance_rd_work_history","values":["work-1"]}"#,
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body["data"]["statements"][0]["sql"],
+            "SELECT * FROM maintenance_work_events WHERE work_order_id=? ORDER BY version"
+        );
+        assert_eq!(body["data"]["statements"][0]["class"], "read");
+        assert_eq!(
+            body["data"]["statements"][0]["values"],
+            serde_json::json!(["work-1"])
+        );
+        let (status, body) = http(
+            addr,
+            post(
+                "acme.example.test",
+                r#"{"kind":"maintenance_gd_attachment_work","values":["work-1","company-1",3]}"#,
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body["data"]["statements"][0]["class"], "guard");
+        for bad in [
+            r#"{"kind":"maintenance_rd_work_history","values":[]}"#,
+            r#"{"kind":"maintenance_rd_missing","values":[]}"#,
+            r#"{"kind":"maintenance_rd_work_history","values":["work-1"],"sql":"SELECT 1"}"#,
+            r#"{"kind":"maintenance_rd_work_history"}"#,
+            "not-json",
+        ] {
+            let (status, body) = http(addr, post("acme.example.test", bad)).await;
+            assert_eq!(status, 422, "{bad}");
+            assert_eq!(body["error"]["code"], "MAINTENANCE_PLAN_QUERY_INVALID");
+        }
+        let (status, _) = http(addr, post("other.example.test", r#"{"kind":"maintenance_rd_work_history","values":["work-1"]}"#)).await;
+        assert_eq!(status, 404);
+        server.abort();
     }
 
     #[tokio::test]
