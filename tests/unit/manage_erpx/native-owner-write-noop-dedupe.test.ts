@@ -24,17 +24,20 @@ describe('manage_erpx native owner-write no-op dedupe', () => {
     expect(NATIVE_OWNER_WRITE_NOOP_SQL.match(/SELECT /g)).toHaveLength(1);
   });
 
-  it('reuses the canonical no-op in every native owner-write caller', () => {
+  it('centralizes the canonical no-op inside the native owner-write transport', () => {
+    const transport = source('adapters/native-owner-write.ts');
+    expect(transport).toContain('db.prepare(NATIVE_OWNER_WRITE_NOOP_SQL)');
     for (const file of callers) {
       const text = source(file);
-      expect(text).toContain('NATIVE_OWNER_WRITE_NOOP_SQL');
+      expect(text).toContain('nativeOwnerWrite(');
+      expect(text).not.toContain('NATIVE_OWNER_WRITE_NOOP_SQL');
       expect(text).not.toContain('db.prepare("SELECT 1")');
     }
   });
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=23 baseline', () => {
     const total = tsSources(src).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(12);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(20);
   });
 });

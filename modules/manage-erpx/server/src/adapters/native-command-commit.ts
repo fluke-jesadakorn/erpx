@@ -63,7 +63,7 @@ export async function nativeManageCommit<Result>(
       [operation, recordId, requestHash, JSON.stringify(result), JSON.stringify(authority), actor.userId, actor.assignmentId],
       key,
       { companyId: actor.companyId, now: Date.now() },
-      () => db.prepare('SELECT 1'),
+      db,
     );
   } catch (error) {
     // A serialisation retry is owned by the caller's transaction handoff.

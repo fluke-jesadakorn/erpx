@@ -8,6 +8,8 @@ use erpx_platform_runtime_server::public::http_support::{
     State, StatusCode, body::to_bytes, header, routing::post, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
+use crate::adapters::native_owner_guard_sql::guard_statement;
+use crate::adapters::native_owner_lock_sql::lock_statement;
 use crate::adapters::native_owner_read_sql::read_statement;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -206,6 +208,14 @@ pub fn owner_write_router(
             "/api/v1/holdings/{holding_slug}/manage/command-plan",
             post(command_plan),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/manage/lock-plan",
+            post(lock_plan),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/manage/guard-plan",
+            post(guard_plan),
+        )
         .with_state(Arc::new(AppState { targets: configured })))
 }
 
@@ -270,17 +280,19 @@ async fn write(
     }
 }
 
-/// Resolve a closed owner read kind to its exact fixed statement. No SQL is
-/// accepted from the wire; the caller prepares and executes the returned
-/// statement on its own already-open unit. Reads carry no write ledger.
-async fn command_plan(
-    State(state): State<Arc<AppState>>,
-    Path(slug): Path<String>,
+/// Resolve a closed owner read or lock kind to its exact fixed statement. No
+/// SQL is accepted from the wire; the caller prepares and executes the
+/// returned statement on its own already-open unit. Neither route writes a
+/// receipt/audit/outbox ledger or opens a transaction.
+async fn plan(
+    resolve: fn(&str) -> Option<&'static crate::adapters::native_owner_read_sql::NativeManageReadStatement>,
+    state: &AppState,
+    slug: &str,
+    headers: &HeaderMap,
     request: Request,
 ) -> Response {
-    let headers = request.headers().clone();
     let result = async {
-        let _target = target(&state, &headers, &slug)?;
+        let _target = target(state, headers, slug)?;
         if request.uri().query().is_some() {
             return Err(invalid());
         }
@@ -289,14 +301,10 @@ async fn command_plan(
             .map_err(|_| invalid())?;
         let plan: OwnerReadPlanInput =
             serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-        if plan.kind.is_empty()
-            || plan.kind.len() > 120
-            || plan.values.is_empty()
-            || plan.values.len() > 64
-        {
+        if plan.kind.is_empty() || plan.kind.len() > 120 || plan.values.len() > 64 {
             return Err(invalid());
         }
-        let statement = read_statement(&plan.kind).ok_or_else(invalid)?;
+        let statement = resolve(&plan.kind).ok_or_else(invalid)?;
         if plan.values.len() != statement.bind_count {
             return Err(invalid());
         }
@@ -307,6 +315,33 @@ async fn command_plan(
         Ok(data) => bounded(data),
         Err(error) => error_response(error),
     }
+}
+
+async fn command_plan(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    plan(read_statement, &state, &slug, &headers, request).await
+}
+
+async fn lock_plan(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    plan(lock_statement, &state, &slug, &headers, request).await
+}
+
+async fn guard_plan(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    plan(guard_statement, &state, &slug, &headers, request).await
 }
 
 #[cfg(test)]
@@ -395,6 +430,7 @@ mod tests {
         for body in [
             r#"{"kind":"manage_rd_beta_policy_point_ai_monthly_limit","values":["company-1"]}"#,
             r#"{"kind":"manage_rd_beta_policy_point_all","values":[]}"#,
+            r#"{"kind":"manage_rd_beta_policy_point_storage","values":[]}"#,
             r#"{"kind":"me_beta_feedback_insert","values":["company-1"]}"#,
         ] {
             let response = command_plan(
@@ -415,5 +451,70 @@ mod tests {
         )
         .await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn command_plan_returns_a_zero_bind_singleton_read() {
+        let response = command_plan(
+            State(plan_state()),
+            Path("acme".into()),
+            plan_request(
+                "https://acme.example.test",
+                r#"{"kind":"manage_rd_beta_bootstrap_binding","values":[]}"#,
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.expect("body");
+        let payload: Value = serde_json::from_slice(&bytes).expect("json");
+        assert_eq!(
+            payload["data"]["statements"][0]["sql"],
+            "SELECT holding_id FROM beta_bootstrap WHERE singleton=1"
+        );
+        assert_eq!(
+            payload["data"]["statements"][0]["values"]
+                .as_array()
+                .expect("values")
+                .len(),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn lock_plan_returns_the_registered_lock_and_rejects_reads() {
+        let request = Request::builder()
+            .header(header::HOST, "acme.example.test")
+            .header(ORIGIN_HEADER, "https://acme.example.test")
+            .method("POST")
+            .uri("/api/v1/holdings/acme/manage/lock-plan")
+            .body(Body::from(
+                r#"{"kind":"manage_lock_beta_policy_share","values":[]}"#,
+            ))
+            .expect("request");
+        let response = lock_plan(State(plan_state()), Path("acme".into()), request).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.expect("body");
+        let payload: Value = serde_json::from_slice(&bytes).expect("json");
+        assert_eq!(
+            payload["data"]["statements"][0]["sql"],
+            "LOCK TABLE beta_policy IN SHARE MODE"
+        );
+        let response = lock_plan(
+            State(plan_state()),
+            Path("acme".into()),
+            {
+                Request::builder()
+                    .header(header::HOST, "acme.example.test")
+                    .header(ORIGIN_HEADER, "https://acme.example.test")
+                    .method("POST")
+                    .uri("/api/v1/holdings/acme/manage/lock-plan")
+                    .body(Body::from(
+                        r#"{"kind":"manage_rd_beta_policy_point_all","values":["company-1"]}"#,
+                    ))
+                    .expect("request")
+            },
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }

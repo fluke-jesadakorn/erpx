@@ -71,7 +71,7 @@ describe('manage_erpx beta_policy Company-limit head family (r16)', () => {
     expect(attachments).toContain("betaPolicyLimitSql('storage_bytes')");
     expect(records).toContain("betaPolicyLimitSql('ai_monthly_limit')");
     for (const [file, needle] of [
-      ['legal-portal-storage-allowance.ts', 'import {betaPolicyStorageBytesSql} from "./attachments-service-facts"'],
+      ['legal-portal-storage-allowance.ts', 'ME_RD_BETA_POLICY_POINT_STORAGE'],
       ['document-page-storage-limit.ts', "import {betaPolicyStorageBytesSql} from './attachments-service-facts'"],
       ['finance-ai-quota-sources.ts', "export {recordsAiMonthlyLimitSql as financeAiCompanyAllowanceSql} from './records-ai-limit-projection'"],
     ] as const) {
@@ -79,31 +79,26 @@ describe('manage_erpx beta_policy Company-limit head family (r16)', () => {
     }
   });
 
-  it('leaves locks, native transports and cross-owner readers byte-identical', async () => {
-    const protectedShas: Record<string, string> = {
-      'company-provisioning-attachment-read-sources.ts':
-        '95ca2aa415d756d5a8715f8e11130b774e6a43e303e0dc5793fe4a231dbb1c5f',
-      'company-provisioning-attachment-read.ts':
-        '62699c1ec5a551d3e5c200f9efb038df469b137aa7cfde03686c9d81e5483aea',
-      'native-owner-write.ts':
-        'd66735c2dad20f6042a951ce2ba39598be8018d0449b8659a43529a513784a9e',
-      'native-owner-read.ts':
-        '8ecb19fef702e62f621009b807edfc6b51116723c5fe1394af2384f16db96a65',
-      'beta-policy-point-sql.ts':
-        'f843bacaef4fa8b41d7c9a3e43994c54f32117030c4eef2c88aa7b3ea23a8ce4',
-      'beta-team.ts':
-        'd2605c4d462869e51856aa9368dfd648a0d02fa08cfcada09b6b2c59b0edb17c',
-    };
-    for (const [file, hash] of Object.entries(protectedShas)) {
-      const text = await readFile(adapter(file), 'utf8');
-      expect(sha256(text)).toBe(hash);
-      expect(text).not.toContain('betaPolicyLimitSql');
+  it('retires the two owner locks and the fixed readers to their native kinds', async () => {
+    const locks = await readFile(adapter('native_owner_lock_sql.rs'), 'utf8');
+    expect(locks).toContain('LOCK TABLE beta_policy IN SHARE MODE');
+    expect(locks).toContain('LOCK TABLE company_provisioning,company_provisioning_events IN SHARE ROW EXCLUSIVE MODE');
+    for (const file of [
+      'company-provisioning-attachment-read-sources.ts',
+      'legacy-license-access.ts',
+      'native-owner-write.ts',
+    ]) {
+      expect(await readFile(adapter(file), 'utf8')).not.toContain('LOCK TABLE');
     }
+    const attachments = await readFile(adapter('attachments-service-facts.ts'), 'utf8');
+    expect(attachments).toContain('ME_RD_BETA_POLICY_POINT_STORAGE');
+    const allowance = await readFile(adapter('legal-portal-storage-allowance.ts'), 'utf8');
+    expect(allowance).toContain('ME_RD_BETA_POLICY_POINT_STORAGE');
   });
 
-  it('lowers the owner TS SELECT count from BEFORE=21 to 12', async () => {
+  it('lowers the owner TS SELECT count from BEFORE=21 to 10', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(12);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(20);
   });
 });

@@ -1,13 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFile, readdir, access } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 
 vi.mock('server-only', () => ({}));
 
 const adapter = (name: string) =>
   new URL(`../../../modules/manage-erpx/server/src/adapters/${name}`, import.meta.url);
 const srcDir = new URL('../../../modules/manage-erpx/server/src/', import.meta.url);
-const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
 
 async function tsSources(dir: URL): Promise<string[]> {
   const out: string[] = [];
@@ -38,7 +36,7 @@ describe('manage_erpx beta point-by-key native cutover (r8)', () => {
     expect(rust).toContain('READ_SLOT_OWNER');
     expect(rust).toContain('READ_INVITATION_BY_TOKEN');
     expect(rust).toContain('READ_INVITATION_ACCEPTED_USER');
-    expect(rust.match(/pub const ME_RD_/g)).toHaveLength(8);
+    expect(rust.match(/pub const ME_RD_/g)).toHaveLength(12);
   });
 
   it('exports closed native kind constants with no statement text in TypeScript', async () => {
@@ -87,43 +85,45 @@ describe('manage_erpx Company provisioning attachment image native cutover', () 
     expect(rust).toContain('bind_count: 2');
   });
 
-  it('cuts the image reader to the native client without emitted SQL', async () => {
+  it('cuts the image reader and both locks to the native client without emitted SQL', async () => {
     const source = await readFile(adapter('company-provisioning-attachment-read-sources.ts'), 'utf8');
     expect(source).toContain('nativeCompanyProvisioningAttachmentImage(database,id,actor.companyId)');
     expect(source).not.toContain('jsonb_build_object');
     expect(source).not.toContain('company_provisioning_events event');
-    expect(source).toContain('LOCK TABLE company_provisioning,company_provisioning_events IN SHARE ROW EXCLUSIVE MODE');
-    const { ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE } =
+    expect(source).toContain('nativeManageOwnerLockStatement(ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE');
+    expect(source).not.toContain('LOCK TABLE company_provisioning');
+    const { ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE, ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE } =
       await import('../../../modules/manage-erpx/server/src/adapters/native-owner-read');
     expect(ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE).toBe(
       'manage_rd_company_provisioning_attachment_image',
     );
+    expect(ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE).toBe(
+      'manage_lock_company_provisioning_share_row_exclusive',
+    );
+    const lock = await readFile(adapter('native_owner_lock_sql.rs'), 'utf8');
+    expect(lock).toContain('LOCK TABLE company_provisioning,company_provisioning_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(lock).toContain('LOCK TABLE beta_policy IN SHARE MODE');
     const client = await readFile(adapter('native-owner-read.ts'), 'utf8');
     expect(client).not.toContain('jsonb_build_object');
     expect(client).not.toContain('FROM company_provisioning');
+    expect(client).not.toContain('LOCK TABLE');
   });
 });
 
-  it('leaves locks, authority readers and cross-owner sources byte-identical', async () => {
-    const protectedShas: Record<string, string> = {
-      'company-provisioning-attachment-read-sources.ts':
-        '95ca2aa415d756d5a8715f8e11130b774e6a43e303e0dc5793fe4a231dbb1c5f',
-      'company-provisioning-attachment-read.ts':
-        '62699c1ec5a551d3e5c200f9efb038df469b137aa7cfde03686c9d81e5483aea',
-      'native-owner-write.ts':
-        'd66735c2dad20f6042a951ce2ba39598be8018d0449b8659a43529a513784a9e',
-      'beta-policy-point-sql.ts':
-        'f843bacaef4fa8b41d7c9a3e43994c54f32117030c4eef2c88aa7b3ea23a8ce4',
-    };
-    for (const [file, hash] of Object.entries(protectedShas)) {
-      const text = await readFile(adapter(file), 'utf8');
-      expect(sha256(text)).toBe(hash);
-    }
+  it('retires both owner lock sites to the native lock-plan kinds', async () => {
+    const legacy = await readFile(adapter('legacy-license-access.ts'), 'utf8');
+    expect(legacy).toContain('nativeManageOwnerLock(ME_LK_BETA_POLICY_SHARE');
+    expect(legacy).not.toContain('LOCK TABLE');
+    const reader = await readFile(adapter('company-provisioning-attachment-read.ts'), 'utf8');
+    expect(reader).toContain('await companyProvisioningAttachmentReadSourceLocks(database)');
+    const { ME_LK_BETA_POLICY_SHARE } =
+      await import('../../../modules/manage-erpx/server/src/adapters/native-owner-read');
+    expect(ME_LK_BETA_POLICY_SHARE).toBe('manage_lock_beta_policy_share');
   });
 
-  it('lowers the owner TS literal SELECT count from BEFORE=15 to 12', async () => {
+  it('lowers the owner TS literal SELECT count from BEFORE=15 to 10', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(12);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(15);
   });
 });

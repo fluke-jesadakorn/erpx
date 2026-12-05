@@ -1,7 +1,7 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
 import { Readable } from 'node:stream';
-import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /** The single inert placeholder statement SQL returned to existing caller
  * batches after a native write. Kept here once so owner writers never repeat
@@ -131,14 +131,14 @@ export function nativeOwnerWriteAvailable(): boolean {
 }
 
 /** Execute one owner write in Rust. `key` is the Idempotency-Key; `now` is the
- * caller's committed timestamp. Returns a no-op statement so existing caller
- * batches keep their shape without carrying any write SQL. */
+ * caller's committed timestamp. Returns the one inert placeholder statement so
+ * existing caller batches keep their shape without carrying any write SQL. */
 export async function nativeOwnerWrite(
   kind: string,
   values: readonly unknown[],
   key: string,
   options: OwnerWriteOptions,
-  noop: () => SqlStatement,
+  db: SqlDatabase,
 ): Promise<SqlStatement> {
   const config = configuration(process.env.ERPX_NATIVE_MANAGE_ERPX_OWNER_WRITE_CONFIG);
   if (
@@ -148,6 +148,7 @@ export async function nativeOwnerWrite(
     (options.now !== undefined && !Number.isSafeInteger(options.now))
   )
     return fail();
+  const noop = db.prepare(NATIVE_OWNER_WRITE_NOOP_SQL);
   const suffix = options.control ? 'owner-write-control' : 'owner-write';
   const url = new URL(
     `/api/v1/holdings/${encodeURIComponent(config.holdingSlug)}/manage/${suffix}`,
@@ -179,7 +180,7 @@ export async function nativeOwnerWrite(
     const payload = JSON.parse(text) as { data?: unknown };
     if (!record(payload) || !record(payload.data) || payload.data.ok !== true || payload.data.kind !== kind)
       return fail();
-    return noop();
+    return noop;
   } catch (error) {
     if (error instanceof NativeOwnerWriteError) throw error;
     return fail();

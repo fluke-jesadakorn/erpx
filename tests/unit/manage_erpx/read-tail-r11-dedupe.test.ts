@@ -43,7 +43,7 @@ describe('manage_erpx beta_slots point-read native cutover (r8)', () => {
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=26 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(12);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(26);
   });
 });
@@ -93,7 +93,7 @@ describe('manage_erpx beta_members count SELECT-head family (r12)', () => {
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=25 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(12);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(25);
   });
 });
@@ -114,7 +114,9 @@ describe('manage_erpx beta_bootstrap point-read parameterized family (r13)', () 
     const helper = await readFile(adapter('beta-bootstrap-point-sql.ts'), 'utf8');
     expect(helper.match(/SELECT \$\{projection\} FROM beta_bootstrap/g)).toHaveLength(1);
     const src = await readFile(adapter('ai-gateway-sources.ts'), 'utf8');
-    expect(src.split('betaBootstrapPointSql(').length - 1).toBe(2);
+    expect(src.split('betaBootstrapPointSql(').length - 1).toBe(1);
+    expect(src).toContain('ME_RD_BETA_BOOTSTRAP_BINDING');
+    expect(src).toContain('ME_RD_BETA_BOOTSTRAP_SCOPE');
     expect(src).not.toMatch(/SELECT .* FROM beta_bootstrap/);
   });
 
@@ -135,7 +137,7 @@ describe('manage_erpx beta_bootstrap point-read parameterized family (r13)', () 
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=24 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(12);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(24);
   });
 });

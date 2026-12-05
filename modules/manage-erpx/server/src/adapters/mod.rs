@@ -2,6 +2,8 @@ pub mod beta_policy;
 pub mod identity_snapshot_sources;
 pub mod email_delivery_http;
 pub mod native_owner_read_sql;
+pub mod native_owner_lock_sql;
+pub mod native_owner_guard_sql;
 pub mod owner_write_postgres;
 pub mod owner_write_http;
 pub mod email_delivery_postgres;

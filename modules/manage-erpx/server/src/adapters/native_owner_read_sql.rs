@@ -54,6 +54,39 @@ const READ_BETA_POLICY_POINT_BRANCH: NativeManageReadStatement = NativeManageRea
     bind_count: 1,
 };
 
+/// Native successor of the TypeScript `betaPolicyStorageBytesSql` and
+/// `betaPolicyLimitSql` Company-limit reads. The caller binds `[company_id]`.
+pub const ME_RD_BETA_POLICY_POINT_STORAGE: &str = "manage_rd_beta_policy_point_storage";
+const SQL_BETA_POLICY_POINT_STORAGE: &str =
+    "SELECT storage_bytes FROM beta_policy WHERE company_id=?";
+const READ_BETA_POLICY_POINT_STORAGE: NativeManageReadStatement = NativeManageReadStatement {
+    kind: ME_RD_BETA_POLICY_POINT_STORAGE,
+    sql: SQL_BETA_POLICY_POINT_STORAGE,
+    bind_count: 1,
+};
+
+/// Native successor of the TypeScript AI-gateway `binding` singleton read.
+/// The caller binds no positional values.
+pub const ME_RD_BETA_BOOTSTRAP_BINDING: &str = "manage_rd_beta_bootstrap_binding";
+const SQL_BETA_BOOTSTRAP_BINDING: &str =
+    "SELECT holding_id FROM beta_bootstrap WHERE singleton=1";
+const READ_BETA_BOOTSTRAP_BINDING: NativeManageReadStatement = NativeManageReadStatement {
+    kind: ME_RD_BETA_BOOTSTRAP_BINDING,
+    sql: SQL_BETA_BOOTSTRAP_BINDING,
+    bind_count: 0,
+};
+
+/// Native successor of the TypeScript AI-gateway `scope` probe. The caller
+/// binds `[holding_id]`.
+pub const ME_RD_BETA_BOOTSTRAP_SCOPE: &str = "manage_rd_beta_bootstrap_scope";
+const SQL_BETA_BOOTSTRAP_SCOPE: &str =
+    "SELECT 1 FROM beta_bootstrap h WHERE h.singleton=1 AND h.holding_id=?";
+const READ_BETA_BOOTSTRAP_SCOPE: NativeManageReadStatement = NativeManageReadStatement {
+    kind: ME_RD_BETA_BOOTSTRAP_SCOPE,
+    sql: SQL_BETA_BOOTSTRAP_SCOPE,
+    bind_count: 1,
+};
+
 /// Native successor of the TypeScript `runtimeBetaSlotActive` probe. The
 /// caller binds `[holding_id]`; the active-state predicate is owner-owned.
 pub const ME_RD_SLOT_ACTIVE: &str = "manage_rd_slot_active";
@@ -110,10 +143,27 @@ const READ_COMPANY_PROVISIONING_ATTACHMENT_IMAGE: NativeManageReadStatement =
         bind_count: 2,
     };
 
+/// Native successor of the TypeScript `attachments-finance-facts`
+/// `readOwner12` owner row. The caller binds `[target_id, company_id]`; the
+/// duplicated Company predicate is retained byte for byte.
+pub const ME_RD_COMPANY_PROVISIONING_ATTACHMENT_OWNER: &str =
+    "manage_rd_company_provisioning_attachment_owner";
+const SQL_COMPANY_PROVISIONING_ATTACHMENT_OWNER: &str = "SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM company_provisioning WHERE company_id=? AND company_id=?";
+const READ_COMPANY_PROVISIONING_ATTACHMENT_OWNER: NativeManageReadStatement =
+    NativeManageReadStatement {
+        kind: ME_RD_COMPANY_PROVISIONING_ATTACHMENT_OWNER,
+        sql: SQL_COMPANY_PROVISIONING_ATTACHMENT_OWNER,
+        bind_count: 2,
+    };
+
 const STATEMENTS: &[NativeManageReadStatement] = &[
     READ_BETA_POLICY_POINT_ALL,
     READ_BETA_POLICY_POINT_MEMBER,
     READ_BETA_POLICY_POINT_BRANCH,
+    READ_BETA_POLICY_POINT_STORAGE,
+    READ_BETA_BOOTSTRAP_BINDING,
+    READ_BETA_BOOTSTRAP_SCOPE,
+    READ_COMPANY_PROVISIONING_ATTACHMENT_OWNER,
     READ_SLOT_ACTIVE,
     READ_SLOT_OWNER,
     READ_INVITATION_BY_TOKEN,
@@ -145,7 +195,7 @@ mod tests {
             assert!(sql.starts_with("SELECT "));
             assert!(sql.ends_with(" FROM beta_policy WHERE company_id=?"));
         }
-        assert_eq!(STATEMENTS.len(), 8);
+        assert_eq!(STATEMENTS.len(), 12);
         assert_eq!(
             SQL_BETA_POLICY_POINT_ALL,
             "SELECT * FROM beta_policy WHERE company_id=?"
@@ -222,6 +272,38 @@ mod tests {
         assert!(statement.sql.ends_with(
             "FROM company_provisioning provisioning WHERE provisioning.company_id=? AND provisioning.company_id=?"
         ));
+    }
+
+    #[test]
+    fn bootstrap_and_storage_reads_render_the_retired_literals_byte_for_byte() {
+        for (kind, sql, binds) in [
+            (
+                ME_RD_BETA_POLICY_POINT_STORAGE,
+                "SELECT storage_bytes FROM beta_policy WHERE company_id=?",
+                1,
+            ),
+            (
+                ME_RD_BETA_BOOTSTRAP_BINDING,
+                "SELECT holding_id FROM beta_bootstrap WHERE singleton=1",
+                0,
+            ),
+            (
+                ME_RD_BETA_BOOTSTRAP_SCOPE,
+                "SELECT 1 FROM beta_bootstrap h WHERE h.singleton=1 AND h.holding_id=?",
+                1,
+            ),
+            (
+                ME_RD_COMPANY_PROVISIONING_ATTACHMENT_OWNER,
+                "SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM company_provisioning WHERE company_id=? AND company_id=?",
+                2,
+            ),
+        ] {
+            let statement = read_statement(kind).expect("registered owner read");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.sql, sql);
+            assert_eq!(statement.bind_count, binds);
+            assert_eq!(sql.matches('?').count(), binds);
+        }
     }
 
     #[test]

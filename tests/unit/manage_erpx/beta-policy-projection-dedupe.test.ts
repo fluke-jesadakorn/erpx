@@ -3,6 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
 vi.mock('server-only', () => ({}));
+const nativeRead = vi.hoisted(() => vi.fn());
+vi.mock('../../../modules/manage-erpx/server/src/adapters/native-owner-read', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../modules/manage-erpx/server/src/adapters/native-owner-read')>()),
+  nativeManageOwnerReadFirst: nativeRead,
+}));
 
 const adapter = (name: string) =>
   new URL(`../../../modules/manage-erpx/server/src/adapters/${name}`, import.meta.url);
@@ -80,68 +85,63 @@ describe('manage_erpx ai-gateway beta_bootstrap scope read family', () => {
     expect(helper.match(/SELECT \$\{projection\} FROM beta_bootstrap/g)).toHaveLength(1);
   });
 
-  it('preserves the exact query text consumed by both existing callers', async () => {
+  it('delegates both existing callers to the native bootstrap kinds', async () => {
     const { betaBootstrapScope, aiGatewayBootstrapSources } = await import(
       '../../../modules/manage-erpx/server/src/adapters/ai-gateway-sources'
     );
     expect(betaBootstrapScope).toBe(OLD_BOOTSTRAP_SCOPE);
-    let prepared = '';
-    const db = {
-      prepare(sql: string) {
-        prepared = sql;
-        return {
-          bind() { return { first: async () => ({ ok: 1 }) }; },
-          first: async () => ({ ok: 1 }),
-        };
-      },
-    };
-    const sources = aiGatewayBootstrapSources(db as never);
+    nativeRead.mockReset();
+    nativeRead.mockResolvedValueOnce({ holding_id: 'h001' }).mockResolvedValueOnce({ ok: 1 });
+    const sources = aiGatewayBootstrapSources({} as never);
     expect(sources.scopeFence).toBe(OLD_BOOTSTRAP_FENCE);
     expect(sources.statementSource).toBe(
       'FROM beta_bootstrap h WHERE h.singleton=1 AND h.holding_id=?',
     );
+    expect(await sources.binding()).toEqual({ holding_id: 'h001' });
     expect(await sources.scope('h001')).toBe(true);
-    expect(prepared).toBe(OLD_BOOTSTRAP_SCOPE);
+    expect(nativeRead.mock.calls).toEqual([
+      ['manage_rd_beta_bootstrap_binding', [], {}],
+      ['manage_rd_beta_bootstrap_scope', ['h001'], {}],
+    ]);
   });
 });
 
 const OLD_STORAGE_BYTES_SQL = 'SELECT storage_bytes FROM beta_policy WHERE company_id=?';
 
 describe('manage_erpx beta_policy storage-bytes read pair', () => {
-  it('keeps one fixed-SQL storage-bytes head shared by both callers', async () => {
+  it('keeps one fixed-SQL storage-bytes head while both callers use the native kind', async () => {
     const helper = await readFile(adapter('beta-policy-limit-sql.ts'), 'utf8');
     const attachments = await readFile(adapter('attachments-service-facts.ts'), 'utf8');
     const allowance = await readFile(adapter('legal-portal-storage-allowance.ts'), 'utf8');
-    // One canonical head; the quota, doc-page and portal readers reuse it by
-    // reference so their prepared SQL cannot drift.
+    // One canonical head; the doc-page projection still embeds it, while both
+    // fixed readers now resolve the registered native kind.
     expect(helper.match(/SELECT \$\{projection\} FROM beta_policy WHERE company_id=\?/g)).toHaveLength(1);
     expect(attachments).not.toMatch(/SELECT storage_bytes FROM beta_policy WHERE company_id=\?/);
     expect(attachments).toContain("betaPolicyLimitSql('storage_bytes')");
     expect(allowance).not.toMatch(/SELECT storage_bytes FROM beta_policy WHERE company_id=\?/);
-    expect(allowance).toContain('import {betaPolicyStorageBytesSql} from "./attachments-service-facts"');
+    expect(allowance).toContain('ME_RD_BETA_POLICY_POINT_STORAGE');
   });
 
-  it('preserves the exact prepared SQL for both existing callers', async () => {
-    const { betaPolicyStorageBytesSql, attachmentServiceManageErpxFacts } = await import(
+  it('delegates both existing callers to the native storage-bytes kind', async () => {
+    const { ME_RD_BETA_POLICY_POINT_STORAGE } = await import(
+      '../../../modules/manage-erpx/server/src/adapters/native-owner-read'
+    );
+    const { attachmentServiceManageErpxFacts } = await import(
       '../../../modules/manage-erpx/server/src/adapters/attachments-service-facts'
     );
     const { legalPortalStorageAllowance } = await import(
       '../../../modules/manage-erpx/server/src/adapters/legal-portal-storage-allowance'
     );
-    expect(betaPolicyStorageBytesSql).toBe(OLD_STORAGE_BYTES_SQL);
-    const prepared: string[] = [];
-    const db = {
-      prepare(sql: string) {
-        prepared.push(sql);
-        return {
-          bind() { return { first: async () => ({ storage_bytes: 1 }) }; },
-          first: async () => ({ storage_bytes: 1 }),
-        };
-      },
-    };
+    expect(ME_RD_BETA_POLICY_POINT_STORAGE).toBe('manage_rd_beta_policy_point_storage');
+    nativeRead.mockReset();
+    nativeRead.mockResolvedValue({ storage_bytes: 1 });
+    const db = {};
     await attachmentServiceManageErpxFacts(db as never).readBetaPolicy20({ companyId: 'c1' });
     await legalPortalStorageAllowance(db as never, 'c1');
-    expect(prepared).toEqual([OLD_STORAGE_BYTES_SQL, OLD_STORAGE_BYTES_SQL]);
+    expect(nativeRead.mock.calls).toEqual([
+      ['manage_rd_beta_policy_point_storage', ['c1'], db],
+      ['manage_rd_beta_policy_point_storage', ['c1'], db],
+    ]);
   });
 });
 

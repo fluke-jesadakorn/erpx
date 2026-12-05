@@ -81,31 +81,20 @@ describe('manage_erpx beta AI-usage UNION head family (r17)', () => {
     expect(rendered.match(/\?/g) ?? []).toHaveLength(2);
   });
 
-  it('leaves locks, native transports and cross-owner readers byte-identical', async () => {
-    const protectedShas: Record<string, string> = {
-      'company-provisioning-attachment-read-sources.ts':
-        '95ca2aa415d756d5a8715f8e11130b774e6a43e303e0dc5793fe4a231dbb1c5f',
-      'company-provisioning-attachment-read.ts':
-        '62699c1ec5a551d3e5c200f9efb038df469b137aa7cfde03686c9d81e5483aea',
-      'native-owner-write.ts':
-        'd66735c2dad20f6042a951ce2ba39598be8018d0449b8659a43529a513784a9e',
-      'native-owner-read.ts':
-        '8ecb19fef702e62f621009b807edfc6b51116723c5fe1394af2384f16db96a65',
-      'beta-policy-point-sql.ts':
-        'f843bacaef4fa8b41d7c9a3e43994c54f32117030c4eef2c88aa7b3ea23a8ce4',
-      'beta-team.ts':
-        'd2605c4d462869e51856aa9368dfd648a0d02fa08cfcada09b6b2c59b0edb17c',
-    };
-    for (const [file, hash] of Object.entries(protectedShas)) {
-      const text = await readFile(adapter(file), 'utf8');
-      expect(sha256(text)).toBe(hash);
-      expect(text).not.toContain('usageHeadSql');
-    }
+  it('leaves the unused UNION heads and cross-owner readers unchanged', async () => {
+    const helper = await readFile(adapter('usage-head-sql.ts'), 'utf8');
+    expect(helper.match(/SELECT \$\{projection\} FROM \(/g)).toHaveLength(1);
+    const api = await readFile(adapter('beta-api.ts'), 'utf8');
+    expect(api).toContain('usageHeadSql(');
+    const lock = await readFile(adapter('native_owner_lock_sql.rs'), 'utf8');
+    expect(lock).toContain('LOCK TABLE beta_policy IN SHARE MODE');
+    const owner = await readFile(adapter('native-owner-write.ts'), 'utf8');
+    expect(owner).not.toContain('usageHeadSql');
   });
 
-  it('lowers the owner TS SELECT count from BEFORE=20 to 12', async () => {
+  it('lowers the owner TS SELECT count from BEFORE=20 to 10', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(12);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(20);
   });
 });

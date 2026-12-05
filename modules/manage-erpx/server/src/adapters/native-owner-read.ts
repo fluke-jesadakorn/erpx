@@ -1,13 +1,23 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
-import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
+import { executeNativeFirst, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
+import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /** Closed beta_policy point-read kinds resolved by the mounted owner
  * `/manage/command-plan` route. The SQL lives only in the Rust registry. */
 export const ME_RD_BETA_POLICY_POINT_ALL = 'manage_rd_beta_policy_point_all';
 export const ME_RD_BETA_POLICY_POINT_MEMBER = 'manage_rd_beta_policy_point_member_limit';
 export const ME_RD_BETA_POLICY_POINT_BRANCH = 'manage_rd_beta_policy_point_branch_limit';
+export const ME_RD_BETA_POLICY_POINT_STORAGE = 'manage_rd_beta_policy_point_storage';
+export const ME_RD_BETA_BOOTSTRAP_BINDING = 'manage_rd_beta_bootstrap_binding';
+export const ME_RD_BETA_BOOTSTRAP_SCOPE = 'manage_rd_beta_bootstrap_scope';
+export const ME_RD_COMPANY_PROVISIONING_ATTACHMENT_OWNER =
+  'manage_rd_company_provisioning_attachment_owner';
+export const ME_LK_BETA_POLICY_SHARE = 'manage_lock_beta_policy_share';
+export const ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE =
+  'manage_lock_company_provisioning_share_row_exclusive';
+export const ME_GD_INVITATION_OPEN = 'manage_guard_invitation_open';
 
 /**
  * Strict owner transport for the mounted native Manage ERPX `command-plan`
@@ -150,7 +160,11 @@ type Planned = { sql: string; values: readonly unknown[] };
 /** Ask the owner to plan one read; only a registered kind and its bounded
  * positional values cross the wire. The local bind-count map and the owner
  * registry must agree, and exactly one statement is accepted. */
-async function plan(kind: string, values: readonly unknown[]): Promise<Planned> {
+async function plan(
+  route: 'command-plan' | 'lock-plan' | 'guard-plan',
+  kind: string,
+  values: readonly unknown[],
+): Promise<Planned> {
   const cfg = configuration();
   const bindCount = BIND_COUNTS.get(kind);
   if (!/^[a-z0-9_]{1,120}$/.test(kind) || bindCount === undefined || values.length !== bindCount)
@@ -158,7 +172,7 @@ async function plan(kind: string, values: readonly unknown[]): Promise<Planned> 
   let response: { status: number; text: string };
   try {
     response = await post(
-      new URL(`/api/v1/holdings/${encodeURIComponent(cfg.holdingSlug)}/manage/command-plan`, cfg.base),
+      new URL(`/api/v1/holdings/${encodeURIComponent(cfg.holdingSlug)}/manage/${route}`, cfg.base),
       {
         host: cfg.host,
         origin: cfg.origin,
@@ -200,8 +214,77 @@ export async function nativeManageOwnerReadFirst<T>(
   values: readonly unknown[],
   db: SqlDatabase,
 ): Promise<T | null> {
-  const statement = await plan(kind, values);
+  const statement = await plan('command-plan', kind, values);
   return executeNativeFirst<T>(db, statement);
+}
+
+/** Plan one owner lock statement for the caller's already-open batch. The
+ * returned statement is executed by the caller in its existing lock order. */
+export async function nativeManageOwnerLockStatement(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement> {
+  const statement = await plan('lock-plan', kind, values);
+  return nativeStatement(db, statement);
+}
+
+/** Execute one owner lock immediately on the caller's open unit. */
+export async function nativeManageOwnerLock(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<void> {
+  await (await nativeManageOwnerLockStatement(kind, values, db)).run();
+}
+
+type GuardContext = Readonly<{ companyId?: string; key?: string; now?: number }>;
+
+/** One owner-planned guard predicate delivered as a native effects descriptor.
+ * Planning runs at flush time, then the unchanged Workflow assertion writer
+ * folds the predicate into its transaction-local `command_assertions` insert on
+ * the caller's open unit. No guard SQL is composed in TypeScript. */
+export function nativeManageGuardAssertion(
+  db: SqlDatabase,
+  commandId: string,
+  step: string,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  let context: GuardContext = {};
+  const execute = async () => {
+    const predicate = await plan('guard-plan', kind, values);
+    return assertionPlan(db, commandId, step, {
+      sql: predicate.sql,
+      values: predicate.values,
+    })
+      .withContext({ db, now: context.now ?? Date.now(), key: context.key ?? commandId, companyId: context.companyId })
+      .run();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    bind() {
+      return descriptor;
+    },
+    withContext(next: GuardContext) {
+      context = { ...context, ...next };
+      return descriptor;
+    },
+    run() {
+      return execute();
+    },
+    async first<T>() {
+      await execute();
+      return null as T | null;
+    },
+    async all<T>() {
+      return { results: [] as T[], success: true, meta: { changes: 0, duration: 0 } };
+    },
+    async raw<T>() {
+      return [] as T[];
+    },
+  };
+  return descriptor as unknown as SqlStatement;
 }
 
 /** Closed point-by-key read kinds resolved by the mounted owner plan route.
@@ -218,11 +301,18 @@ const BIND_COUNTS = new Map<string, number>([
   [ME_RD_BETA_POLICY_POINT_ALL, 1],
   [ME_RD_BETA_POLICY_POINT_MEMBER, 1],
   [ME_RD_BETA_POLICY_POINT_BRANCH, 1],
+  [ME_RD_BETA_POLICY_POINT_STORAGE, 1],
+  [ME_RD_BETA_BOOTSTRAP_BINDING, 0],
+  [ME_RD_BETA_BOOTSTRAP_SCOPE, 1],
+  [ME_RD_COMPANY_PROVISIONING_ATTACHMENT_OWNER, 2],
   [ME_RD_SLOT_ACTIVE, 1],
   [ME_RD_SLOT_OWNER, 1],
   [ME_RD_INVITATION_BY_TOKEN, 1],
   [ME_RD_INVITATION_ACCEPTED_USER, 1],
   [ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE, 2],
+  [ME_LK_BETA_POLICY_SHARE, 0],
+  [ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE, 0],
+  [ME_GD_INVITATION_OPEN, 3],
 ]);
 
 const identifier = (value: unknown): value is string =>
@@ -324,7 +414,7 @@ export async function nativeCompanyProvisioningAttachmentImage(
   companyId: string,
 ): Promise<string | null> {
   if (!identifier(id) || !identifier(companyId)) return fail();
-  const statement = await plan(ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE, [id, companyId]);
+  const statement = await plan('command-plan', ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE, [id, companyId]);
   const image = await executeNativeFirst<string>(db, statement, 'image');
   if (image === null) return null;
   if (typeof image !== 'string' || image.length === 0) return fail();
