@@ -115,6 +115,11 @@ path = "../../tests/unit/shared.architecture/rust-composition.test.rs"
 required-features = ["existing-business"]
 
 [[test]]
+name = "jobs_projection_postgres"
+path = "../../tests/integration/shared.runtime/rust-jobs-projection-postgres.test.rs"
+required-features = ["private-development-api"]
+
+[[test]]
 name = "legal_queued_authority"
 path = "../../tests/integration/legal/rust-queued-authority-composition.test.rs"
 required-features = ["legal-pdf-worker", "legal-document-worker", "legal-queue"]

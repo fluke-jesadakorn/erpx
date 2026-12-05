@@ -4,8 +4,9 @@
 #![allow(dead_code)]
 
 use erpx_platform_runtime_server::public::postgres::{
-    CUSTOMER_NOTIFICATION_QUEUE, CUSTOMER_NOTIFICATION_RETRY, FamilyClass, NativeFamily, classify,
-    owned_predicate, projection_owned_predicate,
+    CUSTOMER_NOTIFICATION_QUEUE, CUSTOMER_NOTIFICATION_RECONCILE, CUSTOMER_NOTIFICATION_RETRY,
+    FamilyClass, NativeFamily, REQUEST_AI_PREPARE, classify, owned_predicate,
+    projection_owned_predicate,
 };
 
 const PMS: [&str; 3] = [
@@ -35,6 +36,11 @@ fn every_native_ready_family_is_classified_native() {
             CUSTOMER_NOTIFICATION_RETRY,
             NativeFamily::CustomerNotification,
         ),
+        (
+            CUSTOMER_NOTIFICATION_RECONCILE,
+            NativeFamily::CustomerNotification,
+        ),
+        (REQUEST_AI_PREPARE, NativeFamily::RequestAi),
     ];
     for (event_type, family) in cases {
         assert_eq!(
@@ -55,10 +61,15 @@ fn projector_exclusions_and_retained_pulses_stay_with_ts_runone() {
             "{event_type} is explicitly retained by the TS projector"
         );
     }
-    // Sibling customer-notification operations are not native projection
-    // families; claiming them would dead-letter as PROJECTION_UNHANDLED.
+    // AI families other than Records `request.ai.prepare` still need TS
+    // side-effect drains before a generic native projection can acknowledge
+    // them.
     assert_eq!(
-        classify("commerce.customer-notification.reconcile", &PMS),
+        classify("finance.ai.prepare", &PMS),
+        FamilyClass::RetainedTs
+    );
+    assert_eq!(
+        classify("expense.ai.prepare", &PMS),
         FamilyClass::RetainedTs
     );
     // The remaining runOne families from inventory.runtime are not native-ready.
@@ -70,7 +81,6 @@ fn projector_exclusions_and_retained_pulses_stay_with_ts_runone() {
         "attachment.scan.due",
         "billing.cycle.due",
         "directory.provisioning",
-        "ai.expense.prepare",
         "finance.due_draft",
         "inventory.count.observed",
         "field.order.created",
@@ -103,7 +113,7 @@ fn predicate_is_the_exact_static_native_family_clause() {
         "(e.event_type LIKE 'overtime.%' AND e.event_type <> 'overtime.eligibility')",
         "e.event_type LIKE 'people.payroll.%'",
         "e.event_type IN ('pms.reservation.create','pms.stay.check_in','pms.task.complete')",
-        "e.event_type IN ('commerce.customer-notification.queue','commerce.customer-notification.retry')",
+        "e.event_type IN ('commerce.customer-notification.queue','commerce.customer-notification.retry','commerce.customer-notification.reconcile','request.ai.prepare')",
     ] {
         assert!(
             predicate.contains(fragment),
@@ -124,29 +134,23 @@ fn predicate_is_the_exact_static_native_family_clause() {
 }
 
 #[test]
-fn projection_predicate_never_claims_the_unported_customer_notification_rows() {
+fn projection_predicate_claims_the_ported_generic_rows_only() {
     let projection = projection_owned_predicate(&PMS).unwrap();
-    for fragment in [
-        "e.event_type LIKE 'task.%'",
-        "e.event_type = 'routine.run'",
-        "(e.event_type LIKE 'leave.%' AND e.event_type NOT LIKE 'leave.policy.%')",
-        "(e.event_type LIKE 'overtime.%' AND e.event_type <> 'overtime.eligibility')",
-        "e.event_type LIKE 'people.payroll.%'",
-        "e.event_type IN ('pms.reservation.create','pms.stay.check_in','pms.task.complete')",
-    ] {
-        assert!(
-            projection.contains(fragment),
-            "missing predicate fragment: {fragment}"
-        );
-    }
-    for retained in [
+    for included in [
         CUSTOMER_NOTIFICATION_QUEUE,
         CUSTOMER_NOTIFICATION_RETRY,
-        "commerce.customer-notification.reconcile",
+        CUSTOMER_NOTIFICATION_RECONCILE,
+        REQUEST_AI_PREPARE,
     ] {
         assert!(
+            projection.contains(included),
+            "{included} has a native generic projection handler"
+        );
+    }
+    for retained in ["finance.ai.prepare", "expense.ai.prepare", "legal.ai.queue"] {
+        assert!(
             !projection.contains(retained),
-            "{retained} has no native projection handler and must stay with TS"
+            "{retained} still needs a TS side-effect drain"
         );
     }
     assert_eq!(
@@ -164,14 +168,17 @@ fn customer_notification_family_is_native_and_fail_closed_on_siblings() {
         NativeFamily::CustomerNotification.as_str(),
         "commerce.customer-notification"
     );
-    for label in [CUSTOMER_NOTIFICATION_QUEUE, CUSTOMER_NOTIFICATION_RETRY] {
+    for label in [
+        CUSTOMER_NOTIFICATION_QUEUE,
+        CUSTOMER_NOTIFICATION_RETRY,
+        CUSTOMER_NOTIFICATION_RECONCILE,
+    ] {
         assert_eq!(
             classify(label, &PMS),
             FamilyClass::Native(NativeFamily::CustomerNotification)
         );
     }
     for sibling in [
-        "commerce.customer-notification.reconcile",
         "commerce.customer-notification.settings.update",
         "commerce.customer-notification.unknown",
     ] {
@@ -179,6 +186,28 @@ fn customer_notification_family_is_native_and_fail_closed_on_siblings() {
             classify(sibling, &PMS),
             FamilyClass::RetainedTs,
             "{sibling} has no native projection handler"
+        );
+    }
+}
+
+#[test]
+fn request_ai_prepare_is_the_only_native_ai_projection_family() {
+    assert!(NativeFamily::ALL.contains(&NativeFamily::RequestAi));
+    assert_eq!(NativeFamily::RequestAi.as_str(), "request.ai");
+    assert_eq!(
+        classify(REQUEST_AI_PREPARE, &PMS),
+        FamilyClass::Native(NativeFamily::RequestAi)
+    );
+    for retained in [
+        "request.ai.cancel",
+        "request.ai.unknown",
+        "finance.ai.prepare",
+        "expense.ai.prepare",
+    ] {
+        assert_eq!(
+            classify(retained, &PMS),
+            FamilyClass::RetainedTs,
+            "{retained} has no native projection handler"
         );
     }
 }

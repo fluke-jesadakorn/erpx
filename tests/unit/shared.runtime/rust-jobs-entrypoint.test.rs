@@ -103,10 +103,26 @@ fn native_projection_predicate_matches_the_ts_runone_exclusion() {
         ts_jobs.contains("nativeProjectionPredicate"),
         "the retained loop must exclude the native projection families"
     );
-    for retained in [
+    assert!(
+        !ts_jobs.contains("customerNotificationWork"),
+        "native jobs owns sales-notification and portal-invitation sweeps"
+    );
+    for ported in [
         "commerce.customer-notification.queue",
         "commerce.customer-notification.retry",
+        "commerce.customer-notification.reconcile",
+        "request.ai.prepare",
     ] {
+        assert!(
+            predicate.contains(ported),
+            "{ported} has a native generic projection handler"
+        );
+        assert!(
+            ts_families.contains(ported),
+            "{ported} is missing from the TS native-family exclusion"
+        );
+    }
+    for retained in ["finance.ai.prepare", "expense.ai.prepare", "legal.ai.queue"] {
         assert!(
             !predicate.contains(retained),
             "{retained} has no native projection handler and must stay with TS"

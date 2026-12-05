@@ -14,11 +14,11 @@
 //! `ERPX_REQUEST_AI_HOLDING_SLUG` (never from the manifest or request data).
 use crate::records_request_ai::drain_due_request_ai_on;
 use erpx_identity_access_server::public::SystemAccountClock;
-use erpx_records_server::public::request_ai_drain::DrainOutcome;
 use erpx_platform_runtime_server::public::postgres::{
     DatabaseConfig, DatabasePool, PoolLimits, connect_pool,
 };
 use erpx_platform_shared_server::public::BusinessError;
+use erpx_records_server::public::request_ai_drain::DrainOutcome;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -137,14 +137,10 @@ async fn run_once(
         })
         .to_string());
     }
-    let result: Result<DrainOutcome, String> = drain_due_request_ai_on(
-        config,
-        &mut connection,
-        &SystemAccountClock,
-        request_id,
-    )
-    .await
-    .map_err(code);
+    let result: Result<DrainOutcome, String> =
+        drain_due_request_ai_on(config, &mut connection, &SystemAccountClock, request_id)
+            .await
+            .map_err(code);
     let _: Result<bool, _> = sqlx::query_scalar("SELECT pg_advisory_unlock(hashtext($1))")
         .bind(&lock_key)
         .fetch_one(&mut *connection)

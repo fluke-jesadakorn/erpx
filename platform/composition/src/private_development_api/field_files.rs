@@ -71,7 +71,13 @@ pub(super) async fn assemble(
     &'static str,
 > {
     let Some(raw) = &config.field_files_providers else {
-        return Ok((Router::new(), Vec::new(), BTreeSet::new(), BTreeMap::new(), FinanceWithdrawalBindings::default()));
+        return Ok((
+            Router::new(),
+            Vec::new(),
+            BTreeSet::new(),
+            BTreeMap::new(),
+            FinanceWithdrawalBindings::default(),
+        ));
     };
     if pools.len() != config.holdings.len() + 1 {
         return Err("FIELD_FILES_DATABASES_INVALID");
@@ -341,7 +347,9 @@ pub(super) async fn assemble(
         Ok((router, mounted, writers, withdrawal))
     })();
     match result {
-        Ok((router, mounted, writers, withdrawal)) => Ok((router, workers, mounted, writers, withdrawal)),
+        Ok((router, mounted, writers, withdrawal)) => {
+            Ok((router, workers, mounted, writers, withdrawal))
+        }
         Err(error) => {
             for w in workers {
                 w.close().await;

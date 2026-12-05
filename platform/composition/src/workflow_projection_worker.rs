@@ -1,18 +1,24 @@
 //! Native Workflow projection outbox handler and worker entrypoint.
 //!
-//! The native supervisor owns only the projection families that are ported
-//! (task/routine, leave, overtime, payroll and the reviewed PMS social labels);
-//! every other event family, including customer-notification projection, stays
-//! with the retained TS supervisor through the static `owned` predicate.
+//! The native supervisor owns the projection families that are ported
+//! (task/routine, leave, overtime, payroll, the reviewed PMS social labels,
+//! customer-notification queue/retry/reconcile and `request.ai.prepare`).
+//! Every other event family stays with the retained TS supervisor through the
+//! static `owned` predicate.
+//!
+//! The outbox lease and owner sources use the Holding write database; Work
+//! projection receipts, work items and checkpoints use the separate Holding
+//! read database. PMS social effects remain write-database business rows.
 use erpx_operations_server::public::workflow_projection_source::task_projection_source;
 use erpx_people_payroll_server::public::workflow_projection_source::{
     PeopleProjectionKind, people_projection_source,
 };
 use erpx_platform_runtime_server::public::postgres::{
+    CUSTOMER_NOTIFICATION_QUEUE, CUSTOMER_NOTIFICATION_RECONCILE, CUSTOMER_NOTIFICATION_RETRY,
     DatabasePool, MigrationFile, MigrationTrack, OutboxAttestation, OutboxHandlerRegistry,
     OutboxHolding, OutboxJob, OutboxJobHandler, OutboxSupervisor, OutboxSupervisorPolicy,
-    WorkerFuture, WorkerOutcome, attest_outbox_holding, record_outbox_attestation,
-    run_outbox_supervisor, worker_failure,
+    PersistenceError, REQUEST_AI_PREPARE, WorkerFuture, WorkerOutcome, attest_outbox_holding,
+    record_outbox_attestation, run_outbox_supervisor, worker_failure,
 };
 use erpx_platform_shared_server::public::Clock;
 use erpx_workflow_server::public::job_projector::{
@@ -282,75 +288,230 @@ impl PmsSocialPorts for CompositionPmsSocialPorts {
     }
 }
 
+#[derive(Clone)]
+pub struct ProjectionHolding {
+    pub holding_id: String,
+    pub holding_slug: String,
+    pub write: DatabasePool,
+    pub read: DatabasePool,
+    pub attestation: OutboxAttestation,
+}
+
 struct WorkflowProjectionHandler {
     holding_id: String,
+    holding_slug: String,
+    write: DatabasePool,
+    read: DatabasePool,
+}
+
+fn generic_projection_event(event_type: &str) -> bool {
+    matches!(
+        event_type,
+        CUSTOMER_NOTIFICATION_QUEUE
+            | CUSTOMER_NOTIFICATION_RETRY
+            | CUSTOMER_NOTIFICATION_RECONCILE
+            | REQUEST_AI_PREPARE
+    )
+}
+
+fn projection_failure(error: sqlx::Error) -> &'static str {
+    if PersistenceError::from(error).retryable() {
+        "PROJECTION_RETRY_REQUIRED"
+    } else {
+        "PROJECTION_WRITE_FAILED"
+    }
+}
+
+/// The retained TypeScript `commitWorkflowProjection` receipt/checkpoint
+/// statements for a family with no work item. Delivery/AI side effects run
+/// before this unit so a failed effect never acknowledges the event.
+async fn project_generic(
+    connection: &mut PgConnection,
+    job: &OutboxJob,
+    now: i64,
+) -> Result<(), &'static str> {
+    sqlx::query(
+        "INSERT INTO projection_receipts(event_id,aggregate_id,aggregate_version,applied_at) \
+         VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+    )
+    .bind(&job.id)
+    .bind(&job.aggregate_id)
+    .bind(job.aggregate_version)
+    .bind(now)
+    .execute(&mut *connection)
+    .await
+    .map_err(projection_failure)?;
+    sqlx::query(
+        "INSERT INTO projection_checkpoints(projector,last_event_id,last_event_at,updated_at) \
+         VALUES('work-items',$1,$2,$3) ON CONFLICT(projector) DO UPDATE SET \
+         last_event_id=excluded.last_event_id,last_event_at=excluded.last_event_at,\
+         updated_at=excluded.updated_at",
+    )
+    .bind(&job.id)
+    .bind(now)
+    .bind(now)
+    .execute(&mut *connection)
+    .await
+    .map_err(projection_failure)?;
+    Ok(())
+}
+
+impl WorkflowProjectionHandler {
+    async fn run_side_effect(&self, job: &OutboxJob, now: i64) -> Result<(), &'static str> {
+        match job.event_type.as_str() {
+            CUSTOMER_NOTIFICATION_QUEUE => {
+                // Retained `workflowCustomerNotificationId` statement: the
+                // queue event carries the fulfillment, not the notice.
+                let notification_id: Option<String> = sqlx::query_scalar(
+                    "SELECT id FROM commerce_customer_notifications WHERE fulfillment_id=$1",
+                )
+                .bind(&job.aggregate_id)
+                .fetch_optional(self.write.raw())
+                .await
+                .map_err(|_| "SALES_NOTIFICATION_SOURCE_UNAVAILABLE")?;
+                if let Some(notification_id) = notification_id {
+                    crate::sales_notification_worker::deliver_notification_now(
+                        self.write.clone(),
+                        &notification_id,
+                        now,
+                    )
+                    .await?;
+                }
+            }
+            CUSTOMER_NOTIFICATION_RETRY => {
+                crate::sales_notification_worker::deliver_notification_now(
+                    self.write.clone(),
+                    &job.aggregate_id,
+                    now,
+                )
+                .await?;
+            }
+            REQUEST_AI_PREPARE => {
+                crate::records_request_ai::drain_request_ai_for_event(
+                    &self.write,
+                    &self.holding_slug,
+                    &job.aggregate_id,
+                    now,
+                )
+                .await?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 }
 
 impl OutboxJobHandler for WorkflowProjectionHandler {
-    fn handle<'a>(&'a self, write: &'a PgPool, job: &'a OutboxJob, now: i64) -> WorkerFuture<'a> {
+    fn handle<'a>(&'a self, _write: &'a PgPool, job: &'a OutboxJob, now: i64) -> WorkerFuture<'a> {
         Box::pin(async move {
-            let payload: EventPayload = serde_json::from_str(&job.payload_json)
-                .map_err(|_| worker_failure("PROJECTION_PAYLOAD_INVALID"))?;
-            let message = EventMessage {
-                holding_id: self.holding_id.clone(),
-                id: job.id.clone(),
-                event_type: job.event_type.clone(),
-                aggregate_id: job.aggregate_id.clone(),
-                aggregate_version: job.aggregate_version,
-                payload,
-            };
-            let mut sources_connection = write
-                .acquire()
-                .await
-                .map_err(|_| worker_failure("PROJECTION_DB_UNAVAILABLE"))?;
-            let mut projection_connection = write
-                .acquire()
-                .await
-                .map_err(|_| worker_failure("PROJECTION_DB_UNAVAILABLE"))?;
-            let mut sources = OwnerSources {
-                write: &mut sources_connection,
-            };
-            let unit = &mut *projection_connection;
-            let mut unit = unit
-                .begin()
-                .await
-                .map_err(|_| worker_failure("PROJECTION_DB_UNAVAILABLE"))?;
-            if message.event_type.starts_with("pms.") {
-                let mut pms_ports = CompositionPmsSocialPorts;
-                match project_pms_social(&mut unit, &mut pms_ports, &message, now).await {
-                    Ok(Some(())) => {
+            if generic_projection_event(&job.event_type) {
+                if let Err(code) = self.run_side_effect(job, now).await {
+                    return Ok(WorkerOutcome::Fail(code));
+                }
+                // Projection receipts/checkpoints live in the Holding read
+                // database; the outbox claim and owner sources stay on write.
+                let mut connection = self
+                    .read
+                    .raw()
+                    .acquire()
+                    .await
+                    .map_err(|_| worker_failure("PROJECTION_DB_UNAVAILABLE"))?;
+                let mut unit = connection
+                    .begin()
+                    .await
+                    .map_err(|_| worker_failure("PROJECTION_DB_UNAVAILABLE"))?;
+                match project_generic(&mut unit, job, now).await {
+                    Ok(()) => match unit.commit().await {
+                        Ok(()) => Ok(WorkerOutcome::Complete),
+                        Err(_) => Ok(WorkerOutcome::Fail("PROJECTION_COMMIT_FAILED")),
+                    },
+                    Err(code) => {
+                        let _ = unit.rollback().await;
+                        Ok(WorkerOutcome::Fail(code))
+                    }
+                }
+            } else {
+                let payload: EventPayload = serde_json::from_str(&job.payload_json)
+                    .map_err(|_| worker_failure("PROJECTION_PAYLOAD_INVALID"))?;
+                let message = EventMessage {
+                    holding_id: self.holding_id.clone(),
+                    id: job.id.clone(),
+                    event_type: job.event_type.clone(),
+                    aggregate_id: job.aggregate_id.clone(),
+                    aggregate_version: job.aggregate_version,
+                    payload,
+                };
+                if message.event_type.starts_with("pms.") {
+                    // PMS social posts/notices are Holding-write business
+                    // rows, unlike the Work read-model projection below.
+                    let mut pms_connection = self
+                        .write
+                        .raw()
+                        .acquire()
+                        .await
+                        .map_err(|_| worker_failure("PROJECTION_DB_UNAVAILABLE"))?;
+                    let mut pms_unit = pms_connection
+                        .begin()
+                        .await
+                        .map_err(|_| worker_failure("PROJECTION_DB_UNAVAILABLE"))?;
+                    let mut pms_ports = CompositionPmsSocialPorts;
+                    match project_pms_social(&mut pms_unit, &mut pms_ports, &message, now).await {
+                        Ok(Some(())) => {
+                            pms_unit
+                                .commit()
+                                .await
+                                .map_err(|_| worker_failure("PROJECTION_COMMIT_FAILED"))?;
+                            return Ok(WorkerOutcome::Complete);
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            pms_unit
+                                .rollback()
+                                .await
+                                .map_err(|_| worker_failure("PROJECTION_ROLLBACK_FAILED"))?;
+                            return Ok(WorkerOutcome::Fail(error.code));
+                        }
+                    }
+                }
+                let mut sources_connection = self
+                    .write
+                    .raw()
+                    .acquire()
+                    .await
+                    .map_err(|_| worker_failure("PROJECTION_DB_UNAVAILABLE"))?;
+                let mut projection_connection = self
+                    .read
+                    .raw()
+                    .acquire()
+                    .await
+                    .map_err(|_| worker_failure("PROJECTION_DB_UNAVAILABLE"))?;
+                let mut sources = OwnerSources {
+                    write: &mut sources_connection,
+                };
+                let unit = &mut *projection_connection;
+                let mut unit = unit
+                    .begin()
+                    .await
+                    .map_err(|_| worker_failure("PROJECTION_DB_UNAVAILABLE"))?;
+                match project_event(&mut unit, &mut sources, &message, now).await {
+                    Ok(ProjectionResult::Projected) => {
                         unit.commit()
                             .await
                             .map_err(|_| worker_failure("PROJECTION_COMMIT_FAILED"))?;
-                        return Ok(WorkerOutcome::Complete);
+                        Ok(WorkerOutcome::Complete)
                     }
-                    Ok(None) => {}
+                    Ok(ProjectionResult::Unhandled) => {
+                        unit.rollback()
+                            .await
+                            .map_err(|_| worker_failure("PROJECTION_ROLLBACK_FAILED"))?;
+                        Ok(WorkerOutcome::Fail("PROJECTION_UNHANDLED"))
+                    }
                     Err(error) => {
                         unit.rollback()
                             .await
                             .map_err(|_| worker_failure("PROJECTION_ROLLBACK_FAILED"))?;
-                        return Ok(WorkerOutcome::Fail(error.code));
+                        Ok(WorkerOutcome::Fail(error.code))
                     }
-                }
-            }
-            match project_event(&mut unit, &mut sources, &message, now).await {
-                Ok(ProjectionResult::Projected) => {
-                    unit.commit()
-                        .await
-                        .map_err(|_| worker_failure("PROJECTION_COMMIT_FAILED"))?;
-                    Ok(WorkerOutcome::Complete)
-                }
-                Ok(ProjectionResult::Unhandled) => {
-                    unit.rollback()
-                        .await
-                        .map_err(|_| worker_failure("PROJECTION_ROLLBACK_FAILED"))?;
-                    Ok(WorkerOutcome::Fail("PROJECTION_UNHANDLED"))
-                }
-                Err(error) => {
-                    unit.rollback()
-                        .await
-                        .map_err(|_| worker_failure("PROJECTION_ROLLBACK_FAILED"))?;
-                    Ok(WorkerOutcome::Fail(error.code))
                 }
             }
         })
@@ -358,32 +519,41 @@ impl OutboxJobHandler for WorkflowProjectionHandler {
 }
 
 pub(crate) fn build_workflow_projection_supervisor(
-    holdings: Vec<(String, DatabasePool, OutboxAttestation)>,
+    holdings: Vec<ProjectionHolding>,
 ) -> Result<OutboxSupervisor, &'static str> {
     let owned = owned_predicate();
     let mut registry = OutboxHandlerRegistry::new();
     let mut targets = Vec::new();
-    for (holding_id, pool, proof) in holdings {
+    for holding in holdings {
         registry
             .register(
-                &holding_id,
+                &holding.holding_id,
                 Arc::new(WorkflowProjectionHandler {
-                    holding_id: holding_id.clone(),
+                    holding_id: holding.holding_id.clone(),
+                    holding_slug: holding.holding_slug,
+                    write: holding.write.clone(),
+                    read: holding.read.clone(),
                 }),
             )
             .map_err(|_| "WORKFLOW_PROJECTION_HANDLER_INVALID")?;
         targets.push(
-            OutboxHolding::new(&holding_id, pool.raw().clone(), &owned, proof)
-                .map_err(|_| "WORKFLOW_PROJECTION_ATTESTATION_INVALID")?,
+            OutboxHolding::new(
+                &holding.holding_id,
+                holding.write.raw().clone(),
+                &owned,
+                holding.attestation,
+            )
+            .map_err(|_| "WORKFLOW_PROJECTION_ATTESTATION_INVALID")?,
         );
     }
     OutboxSupervisor::new(targets, &registry, OutboxSupervisorPolicy::default())
         .map_err(|_| "WORKFLOW_PROJECTION_SUPERVISOR_INVALID")
 }
 
-/// One bounded projection pass for the native jobs `--once` entrypoint.
-pub(crate) async fn run_workflow_projection_once(
-    holdings: Vec<(String, DatabasePool, OutboxAttestation)>,
+/// One bounded projection pass for the native jobs `--once` entrypoint and
+/// PostgreSQL projection tests.
+pub async fn run_workflow_projection_once(
+    holdings: Vec<ProjectionHolding>,
     clock: Arc<dyn Clock + Send + Sync>,
 ) -> Result<erpx_platform_runtime_server::public::postgres::OutboxPassReport, &'static str> {
     Ok(build_workflow_projection_supervisor(holdings)?
@@ -394,7 +564,7 @@ pub(crate) async fn run_workflow_projection_once(
 /// Build and run the native projection supervisor for every registered
 /// Holding. The caller owns process supervision and restart policy.
 pub(crate) async fn run_workflow_projection_supervisor(
-    holdings: Vec<(String, DatabasePool, OutboxAttestation)>,
+    holdings: Vec<ProjectionHolding>,
     clock: Arc<dyn Clock + Send + Sync>,
     shutdown: impl std::future::Future<Output = ()> + Send,
 ) -> Result<(), &'static str> {
@@ -427,7 +597,7 @@ pub(crate) async fn attest_projection_holding(
 /// entrypoint and production supervisor share one implementation.
 pub(crate) async fn record_projection_attestation(
     control: &DatabasePool,
-    holdings: Vec<(String, DatabasePool, OutboxAttestation)>,
+    holdings: Vec<ProjectionHolding>,
     clock: Arc<dyn Clock + Send + Sync>,
 ) -> Result<(), &'static str> {
     let supervisor = build_workflow_projection_supervisor(holdings)?;

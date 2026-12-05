@@ -546,6 +546,29 @@ pub async fn drain_due_request_ai_with_config<C: Clock + Send + Sync>(
     drain_due_request_ai_on(config, &mut connection, clock, request_id).await
 }
 
+struct EventClock(i64);
+impl Clock for EventClock {
+    fn now(&self) -> TimestampMillis {
+        TimestampMillis::new(self.0)
+    }
+}
+
+/// Projection-handler entry for one exact `request.ai.prepare` event. Resolves
+/// the provider through the reviewed Holding slug and runs the Records-owned
+/// bounded drain before the outbox event can be acknowledged.
+pub async fn drain_request_ai_for_event(
+    pool: &DatabasePool,
+    holding_slug: &str,
+    request_id: &str,
+    now: i64,
+) -> Result<(), &'static str> {
+    let config = RequestAiProviderConfig::from_env(holding_slug).map_err(|error| error.code)?;
+    drain_due_request_ai_with_config(config, pool, &EventClock(now), Some(request_id))
+        .await
+        .map(|_| ())
+        .map_err(|error| error.code)
+}
+
 /// Resolve the process provider config for one registered Holding slug and run
 /// one bounded drain unit. `request_id` narrows the drain to a single request;
 /// `None` drains every due proposal (the durable retry sweep). A missing or

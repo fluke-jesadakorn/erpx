@@ -10,17 +10,22 @@ use std::fmt;
 
 const MAX_EVENT_TYPE_BYTES: usize = 256;
 
-/// Exact, reviewed customer-notification outbox labels. The native
-/// `sales-notification-worker` owns delivery, but the native Work projection
-/// has no receipt/checkpoint handler for these events yet. The projection
-/// supervisor therefore excludes them through
-/// [`projection_owned_predicate`]; [`owned_predicate`] keeps them only for the
-/// inventory/classification contract. Both this partition and composition use
-/// these literals so the two predicates cannot drift.
+/// Exact, reviewed customer-notification outbox labels. Delivery stays with
+/// the native `sales-notification-worker`; the native projection handler now
+/// writes the same generic receipt/checkpoint as the retained TypeScript
+/// projector before acknowledging them.
 pub const CUSTOMER_NOTIFICATION_QUEUE: &str = "commerce.customer-notification.queue";
 pub const CUSTOMER_NOTIFICATION_RETRY: &str = "commerce.customer-notification.retry";
-const CUSTOMER_NOTIFICATION_LABELS: [&str; 2] =
-    [CUSTOMER_NOTIFICATION_QUEUE, CUSTOMER_NOTIFICATION_RETRY];
+pub const CUSTOMER_NOTIFICATION_RECONCILE: &str = "commerce.customer-notification.reconcile";
+const CUSTOMER_NOTIFICATION_LABELS: [&str; 3] = [
+    CUSTOMER_NOTIFICATION_QUEUE,
+    CUSTOMER_NOTIFICATION_RETRY,
+    CUSTOMER_NOTIFICATION_RECONCILE,
+];
+
+/// Records `request.ai.prepare`. The native projection handler runs the
+/// existing request-AI drain and then writes the generic receipt/checkpoint.
+pub const REQUEST_AI_PREPARE: &str = "request.ai.prepare";
 
 /// A projection family with a native implementation ready for the supervisor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,11 +37,12 @@ pub enum NativeFamily {
     Payroll,
     PmsSocial,
     CustomerNotification,
+    RequestAi,
 }
 
 impl NativeFamily {
     /// Every native-ready family, in stable predicate order.
-    pub const ALL: [NativeFamily; 7] = [
+    pub const ALL: [NativeFamily; 8] = [
         Self::Task,
         Self::Routine,
         Self::Leave,
@@ -44,6 +50,7 @@ impl NativeFamily {
         Self::Payroll,
         Self::PmsSocial,
         Self::CustomerNotification,
+        Self::RequestAi,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -55,6 +62,7 @@ impl NativeFamily {
             Self::Payroll => "people.payroll",
             Self::PmsSocial => "pms.social",
             Self::CustomerNotification => "commerce.customer-notification",
+            Self::RequestAi => "request.ai",
         }
     }
 }
@@ -92,9 +100,8 @@ fn valid_label(value: &str) -> bool {
 /// predicate exactly, including the leave-policy and overtime-eligibility
 /// exclusions retained by the TypeScript projector. PMS social events are
 /// exact reviewed labels supplied by the workflow owner, not a prefix. The
-/// customer-notification queue and retry labels are exact and static; the
-/// sibling reconcile label is deliberately not native-ready and stays with
-/// the TypeScript loop.
+/// customer-notification queue/retry/reconcile labels and
+/// `request.ai.prepare` are exact and static native projection families.
 pub fn classify(event_type: &str, pms_social: &[&str]) -> FamilyClass {
     if !valid_label(event_type) {
         return FamilyClass::RetainedTs;
@@ -119,6 +126,9 @@ pub fn classify(event_type: &str, pms_social: &[&str]) -> FamilyClass {
     }
     if CUSTOMER_NOTIFICATION_LABELS.contains(&event_type) {
         return FamilyClass::Native(NativeFamily::CustomerNotification);
+    }
+    if event_type == REQUEST_AI_PREPARE {
+        return FamilyClass::Native(NativeFamily::RequestAi);
     }
     FamilyClass::RetainedTs
 }
@@ -145,11 +155,6 @@ impl std::error::Error for FamilyPredicateError {}
 /// canonical projection clause: composition mounts it verbatim as its `owned`
 /// predicate and applies the quarantine exclusion around it, so the native
 /// supervisor and the TypeScript `runOne` loop never claim the same family.
-///
-/// Customer-notification delivery is native, but its Work projection has no
-/// native receipt/checkpoint handler yet, so those two labels are deliberately
-/// excluded here and stay with the TypeScript projector. Claiming them would
-/// dead-letter as `PROJECTION_UNHANDLED`.
 pub fn projection_owned_predicate(pms_social: &[&str]) -> Result<String, FamilyPredicateError> {
     for label in pms_social {
         if !valid_label(label) {
@@ -173,17 +178,18 @@ pub fn projection_owned_predicate(pms_social: &[&str]) -> Result<String, FamilyP
             .join(",");
         parts.push(format!("e.event_type IN ({labels})"));
     }
+    parts.push(format!(
+        "e.event_type IN ('{}','{}','{}','{}')",
+        CUSTOMER_NOTIFICATION_QUEUE,
+        CUSTOMER_NOTIFICATION_RETRY,
+        CUSTOMER_NOTIFICATION_RECONCILE,
+        REQUEST_AI_PREPARE
+    ));
     Ok(format!("({})", parts.join(" OR ")))
 }
 
-/// Full native-ready family predicate, including the two customer-notification
-/// labels whose delivery worker is native. Kept for inventory/tests; the
-/// projection supervisor must use [`projection_owned_predicate`] until the
-/// native projection handler acknowledges those events.
+/// Compatibility alias for callers that only need the native-ready family
+/// clause. Every family in it now has a native projection handler.
 pub fn owned_predicate(pms_social: &[&str]) -> Result<String, FamilyPredicateError> {
-    let projection = projection_owned_predicate(pms_social)?;
-    Ok(format!(
-        "({projection} OR e.event_type IN ('{}','{}'))",
-        CUSTOMER_NOTIFICATION_QUEUE, CUSTOMER_NOTIFICATION_RETRY
-    ))
+    projection_owned_predicate(pms_social)
 }

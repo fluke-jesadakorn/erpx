@@ -8,11 +8,12 @@ use erpx_commercial_server::public::purchases::PackageEnforcementMode;
 use erpx_platform_runtime_server::public::postgres::{
     DatabaseConfig, DatabasePool, PgTransactionError, PoolLimits, connect_pool,
 };
+use erpx_platform_shared_server::public::BusinessError;
 use erpx_sales_server::public::sales_notification_execution::{
     DispatchOutcome, DispatchPlan, EmailDispatchPort, ExecutionFuture, OutboundEmail,
-    PgNotificationExecution, ResendEmailDispatch, UnconfiguredEmailDispatch, drain_notifications,
+    PgNotificationExecution, ResendEmailDispatch, UnconfiguredEmailDispatch, deliver_notification,
+    drain_notifications,
 };
-use erpx_platform_shared_server::public::BusinessError;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -116,6 +117,27 @@ pub async fn run_once(
 ) -> Result<u32, PgTransactionError<BusinessError>> {
     let unit = PgNotificationExecution::new(pool, mode, production);
     drain_notifications(&unit, dispatch, now, MAX_CYCLE).await
+}
+
+/// Deliver one exact immutable notice on an already-opened Holding pool. The
+/// workflow projection handler calls this before acknowledging the durable
+/// `commerce.customer-notification.queue`/`.retry` event. The owner keeps the
+/// claim, authority and terminal rules; an unclaimable notice is a no-op.
+pub async fn deliver_notification_now(
+    pool: DatabasePool,
+    notification_id: &str,
+    now: i64,
+) -> Result<bool, &'static str> {
+    let mode = package_enforcement_mode()?;
+    let dispatch: Arc<dyn EmailDispatchPort> = Arc::new(CustomerEmailDispatch::from_environment());
+    let unit = PgNotificationExecution::new(pool, mode, production());
+    match deliver_notification(&unit, dispatch, notification_id, now).await {
+        Ok(delivered) => Ok(delivered.is_some()),
+        Err(PgTransactionError::Business(error)) => Err(error.code),
+        Err(PgTransactionError::Persistence(_)) => {
+            Err("SALES_NOTIFICATION_PERSISTENCE_UNAVAILABLE")
+        }
+    }
 }
 
 /// CLI entry for one exact workflow notice: `--notification <id>` scans the

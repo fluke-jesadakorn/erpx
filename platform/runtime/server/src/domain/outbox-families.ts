@@ -36,4 +36,5 @@ export const nativeProjectionPredicate =
   ` OR (e.event_type LIKE 'leave.%' AND e.event_type NOT LIKE 'leave.policy.%')` +
   ` OR (e.event_type LIKE 'overtime.%' AND e.event_type <> 'overtime.eligibility')` +
   ` OR e.event_type LIKE 'people.payroll.%'` +
-  ` OR e.event_type IN (${labels}))`;
+  ` OR e.event_type IN (${labels})` +
+  ` OR e.event_type IN ('commerce.customer-notification.queue','commerce.customer-notification.retry','commerce.customer-notification.reconcile','request.ai.prepare'))`;

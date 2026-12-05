@@ -16,12 +16,8 @@ import {runtimeJobEffects,type RuntimePendingEvent} from "@erpx/workflow-server/
 import {runtimeLegalJobHealthEffects} from "@erpx/legal-server/public/runtime-job-health-effects";
 import { runNativeLegalWorker } from "@erpx/platform-runtime-server/adapters/runtime/native-legal-worker";
 import {runtimeBetaSlotActive} from "@erpx/manage-erpx-server/public/runtime-active-slot-source";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { holdingBindingsSql } from '../read-tail-sql';
 import { withHolding } from '@erpx/platform-runtime-server/public/runtime/holding-scope';
-
-const exec = promisify(execFile);
 
 export type PendingEvent = RuntimePendingEvent;
 export async function claimJob(db: SqlDatabase, now = Date.now(), excludedSourceSql?: string, holdingId?: string): Promise<PendingEvent | null> {
@@ -251,51 +247,4 @@ export async function legalWork(env: JobEnv) {
       } finally { clearInterval(renewal); }
     }));
   }
-}
-
-export async function customerNotificationWork(env:JobEnv) {
- for(const slot of await activeSlots(env)) {
-  try{await runNativeSalesNotificationWorker(slot.id);}
-  catch(error){console.error(JSON.stringify({event:"sales_customer_notification_delivery_unavailable",holdingId:slot.id,code:String((error as {code?:string}).code??(error instanceof Error?error.name:"DeliveryError")).slice(0,64)}));}
-  try{await runNativeCustomerPortalInvitationWorker(slot.id);}
-  catch(error){console.error(JSON.stringify({event:"customer_portal_invitation_delivery_unavailable",holdingId:slot.id,code:String((error as {code?:string}).code??(error instanceof Error?error.name:"DeliveryError")).slice(0,64)}));}
- }
-}
-
-/**
- * Runs one bounded native Customer Portal invitation cycle for one exact
- * Holding. The native worker owns recovery, lease, source/token checks and the
- * terminal commit; this transport only supplies the reviewed manifest path.
- * A missing native worker is a hard failure, never a TypeScript delivery.
- */
-async function runNativeCustomerPortalInvitationWorker(holdingId:string):Promise<void>{
- const binary=process.env.ERPX_NATIVE_SERVER_BIN,manifest=process.env.ERPX_DATABASE_MANIFEST;
- if(!binary||!manifest)throw Object.assign(new Error("The native Customer Portal invitation worker is not configured."),{code:"NATIVE_CUSTOMER_PORTAL_INVITATION_WORKER_REQUIRED"});
- let stdout:string;
- try{({stdout}=await exec(binary,["customer-portal-invitation-worker","--once","--database-manifest",manifest,"--holding",holdingId],{timeout:120_000,maxBuffer:2*1024*1024,env:process.env,windowsHide:true}));}
- catch{throw Object.assign(new Error("The native Customer Portal invitation worker did not complete."),{code:"NATIVE_CUSTOMER_PORTAL_INVITATION_WORKER_FAILED"});}
- let outcome:unknown;
- try{outcome=JSON.parse(stdout);}
- catch{throw Object.assign(new Error("The native Customer Portal invitation worker response is invalid."),{code:"NATIVE_CUSTOMER_PORTAL_INVITATION_WORKER_RESPONSE_INVALID"});}
- const holdings=outcome&&typeof outcome==="object"&&!Array.isArray(outcome)?(outcome as {holdings?:unknown}).holdings:undefined;
- if(!Array.isArray(holdings)||holdings.length!==1||!holdings[0]||typeof holdings[0]!=="object"||(holdings[0] as {holdingId?:unknown}).holdingId!==holdingId)throw Object.assign(new Error("The native Customer Portal invitation worker target is invalid."),{code:"NATIVE_CUSTOMER_PORTAL_INVITATION_WORKER_TARGET_MISMATCH"});
-}
-
-/**
- * Runs one bounded native Sales customer-notice cycle for one exact Holding.
- * The native worker owns claim, lease, authority, provider dispatch and the
- * terminal commit; this transport only supplies the reviewed manifest path.
- * A missing native worker is a hard failure, never a TypeScript delivery.
- */
-async function runNativeSalesNotificationWorker(holdingId:string):Promise<void>{
- const binary=process.env.ERPX_NATIVE_SERVER_BIN,manifest=process.env.ERPX_DATABASE_MANIFEST;
- if(!binary||!manifest)throw Object.assign(new Error("The native Sales customer-notice worker is not configured."),{code:"NATIVE_SALES_NOTIFICATION_WORKER_REQUIRED"});
- let stdout:string;
- try{({stdout}=await exec(binary,["sales-notification-worker","--once","--database-manifest",manifest,"--holding",holdingId],{timeout:120_000,maxBuffer:2*1024*1024,env:process.env,windowsHide:true}));}
- catch{throw Object.assign(new Error("The native Sales customer-notice worker did not complete."),{code:"NATIVE_SALES_NOTIFICATION_WORKER_FAILED"});}
- let outcome:unknown;
- try{outcome=JSON.parse(stdout);}
- catch{throw Object.assign(new Error("The native Sales customer-notice worker response is invalid."),{code:"NATIVE_SALES_NOTIFICATION_WORKER_RESPONSE_INVALID"});}
- const holdings=outcome&&typeof outcome==="object"&&!Array.isArray(outcome)?(outcome as {holdings?:unknown}).holdings:undefined;
- if(!Array.isArray(holdings)||holdings.length!==1||!holdings[0]||typeof holdings[0]!=="object"||(holdings[0] as {holdingId?:unknown}).holdingId!==holdingId)throw Object.assign(new Error("The native Sales customer-notice worker target is invalid."),{code:"NATIVE_SALES_NOTIFICATION_WORKER_TARGET_MISMATCH"});
 }

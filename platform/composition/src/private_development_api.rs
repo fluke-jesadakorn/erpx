@@ -15936,6 +15936,9 @@ pub(crate) async fn run_workflow_projection_worker_with_profile(
     let write_files = load_migrations(&root, MigrationTrack::HoldingWrite)
         .await
         .map_err(|_| "WORKFLOW_PROJECTION_SCHEMA_UNAVAILABLE")?;
+    let read_files = load_migrations(&root, MigrationTrack::HoldingRead)
+        .await
+        .map_err(|_| "WORKFLOW_PROJECTION_SCHEMA_UNAVAILABLE")?;
     let limits = PoolLimits {
         max_connections: 3,
         acquire_timeout: Duration::from_secs(5),
@@ -15953,14 +15956,23 @@ pub(crate) async fn run_workflow_projection_worker_with_profile(
         for holding in &config.holdings {
             let id = holding.registration.holding_id.as_str();
             let name = format!("erpx-workflow-projection-{run_id}-{id}");
-            let pool = holding
+            let write = holding
                 .database
-                .connect_named(limits, &name)
+                .connect_named(limits, &format!("{name}-w"))
                 .await
                 .map_err(|_| "WORKFLOW_PROJECTION_DATABASE_UNAVAILABLE")?;
-            opened.push(pool.clone());
+            opened.push(write.clone());
+            let read_database = holding
+                .read_database
+                .as_ref()
+                .ok_or("WORKFLOW_PROJECTION_READ_DATABASE_REQUIRED")?;
+            let read = read_database
+                .connect_named(limits, &format!("{name}-r"))
+                .await
+                .map_err(|_| "WORKFLOW_PROJECTION_DATABASE_UNAVAILABLE")?;
+            opened.push(read.clone());
             let proof = crate::workflow_projection_worker::attest_projection_holding(
-                &pool,
+                &write,
                 id,
                 holding
                     .database
@@ -15969,7 +15981,22 @@ pub(crate) async fn run_workflow_projection_worker_with_profile(
                 &write_files,
             )
             .await?;
-            holdings.push((id.to_owned(), pool, proof));
+            attest_worker_database(&read, WorkerAttestationRequest {
+                expected_database: read_database
+                    .durable_identity()
+                    .map(|(database, _)| database.as_str()),
+                track: MigrationTrack::HoldingRead,
+                files: &read_files,
+            })
+            .await
+            .map_err(|_| "WORKFLOW_PROJECTION_READ_SCHEMA_MISMATCH")?;
+            holdings.push(crate::workflow_projection_worker::ProjectionHolding {
+                holding_id: id.to_owned(),
+                holding_slug: holding.registration.slug.clone(),
+                write,
+                read,
+                attestation: proof,
+            });
         }
         crate::workflow_projection_worker::record_projection_attestation(
             &control,

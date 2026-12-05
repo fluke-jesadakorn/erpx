@@ -6,7 +6,7 @@ import {fieldOutboxQuarantine as operationsOutbox} from '@erpx/operations-server
 import {fieldOutboxQuarantine as collaborationOutbox} from '@erpx/collaboration-server/public/field-outbox-predicate';
 import {serviceCountOutboxQuarantine} from '@erpx/inventory-server/public/service-count-outbox-predicate';
 import { getRuntime, closeRuntime } from "@erpx/platform-runtime-server/adapters/runtime/env";
-import { activeSlots, maintenance, runOne, scheduledWork, expenseAiWork, directoryWork, billingWork, pmsWork, posQueueWork, legalWork, customerNotificationWork,attachmentWork } from "@erpx/platform-runtime-server/adapters/runtime/jobs";
+import { activeSlots, maintenance, runOne, scheduledWork, expenseAiWork, directoryWork, billingWork, pmsWork, posQueueWork, legalWork,attachmentWork } from "@erpx/platform-runtime-server/adapters/runtime/jobs";
 import { attachmentRuntimeReadiness } from "@erpx/files-server/public/attachments/readiness";
 import { nativeProjectionPredicate } from "../../platform/runtime/server/src/domain/outbox-families";
 
@@ -32,8 +32,6 @@ async function heartbeat() {
     ON CONFLICT(service) DO UPDATE SET heartbeat_at=excluded.heartbeat_at,details_json=excluded.details_json`)
     .bind(Date.now(),JSON.stringify({maintenance:await maintenance(env.ERPX_DATA_DIR),attachments})).run();
 }
-let customerNotificationRunning:Promise<void>|null=null;
-const customerNotificationPulse=setInterval(()=>{if(stopping||customerNotificationRunning)return;customerNotificationRunning=(async()=>{if(!await maintenance(env.ERPX_DATA_DIR))await customerNotificationWork(env)})().catch(()=>console.error('{"event":"customer_notification_iteration_failed"}')).finally(()=>{customerNotificationRunning=null})},3000);
 let legalRunning:Promise<void>|null=null;
 const legalPulse=setInterval(()=>{if(stopping||legalRunning)return;legalRunning=(async()=>{if(!await maintenance(env.ERPX_DATA_DIR))await legalWork(env)})().catch(()=>console.error('{"event":"legal_iteration_failed"}')).finally(()=>{legalRunning=null})},5000);
 let posRunning: Promise<void> | null = null;
@@ -91,5 +89,5 @@ try {
     } catch(error) {console.error(JSON.stringify({event:'jobs_iteration_failed',code:error instanceof Error?`${error.name}: ${error.message}`:String(error),stack:error instanceof Error?(error.stack??'').split('\n').slice(0,6):[]}));}
     if(!stopping)await new Promise(resolve=>setTimeout(resolve,1000));
   }
-} finally {clearInterval(customerNotificationPulse);await customerNotificationRunning;clearInterval(legalPulse);await legalRunning;clearInterval(pmsPulse);await pmsRunning;clearInterval(posPulse);await posRunning;clearInterval(attachmentPulse);await attachmentRunning;clearInterval(billingPulse);await billingRunning;clearInterval(directoryPulse);await directoryRunning;clearInterval(aiPulse);await aiRunning;clearInterval(pulse);stop();await nativeExit;await closeRuntime();}
+} finally {clearInterval(legalPulse);await legalRunning;clearInterval(pmsPulse);await pmsRunning;clearInterval(posPulse);await posRunning;clearInterval(attachmentPulse);await attachmentRunning;clearInterval(billingPulse);await billingRunning;clearInterval(directoryPulse);await directoryRunning;clearInterval(aiPulse);await aiRunning;clearInterval(pulse);stop();await nativeExit;await closeRuntime();}
 if(nativeFailure)process.exitCode=1;

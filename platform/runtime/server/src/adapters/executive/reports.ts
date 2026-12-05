@@ -20,11 +20,16 @@ import { createExecutiveReportApplication, type ExecutiveReportRepository } from
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { executiveReportRevisionsSql, executiveReportSharesSql, executiveReportsSql, reportLockSql, reportVersionGuardSql } from '../read-tail-sql';
 // `executive.report.*` (create/save/share/transfer/revoke) has no native Rust
-// command executor yet: the only native Executive router in composition
-// (`executive_generation_router`) enqueues generation, is not mounted by
-// `private_development_api.rs`, and does not cover report authoring. The
+// command executor yet. Missing owner ports: a typed Executive report command
+// repository (insert/version-guarded update, revision snapshots, share
+// insert/revoke, ownership transfer and the report/share version assertions)
+// plus a mounted HTTP router with holding/host/origin/idempotency authority.
+// `executive_create_report`/`runtime_stmt_*` are TS-executed native SQL
+// statement kinds, not a Rust command ledger. The only composition Executive
+// router (`executive_generation_router`) enqueues generation, is not mounted
+// by `private_development_api.rs`, and does not cover report authoring. The
 // Workflow TypeScript `executeCommand` ledger therefore remains the writer
-// until an owner command handler is ported and mounted; it must keep its
+// until those ports are ported and mounted; it must keep its
 // receipt/audit/outbox transaction unchanged.
 function application(database: SqlDatabase) {
     const repository: ExecutiveReportRepository<SqlStatement> = { ...peopleSources(database), ...identitySources(database), readReportAccessR(id: string, companyId: string) { return database.prepare(executiveReportsSql('*', ' WHERE id=? AND company_id=?')).bind(id, companyId).first<ReportRow>(); }, readReportAccessShare(id: string, companyId: string, userId: string, now: number) { return database.prepare(executiveReportSharesSql('*', ' WHERE report_id=? AND company_id=? AND recipient_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)')).bind(id, companyId, userId, now).first<ShareRow>(); }, readReportViewShares(id: string) { return database.prepare(executiveReportSharesSql('*', ' WHERE report_id=? AND revoked_at IS NULL ORDER BY created_at')).bind(id).all<ShareRow>(); }, readReportViewRevisions(id: string) {

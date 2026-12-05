@@ -9,26 +9,41 @@
 //!
 //! * `position-gpo-worker` for every reviewed Holding;
 //! * `user-management-worker` for every Company with an `um_attachments` row;
-//! * `request-ai-drain-worker` for Holdings with an active Control binding.
+//! * `request-ai-drain-worker` for every reviewed Holding;
+//! * `sales-notification-worker` for every reviewed Holding;
+//! * `customer-portal-invitation-worker` for every reviewed Holding.
+//!
+//! Each Holding is attested on both tracks: outbox claims and owner sources
+//! use HoldingWrite, while Work projection receipts/checkpoints use the
+//! separate HoldingRead database.
 //!
 //! Retained TS drains (and their owners) are documented at the call sites in
-//! `scripts/local/jobs.ts`: Legal documents/AI/reminders, POS Stripe, Support
-//! SLA, customer notification projection, attachments, billing, directory
-//! provisioning, expense/finance AI and the scheduled People/Finance sweeps.
-//! Those drains need a separate reviewed runtime configuration (Legal runtime
-//! JSON, POS provider env or `DevelopmentApiConfiguration`) and are not
-//! implicitly enabled by the jobs-role manifest.
+//! `scripts/local/jobs.ts`: Legal reminders/invitations/AI/source checks, POS
+//! Stripe jobs other than native `complete_sale`, Support SLA targets,
+//! attachments, billing, directory provisioning, expense/finance AI and the
+//! scheduled People/Finance sweeps. Those drains need a separate reviewed
+//! runtime configuration (Legal runtime JSON, POS provider env or
+//! `DevelopmentApiConfiguration`) and are not implicitly enabled by the
+//! jobs-role manifest. Precise blockers: POS only has native `complete_sale`
+//! (other `pos_jobs` kinds and provider flows are TS); Support SLA has a native
+//! drain but its target Companies exist only in `support_sla_writes`; Legal
+//! reminders/invitations still carry TS application logic. None may be split
+//! across two loops.
 use crate::records_request_ai;
 use crate::user_management_worker;
-use crate::{position_gpo_worker, workflow_projection_worker};
+use crate::workflow_projection_worker::ProjectionHolding;
+use crate::{
+    customer_portal_invitation_worker, position_gpo_worker, sales_notification_worker,
+    workflow_projection_worker,
+};
 use erpx_identity_access_server::public::SystemAccountClock;
 use erpx_platform_runtime_server::public::postgres::{
-    DatabaseBinding, DatabaseManifest, DatabasePool, MigrationTrack, OutboxAttestation, PoolLimits,
+    DatabaseBinding, DatabaseManifest, DatabasePool, MigrationTrack, PoolLimits,
     attest_outbox_holding, connect_pool, load_migrations,
 };
 use erpx_platform_shared_server::public::Clock;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -38,14 +53,15 @@ const CYCLE: Duration = Duration::from_secs(10);
 
 struct Configuration {
     control: DatabasePool,
-    holdings: Vec<(String, DatabasePool, OutboxAttestation)>,
+    holdings: Vec<ProjectionHolding>,
     beta: BTreeSet<String>,
 }
 
 impl Configuration {
     async fn close(self) {
-        for (_, pool, _) in self.holdings {
-            pool.close().await;
+        for holding in self.holdings {
+            holding.write.close().await;
+            holding.read.close().await;
         }
         self.control.close().await;
     }
@@ -69,30 +85,67 @@ async fn open(path: &Path) -> Result<Configuration, &'static str> {
     let write_files = load_migrations(&root, MigrationTrack::HoldingWrite)
         .await
         .map_err(|_| "JOBS_SCHEMA_UNAVAILABLE")?;
+    let read_files = load_migrations(&root, MigrationTrack::HoldingRead)
+        .await
+        .map_err(|_| "JOBS_SCHEMA_UNAVAILABLE")?;
     let control_config = manifest
         .database(DatabaseBinding::ControlWrite)
         .map_err(|_| "JOBS_CONTROL_DATABASE_INVALID")?;
     let control = connect_pool(&control_config, pool_limits())
         .await
         .map_err(|_| "JOBS_DATABASE_UNAVAILABLE")?;
+    // Control is the reviewed slug source for the request-AI provider gate.
+    let slugs = sqlx::query_as::<_, (String, String)>(
+        "SELECT holding_id, slug FROM holding_bindings WHERE status='active'",
+    )
+    .fetch_all(control.raw())
+    .await
+    .map_err(|_| "JOBS_HOLDING_BINDINGS_UNAVAILABLE")?
+    .into_iter()
+    .collect::<std::collections::BTreeMap<String, String>>();
     let mut holdings = Vec::new();
     for holding_id in manifest.holdings() {
-        let config = manifest
+        let write_config = manifest
             .database(DatabaseBinding::HoldingWrite(holding_id.to_owned()))
             .map_err(|_| "JOBS_HOLDING_DATABASE_INVALID")?;
-        let pool = connect_pool(&config, pool_limits())
+        let read_config = manifest
+            .database(DatabaseBinding::HoldingRead(holding_id.to_owned()))
+            .map_err(|_| "JOBS_HOLDING_READ_DATABASE_INVALID")?;
+        let write = connect_pool(&write_config, pool_limits())
+            .await
+            .map_err(|_| "JOBS_DATABASE_UNAVAILABLE")?;
+        let read = connect_pool(&read_config, pool_limits())
             .await
             .map_err(|_| "JOBS_DATABASE_UNAVAILABLE")?;
         let proof = attest_outbox_holding(
-            &pool,
+            &write,
             holding_id,
-            config.database_name(),
+            write_config.database_name(),
             MigrationTrack::HoldingWrite,
             &write_files,
         )
         .await
         .map_err(|_| "JOBS_SCHEMA_MISMATCH")?;
-        holdings.push((holding_id.to_owned(), pool, proof));
+        attest_outbox_holding(
+            &read,
+            holding_id,
+            read_config.database_name(),
+            MigrationTrack::HoldingRead,
+            &read_files,
+        )
+        .await
+        .map_err(|_| "JOBS_READ_SCHEMA_MISMATCH")?;
+        let holding_slug = slugs
+            .get(holding_id)
+            .cloned()
+            .ok_or("JOBS_HOLDING_BINDING_REQUIRED")?;
+        holdings.push(ProjectionHolding {
+            holding_id: holding_id.to_owned(),
+            holding_slug,
+            write,
+            read,
+            attestation: proof,
+        });
     }
     if holdings.is_empty() {
         return Err("JOBS_HOLDING_REQUIRED");
@@ -138,23 +191,9 @@ fn worker_report<E: std::fmt::Display>(
 }
 
 async fn run_worker_cycle(path: &Path, config: &Configuration, request_ai: bool) -> Vec<Value> {
-    // The slug only selects the request-AI provider mode. Control is the
-    // reviewed binding source; a missing row skips request-AI instead of
-    // guessing a slug from the manifest id.
-    let slugs = match sqlx::query_as::<_, (String, String)>(
-        "SELECT holding_id, slug FROM holding_bindings WHERE status='active'",
-    )
-    .fetch_all(config.control.raw())
-    .await
-    {
-        Ok(rows) => rows.into_iter().collect::<BTreeMap<_, _>>(),
-        Err(_) => {
-            eprintln!("{}", json!({"event": "jobs_holding_bindings_unavailable"}));
-            BTreeMap::new()
-        }
-    };
     let mut reports = Vec::new();
-    for (holding_id, _, _) in &config.holdings {
+    for holding in &config.holdings {
+        let holding_id = &holding.holding_id;
         if !config.beta.contains(holding_id) {
             reports.push(worker_report(
                 "position-gpo",
@@ -162,12 +201,27 @@ async fn run_worker_cycle(path: &Path, config: &Configuration, request_ai: bool)
                 position_gpo_worker::run_once_file(path, holding_id).await,
             ));
         }
-        if request_ai && let Some(slug) = slugs.get(holding_id) {
+        reports.push(worker_report(
+            "sales-notification",
+            Some(holding_id),
+            sales_notification_worker::run_once_file(path, holding_id).await,
+        ));
+        reports.push(worker_report(
+            "customer-portal-invitation",
+            Some(holding_id),
+            customer_portal_invitation_worker::run_once_file(path, holding_id).await,
+        ));
+        if request_ai {
             reports.push(worker_report(
                 "request-ai",
                 Some(holding_id),
-                records_request_ai::worker::run_once_with_slug_file(path, holding_id, slug, None)
-                    .await,
+                records_request_ai::worker::run_once_with_slug_file(
+                    path,
+                    holding_id,
+                    &holding.holding_slug,
+                    None,
+                )
+                .await,
             ));
         }
     }
