@@ -62,8 +62,9 @@ describe('Records read-tail r17 ownerVersionExistsSql family', () => {
     const ai = readFileSync(resolve(srcRoot, 'adapters/ai-usage-projection.ts'), 'utf8');
     expect(ai).toContain('export const requestAiUsageProjection ='); // r16
     const locks = readFileSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'), 'utf8');
-    expect(locks).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(locks).toContain('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE');
+    expect(locks).toContain('RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK');
+    expect(locks).toContain('RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK');
+    expect(locks).not.toContain('LOCK TABLE');
     expect(employee).not.toMatch(/LOCK\s+TABLE|pg_advisory/i);
     expect(attachments).not.toMatch(/LOCK\s+TABLE|pg_advisory/i);
   });

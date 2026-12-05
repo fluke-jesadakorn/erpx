@@ -138,10 +138,13 @@ describe('Records read-tail r30 shared-head folds', () => {
 
   test('call-site binds and source locks stay untouched', () => {
     expect(read('adapters/employee-requests.ts')).toContain("[id, company_id, version, state, evidence_version]");
-    expect(read('adapters/attachments-service-facts.ts')).toContain('[targetId, companyId, version]');
+    expect(read('adapters/attachments-service-facts.ts')).toContain('RECORDS_PLAN_ATTACHMENT_VERSION_STEP');
+    expect(read('adapters/attachments-service-facts.ts')).toContain('[now, targetId, expectedVersion]');
+    expect(read('adapters/attachments-service-facts.ts')).not.toContain('UPDATE ');
     const locks = read('adapters/legal-attachment-read-sources.ts');
-    expect(locks).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(locks).toContain('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE');
+    expect(locks).toContain('RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK');
+    expect(locks).toContain('RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK');
+    expect(locks).not.toContain('LOCK TABLE');
   });
 });
 

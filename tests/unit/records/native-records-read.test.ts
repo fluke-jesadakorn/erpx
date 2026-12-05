@@ -61,6 +61,13 @@ import { workflowDocument, workflowDocumentPage } from '../../../modules/records
 import { createFlowRoutingSourceRepository } from '../../../modules/records/server/src/adapters/workflow-flow-routing-facts';
 import { commerceEntrypointRecordFacts } from '../../../modules/records/server/src/adapters/commerce-entrypoint-facts';
 import { attachmentServiceRecordsFacts } from '../../../modules/records/server/src/adapters/attachments-service-facts';
+import { legalRequestAttachmentSourceLocks } from '../../../modules/records/server/src/adapters/legal-attachment-read-sources';
+import { commerceOwnerRequestSourceReadLocks } from '../../../modules/records/server/src/adapters/commerce-owner-sources';
+import {
+  recordsCallerUnitPlan,
+  RECORDS_PLAN_ATTACHMENT_VERSION_STEP,
+  RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK,
+} from '../../../modules/records/server/src/adapters/native-caller-unit';
 import { requestVersionGuard } from '../../../modules/records/server/src/adapters/employee-requests';
 import type { EmployeeRequest } from '../../../modules/records/server/src/domain/employee-requests';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
@@ -151,6 +158,8 @@ const root = resolve(__dirname, '../../..');
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
 const readRust = read('modules/records/server/src/adapters/native_records_read_sql.rs');
 const guardRust = read('modules/records/server/src/adapters/native_records_guard_sql.rs');
+const callerUnitRust = read('modules/records/server/src/adapters/caller_unit_plans.rs');
+const callerUnitPlans = JSON.parse(read('modules/records/server/src/adapters/records-caller-unit-plans.json'));
 const sha = (sql: string) => createHash('sha256').update(sql).digest('hex');
 
 const literal = (source: string, name: string) => {
@@ -321,6 +330,47 @@ describe('Records native owner read expansion', () => {
     ]) {
       const source = read(path);
       expect(source, path).not.toMatch(/\.prepare\(|\.bind\(|SELECT /);
+    }
+  });
+
+  it('retires the fixed attachment CAS step and source locks to the closed caller-unit contract', async () => {
+    expect(callerUnitPlans).toEqual({
+      attachmentVersionStep: 'UPDATE employee_requests SET version=version+1,updated_at=? WHERE id=? AND version=?',
+      commerceOwnerSourceLock: 'LOCK TABLE employee_requests IN SHARE ROW EXCLUSIVE MODE',
+      legalRequestSourceLock: 'LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE',
+      legalApprovalSourceLock: 'LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE',
+    });
+    expect(callerUnitRust).toContain('include_str!("records-caller-unit-plans.json")');
+    expect(recordsCallerUnitPlan(RECORDS_PLAN_ATTACHMENT_VERSION_STEP, [42, 'request', 3])).toEqual({
+      sql: callerUnitPlans.attachmentVersionStep,
+      values: [42, 'request', 3],
+    });
+    expect(() => recordsCallerUnitPlan(RECORDS_PLAN_ATTACHMENT_VERSION_STEP, [42])).toThrow('RECORDS_CALLER_UNIT_PLAN_INVALID');
+    expect(() => recordsCallerUnitPlan(RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK, ['extra'])).toThrow('RECORDS_CALLER_UNIT_PLAN_INVALID');
+
+    const { db, bound } = fakeDb();
+    const step = attachmentServiceRecordsFacts(db as never).versionStep('employee_request', 'request', 3, 42);
+    expect(step).not.toBeNull();
+    await step!.run();
+    expect(bound).toEqual([{ sql: callerUnitPlans.attachmentVersionStep, values: [42, 'request', 3] }]);
+    expect(attachmentServiceRecordsFacts(db as never).versionStep('unknown', 'request', 3, 42)).toBeNull();
+
+    bound.length = 0;
+    for (const lock of [
+      ...legalRequestAttachmentSourceLocks(db as never),
+      ...commerceOwnerRequestSourceReadLocks(db as never),
+    ]) await lock.run();
+    expect(bound).toEqual([
+      { sql: callerUnitPlans.legalRequestSourceLock, values: [] },
+      { sql: callerUnitPlans.legalApprovalSourceLock, values: [] },
+      { sql: callerUnitPlans.commerceOwnerSourceLock, values: [] },
+    ]);
+    for (const path of [
+      'modules/records/server/src/adapters/attachments-service-facts.ts',
+      'modules/records/server/src/adapters/commerce-owner-sources.ts',
+      'modules/records/server/src/adapters/legal-attachment-read-sources.ts',
+    ]) {
+      expect(read(path), path).not.toMatch(/LOCK TABLE|version=version\+1|\.prepare\(/);
     }
   });
 });

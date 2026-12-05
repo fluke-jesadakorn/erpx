@@ -152,8 +152,9 @@ describe('Records read-tail r32 shared column-projection head', () => {
     expect(records).not.toContain('const recordContextDetailSql =');
     expect(records).not.toContain('const referenceEdgesSql =');
     expect(records).toContain('Removal task for the retained Field partition below: retire.records.registry-fallback.');
-    expect(legal).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(legal).toContain('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE');
+    expect(legal).toContain('RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK');
+    expect(legal).toContain('RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK');
+    expect(legal).not.toContain('LOCK TABLE');
     expect(read('public/native-record-registry.ts')).not.toMatch(/SELECT /);
     expect(read('public/native-record-context.ts')).not.toMatch(/SELECT /);
     expect(records).toContain("import {withExpenseWorkspaceRecordRead} from '@erpx/people-payroll-server/public/record-purchases';");

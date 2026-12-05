@@ -32,8 +32,9 @@ describe('Records request-events source image native cutover', () => {
   test('removes the child aggregate and events SQL while retaining the source locks', () => {
     expect(shared).not.toContain('childRowAgg');
     expect(shared).not.toContain('SELECT jsonb_agg');
-    expect(shared).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(shared).toContain('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE');
+    expect(shared).toContain('RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK');
+    expect(shared).toContain('RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK');
+    expect(shared).not.toContain('LOCK TABLE');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
   });
 

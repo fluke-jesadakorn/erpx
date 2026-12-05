@@ -2,33 +2,17 @@ import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { nativeRecordsGuard, RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION } from './native-records-read';
-import { ApiError } from "@erpx/platform-runtime-server/public/http";
+import { recordsCallerUnitStatement, RECORDS_PLAN_ATTACHMENT_VERSION_STEP } from './native-caller-unit';
 const allowedTargets = new Set<string>(["employee_request"]);
-const recordVersionTables: Record<string, {
-    table: string;
-    extra?: string;
-}> = { "employee_request": { "table": "employee_requests" } };
 function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: string, targetId: string, actor: WorkContext, version: number, index: number) {
     if (!allowedTargets.has(targetType))
         return null;
-    const companyId = actor.companyId;
-    const aliases: Record<string, {
-        table: string;
-        extra?: string;
-    }> = { "employee_request": { "table": "employee_requests" } };
-    const item = aliases[targetType];
-    if (!item)
-        throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return nativeRecordsGuard(db, companyId, RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION, commandId, `attachment-owner-${index}`, [targetId, companyId, version]);
+    return nativeRecordsGuard(db, actor.companyId, RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION, commandId, `attachment-owner-${index}`, [targetId, actor.companyId, version]);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))
         return null;
-    const descriptor = recordVersionTables[targetType];
-    if (!descriptor)
-        throw new ApiError(422, "RECORD_ATTACHMENT_BIND_UNSUPPORTED", "This record does not support standalone document binding.");
-    return db.prepare(`UPDATE ${descriptor.table} SET version=version+1${["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? "" : ",updated_at=?"} WHERE id=? AND version=?${descriptor.extra ? ` AND ${descriptor.extra}` : ""}`)
-        .bind(...(["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? [targetId, expectedVersion] : [now, targetId, expectedVersion]));
+    return recordsCallerUnitStatement(db, RECORDS_PLAN_ATTACHMENT_VERSION_STEP, [now, targetId, expectedVersion]);
 }
 export function attachmentServiceRecordsFacts(db: SqlDatabase) {
     return { versionGuard: (...args: Parameters<typeof ownerVersionGuard> extends [

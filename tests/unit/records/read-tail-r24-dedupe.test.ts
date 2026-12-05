@@ -30,8 +30,9 @@ describe('Records request attachment source image native cutover', () => {
   });
 
   test('keeps source leases and removes the TypeScript child aggregate SQL', () => {
-    expect(shared).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(shared).toContain('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE');
+    expect(shared).toContain('RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK');
+    expect(shared).toContain('RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK');
+    expect(shared).not.toContain('LOCK TABLE');
     expect(shared).not.toContain('childRowAgg');
     expect(shared).not.toContain('SELECT ');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
