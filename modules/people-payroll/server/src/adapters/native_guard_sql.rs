@@ -127,6 +127,9 @@ pub const PP_GUARD_READINESS_RUN_PREVIEW: &str = "pp_guard_readiness_run_preview
 
 /// Native successors of the fixed hire-handoff person guards. Each keeps the
 /// exact retired condition and positional binds.
+pub const PP_GUARD_ORG_FLOW_PUBLISHER: &str = "pp_guard_org_flow_publisher";
+pub const PP_GUARD_ORG_ENGAGEMENT_LEVEL_ACTIVE: &str = "pp_guard_org_engagement_level_active";
+pub const PP_GUARD_ORG_HR_SEAT_PERSON: &str = "pp_guard_org_hr_seat_person";
 pub const PP_GUARD_ORG_AUTHORITY_HOLDER: &str = "pp_guard_org_authority_holder";
 pub const PP_GUARD_ORG_HR_APPOINTMENT_USER: &str = "pp_guard_org_hr_appointment_user";
 pub const PP_GUARD_ORG_ACTIVE_LEVEL_ENGAGEMENT: &str = "pp_guard_org_active_level_engagement";
@@ -762,6 +765,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 1,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_ORG_FLOW_PUBLISHER,
+        condition: "EXISTS(SELECT 1 FROM authority_seats s JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind=? AND s.scope_id=? AND iam_same_person(p.user_id,?,s.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ORG_ENGAGEMENT_LEVEL_ACTIVE,
+        condition: "EXISTS(SELECT 1 FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id WHERE e.id=? AND l.active=1)",
+        bind_count: 1,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ORG_HR_SEAT_PERSON,
+        condition: "EXISTS(SELECT 1 FROM authority_seats seat JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) person ON person.id=seat.person_id AND person.company_id=seat.company_id WHERE seat.company_id=? AND seat.kind='hr' AND seat.scope_id=seat.company_id AND seat.person_id=? AND iam_same_person(person.user_id,?,person.company_id) AND person.status='active' AND seat.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_AI_EXISTS,
         condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_stage=? AND version=? AND cancelled_at IS NULL)",
         bind_count: 4,
@@ -808,7 +826,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 126);
+        assert_eq!(GUARDS.len(), 129);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

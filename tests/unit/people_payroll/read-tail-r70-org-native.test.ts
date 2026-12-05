@@ -74,7 +74,7 @@ describe('People Payroll r70 Organization producer ports', () => {
       expect(registry.slice(start, start + 6000), constant).toContain(`bind_count: ${binds},`);
       expect(registry).toContain(`READ_${constant.slice(3)},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 298);');
+    expect(registry).toContain('assert_eq!(READS.len(), 311);');
   });
 
   test('every new guard kind is allow-listed with its exact bind arity', () => {
@@ -85,7 +85,7 @@ describe('People Payroll r70 Organization producer ports', () => {
       expect(start, constant).toBeGreaterThan(-1);
       expect(registry.slice(start, start + 6000), constant).toContain(`bind_count: ${binds},`);
     }
-    expect(registry).toContain('assert_eq!(GUARDS.len(), 126);');
+    expect(registry).toContain('assert_eq!(GUARDS.len(), 129);');
   });
 
   test('public wrappers exist for every prerequisite plus the two existing kinds', () => {

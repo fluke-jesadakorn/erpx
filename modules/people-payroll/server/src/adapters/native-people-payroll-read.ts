@@ -289,6 +289,19 @@ export const PEOPLE_PAYROLL_RD_ORG_LEVEL_POLICY = 'people_payroll_rd_org_level_p
 export const PEOPLE_PAYROLL_RD_ORG_ROSTER_ESCALATION_DEPARTMENTS = 'people_payroll_rd_org_roster_escalation_departments';
 export const PEOPLE_PAYROLL_RD_ORG_LEAVE_DEFAULT_CATALOG = 'people_payroll_rd_org_leave_default_catalog';
 export const PEOPLE_PAYROLL_RD_IAM_PERSON_COMPANY_USER = 'people_payroll_rd_iam_person_company_user';
+export const PEOPLE_PAYROLL_RD_ORG_AUTHORITY_SEAT_OVERVIEW = 'people_payroll_rd_org_authority_seat_overview';
+export const PEOPLE_PAYROLL_RD_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT = 'people_payroll_rd_org_engagement_active_level_absent';
+export const PEOPLE_PAYROLL_RD_ORG_POSITION_PACKAGE_BY_POSITION = 'people_payroll_rd_org_position_package_by_position';
+export const PEOPLE_PAYROLL_RD_ORG_MANAGER_LEVEL_COMPARE = 'people_payroll_rd_org_manager_level_compare';
+export const PEOPLE_PAYROLL_RD_ORG_LEVEL_POLICY_VERSION = 'people_payroll_rd_org_level_policy_version';
+export const PEOPLE_PAYROLL_RD_ORG_ROSTER_NOTIFY_MANAGERS = 'people_payroll_rd_org_roster_notify_managers';
+export const PEOPLE_PAYROLL_RD_ORG_ACTIVE_RESERVATION_DEPARTMENT = 'people_payroll_rd_org_active_reservation_department';
+export const PEOPLE_PAYROLL_RD_IAM_SERVICE_PEOPLE_SCOPE = 'people_payroll_rd_iam_service_people_scope';
+export const PEOPLE_PAYROLL_RD_IAM_LIFECYCLE_CASES_HR = 'people_payroll_rd_iam_lifecycle_cases_hr';
+export const PEOPLE_PAYROLL_RD_IAM_LIFECYCLE_CASES_RESTRICTED = 'people_payroll_rd_iam_lifecycle_cases_restricted';
+export const PEOPLE_PAYROLL_RD_IAM_LIFECYCLE_PREPARATION = 'people_payroll_rd_iam_lifecycle_preparation';
+export const PEOPLE_PAYROLL_RD_IAM_LIFECYCLE_CLEARANCE_OWNERS = 'people_payroll_rd_iam_lifecycle_clearance_owners';
+export const PEOPLE_PAYROLL_RD_IAM_LIFECYCLE_LINKED_ACCOUNTS = 'people_payroll_rd_iam_lifecycle_linked_accounts';
 export const PEOPLE_PAYROLL_RD_EXEC_REPORT_ACCESS = 'people_payroll_rd_exec_report_access';
 export const PEOPLE_PAYROLL_RD_EXEC_PREVIEW_ASSIGNMENT = 'people_payroll_rd_exec_preview_assignment';
 export const PEOPLE_PAYROLL_RD_IAM_ACCESS_PACKAGE = 'people_payroll_rd_iam_access_package';
@@ -358,11 +371,9 @@ function configuration(): Settings {
  * values for the caller driver. */
 /** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
  * the kind selects the SQL; only routing-scoped values cross the wire. */
-export async function nativePeoplePayrollReadAll<T>(
-  kind: string,
-  values: readonly unknown[],
-  db: SqlDatabase,
-): Promise<SqlResult<T>> {
+export type NativePeoplePayrollReadPlan = { sql: string; values: unknown[] };
+
+async function fetchReadPlans(kind: string, values: readonly unknown[]): Promise<NativePeoplePayrollReadPlan[] | null> {
   const config = configuration();
   const holding = config.holdings[0]!;
   const key = 'pp-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
@@ -382,7 +393,7 @@ export async function nativePeoplePayrollReadAll<T>(
       },
       body: JSON.stringify({ kind, values, now: Date.now() }),
     }, config.timeoutMs);
-  } catch { return unavailable(); }
+  } catch { return null; }
   if (response.status !== 200) {
     void response.body?.cancel().catch(() => undefined);
     const payload = await response.json().catch((): unknown => null);
@@ -390,15 +401,33 @@ export async function nativePeoplePayrollReadAll<T>(
     if (response.status >= 400 && response.status < 500) {
       throw new ApiError(response.status, err?.code ?? 'PEOPLE_PAYROLL_NATIVE_READ_FAILED', err?.message ?? 'The native People Payroll read was rejected.');
     }
-    return unavailable();
+    return null;
   }
   const payload = await response.json().catch((): unknown => null);
   const statements = record(payload) ? (payload as { data?: { statements?: unknown } }).data?.statements : undefined;
-  if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
-  const planned = statements.map((statement: unknown) => {
-    if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
-    return { sql: statement.sql, values: statement.values };
-  });
+  if (!Array.isArray(statements) || statements.length !== 1) return null;
+  const planned: NativePeoplePayrollReadPlan[] = [];
+  for (const statement of statements) {
+    if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return null;
+    planned.push({ sql: statement.sql, values: statement.values });
+  }
+  return planned;
+}
+
+/** Fetch an owner-planned read without executing it. Callers that must preserve
+ * a caller-unit placeholder style (for example `$n`) execute the plan on their
+ * own client. */
+export async function nativePeoplePayrollReadPlan(kind: string, values: readonly unknown[]): Promise<NativePeoplePayrollReadPlan | null> {
+  return (await fetchReadPlans(kind, values))?.[0] ?? null;
+}
+
+export async function nativePeoplePayrollReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const planned = await fetchReadPlans(kind, values);
+  if (!planned) return unavailable();
   const results = await executeNativePlan<T>(db, planned);
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }

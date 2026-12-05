@@ -1892,6 +1892,97 @@ const READ_IAM_PERSON_COMPANY_USER: NativeReadStatement = NativeReadStatement {
     sql: SQL_IAM_PERSON_COMPANY_USER,
     bind_count: 3,
 };
+pub const RD_ORG_AUTHORITY_SEAT_OVERVIEW: &str = "people_payroll_rd_org_authority_seat_overview";
+const SQL_ORG_AUTHORITY_SEAT_OVERVIEW: &str = "SELECT s.*,p.legal_name person_name,pos.title position_title,n.display_name department_name FROM authority_seats s LEFT JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.id=s.person_id LEFT JOIN organization_positions pos ON pos.id=s.position_id LEFT JOIN organization_nodes n ON n.id=s.scope_id AND s.kind='head' WHERE s.company_id=? ORDER BY CASE s.kind WHEN 'ceo' THEN 0 WHEN 'hr' THEN 1 ELSE 2 END,n.display_name";
+const READ_ORG_AUTHORITY_SEAT_OVERVIEW: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_AUTHORITY_SEAT_OVERVIEW,
+    sql: SQL_ORG_AUTHORITY_SEAT_OVERVIEW,
+    bind_count: 1,
+};
+pub const RD_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT: &str = "people_payroll_rd_org_engagement_active_level_absent";
+const SQL_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT: &str = "SELECT 1 FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e LEFT JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id WHERE e.id=? AND e.company_id=? AND e.status='active' AND (l.id IS NULL OR l.active!=1)";
+const READ_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT,
+    sql: SQL_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT,
+    bind_count: 2,
+};
+pub const RD_ORG_POSITION_PACKAGE_BY_POSITION: &str = "people_payroll_rd_org_position_package_by_position";
+const SQL_ORG_POSITION_PACKAGE_BY_POSITION: &str = "SELECT p.*,b.package_id,b.revision FROM organization_positions p LEFT JOIN (SELECT \"company_id\",\"position_id\",\"package_id\",\"revision\" FROM people_position_packages) b ON b.position_id=p.id AND b.company_id=p.company_id WHERE p.company_id=? AND p.id=? AND p.active=1";
+const READ_ORG_POSITION_PACKAGE_BY_POSITION: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_POSITION_PACKAGE_BY_POSITION,
+    sql: SQL_ORG_POSITION_PACKAGE_BY_POSITION,
+    bind_count: 2,
+};
+pub const RD_ORG_MANAGER_LEVEL_COMPARE: &str = "people_payroll_rd_org_manager_level_compare";
+const SQL_ORG_MANAGER_LEVEL_COMPARE: &str = "SELECT 1 FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id JOIN staff_levels l ON l.id=e.level_id JOIN staff_levels target ON target.id=$3 WHERE p.id=$1 AND p.company_id=$2 AND p.status='active' AND e.status='active' AND l.level_number<target.level_number";
+const READ_ORG_MANAGER_LEVEL_COMPARE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_MANAGER_LEVEL_COMPARE,
+    sql: SQL_ORG_MANAGER_LEVEL_COMPARE,
+    bind_count: 3,
+};
+pub const RD_ORG_LEVEL_POLICY_VERSION: &str = "people_payroll_rd_org_level_policy_version";
+const SQL_ORG_LEVEL_POLICY_VERSION: &str = "SELECT d.policy_version_id,p.effective_from FROM level_leave_defaults d JOIN (SELECT \"id\",\"company_id\",\"policy_key\",\"version\",\"name\",\"status\",\"effective_from\",\"effective_to\",\"timezone\",\"workweek_json\",\"allow_negative\",\"created_by\",\"created_at\" FROM leave_policy_versions) p ON p.id=d.policy_version_id WHERE d.company_id=? AND d.level_id=? ORDER BY d.version DESC LIMIT 1";
+const READ_ORG_LEVEL_POLICY_VERSION: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_LEVEL_POLICY_VERSION,
+    sql: SQL_ORG_LEVEL_POLICY_VERSION,
+    bind_count: 2,
+};
+pub const RD_ORG_ROSTER_NOTIFY_MANAGERS: &str = "people_payroll_rd_org_roster_notify_managers";
+const SQL_ORG_ROSTER_NOTIFY_MANAGERS: &str = "WITH RECURSIVE ancestors AS (\n    SELECT id,parent_id FROM organization_nodes WHERE id=? AND company_id=?\n    UNION ALL SELECT n.id,n.parent_id FROM organization_nodes n JOIN ancestors c ON n.id=c.parent_id WHERE n.company_id=? AND n.status='active')\n    SELECT DISTINCT a.user_id FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a WHERE a.company_id=? AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?) AND iam_role_allows(a.role,a.company_id,'roster.approve')\n    AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=? OR a.scope_kind='department' AND a.scope_node_id IN (SELECT id FROM ancestors))\n    AND NOT EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p WHERE p.id=ANY(?::text[]) AND iam_same_person(p.user_id,a.user_id,p.company_id))";
+const READ_ORG_ROSTER_NOTIFY_MANAGERS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ROSTER_NOTIFY_MANAGERS,
+    sql: SQL_ORG_ROSTER_NOTIFY_MANAGERS,
+    bind_count: 8,
+};
+pub const RD_ORG_ACTIVE_RESERVATION_DEPARTMENT: &str = "people_payroll_rd_org_active_reservation_department";
+const SQL_ORG_ACTIVE_RESERVATION_DEPARTMENT: &str = "SELECT 1 FROM organization_draft_reservations r WHERE r.company_id=? AND ((r.kind='position' AND EXISTS(SELECT 1 FROM organization_positions p WHERE p.id=r.entity_id AND p.company_id=r.company_id AND p.department_id=?)) OR (r.kind='person' AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e WHERE e.id=r.entity_id AND e.company_id=r.company_id AND e.department_id=?))) LIMIT 1";
+const READ_ORG_ACTIVE_RESERVATION_DEPARTMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ACTIVE_RESERVATION_DEPARTMENT,
+    sql: SQL_ORG_ACTIVE_RESERVATION_DEPARTMENT,
+    bind_count: 3,
+};
+pub const RD_IAM_SERVICE_PEOPLE_SCOPE: &str = "people_payroll_rd_iam_service_people_scope";
+const SQL_IAM_SERVICE_PEOPLE_SCOPE: &str = "SELECT id,user_id,legal_name FROM (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) hr_people WHERE company_id=? AND status='active' AND (? OR EXISTS(SELECT 1 FROM (SELECT \"id\", \"person_id\", \"company_id\", \"branch_id\", \"department_id\", \"worker_type\", \"employment_type\", \"status\", \"start_date\", \"end_date\", \"manager_person_id\", \"job_title\", \"currency\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"pay_group_id\", \"level_id\", \"position_id\", \"self_service_top_level\" FROM hr_engagements) e WHERE e.person_id=hr_people.id AND e.status='active' AND (e.branch_id=? OR e.department_id=?)))";
+const READ_IAM_SERVICE_PEOPLE_SCOPE: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_SERVICE_PEOPLE_SCOPE,
+    sql: SQL_IAM_SERVICE_PEOPLE_SCOPE,
+    bind_count: 4,
+};
+pub const RD_IAM_LIFECYCLE_CASES_HR: &str = "people_payroll_rd_iam_lifecycle_cases_hr";
+const SQL_IAM_LIFECYCLE_CASES_HR: &str = "SELECT c.*,CASE WHEN NOT EXISTS(SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE m.company_id=c.company_id AND m.person_id=c.person_id AND m.status='active') THEN 'not_required' WHEN NOT EXISTS(SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE m.company_id=c.company_id AND m.person_id=c.person_id AND m.status='active' AND NOT EXISTS(SELECT 1 FROM people_directory_operations o WHERE o.company_id=c.company_id AND o.connection_id=i.connection_id AND o.status='completed' AND o.result->>'verified'='true' AND o.definition->'action'->>'kind'='account.disable' AND o.definition->'action'->>'caseId'=c.id AND o.definition->'action'->>'objectId'=i.external_id)) THEN 'verified' ELSE 'pending' END AS \"directoryStatus\" FROM (SELECT \"id\", \"company_id\", \"person_id\", \"engagement_id\", \"kind\", \"status\", \"version\", \"effective_at\", \"package_id\", \"package_revision\", \"attempts\", \"next_attempt_at\", \"last_error\", \"definition\", \"review_snapshot\", \"authorizing_assignment_id\", \"created_by\", \"updated_at\", \"departure_reason\", \"workflow\" FROM people_lifecycle_cases) c JOIN (SELECT \"id\", \"person_id\", \"company_id\", \"branch_id\", \"department_id\", \"worker_type\", \"employment_type\", \"status\", \"start_date\", \"end_date\", \"manager_person_id\", \"job_title\", \"currency\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"pay_group_id\", \"level_id\", \"position_id\", \"self_service_top_level\" FROM hr_engagements) e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.company_id=? AND e.worker_type='employee' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY c.updated_at DESC,c.id";
+const READ_IAM_LIFECYCLE_CASES_HR: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_LIFECYCLE_CASES_HR,
+    sql: SQL_IAM_LIFECYCLE_CASES_HR,
+    bind_count: 5,
+};
+pub const RD_IAM_LIFECYCLE_CASES_RESTRICTED: &str = "people_payroll_rd_iam_lifecycle_cases_restricted";
+const SQL_IAM_LIFECYCLE_CASES_RESTRICTED: &str = "SELECT c.id,c.company_id,c.person_id,c.engagement_id,c.kind,c.status,c.version,c.effective_at,c.package_id,c.package_revision,c.updated_at,CASE WHEN c.last_error IS NOT NULL THEN 'Preparation needs attention' ELSE NULL END AS last_error,CASE WHEN NOT EXISTS(SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE m.company_id=c.company_id AND m.person_id=c.person_id AND m.status='active') THEN 'not_required' WHEN NOT EXISTS(SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE m.company_id=c.company_id AND m.person_id=c.person_id AND m.status='active' AND NOT EXISTS(SELECT 1 FROM people_directory_operations o WHERE o.company_id=c.company_id AND o.connection_id=i.connection_id AND o.status='completed' AND o.result->>'verified'='true' AND o.definition->'action'->>'kind'='account.disable' AND o.definition->'action'->>'caseId'=c.id AND o.definition->'action'->>'objectId'=i.external_id)) THEN 'verified' ELSE 'pending' END AS \"directoryStatus\" FROM (SELECT \"id\", \"company_id\", \"person_id\", \"engagement_id\", \"kind\", \"status\", \"version\", \"effective_at\", \"package_id\", \"package_revision\", \"attempts\", \"next_attempt_at\", \"last_error\", \"definition\", \"review_snapshot\", \"authorizing_assignment_id\", \"created_by\", \"updated_at\", \"departure_reason\", \"workflow\" FROM people_lifecycle_cases) c JOIN (SELECT \"id\", \"person_id\", \"company_id\", \"branch_id\", \"department_id\", \"worker_type\", \"employment_type\", \"status\", \"start_date\", \"end_date\", \"manager_person_id\", \"job_title\", \"currency\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"pay_group_id\", \"level_id\", \"position_id\", \"self_service_top_level\" FROM hr_engagements) e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.company_id=? AND e.worker_type='employee' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY c.updated_at DESC,c.id";
+const READ_IAM_LIFECYCLE_CASES_RESTRICTED: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_LIFECYCLE_CASES_RESTRICTED,
+    sql: SQL_IAM_LIFECYCLE_CASES_RESTRICTED,
+    bind_count: 5,
+};
+pub const RD_IAM_LIFECYCLE_PREPARATION: &str = "people_payroll_rd_iam_lifecycle_preparation";
+const SQL_IAM_LIFECYCLE_PREPARATION: &str = "SELECT ap.engagement_id,ap.position_id,ap.package_id,ap.package_revision,people_application_active(ap.id,?) active,op.status,EXISTS(SELECT 1 FROM (SELECT \"id\", \"operation_id\", \"application_id\", \"definition\", \"review_id\", \"assignment_id\" FROM people_provision_grants) g JOIN iam_reviews r ON r.id=g.review_id WHERE g.application_id=ap.id AND r.status='pending') OR EXISTS(SELECT 1 FROM (SELECT \"id\", \"company_id\", \"position_id\", \"case_id\", \"kind\", \"title\", \"status\", \"assignee_id\", \"version\", \"updated_at\", \"due_date\", \"responsibility\", \"privileged\", \"completed_by\", \"completed_at\", \"clearance_type\", \"completion_reason\", \"document_references\", \"application_id\" FROM people_preparation_tasks) t WHERE t.application_id=ap.id AND t.status='pending') AS pending FROM (SELECT \"id\", \"company_id\", \"person_id\", \"engagement_id\", \"position_id\", \"package_id\", \"package_revision\", \"definition\", \"source_kind\", \"scope\", \"case_id\", \"operation_id\", \"authorizing_assignment_id\", \"valid_from\", \"valid_until\", \"ended_at\", \"created_at\" FROM people_applied_packages) ap LEFT JOIN (SELECT \"id\", \"company_id\", \"definition\", \"evidence\", \"status\", \"version\", \"created_by\", \"assignment_id\", \"session_id\", \"created_at\", \"updated_at\", \"last_error\", \"steps\", \"next_attempt_at\" FROM people_provision_operations) op ON op.id=ap.operation_id WHERE ap.company_id=? AND ap.ended_at IS NULL";
+const READ_IAM_LIFECYCLE_PREPARATION: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_LIFECYCLE_PREPARATION,
+    sql: SQL_IAM_LIFECYCLE_PREPARATION,
+    bind_count: 2,
+};
+pub const RD_IAM_LIFECYCLE_CLEARANCE_OWNERS: &str = "people_payroll_rd_iam_lifecycle_clearance_owners";
+const SQL_IAM_LIFECYCLE_CLEARANCE_OWNERS: &str = "SELECT a.user_id id,coalesce(max(p.legal_name),a.user_id) name,bool_or(iam_role_allows(a.role,a.company_id,'payroll.prepare') AND a.scope_kind='holding') payroll,bool_or(iam_role_allows(a.role,a.company_id,'finance.write') AND a.scope_kind='holding') finance,true equipment FROM assignments a LEFT JOIN (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id AND p.merged_into_id IS NULL WHERE a.company_id=? AND iam_assignment_active(a.id,?) GROUP BY a.user_id ORDER BY name";
+const READ_IAM_LIFECYCLE_CLEARANCE_OWNERS: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_LIFECYCLE_CLEARANCE_OWNERS,
+    sql: SQL_IAM_LIFECYCLE_CLEARANCE_OWNERS,
+    bind_count: 2,
+};
+pub const RD_IAM_LIFECYCLE_LINKED_ACCOUNTS: &str = "people_payroll_rd_iam_lifecycle_linked_accounts";
+const SQL_IAM_LIFECYCLE_LINKED_ACCOUNTS: &str = "SELECT DISTINCT u.user_id FROM (SELECT user_id FROM (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) hr_people WHERE company_id=? AND id=? UNION SELECT user_id FROM iam_members WHERE company_id=? AND person_id=?) u LEFT JOIN iam_members m ON m.company_id=? AND m.user_id=u.user_id WHERE u.user_id IS NOT NULL AND (NOT ?::boolean OR COALESCE(m.status,'active')='active') AND (?::text IS NULL OR CASE WHEN ?='local' THEN COALESCE(m.login_policy,'local')!='directory' ELSE m.login_policy='directory' AND m.connection_id=? END) ORDER BY u.user_id";
+const READ_IAM_LIFECYCLE_LINKED_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_LIFECYCLE_LINKED_ACCOUNTS,
+    sql: SQL_IAM_LIFECYCLE_LINKED_ACCOUNTS,
+    bind_count: 9,
+};
 pub const RD_EXEC_REPORT_ACCESS: &str = "people_payroll_rd_exec_report_access";
 const SQL_EXEC_REPORT_ACCESS: &str = "SELECT 1 FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) LIMIT 1";
 const READ_EXEC_REPORT_ACCESS: NativeReadStatement = NativeReadStatement {
@@ -2366,6 +2457,19 @@ const READS: &[NativeReadStatement] = &[
     READ_ORG_ROSTER_ESCALATION_DEPARTMENTS,
     READ_ORG_LEAVE_DEFAULT_CATALOG,
     READ_IAM_PERSON_COMPANY_USER,
+    READ_ORG_AUTHORITY_SEAT_OVERVIEW,
+    READ_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT,
+    READ_ORG_POSITION_PACKAGE_BY_POSITION,
+    READ_ORG_MANAGER_LEVEL_COMPARE,
+    READ_ORG_LEVEL_POLICY_VERSION,
+    READ_ORG_ROSTER_NOTIFY_MANAGERS,
+    READ_ORG_ACTIVE_RESERVATION_DEPARTMENT,
+    READ_IAM_SERVICE_PEOPLE_SCOPE,
+    READ_IAM_LIFECYCLE_CASES_HR,
+    READ_IAM_LIFECYCLE_CASES_RESTRICTED,
+    READ_IAM_LIFECYCLE_PREPARATION,
+    READ_IAM_LIFECYCLE_CLEARANCE_OWNERS,
+    READ_IAM_LIFECYCLE_LINKED_ACCOUNTS,
     READ_EXEC_REPORT_ACCESS,
     READ_EXEC_PREVIEW_ASSIGNMENT,
     READ_IAM_ACCESS_PACKAGE,
@@ -2734,7 +2838,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 298);
+        assert_eq!(READS.len(), 311);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2759,7 +2863,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 298);
+        assert_eq!(READS.len(), 311);
     }
 
     #[test]
