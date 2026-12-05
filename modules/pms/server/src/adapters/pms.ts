@@ -1,6 +1,4 @@
 import {decodePmsRecord,type PmsStoredRecord} from "@erpx/pms-server/domain/stored-record";
-import { PMS_WRITE_CONTEXT_SQL } from "./pms-read-tail-r17-sql";
-import { PMS_PROPERTY_POINT_HEAD_SQL } from "./pms-read-tail-r36-sql";
 import { roomChargeReversalWork } from "@erpx/pos-server/public/room-charge-reversal-queue";
 import { withPmsPurchasedCommand } from "@erpx/pms-server/adapters/purchase-boundary";
 import { readPurchasedAccesses, pmsPackageEnforcementMode, type PurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -42,7 +40,7 @@ import { pmsPosFacts } from "@erpx/pos-server/public/pms-command-facts";
 import { pmsWorkflowFacts } from "@erpx/workflow-server/public/pms-command-facts";
 import { pmsFilesFacts } from "@erpx/files-server/public/pms-command-facts";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD, PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_GUEST_COMMAND_RECORD, PMS_RD_STAY_COMMAND, PMS_RD_CASHIER_COMMAND, PMS_RD_POS_COMMAND, PMS_RD_NIGHT_COMMAND, PMS_RD_HOUSEKEEPING_COMMAND, PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS, PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS, PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT, PMS_RD_IMPORT_BALANCES, PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, PMS_RD_RESERVATION_COMMAND_RECORDS, PMS_RD_PROPERTY_LIST, PMS_RD_PROPERTY_LIST_BRANCH, PMS_RD_DOCUMENTS, PMS_RD_RECEIPT_ALLOCATION_CREDITS, PMS_RD_BOOKING_EMAILS, PMS_RD_STRIPE_REFUNDS_PROPERTY, PMS_RD_STRIPE_PAYMENTS_PROPERTY, PMS_RD_REFUND_DETAIL_RECEIPTS } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_PROPERTY_POINT, PMS_LOCK_PROPERTY_COMMAND, PMS_LOCK_CHARGE_CORRECTION, PMS_LOCK_TRANSFER_REQUEST, PMS_LOCK_PROPERTY_ID, PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD, PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_GUEST_COMMAND_RECORD, PMS_RD_STAY_COMMAND, PMS_RD_CASHIER_COMMAND, PMS_RD_POS_COMMAND, PMS_RD_NIGHT_COMMAND, PMS_RD_HOUSEKEEPING_COMMAND, PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS, PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS, PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT, PMS_RD_IMPORT_BALANCES, PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, PMS_RD_RESERVATION_COMMAND_RECORDS, PMS_RD_PROPERTY_LIST, PMS_RD_PROPERTY_LIST_BRANCH, PMS_RD_DOCUMENTS, PMS_RD_RECEIPT_ALLOCATION_CREDITS, PMS_RD_BOOKING_EMAILS, PMS_RD_STRIPE_REFUNDS_PROPERTY, PMS_RD_STRIPE_PAYMENTS_PROPERTY, PMS_RD_REFUND_DETAIL_RECEIPTS, PMS_RD_WRITE_CONTEXT } from "./native-pms-read";
 function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<SqlStatement> {
         const write = (kind: string, values: unknown[]): any => nativePmsOwnerWrite(companyId, kind, values);
     const identity_access = pmsIdentityAccessFacts(db);
@@ -57,12 +55,9 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             id: string;
             companyId: string;
             lock: boolean;
-        }) => db.prepare(facts.lock
-            ? `WITH command_context AS MATERIALIZED (SELECT set_config('erpx.pms_write','on',true),set_config('erpx.pms_property',?::text,true))
-               SELECT p.* FROM pms_properties p CROSS JOIN command_context
-               WHERE p.id=? AND p.company_id=? FOR UPDATE OF p`
-            : `${PMS_PROPERTY_POINT_HEAD_SQL} WHERE id=? AND company_id=?`)
-            .bind(...(facts.lock ? [facts.id,facts.id,facts.companyId] : [facts.id,facts.companyId])).first<PropertyRow>(),
+        }) => facts.lock
+            ? nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)
+            : nativePmsReadFirst<PropertyRow>(PMS_RD_PROPERTY_POINT, [facts.id, facts.companyId], db),
         readPmsProperties2: (facts: {
             companyId: string;
             fact1: readonly string[];
@@ -240,7 +235,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         readAssignments2: facts => identity_access.readAssignments2(facts),
         readFinanceParties2: facts => finance.readFinanceParties2(facts),
         readCommerceProducts2: facts => commerce.readCommerceProducts2(facts),
-        readContext: () => db.prepare(PMS_WRITE_CONTEXT_SQL).bind().first(),
+        readContext: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
         readOrganizationNodes2: facts => organization.readOrganizationNodes2(facts),
         insertPmsProperties: (facts: {
             target: string;
@@ -287,7 +282,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             id: string;
             companyId: string;
             id2: string;
-        }) => db.prepare("SELECT * FROM pms_charge_corrections WHERE id=? AND company_id=? AND property_id=? FOR UPDATE").bind(facts.id, facts.companyId, facts.id2).first<ChargeCorrectionRow>(),
+        }) => nativePmsLockFirst<ChargeCorrectionRow>(PMS_LOCK_CHARGE_CORRECTION, [facts.id, facts.companyId, facts.id2], db),
         updatePmsChargeCorrections: (facts: {
             status: string;
             correctionVersion: number;
@@ -341,7 +336,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             id: string;
             companyId: string;
             id2: string;
-        }) => db.prepare('SELECT * FROM pms_transfer_requests WHERE id=? AND company_id=? AND property_id=? FOR UPDATE').bind(facts.id, facts.companyId, facts.id2).first<TransferRequestRow>(),
+        }) => nativePmsLockFirst<TransferRequestRow>(PMS_LOCK_TRANSFER_REQUEST, [facts.id, facts.companyId, facts.id2], db),
         updatePmsTransferRequests: (facts: {
             userId: string;
             fact1: number;
@@ -360,7 +355,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             id: string;
             companyId: string;
             id2: string;
-        }) => db.prepare('SELECT * FROM pms_transfer_requests WHERE id=? AND company_id=? AND property_id=? FOR UPDATE').bind(facts.id, facts.companyId, facts.id2).first<TransferRequestRow>(),
+        }) => nativePmsLockFirst<TransferRequestRow>(PMS_LOCK_TRANSFER_REQUEST, [facts.id, facts.companyId, facts.id2], db),
         updateFinanceBankTransactions: facts => finance.updateFinanceBankTransactions(facts),
         readPmsBookingPayments: (facts: {
             id: string;
@@ -429,7 +424,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         }>(PMS_RD_PENDING_JOBS, [facts.fact0, facts.fact1, facts.fact2, facts.fact3], db).then(result=>result.results),
         readPmsProperties3: (facts: {
             property_id: string;
-        }) => db.prepare("SELECT id FROM pms_properties WHERE id=? FOR UPDATE").bind(facts.property_id).first(),
+        }) => nativePmsLockFirst(PMS_LOCK_PROPERTY_ID, [facts.property_id], db),
         updatePmsJobs2: (facts: {
             code: string;
             fact1: number;
@@ -440,13 +435,13 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             fact1: number;
             id: string;
         }) => write('pms_w094', [facts.code, facts.fact1, facts.id]),
-        readContext2: () => db.prepare(PMS_WRITE_CONTEXT_SQL).bind().first(),
+        readContext2: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
         updatePmsProperties4: (facts: {
             version: number;
             fact1: number;
             id: string;
         }) => write('pms_w095', [facts.version, facts.fact1, facts.id]),
-        readContext3: () => db.prepare(PMS_WRITE_CONTEXT_SQL).bind().first(),
+        readContext3: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
         updatePmsProperties5: (facts: {
             version: number;
             fact1: number;

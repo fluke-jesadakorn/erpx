@@ -10,7 +10,7 @@ import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/pac
 import type { PmsPropertyPurchase, PmsPropertyPurchaseRequest } from "@erpx/pms-server/domain/property-purchases";
 import { assertPmsProviderAuthority } from "@erpx/pms-server/adapters/provider-authority";
 import { pmsBookingReplaySql } from "./pms-read-tail-r40-sql";
-import { nativePmsReadFirst, PMS_RD_PROPERTY_SCOPE } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadFirst, PMS_RD_PROPERTY_SCOPE, PMS_LOCK_PROPERTY_KEY_SHARE } from "./native-pms-read";
 
 const capabilities = ["pms.reservations", "pms.rooms", "pms.guest-accounts", "finance.hotel-posting"] as const;
 async function checkScopes(database: SqlDatabase, mode: Awaited<ReturnType<typeof pmsPackageEnforcementMode>>, companyId: string, purpose: CapabilityPurpose) {
@@ -61,7 +61,7 @@ export async function withPmsPropertyPurchasedTransaction<Result>(owner: Transac
     return await owner.transaction(async transaction => {
       await transaction.batch(companyPurchaseReadLocks(transaction, companyId));
       const identity = async () => {
-        const current = await transaction.prepare("SELECT company_id,branch_id FROM pms_properties WHERE id=? FOR KEY SHARE").bind(input.propertyId).first<{ company_id: string; branch_id: string }>();
+        const current = await nativePmsLockFirst<{ company_id: string; branch_id: string }>(PMS_LOCK_PROPERTY_KEY_SHARE, [input.propertyId], transaction);
         if (current?.company_id !== companyId || input.actor && (input.actor.companyId !== companyId || input.actor.branchId && input.actor.branchId !== current.branch_id || input.actor.departmentId || input.actor.beta)) throw new ApiError(409, "PACKAGE_CAPABILITY_CHANGED", "Hotel scope changed. Review this request again.");
       };
       await identity();

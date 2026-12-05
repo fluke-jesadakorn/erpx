@@ -508,6 +508,43 @@ async fn plan_read(
     }
 }
 
+/// Fixed caller-unit lock plan. The kind resolves to one owner lock statement;
+/// the caller prepares and runs it on its own already-open unit so the lock
+/// order and transaction scope stay with the caller. No SQL is accepted.
+async fn plan_lock(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let _target = target(&state, &headers, &slug)?;
+        if request.uri().query().is_some() {
+            return Err(malformed());
+        }
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| malformed())?;
+        let command = plan_read_command(&bytes)?;
+        if !command.kind.starts_with("pms_lock_") {
+            return Err(malformed());
+        }
+        let lock = crate::adapters::native_read_sql::lock_statement(&command.kind)
+            .ok_or_else(malformed)?;
+        if command.values.len() != lock.bind_count {
+            return Err(malformed());
+        }
+        Ok(serde_json::json!({
+            "statements": [{ "sql": lock.sql, "values": command.values }]
+        }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded(serde_json::json!({ "data": data })),
+        Err(error) => error_response(error),
+    }
+}
+
 pub fn pms_http_router(targets: Vec<PmsHttpTarget>) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
@@ -541,6 +578,10 @@ pub fn pms_http_router(targets: Vec<PmsHttpTarget>) -> Result<Router, BusinessEr
         .route(
             "/api/v1/holdings/{holding_slug}/pms/command-plan",
             post(plan_read),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/lock-plan",
+            post(plan_lock),
         )
         .with_state(Arc::new(PmsHttpState {
             targets: configured,

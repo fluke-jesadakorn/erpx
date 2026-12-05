@@ -3,9 +3,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { PmsReadSelection } from "@erpx/pms-ui/lib/pms-read-selection";
 import type { PmsSetupFacts } from "@erpx/pms-ui/lib/pms-read";
 import { decodePmsRecord, type PmsStoredRecord } from "@erpx/pms-server/domain/stored-record";
-import { PMS_RECORDS_PROJECTION_PREFIX_SQL } from "../pms-read-tail-r24-sql";
-import { pmsBookingEmailPendingSql } from "../pms-read-tail-r43-sql";
-import { nativePmsReadAll, PMS_RD_INVENTORY_COMMAND, PMS_RD_SECTION_RELATED_RECORDS, PMS_RD_DASHBOARD_RECORDS, PMS_RD_RECORD_DETAIL, PMS_RD_PMS_CHOICES, PMS_RD_PMS_CHOICES_BLOCK, PMS_RD_OPERATION_RELATED_RECORDS, PMS_RD_OPERATIONS_PAGE, PMS_RD_SECTION_PAGE } from "../native-pms-read";
+import { nativePmsReadAll, PMS_RD_INVENTORY_COMMAND, PMS_RD_SECTION_RELATED_RECORDS, PMS_RD_DASHBOARD_RECORDS, PMS_RD_RECORD_DETAIL, PMS_RD_PMS_CHOICES, PMS_RD_PMS_CHOICES_BLOCK, PMS_RD_OPERATION_RELATED_RECORDS, PMS_RD_OPERATIONS_PAGE, PMS_RD_SECTION_PAGE, PMS_RD_ALL_RECORDS, PMS_RD_CONFIGURATION_RECORDS, PMS_RD_CALENDAR_RECORDS } from "../native-pms-read";
 import { propertyReadinessFacts, type LaneActor } from "../native-lane-20/client";
 import { roomSummaryFacts } from "../native-lane-20/room-summary-client";
 import * as application from "@erpx/pms-server/application/read-repository";
@@ -84,14 +82,11 @@ function repository(db: SqlDatabase, actor: LaneActor = {}): application.PmsRead
         },
         allRecords: (facts: {
             propertyId: string;
-        }) => db.prepare(`${PMS_RECORDS_PROJECTION_PREFIX_SQL} WHERE property_id=? ORDER BY updated_at,id`).bind(facts.propertyId).all<PmsStoredRecord>().then(rows => rows.results.map(decodePmsRecord)),
+        }) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_ALL_RECORDS, [facts.propertyId], db).then(rows => rows.results.map(decodePmsRecord)),
         configuration: (facts: {
             propertyId: string;
             propertyId2: string;
-        }) => db.prepare(`${PMS_RECORDS_PROJECTION_PREFIX_SQL} WHERE property_id=? AND (
-   kind IN ('room_type','room','rate') OR (kind='reservation' AND id IN (
-     ${pmsBookingEmailPendingSql('reservationId')}
-   ))) ORDER BY updated_at,id`).bind(facts.propertyId, facts.propertyId2).all<PmsStoredRecord>().then(rows => rows.results.map(decodePmsRecord)),
+        }) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_CONFIGURATION_RECORDS, [facts.propertyId, facts.propertyId2], db).then(rows => rows.results.map(decodePmsRecord)),
         operationRelatedRecords: (facts: {
             propertyId: string;
             seedsJson: string;
@@ -144,14 +139,7 @@ function repository(db: SqlDatabase, actor: LaneActor = {}): application.PmsRead
             from2: string;
             to3: string;
             from3: string;
-        }) => db.prepare(`${PMS_RECORDS_PROJECTION_PREFIX_SQL} WHERE property_id=? AND (
-    kind IN ('room_type','room')
-    OR (kind='rate' AND data_json::jsonb->>'from'<=? AND data_json::jsonb->>'to'>=?)
-    OR (kind='stay' AND data_json::jsonb->>'state' IN ('reserved','in_house','checked_out')
-      AND data_json::jsonb->>'arrival'<? AND data_json::jsonb->>'departure'>?)
-    OR (kind='block' AND data_json::jsonb->>'state'='active' AND data_json::jsonb->>'from'<?
-      AND (data_json::jsonb->>'kind'='maintenance' OR data_json::jsonb->>'to'>?))
-    ) ORDER BY updated_at,id`).bind(facts.propertyId, facts.to, facts.from, facts.to2, facts.from2, facts.to3, facts.from3).all<PmsStoredRecord>().then(rows => rows.results.map(decodePmsRecord)),
+        }) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_CALENDAR_RECORDS, [facts.propertyId, facts.to, facts.from, facts.to2, facts.from2, facts.to3, facts.from3], db).then(rows => rows.results.map(decodePmsRecord)),
         detail: (facts: {
             propertyId: string;
             id: string;

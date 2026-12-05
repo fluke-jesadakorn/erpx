@@ -1,5 +1,4 @@
 import 'server-only';
-import { PMS_WRITE_CONTEXT_SQL } from "./pms-read-tail-r17-sql";
 import { createHmac, createHash, timingSafeEqual, randomUUID } from 'node:crypto';
 import { type Snapshot } from "@erpx/pms-server/public/rules/pms";
 import { authorizedBooking, bookingSummary, bookingSnapshot, persist, queueMail, bookingCheckout, type BookingEnv, type BookingPaymentRow } from "@erpx/pms-server/public/pms-booking";
@@ -15,7 +14,7 @@ import type { Effects } from "@erpx/pms-ui/lib/pms-engine";
 import { createPmsBookingChange, type PmsBookingChangeUnit, type PmsBookingChangeRepository, type StaffAuthority, type Proposal } from "@erpx/pms-server/application/pms-booking-changes";
 import { holdingResources as resolveResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePmsPropertyPurchase, withPmsPropertyPurchasedTransaction } from "@erpx/pms-server/adapters/property-purchase-boundary";
-import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_CHANGE, PMS_RD_BOOKING_CHANGE_PENDING, PMS_RD_BOOKING_PAYMENT, PMS_RD_RESERVATION_PROPERTY, PMS_RD_BOOKING_ALLOCATION_REFUND, PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_CHANGE, PMS_RD_BOOKING_CHANGE_PENDING, PMS_RD_BOOKING_PAYMENT, PMS_RD_RESERVATION_PROPERTY, PMS_RD_BOOKING_ALLOCATION_REFUND, PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED, PMS_LOCK_BOOKING_CHANGE, PMS_RD_WRITE_CONTEXT } from "./native-pms-read";
 const signature = (env: BookingEnv, payload: string) => createHmac('sha256', env.secret).update(`pms-change:${payload}`).digest('base64url');
 function signed(p: Proposal, env: BookingEnv) { const payload = Buffer.from(JSON.stringify(p)).toString('base64url'); return `${payload}.${signature(env, payload)}`; }
 function read(token: string, env: BookingEnv): Proposal { const [body, sig, extra] = token.split("."), expected = signature(env, body ?? ''); if (extra || !body || !sig || sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected)))
@@ -44,7 +43,7 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             amount_minor: number;
             refunded: number;
         }>(PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED, [facts.stayId], db),
-        readWriteContext: () => db.prepare(PMS_WRITE_CONTEXT_SQL).bind().first(),
+        readWriteContext: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
         readPmsBookingChanges: (facts: {
             key: string;
             id: string;
@@ -97,12 +96,12 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
         }) => write('pms_w004', [facts.attemptId, facts.id, facts.id2, facts.companyId, facts.slug, facts.account_id, facts.livemode, facts.dueNow, facts.expiresAt, facts.now, facts.now2, facts.fact11, facts.fact12, facts.fact13, facts.key]),
         readPmsBookingChanges3: (facts: {
             proposal_id: string | null;
-        }) => db.prepare('SELECT * FROM pms_booking_changes WHERE id=? FOR UPDATE').bind(facts.proposal_id).first<{
+        }) => nativePmsLockFirst<{
             id: string;
             state: string;
             proposal_json: string;
             reservation_version: number;
-        }>(),
+        }>(PMS_LOCK_BOOKING_CHANGE, [facts.proposal_id], db),
         insertPmsBookingAllocations: (facts: {
             fact0: `${string}-${string}-${string}-${string}-${string}`;
             id: string;

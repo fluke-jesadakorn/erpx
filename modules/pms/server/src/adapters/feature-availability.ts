@@ -10,6 +10,7 @@ import {acceptedReleasePredicate} from '@erpx/platform-administration-server/pub
 import {engineeringVerificationPredicate,isolatedEngineeringVerification} from '@erpx/platform-administration-server/public/engineering-verification';
 import {createFeatureAvailability,type FeatureAvailabilityRepository} from '@erpx/pms-server/application/feature-availability';
 import { PMS_ROLLOUT_ENABLED_SQL, PMS_ROLLOUT_ACTIVE_SQL } from './pms-read-tail-r22-sql';
+import { nativePmsLockStatement, PMS_LOCK_FEATURE_ROLLOUT } from './native-pms-read';
 export function productionFeatureGuard(db: SqlDatabase, key: string, companyId: string, moduleId: string) {
     if (process.env.NODE_ENV !== 'production')
         return [];
@@ -19,7 +20,7 @@ export function productionFeatureGuard(db: SqlDatabase, key: string, companyId: 
             throw new ApiError(403, 'FEATURE_COMING_SOON', 'This feature is outside the approved release scopes');
         return [assertion(db, key, 'isolated-engineering', engineering, [companyId])];
     }
-    return [db.prepare('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE').bind(companyId, moduleId), assertion(db, key, 'feature-rollout', `(EXISTS(${PMS_ROLLOUT_ACTIVE_SQL} ${activeRolloutPredicate('f')}) OR ${engineering})`, [companyId, moduleId, ...(engineering === 'FALSE' ? [] : [companyId])])];
+    return [nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db), assertion(db, key, 'feature-rollout', `(EXISTS(${PMS_ROLLOUT_ACTIVE_SQL} ${activeRolloutPredicate('f')}) OR ${engineering})`, [companyId, moduleId, ...(engineering === 'FALSE' ? [] : [companyId])])];
 }
 export function scheduledFeaturePredicate(companyExpression: string, moduleId: string) {
     if (process.env.NODE_ENV !== 'production')

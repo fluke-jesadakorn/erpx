@@ -4,8 +4,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { hospitalityDayControls as control, type HospitalityDayControlRepository, type Count } from "@erpx/pms-server/application/hospitality-day-controls";
 import { pmsDayControlPosFacts } from "@erpx/pos-server/public/pms-day-control-facts";
 import { pmsDayControlFinanceFacts } from "@erpx/finance-server/public/pms-day-control-facts";
-import { nativePmsReadFirst, PMS_RD_CHARGE_CORRECTION_PENDING_COUNT, PMS_RD_PROPERTY_CONFIG, PMS_RD_PENDING_HOTEL_TRANSFERS, PMS_RD_UNPOSTED_BOOKING_RECEIPTS, PMS_RD_UNPOSTED_COUNTER_RECEIPTS, PMS_RD_FAILED_COUNTER_REFUNDS } from "./native-pms-read";
-import { pmsRefundPaymentJoinHeadSql } from "./pms-read-tail-r34-sql";
+import { nativePmsReadFirst, PMS_RD_CHARGE_CORRECTION_PENDING_COUNT, PMS_RD_PROPERTY_CONFIG, PMS_RD_PENDING_HOTEL_TRANSFERS, PMS_RD_UNPOSTED_BOOKING_RECEIPTS, PMS_RD_UNPOSTED_COUNTER_RECEIPTS, PMS_RD_FAILED_COUNTER_REFUNDS, PMS_RD_FAILED_BOOKING_REFUNDS } from "./native-pms-read";
 function repository(db: SqlDatabase): HospitalityDayControlRepository {
     const pos = pmsDayControlPosFacts(db), finance = pmsDayControlFinanceFacts(db);
     return {
@@ -37,9 +36,7 @@ function repository(db: SqlDatabase): HospitalityDayControlRepository {
             companyId: string;
             timezone: string;
             businessDate: string;
-        }) => db.prepare(`${pmsRefundPaymentJoinHeadSql('count')} WHERE p.property_id=? AND p.company_id=?
-    AND (r.state='failed' OR (r.state IN ('approved','processing','requires_action') AND r.last_error IS NOT NULL))
-    AND to_char(to_timestamp(r.created_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?`).bind(facts.propertyId, facts.companyId, facts.timezone, facts.businessDate).first<Count>().then(row => Number(row?.n ?? 0)),
+        }) => nativePmsReadFirst<Count>(PMS_RD_FAILED_BOOKING_REFUNDS, [facts.propertyId, facts.companyId, facts.timezone, facts.businessDate], db).then(row => Number(row?.n ?? 0)),
         unpostedCounterReceipts: (facts: {
             propertyId: string;
             companyId: string;

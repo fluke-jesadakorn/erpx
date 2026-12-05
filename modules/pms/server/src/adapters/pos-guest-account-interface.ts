@@ -1,7 +1,7 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { nativePmsReadAll, PMS_RD_POS_GUEST_HOTELS, PMS_RD_POS_GUEST_CHOICES } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadAll, PMS_RD_POS_GUEST_HOTELS, PMS_RD_POS_GUEST_CHOICES, PMS_LOCK_PROPERTY_DAY } from "./native-pms-read";
 
 /** PMS owns eligibility and returns only the facts needed to select a stay. */
 export function posGuestAccountInterface(db: SqlDatabase) {
@@ -14,8 +14,7 @@ export function posGuestAccountInterface(db: SqlDatabase) {
     },
     async assertDay(companyId: string, propertyId: unknown, branchId: unknown, date: string) {
       if (!propertyId) return;
-      const row = await db.prepare("SELECT state,business_date FROM pms_properties WHERE id=? AND company_id=? AND branch_id=? FOR SHARE")
-        .bind(propertyId,companyId,branchId).first<{state:string;business_date:string}>();
+      const row = await nativePmsLockFirst<{state:string;business_date:string}>(PMS_LOCK_PROPERTY_DAY, [propertyId,companyId,branchId], db);
       if (!row || row.state !== "open" || row.business_date !== date)
         throw new ApiError(409,"POS_HOTEL_DAY_CLOSED","Finish or recover the linked hotel day before selling.");
     },

@@ -1,6 +1,6 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import { pmsRecordPropertyJoinSql } from './pms-read-tail-r45-sql';
+import {nativePmsLockStatement,nativePmsReadFirst,PMS_LOCK_CRM_ATTACHMENT_SOURCES,PMS_RD_CRM_ATTACHMENT_IMAGE} from './native-pms-read';
 /** CRM's actual guest/reservation relationship remains owned by Hotel. */
-export function crmAttachmentHotelSourceLocks(database:SqlDatabase){return database.prepare('LOCK TABLE pms_records,pms_properties IN SHARE ROW EXCLUSIVE MODE');}
-export function crmAttachmentHotelSourceImage(database:SqlDatabase,companyId:string,id:string){return database.prepare(pmsRecordPropertyJoinSql('crmAttachmentImage') + " WHERE record.id=? AND property.company_id=? AND record.kind IN ('guest','reservation')").bind(id,companyId).first<string>('image');}
+export function crmAttachmentHotelSourceLocks(database:SqlDatabase){return nativePmsLockStatement(PMS_LOCK_CRM_ATTACHMENT_SOURCES,[],database);}
+export function crmAttachmentHotelSourceImage(database:SqlDatabase,companyId:string,id:string){return nativePmsReadFirst<{image:string}>(PMS_RD_CRM_ATTACHMENT_IMAGE,[id,companyId],database).then(row=>row?.image??null);}

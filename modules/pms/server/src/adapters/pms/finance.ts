@@ -9,8 +9,7 @@ import { pmsFinancialHotelOverview } from "@erpx/pms-server/adapters/pms/home";
 import { requirePmsFinancialRead } from "@erpx/pms-server/adapters/property-purchase-boundary";
 import { pmsFinancialOverviewFacts } from "@erpx/finance-server/public/pms-finance-facts";
 import { createPmsFinancialOverview, type PmsFinancialOverviewRepository } from "@erpx/pms-server/application/finance";
-import { pmsPropertyScopeSql } from "../pms-read-tail-r41-sql";
-import { pmsRecordPropertyJoinSql } from "../pms-read-tail-r45-sql";
+import { nativePmsReadAll, PMS_RD_FINANCE_LIABILITIES, PMS_RD_FINANCE_TRANSFERS } from "../native-pms-read";
 function repository(db: SqlDatabase): PmsFinancialOverviewRepository {
     const financial = pmsFinancialOverviewFacts(db);
     return {
@@ -22,20 +21,18 @@ function repository(db: SqlDatabase): PmsFinancialOverviewRepository {
             branchId2: string | null;
             propertyId: string | null;
             propertyId2: string | null;
-        }) => db.prepare(pmsPropertyScopeSql('liabilities')).bind(facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2).all<{
+        }) => nativePmsReadAll<{
             id: string;
             refund_payable: number;
             unallocated: number;
-        }>(),
+        }>(PMS_RD_FINANCE_LIABILITIES, [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db),
         transfers: (facts: {
             companyId: string;
             branchId: string | null;
             branchId2: string | null;
             propertyId: string | null;
             propertyId2: string | null;
-        }) => db.prepare(`${pmsRecordPropertyJoinSql('transferList')}
-    WHERE t.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.id=?)
-    ORDER BY CASE WHEN t.state='pending' THEN 0 ELSE 1 END,t.updated_at DESC LIMIT 100`).bind(facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2).all<{
+        }) => nativePmsReadAll<{
             id: string;
             property_id: string;
             property_version: number;
@@ -51,7 +48,7 @@ function repository(db: SqlDatabase): PmsFinancialOverviewRepository {
             entry_id: string | null;
             finance_payment_id: string | null;
             updated_at: number;
-        }>(),
+        }>(PMS_RD_FINANCE_TRANSFERS, [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db),
         exceptions: facts => financial.exceptions(facts),
         documents: facts => financial.documents(facts), hotel: (actor, id) => loadPms(db, actor, id), hotels: (actor, id) => pmsFinancialHotelOverview(db, actor, id)
     };

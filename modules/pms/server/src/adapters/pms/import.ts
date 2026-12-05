@@ -1,5 +1,4 @@
 import "server-only";
-import { PMS_WRITE_CONTEXT_SQL } from "../pms-read-tail-r17-sql";
 import { createHash } from "node:crypto";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase, TransactionalSqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -12,6 +11,7 @@ import { createPmsImport, type Batch, type PmsImportUnit, type PmsImportReposito
 import { pmsImportFinanceFacts } from "@erpx/finance-server/public/pms-import-facts";
 import { nativePmsConfiguration, nativePmsImportCommand, NativePmsError } from "@erpx/pms-ui/public/native-pms";
 import { importBatches } from "../native-lane-20/import-batch-client";
+import { nativePmsLockFirst, nativePmsReadFirst, PMS_LOCK_IMPORT_BATCH, PMS_RD_WRITE_CONTEXT } from "../native-pms-read";
 
 /**
  * Cutover-import write authority is native. The six retained write facts are
@@ -71,7 +71,7 @@ function unit(db: SqlDatabase, actor: WorkContext, key = ""): PmsImportUnit<SqlS
         batch: (facts: {
             batchId: string;
             companyId: string;
-        }) => db.prepare("SELECT * FROM pms_import_batches WHERE id=? AND company_id=? FOR UPDATE").bind(facts.batchId, facts.companyId).first<Batch>(),
+        }) => nativePmsLockFirst<Batch>(PMS_LOCK_IMPORT_BATCH, [facts.batchId, facts.companyId], db),
         customer: facts => finance.customer(facts),
         openingJournal: facts => finance.openingJournal(facts),
         openingInvoice: facts => finance.openingInvoice(facts),
@@ -88,7 +88,7 @@ function unit(db: SqlDatabase, actor: WorkContext, key = ""): PmsImportUnit<SqlS
             now: facts.fact2,
             id: facts.id,
         }),
-        writeContext: () => db.prepare(PMS_WRITE_CONTEXT_SQL).bind().first(),
+        writeContext: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
         party: facts => finance.party(facts),
         payment: facts => finance.payment(facts),
         balance: (facts: {

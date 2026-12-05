@@ -1,7 +1,5 @@
 import {hydratePmsReceiptAllocationCredits} from "./pms";
-import { PMS_WRITE_CONTEXT_SQL } from "./pms-read-tail-r17-sql";
 import { PMS_PURCHASE_CLOCK_CTE_SQL } from "./pms-read-tail-r27-sql";
-import { PMS_PROPERTY_POINT_HEAD_SQL } from "./pms-read-tail-r36-sql";
 import {holdingRoutingEnabled,holdingHosts} from '@erpx/platform-contracts/holding-hosts';
 import {bookingEmailDeliveryPayload} from "@erpx/pms-server/adapters/booking-email-delivery";
 import "server-only";
@@ -30,7 +28,7 @@ import { pmsPropertyPurchaseAllowed, pmsPropertyPurchaseFlags, requirePmsPropert
 import { pmsPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { purchasedCapabilityPredicate } from "@erpx/commercial-server/public/purchased-capability-sql";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING, PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH, PMS_RD_BOOKING_TOKEN, PMS_RD_BOOKING_PAYMENT_BY_ID, PMS_RD_BOOKING_GUEST_EMAIL, PMS_RD_REFUND_BRIEF, PMS_RD_BOOKING_PAYMENT_PENDING, PMS_RD_BOOKING_PAYMENT_REFUNDS, PMS_RD_BOOKING_RECORD_MATCH } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING, PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH, PMS_RD_BOOKING_TOKEN, PMS_RD_BOOKING_PAYMENT_BY_ID, PMS_RD_BOOKING_GUEST_EMAIL, PMS_RD_REFUND_BRIEF, PMS_RD_BOOKING_PAYMENT_PENDING, PMS_RD_BOOKING_PAYMENT_REFUNDS, PMS_RD_BOOKING_RECORD_MATCH, PMS_RD_BOOKING_PROPERTY_POINT, PMS_LOCK_PROPERTY_POINT, PMS_LOCK_BOOKING_PAYMENT_BY_ID, PMS_RD_WRITE_CONTEXT } from "./native-pms-read";
 export async function bookingEnv(): Promise<BookingEnv> {
     const env = await runtimeEnv();
     return {
@@ -86,16 +84,27 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
         readPmsProperties1: (facts: {
             propertyId: string;
             lock: boolean;
-        }) => db.prepare(`${PMS_PROPERTY_POINT_HEAD_SQL} WHERE id=?${facts.lock ? " FOR UPDATE" : ""}`).bind(facts.propertyId).first<{
-            id: string;
-            company_id: string;
-            branch_id: string;
-            name: string;
-            business_date: string;
-            state: Property["state"];
-            version: number;
-            config_json: string;
-        }>(),
+        }) => facts.lock
+            ? nativePmsLockFirst<{
+                id: string;
+                company_id: string;
+                branch_id: string;
+                name: string;
+                business_date: string;
+                state: Property["state"];
+                version: number;
+                config_json: string;
+            }>(PMS_LOCK_PROPERTY_POINT, [facts.propertyId], db)
+            : nativePmsReadFirst<{
+                id: string;
+                company_id: string;
+                branch_id: string;
+                name: string;
+                business_date: string;
+                state: Property["state"];
+                version: number;
+                config_json: string;
+            }>(PMS_RD_BOOKING_PROPERTY_POINT, [facts.propertyId], db),
         writePmsProperties1: (facts: {
             version: number;
             fact1: number;
@@ -199,10 +208,10 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             fact2: number;
             id: string;
         }) => write('pms_w033', [facts.paymentIntentId, facts.providerSucceededAt, facts.fact2, facts.id]),
-        readContext1: () => db.prepare(PMS_WRITE_CONTEXT_SQL).bind().first(),
+        readContext1: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
         readPmsBookingPayments4: (facts: {
             id: string;
-        }) => db.prepare('SELECT * FROM pms_booking_payments WHERE id=? FOR UPDATE').bind(facts.id).first<BookingPaymentRow>(),
+        }) => nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_BY_ID, [facts.id], db),
         writePmsBookingPayments5: (facts: {
             paymentIntentId: string | null;
             providerSucceededAt: number | null;

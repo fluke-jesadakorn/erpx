@@ -11,12 +11,11 @@ import { readablePmsHomePosts } from "@erpx/collaboration-server/public/pms-home
 import { pmsSourceRecipients } from "@erpx/pms-server/adapters/pms/source";
 import { pmsSourcesSql, pmsSourceReadableSql } from "@erpx/pms-server/adapters/pms/source-policy";
 import { PMS_RECIPIENT_CROSS_JOIN_SQL } from '../pms-read-tail-r21-sql';
-import { pmsPropertyScopeSql } from '../pms-read-tail-r41-sql';
 import type { TaskRow } from "@erpx/pms-server/domain/home";
 import { createPmsHomeApplication, type PmsHomeRepository, type PmsTaskPageOptions } from "@erpx/pms-server/application/home";
 import { pmsCompanyHistoryAllowed, requirePmsCompanyHistory } from "@erpx/pms-server/adapters/read-purchase-boundary";
 import { requirePmsFinancialRead } from "@erpx/pms-server/adapters/property-purchase-boundary";
-import { nativePmsReadAll, PMS_RD_HOTEL_SOURCES } from "../native-pms-read";
+import { nativePmsReadAll, PMS_RD_HOTEL_SOURCES, PMS_RD_HOTEL_MONEY } from "../native-pms-read";
 import { nativeHomeMetrics } from "../native-home-metrics/client";
 export type { PmsHomeView, PmsHomeTask, PmsHotelOverview } from "@erpx/pms-server/domain/home";
 function taskQuery(actor: WorkContext, propertyId?: string, mine = false, selectedLabel?: string) {
@@ -92,13 +91,13 @@ function repository(db: SqlDatabase): PmsHomeRepository {
             branchId4: string | null;
             propertyId: string | null;
             propertyId2: string | null;
-        }) => db.prepare(pmsPropertyScopeSql('hotelMoney')).bind(facts.companyId, facts.branchId, facts.branchId2, facts.companyId2, facts.branchId3, facts.branchId4, facts.propertyId, facts.propertyId2).all<{
+        }) => nativePmsReadAll<{
             id: string;
             room_revenue: number;
             receivable: number;
             advance: number;
             deposit: number;
-        }>(),
+        }>(PMS_RD_HOTEL_MONEY, [facts.companyId, facts.branchId, facts.branchId2, facts.companyId2, facts.branchId3, facts.branchId4, facts.propertyId, facts.propertyId2], db),
         hotelSources: (facts: {
             id: string;
             id2: string;

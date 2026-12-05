@@ -2,7 +2,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
-import { executeNativeBatch, executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeBatch, executeNativeRun, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
+import lockContract from './lock-plan-sources.json' with { type: 'json' };
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -240,10 +241,60 @@ export const PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED = 'pms_rd_booking_allocati
 /** Native successor of the owner-local counter refund queue. Fixed SQL with no
  * positional binds, no ledger/receipt/outbox and no lock path. */
 export const PMS_RD_STRIPE_REFUND_QUEUE = 'pms_rd_stripe_refund_queue';
+/** Native successors of the owner-local property point reads. Fixed SQL with
+ * two/one positional binds, no ledger/receipt/outbox and no lock path. */
+export const PMS_RD_PROPERTY_POINT = 'pms_rd_property_point';
+export const PMS_RD_BOOKING_PROPERTY_POINT = 'pms_rd_booking_property_point';
+/** Native successor of the owner-local transaction write-context guard. Fixed
+ * zero-bind SELECT, no ledger/receipt/outbox and no lock path. */
+export const PMS_RD_WRITE_CONTEXT = 'pms_rd_write_context';
+/** Native successors of the remaining owner-local record/finance reads. Fixed
+ * SQL with one/five/eight positional binds, no ledger/receipt/outbox and no
+ * lock path; the caller runs them on its already-open unit. */
+export const PMS_RD_ALL_RECORDS = 'pms_rd_all_records';
+export const PMS_RD_CONFIGURATION_RECORDS = 'pms_rd_configuration_records';
+export const PMS_RD_CALENDAR_RECORDS = 'pms_rd_calendar_records';
+export const PMS_RD_FINANCE_LIABILITIES = 'pms_rd_finance_liabilities';
+export const PMS_RD_FINANCE_TRANSFERS = 'pms_rd_finance_transfers';
+export const PMS_RD_HOTEL_MONEY = 'pms_rd_hotel_money';
+export const PMS_RD_FAILED_BOOKING_REFUNDS = 'pms_rd_failed_booking_refunds';
+export const PMS_RD_CRM_ATTACHMENT_IMAGE = 'pms_rd_crm_attachment_image';
+export const PMS_RD_PACKAGE_OBLIGATION_FACTS = 'pms_rd_package_obligation_facts';
+export const PMS_RD_HANDOVER_SOURCE = 'pms_rd_handover_source';
+export const PMS_RD_METRIC_HISTORY_ACCESS = 'pms_rd_metric_history_access';
 /** Native caller-unit guards for owner-local assertion conditions. The guard
  * condition is selected by the Rust allow-list and handed to the unchanged
  * Workflow assertion path on the caller's open unit. */
 export const PMS_GUARD_ROLLOUT_VERSION = 'pms_guard_rollout_version';
+
+/** Fixed caller-unit lock kinds shared by the PMS lock-plan route and the
+ * synchronous contract bridge used by cross-owner `batch([...])` consumers.
+ * They carry no ledger and execute on the caller's already-open unit. */
+export const PMS_LOCK_STRIPE_PAYMENT_BY_ID = 'pms_lock_stripe_payment_by_id';
+export const PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY = 'pms_lock_stripe_payment_by_company';
+export const PMS_LOCK_BOOKING_PAYMENT_BY_ID = 'pms_lock_booking_payment_by_id';
+export const PMS_LOCK_BOOKING_PAYMENT_PROPERTY = 'pms_lock_booking_payment_property';
+export const PMS_LOCK_BOOKING_PAYMENT_STATUS = 'pms_lock_booking_payment_status';
+export const PMS_LOCK_BOOKING_REFUND_REQUEST = 'pms_lock_booking_refund_request';
+export const PMS_LOCK_BOOKING_CHANGE = 'pms_lock_booking_change';
+export const PMS_LOCK_CHARGE_CORRECTION = 'pms_lock_charge_correction';
+export const PMS_LOCK_TRANSFER_REQUEST = 'pms_lock_transfer_request';
+export const PMS_LOCK_PROPERTY_ID = 'pms_lock_property_id';
+export const PMS_LOCK_PROPERTY_POINT = 'pms_lock_property_point';
+export const PMS_LOCK_PROPERTY_COMMAND = 'pms_lock_property_command';
+export const PMS_LOCK_IMPORT_BATCH = 'pms_lock_import_batch';
+export const PMS_LOCK_PROPERTY_KEY_SHARE = 'pms_lock_property_key_share';
+export const PMS_LOCK_PROPERTY_DAY = 'pms_lock_property_day';
+export const PMS_LOCK_PROVIDER_ASSIGNMENT = 'pms_lock_provider_assignment';
+export const PMS_LOCK_SCHEDULED_FEATURE_SOURCES = 'pms_lock_scheduled_feature_sources';
+export const PMS_LOCK_PACKAGE_OBLIGATION_SOURCES = 'pms_lock_package_obligation_sources';
+export const PMS_LOCK_FEATURE_ROLLOUT = 'pms_lock_feature_rollout';
+export const PMS_LOCK_ATTACHMENT_READ_SOURCES = 'pms_lock_attachment_read_sources';
+export const PMS_LOCK_CRM_HOTEL_SOURCES = 'pms_lock_crm_hotel_sources';
+export const PMS_LOCK_SOCIAL_SOURCES = 'pms_lock_social_sources';
+export const PMS_LOCK_SOCIAL_ATTACHMENT_SOURCES = 'pms_lock_social_attachment_sources';
+export const PMS_LOCK_FINANCE_RECORD_SOURCES = 'pms_lock_finance_record_sources';
+export const PMS_LOCK_CRM_ATTACHMENT_SOURCES = 'pms_lock_crm_attachment_sources';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PMS_NATIVE_READ_UNAVAILABLE', 'The native PMS read service is unavailable.');
@@ -297,11 +348,12 @@ async function plan(
   values: readonly unknown[],
   operation?: string,
   suppliedKey?: string,
+  route: 'command-plan' | 'lock-plan' = 'command-plan',
 ): Promise<Planned> {
   const config = configuration();
   const holding = config.holdings[0]!;
   const key = suppliedKey ?? 'pms-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
-  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/pms/command-plan`, config.privateBaseUrl);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/pms/${route}`, config.privateBaseUrl);
   let response: Response;
   try {
     response = await nativeRequest(
@@ -358,6 +410,51 @@ export async function nativePmsReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativePmsReadAll<T>(kind, values, db);
   return result.results[0] ?? null;
+}
+
+/** Plan a fixed owner lock in Rust and prepare it for the caller's open unit.
+ * The caller batches or runs the returned statements in order; the lock still
+ * covers the caller's transaction. */
+export async function nativePmsLock(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement[]> {
+  if (!/^pms_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  return [nativeStatement(db, await plan(kind, values, undefined, undefined, 'lock-plan'))];
+}
+
+/** Plan and run a fixed owner lock with `.first()` semantics on the caller unit. */
+export async function nativePmsLockFirst<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<T | null> {
+  const [statement] = await nativePmsLock(kind, values, db);
+  return statement!.first<T>();
+}
+
+/** Plan and run a fixed owner lock with `.run()` semantics on the caller unit. */
+export async function nativePmsLockRun<T = Record<string, unknown>>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const [statement] = await nativePmsLock(kind, values, db);
+  return statement!.run<T>();
+}
+
+/** Prepare one allow-listed lock from the owner JSON contract synchronously.
+ * Cross-owner callers batch these statements with their own; Rust binds the same
+ * bytes through `PMS_LOCK_PLAN_SOURCES_JSON`, and no caller SQL is accepted. */
+export function nativePmsLockStatement(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): SqlStatement {
+  const sql = (lockContract as Readonly<Record<string, string>>)[kind];
+  if (!sql || (sql.match(/\?/g) ?? []).length !== values.length) return unavailable();
+  return nativeStatement(db, { sql, values });
 }
 
 /** Plan one owner guard condition and run its assertion insert on the caller's
