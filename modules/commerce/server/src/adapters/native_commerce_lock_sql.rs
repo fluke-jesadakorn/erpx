@@ -44,10 +44,10 @@ mod tests {
     fn lock_contract_is_closed_bounded_and_lock_only() {
         assert_eq!(
             format!("{:x}", Sha256::digest(COMMERCE_LOCK_PLANS_JSON.as_bytes())),
-            "8d4d946fe544ad9e4dcee580e8509c2f2683f780d85612483990d2c14d3ab5ed"
+            "2fec45fac606f306ec762c9433d443effaafcdcaf0d1e937ade0c5e0f7038393"
         );
         let plans = lock_plans();
-        assert_eq!(plans.len(), 46);
+        assert_eq!(plans.len(), 48);
         for (kind, sql) in plans {
             assert!(kind.starts_with("commerce_lock_"), "{kind}");
             assert!(kind.len() <= 113, "{kind}");

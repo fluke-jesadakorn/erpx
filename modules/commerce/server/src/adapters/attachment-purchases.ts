@@ -13,15 +13,25 @@ import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finan
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {commerceKindCapability,commercePurchaseSource,requireCommerceCurrentAuthority} from "@erpx/commerce-server/adapters/purchase-boundary";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {COMMERCE_LOCK_ASSIGNMENT_SHARE,COMMERCE_LOCK_ORDER_SHARE,nativeCommerceLock} from "./native-commerce-lock";
+import {COMMERCE_LOCK_ASSIGNMENT_SHARE,COMMERCE_LOCK_FULFILLMENT_SHARE,COMMERCE_LOCK_ORDER_SHARE,COMMERCE_LOCK_ORDER_SOURCE_SHARE,COMMERCE_LOCK_RETURN_SHARE,nativeCommerceLock} from "./native-commerce-lock";
+import {nativeCommerceGuard,nativeCommerceReadFirst,RD_ATTACHMENT_WITNESS_FULFILLMENT,RD_ATTACHMENT_WITNESS_ORDER,RD_ATTACHMENT_WITNESS_RETURN,RD_GUARD_ATTACHMENT_SOURCE_FULFILLMENT,RD_GUARD_ATTACHMENT_SOURCE_ORDER,RD_GUARD_ATTACHMENT_SOURCE_RETURN} from "./native-commerce-read";
 
 type Target={type:"order"|"fulfillment"|"return";id:string};
 export type CommerceAttachmentPurchase={companyId:string;capability:string;purpose:CapabilityPurpose;actor:WorkContext;target:Target;source:{id:string;company_id:string;branch_id:string|null;department_id:string|null;kind:"quote"|"sales"|"purchase"};witness:string;permissions:readonly string[]};
 function targetFor(type:string,id:string):Target|null{
  return ["commerce_order","commerce_order_delivery","purchase_order","purchase_receipt"].includes(type)?{type:"order",id}:type==="commerce_fulfillment"?{type:"fulfillment",id}:type==="commerce_return"?{type:"return",id}:null;
 }
-const table=(target:Target)=>target.type==="order"?"commerce_orders":target.type==="fulfillment"?"commerce_fulfillments":"commerce_returns";
-const image=(target:Target)=>`(SELECT to_jsonb(commerce_file_target)-'version'-'updated_at' FROM ${table(target)} commerce_file_target WHERE commerce_file_target.id=?)`;
+async function witness(database:SqlDatabase,target:Target){
+ const kind=target.type==="order"?RD_ATTACHMENT_WITNESS_ORDER:target.type==="fulfillment"?RD_ATTACHMENT_WITNESS_FULFILLMENT:RD_ATTACHMENT_WITNESS_RETURN;
+ return (await nativeCommerceReadFirst<{witness:string}>(kind,[target.id],database))?.witness??null;
+}
+function sourceGuard(database:SqlDatabase,key:string,target:Target,record:CommerceAttachmentPurchase["source"],witness:string){
+ const kind=target.type==="order"?RD_GUARD_ATTACHMENT_SOURCE_ORDER:target.type==="fulfillment"?RD_GUARD_ATTACHMENT_SOURCE_FULFILLMENT:RD_GUARD_ATTACHMENT_SOURCE_RETURN;
+ return nativeCommerceGuard(database,key,"commerce-file-source",kind,[target.id,witness,record.id,record.company_id,record.kind,record.branch_id,record.department_id]);
+}
+function targetLock(database:SqlDatabase,target:Target){
+ return target.type==="order"?nativeCommerceLock(COMMERCE_LOCK_ORDER_SOURCE_SHARE,database,[target.id]):target.type==="fulfillment"?nativeCommerceLock(COMMERCE_LOCK_FULFILLMENT_SHARE,database,[target.id]):nativeCommerceLock(COMMERCE_LOCK_RETURN_SHARE,database,[target.id]);
+}
 function permissions(policy:Pick<AttachmentPolicy,"targetType"|"purposeKey">,kind:string){
  if(policy.targetType==="commerce_order_delivery")return ["inventory.prepare"];
  if(policy.targetType==="purchase_receipt"||policy.targetType==="purchase_order"&&["delivery_note","packing_list","damage_photo"].includes(policy.purposeKey)||policy.targetType==="commerce_order"&&policy.purposeKey==="purchase_receipt")return ["inventory.prepare","commerce.purchase"];
@@ -32,9 +42,9 @@ function permissions(policy:Pick<AttachmentPolicy,"targetType"|"purposeKey">,kin
 export async function commerceAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,policy:Pick<AttachmentPolicy,"targetType"|"purposeKey">,targetId:string,purpose:CapabilityPurpose="settle-existing"):Promise<CommerceAttachmentPurchase|null>{
  const target=targetFor(policy.targetType,targetId);if(!target||await commercePackageEnforcementMode()==="disabled")return null;
  const source=await commercePurchaseSource(database,actor,target);if(!source)throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original Commerce file source was not found.");
- const witness=await database.prepare(`SELECT ${image(target)}::text witness`).bind(target.id).first<string>("witness");
- if(!witness)throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original Commerce file source was not found.");
- return {companyId:source.company_id,capability:commerceKindCapability(source.kind),purpose,actor,target,source,witness,permissions:permissions(policy,source.kind)};
+ const image=await witness(database,target);
+ if(!image)throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original Commerce file source was not found.");
+ return {companyId:source.company_id,capability:commerceKindCapability(source.kind),purpose,actor,target,source,witness:image,permissions:permissions(policy,source.kind)};
 }
 export async function authorizeCommerceAttachmentPurchase(database:SqlDatabase,actor:WorkContext,policy:AttachmentPolicy,targetId:string,operation:AttachmentOperation){
  const scope=await commerceAttachmentPurchaseScope(database,actor,policy,targetId,operation==="read"?"history":"settle-existing");if(!scope)return;
@@ -51,9 +61,9 @@ export async function commerceAttachmentCommandBoundary(database:SqlDatabase,sco
  const guards=(phase:string)=>unique.flatMap(scope=>{
   const key=`commerce-file-${phase}:${randomUUID()}`,actor=scope.actor,record=scope.source;
   const allowed=scope.permissions.map(permission=>assignmentReadSql("commerce_file_scope",permission)).join(" OR ");
-  return [nativeCommerceLock(COMMERCE_LOCK_ORDER_SHARE,database,[record.id,record.company_id]),database.prepare(`SELECT id FROM ${table(scope.target)} WHERE id=? FOR SHARE`).bind(scope.target.id),nativeCommerceLock(COMMERCE_LOCK_ASSIGNMENT_SHARE,database,[actor.assignmentId,actor.companyId]),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
+  return [nativeCommerceLock(COMMERCE_LOCK_ORDER_SHARE,database,[record.id,record.company_id]),targetLock(database,scope.target),nativeCommerceLock(COMMERCE_LOCK_ASSIGNMENT_SHARE,database,[actor.assignmentId,actor.companyId]),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
    assertion(database,key,"commerce-file-assignment",`(SELECT (${allowed}) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) commerce_file_scope)`,[...scope.permissions.flatMap(()=>[actor.assignmentId,actor.userId,actor.role]),record.company_id,record.branch_id,record.department_id]),
-   assertion(database,key,"commerce-file-source",`${image(scope.target)}=?::jsonb AND EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND kind=? AND branch_id IS NOT DISTINCT FROM ?::text AND department_id IS NOT DISTINCT FROM ?::text)`,[scope.target.id,scope.witness,record.id,record.company_id,record.kind,record.branch_id,record.department_id]),
+   sourceGuard(database,key,scope.target,record,scope.witness),
    clearWorkflowCommandAssertions(database, key)];
  });
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...guards("before")],after:[...financeDeferredEffectStatements(database),...guards("after"),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database, item.key))],observe:mode==="shadow"?observePurchaseResults:undefined};

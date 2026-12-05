@@ -1,8 +1,7 @@
 import {commerceInventoryTransitSourcesStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {nativeCommerceGuard,nativeCommerceReadFirst,nativeCommerceReadPlan,RD_GUARD_STOCK_ABSENT,RD_GUARD_STOCK_SNAPSHOT,RD_GUARD_STOCK_VERSION,RD_STOCK_BY_WAREHOUSE_PRODUCT,RD_TRANSIT_ACTIVE_LOCATION,RD_TRANSIT_PRODUCT_VERSION} from './native-commerce-read';
-async function ownerGuard(db:SqlDatabase,key:string,value:string,kind:string,args:(string|number|null)[]){const planned=await nativeCommerceReadPlan(kind,args);return assertion(db,key,value,planned.sql,args);}
+import {nativeCommerceGuard,nativeCommerceReadFirst,RD_GUARD_STOCK_ABSENT,RD_GUARD_STOCK_SNAPSHOT,RD_GUARD_STOCK_VERSION,RD_STOCK_BY_WAREHOUSE_PRODUCT,RD_TRANSIT_ACTIVE_LOCATION,RD_TRANSIT_PRODUCT_VERSION} from './native-commerce-read';
+function ownerGuard(db:SqlDatabase,key:string,value:string,kind:string,args:(string|number|null)[]){return nativeCommerceGuard(db,key,value,kind,args);}
 import type { TransferRow as Row } from '@erpx/inventory-server/public/transfer-contract';
 export function inventoryTransitSources(db: SqlDatabase) {
     return { guardActiveLocation(key: string, value: string, value2: string | number | null, company_id: string | number | null, value3: string | number | null) { return ownerGuard(db,key,value,RD_TRANSIT_ACTIVE_LOCATION,[value2,company_id,value3]); },

@@ -1,5 +1,4 @@
 import "server-only";
-import { commerceOrdersReadSql } from "./read-tail-r21-dedupe-sql";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
@@ -7,7 +6,7 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {commercePackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {packageClockSql,purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {commerceKindCapability,requireCommerceOrderRead,type CommercePurchaseActor} from "@erpx/commerce-server/adapters/purchase-boundary";
-import {nativeCommerceReadFirst,RD_WORKSPACE_ORDER_EXISTS} from './native-commerce-read';
+import {nativeCommerceReadAll,nativeCommerceReadFirst,RD_WORK_REFERENCE_ORDERS,RD_WORKSPACE_ORDER_EXISTS} from './native-commerce-read';
 
 type Order={id:string;kind:"quote"|"sales"|"purchase";state:string};
 /** Work's flow enrichment must not restore actions removed by a purchase or
@@ -23,7 +22,7 @@ export async function commerceWorkAccess(database:SqlDatabase,actor:CommercePurc
 }
 /** Reference mode uses the same pre-enrichment owner gates as normal Work. */
 export async function commerceWorkReferenceRows(database:SqlDatabase,actor:WorkContext){
- const rows=(await database.prepare(commerceOrdersReadSql('*', 'company_id=? ORDER BY updated_at DESC')).bind(actor.companyId).all<Record<string,string|number|null>>()).results;
+ const rows=await nativeCommerceReadAll<Record<string,string|number|null>>(RD_WORK_REFERENCE_ORDERS,[actor.companyId],database);
  const access=await commerceWorkAccess(database,actor,rows.map(row=>String(row.id)));
  return access===null?rows:rows.filter(row=>access.get(String(row.id))?.history);
 }

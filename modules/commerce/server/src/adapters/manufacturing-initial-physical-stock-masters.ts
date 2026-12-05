@@ -1,6 +1,5 @@
 import 'server-only';
-import { COMMERCE_MASTER_SOURCE_SQL } from './guarded-source-dedupe-sql';
-import { nativeCommerceReadFirst, RD_EXPENSE_RECEIPT_IMAGE, RD_POSTING_RECEIPT } from './native-commerce-read';
+import { nativeCommerceReadFirst, RD_EXPENSE_RECEIPT_IMAGE, RD_MASTER_PRODUCT_SOURCE, RD_MASTER_WAREHOUSE_SOURCE, RD_POSTING_RECEIPT } from './native-commerce-read';
 import {randomUUID} from 'node:crypto';
 import {decimalToMinor} from '@erpx/finance-ui/lib/finance-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -47,8 +46,10 @@ async function leases(database:SqlDatabase,actor:WorkContext){
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
 }
 async function master(database:SqlDatabase,actor:WorkContext,kind:Kind,id:string){
- const table=kind==='products'?'commerce_products':'commerce_warehouses';
- return database.prepare(COMMERCE_MASTER_SOURCE_SQL(table,kind==='warehouses')).bind(id,actor.companyId,...(kind==='warehouses'?[actor.branchId,actor.branchId]:[])).first<string>('source');
+ const row=kind==='products'
+  ?await nativeCommerceReadFirst<{source:string}>(RD_MASTER_PRODUCT_SOURCE,[id,actor.companyId],database)
+  :await nativeCommerceReadFirst<{source:string}>(RD_MASTER_WAREHOUSE_SOURCE,[id,actor.companyId,actor.branchId,actor.branchId],database);
+ return row?.source??null;
 }
 async function ownReceipt(database:SqlDatabase,actor:WorkContext,operation:string,key:string,id:string){
  // The mounted native five-bind receipt-image read has the same five

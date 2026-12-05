@@ -1722,6 +1722,526 @@ const READ_GUARD_SERVICE_REFUND_CASH_SOURCE: NativeCommerceReadStatement =
         bind_count: 4,
     };
 
+
+// --- read-tail follow-up batch: closed renderers and fixed source rowsets ---
+
+/// Caller binds 9 positional values.
+pub const RD_RECORD_SOURCE_ORDER: &str = "commerce_rd_record_source_order";
+const SQL_RECORD_SOURCE_ORDER: &str = r#"SELECT s.id,s.company_id,s.branch_id,s.department_id department_id,s.version,s.number title,s.state status FROM commerce_orders s WHERE s.id=? AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=s.department_id))"#;
+const READ_RECORD_SOURCE_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_RECORD_SOURCE_ORDER,
+    sql: SQL_RECORD_SOURCE_ORDER,
+    bind_count: 9,
+};
+
+/// Caller binds 10 positional values.
+pub const RD_GUARD_RECORD_SOURCE_ORDER: &str = "commerce_rd_guard_record_source_order";
+const SQL_GUARD_RECORD_SOURCE_ORDER: &str = r#"EXISTS(SELECT 1 FROM commerce_orders s WHERE s.id=? AND s.company_id=? AND s.version=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=s.department_id)))"#;
+const READ_GUARD_RECORD_SOURCE_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_RECORD_SOURCE_ORDER,
+    sql: SQL_GUARD_RECORD_SOURCE_ORDER,
+    bind_count: 10,
+};
+
+/// Caller binds 2 positional values.
+pub const RD_MASTER_PRODUCT_SOURCE: &str = "commerce_rd_master_product_source";
+const SQL_MASTER_PRODUCT_SOURCE: &str = r#"SELECT to_jsonb(master)::text source FROM commerce_products master WHERE id=? AND company_id=? "#;
+const READ_MASTER_PRODUCT_SOURCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_MASTER_PRODUCT_SOURCE,
+    sql: SQL_MASTER_PRODUCT_SOURCE,
+    bind_count: 2,
+};
+
+/// Caller binds 4 positional values.
+pub const RD_MASTER_WAREHOUSE_SOURCE: &str = "commerce_rd_master_warehouse_source";
+const SQL_MASTER_WAREHOUSE_SOURCE: &str = r#"SELECT to_jsonb(master)::text source FROM commerce_warehouses master WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)"#;
+const READ_MASTER_WAREHOUSE_SOURCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_MASTER_WAREHOUSE_SOURCE,
+    sql: SQL_MASTER_WAREHOUSE_SOURCE,
+    bind_count: 4,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_WORK_REFERENCE_ORDERS: &str = "commerce_rd_work_reference_orders";
+const SQL_WORK_REFERENCE_ORDERS: &str = r#"SELECT * FROM commerce_orders WHERE company_id=? ORDER BY updated_at DESC"#;
+const READ_WORK_REFERENCE_ORDERS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_WORK_REFERENCE_ORDERS,
+    sql: SQL_WORK_REFERENCE_ORDERS,
+    bind_count: 1,
+};
+
+/// Caller binds 3 positional values.
+pub const RD_GUARD_MFG_INVENTORY_MAPPING: &str = "commerce_rd_guard_mfg_inventory_mapping";
+const SQL_GUARD_MFG_INVENTORY_MAPPING: &str = r#"EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=? AND chart_id=? AND inventory_account_id=?)"#;
+const READ_GUARD_MFG_INVENTORY_MAPPING: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_MFG_INVENTORY_MAPPING,
+    sql: SQL_GUARD_MFG_INVENTORY_MAPPING,
+    bind_count: 3,
+};
+
+/// Caller binds 3 positional values.
+pub const RD_GUARD_MFG_FUNCTIONAL_CURRENCY: &str = "commerce_rd_guard_mfg_functional_currency";
+const SQL_GUARD_MFG_FUNCTIONAL_CURRENCY: &str = r#"EXISTS(SELECT 1 FROM commerce_settings s JOIN finance_charts c ON c.id=s.chart_id WHERE s.company_id=? AND s.chart_id=? AND c.base_currency='THB' AND s.inventory_account_id=?)"#;
+const READ_GUARD_MFG_FUNCTIONAL_CURRENCY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_MFG_FUNCTIONAL_CURRENCY,
+    sql: SQL_GUARD_MFG_FUNCTIONAL_CURRENCY,
+    bind_count: 3,
+};
+
+/// Caller binds 2 positional values.
+pub const RD_INVOICE_GOODS_CARRYING: &str = "commerce_rd_invoice_goods_carrying";
+const SQL_INVOICE_GOODS_CARRYING: &str = r#"SELECT * FROM commerce_invoice_goods_carrying WHERE invoice_id=? AND company_id=?"#;
+const READ_INVOICE_GOODS_CARRYING: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_INVOICE_GOODS_CARRYING,
+    sql: SQL_INVOICE_GOODS_CARRYING,
+    bind_count: 2,
+};
+
+/// Caller binds 11 positional values.
+pub const RD_GUARD_INVOICE_GOODS_CARRYING: &str = "commerce_rd_guard_invoice_goods_carrying";
+const SQL_GUARD_INVOICE_GOODS_CARRYING: &str = r#"EXISTS(SELECT 1 FROM commerce_fulfillments f
+      JOIN commerce_fulfillment_lines l ON l.fulfillment_id=f.id JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=f.journal_id
+      WHERE f.id=? AND f.invoice_id=? AND f.version=? AND j.id=? AND j.version=? AND j.status='posted'
+      AND l.id=? AND l.quantity_milli=? AND l.value_minor=? AND l.subtotal_minor=? AND l.tax_minor=?
+      AND l.stock_currency IS NOT DISTINCT FROM ?::text)"#;
+const READ_GUARD_INVOICE_GOODS_CARRYING: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_INVOICE_GOODS_CARRYING,
+    sql: SQL_GUARD_INVOICE_GOODS_CARRYING,
+    bind_count: 11,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_WORK_FULFILLMENTS_ROWS: &str = "commerce_rd_work_fulfillments_rows";
+const SQL_WORK_FULFILLMENTS_ROWS: &str = r#"SELECT f.id,f.order_id,f.invoice_id,j.status journal_status,
+      (NOT EXISTS(SELECT 1 FROM (SELECT "id","match_id","fulfillment_id","captured_version","active" FROM procurement_bill_match_receipts) br WHERE br.fulfillment_id=f.id AND br.active=TRUE)
+       OR EXISTS(SELECT 1 FROM (SELECT "id","match_id","fulfillment_id","captured_version","active" FROM procurement_bill_match_receipts) br JOIN (SELECT "id","company_id","branch_id","department_id","order_id","fulfillment_id","supplier_id","currency","chart_id","clearing_account_id","payable_account_id","tax_account_id","reference","invoice_date","due_date","evidence","expected_subtotal_minor","subtotal_minor","tax_minor","quantity_matches","variance_account_id","reviewed_by","review_reason","invoice_id","status","version","created_by","created_at","updated_at" FROM procurement_bill_matches) m ON m.id=br.match_id WHERE br.fulfillment_id=f.id AND br.active=TRUE AND m.status='approved')) ready
+      FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id
+      LEFT JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=f.journal_id WHERE o.company_id=?"#;
+const READ_WORK_FULFILLMENTS_ROWS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_WORK_FULFILLMENTS_ROWS,
+    sql: SQL_WORK_FULFILLMENTS_ROWS,
+    bind_count: 1,
+};
+
+/// Caller binds 10 positional values.
+pub const RD_QUALITY_ORIGIN_ROW: &str = "commerce_rd_quality_origin_row";
+const SQL_QUALITY_ORIGIN_ROW: &str = r#"SELECT kind,owner_id,source_id,quantity_milli,value_minor FROM (SELECT 'receipt'::text kind,a.quality_hold_id hold_id,o.company_id,o.branch_id,o.warehouse_id,ol.product_id,a.lot_id,a.id source_id,o.id owner_id,a.quantity_milli,a.value_minor,NULL::text created_by
+ FROM inventory_fulfillment_lot_allocations a JOIN commerce_fulfillment_lines line ON line.id=a.fulfillment_line_id
+ JOIN commerce_order_lines ol ON ol.id=line.order_line_id AND ol.item_type<>'service'
+ JOIN commerce_fulfillments f ON f.id=line.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id AND o.id=ol.order_id AND o.kind='purchase'
+ WHERE a.quality_hold_id IS NOT NULL AND a.disposition='quarantine' UNION ALL SELECT 'customer-return'::text kind,'quality-return-'||receipt.command_id||'-'||line.ordinal::text hold_id,r.company_id,r.branch_id,o.warehouse_id,line.product_id,NULL::text lot_id,line.id source_id,r.id owner_id,line.quantity_milli,line.value_minor,r.approved_by created_by FROM commerce_returns r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='sales'
+ JOIN commerce_fulfillments f ON f.id=r.fulfillment_id AND f.order_id=o.id AND f.invoice_id=r.invoice_id
+ JOIN commerce_return_lines line ON line.return_id=r.id JOIN commerce_fulfillment_lines fl ON fl.id=line.fulfillment_line_id AND fl.fulfillment_id=f.id
+ JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.product_id=line.product_id AND ol.item_type<>'service'
+ JOIN command_receipts receipt ON receipt.record_id=r.id AND receipt.operation='commerce.return.approve' AND receipt.actor_id=r.approved_by AND receipt.authority_json::jsonb->>'companyId'=r.company_id
+ WHERE r.kind='customer_return' AND r.status IN ('approved','posted') AND NOT EXISTS(SELECT 1 FROM commerce_return_lot_allocations allocation WHERE allocation.return_line_id=line.id) UNION ALL SELECT 'customer-return'::text kind,'quality-return-'||receipt.command_id||'-'||line.ordinal::text||'-'||allocation.lot_ordinal::text hold_id,r.company_id,r.branch_id,o.warehouse_id,line.product_id,allocation.lot_id,allocation.id source_id,r.id owner_id,allocation.quantity_milli,allocation.value_minor,r.approved_by created_by FROM commerce_returns r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='sales'
+ JOIN commerce_fulfillments f ON f.id=r.fulfillment_id AND f.order_id=o.id AND f.invoice_id=r.invoice_id
+ JOIN commerce_return_lines line ON line.return_id=r.id JOIN commerce_fulfillment_lines fl ON fl.id=line.fulfillment_line_id AND fl.fulfillment_id=f.id
+ JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.product_id=line.product_id AND ol.item_type<>'service'
+ JOIN command_receipts receipt ON receipt.record_id=r.id AND receipt.operation='commerce.return.approve' AND receipt.actor_id=r.approved_by AND receipt.authority_json::jsonb->>'companyId'=r.company_id
+ JOIN (SELECT *,row_number() OVER (PARTITION BY return_line_id ORDER BY id)-1 lot_ordinal FROM commerce_return_lot_allocations) allocation ON allocation.return_line_id=line.id
+ JOIN inventory_fulfillment_lot_allocations original ON original.id=allocation.fulfillment_allocation_id AND original.fulfillment_line_id=fl.id AND original.lot_id=allocation.lot_id
+ WHERE r.kind='customer_return' AND r.status IN ('approved','posted')) origin WHERE kind=? AND hold_id=? AND company_id=? AND branch_id=? AND warehouse_id=? AND product_id=? AND lot_id IS NOT DISTINCT FROM ?::text AND quantity_milli=? AND (kind='receipt' OR (source_id=? AND created_by=?))"#;
+const READ_QUALITY_ORIGIN_ROW: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_QUALITY_ORIGIN_ROW,
+    sql: SQL_QUALITY_ORIGIN_ROW,
+    bind_count: 10,
+};
+
+/// Caller binds 4 positional values.
+pub const RD_LANDED_COST_RECEIPT: &str = "commerce_rd_landed_cost_receipt";
+const SQL_LANDED_COST_RECEIPT: &str = r#"SELECT id,order_id,company_id,branch_id,warehouse_id,journal_id,warehouse_active,witness::text witness FROM (SELECT f.id,o.id order_id,o.company_id,o.branch_id,o.warehouse_id,f.journal_id,w.status='active' warehouse_active,
+ jsonb_build_object('receipt',jsonb_build_array(f.id,f.order_id,f.fulfillment_date,f.journal_id,f.created_at),'order',jsonb_build_array(o.id,o.company_id,o.branch_id,o.warehouse_id,o.kind,o.currency),'lines',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',fl.id,'orderLine',fl.order_line_id,'product',ol.product_id,'kind',ol.item_type,'quantity',fl.quantity_milli,'value',fl.value_minor,'lots',COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM inventory_fulfillment_lot_allocations a WHERE a.fulfillment_line_id=fl.id),'[]'::jsonb)) ORDER BY fl.id) FROM commerce_fulfillment_lines fl JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id WHERE fl.fulfillment_id=f.id),'[]'::jsonb)) witness
+ FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id AND o.kind='purchase' JOIN commerce_warehouses w ON w.id=o.warehouse_id AND w.company_id=o.company_id AND w.branch_id=o.branch_id
+ WHERE EXISTS(SELECT 1 FROM commerce_fulfillment_lines fl JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.item_type<>'service' WHERE fl.fulfillment_id=f.id)) actual_receipt WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)"#;
+const READ_LANDED_COST_RECEIPT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_LANDED_COST_RECEIPT,
+    sql: SQL_LANDED_COST_RECEIPT,
+    bind_count: 4,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS: &str = "commerce_rd_supplier_bill_match_receipt_ids";
+const SQL_SUPPLIER_BILL_RECEIPT_IDS: &str = r#"SELECT fulfillment_id FROM (SELECT "id","match_id","fulfillment_id","captured_version","active" FROM procurement_bill_match_receipts) procurement_bill_match_receipts WHERE match_id=?"#;
+const READ_SUPPLIER_BILL_RECEIPT_IDS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS,
+    sql: SQL_SUPPLIER_BILL_RECEIPT_IDS,
+    bind_count: 1,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS_ACTIVE: &str = "commerce_rd_supplier_bill_match_receipt_ids_active";
+const SQL_SUPPLIER_BILL_RECEIPT_IDS_ACTIVE: &str = r#"SELECT fulfillment_id FROM (SELECT "id","match_id","fulfillment_id","captured_version","active" FROM procurement_bill_match_receipts) procurement_bill_match_receipts WHERE match_id=? AND active=TRUE"#;
+const READ_SUPPLIER_BILL_RECEIPT_IDS_ACTIVE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS_ACTIVE,
+    sql: SQL_SUPPLIER_BILL_RECEIPT_IDS_ACTIVE,
+    bind_count: 1,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_INITIAL_STOCK_SOURCE: &str = "commerce_rd_initial_stock_source";
+const SQL_INITIAL_STOCK_SOURCE: &str = r#"SELECT s.*,r.command_id goods_setup_command_id,r.request_hash goods_setup_request_hash
+  FROM commerce_settings s JOIN command_receipts r ON r.record_id=s.company_id
+   AND r.operation='commerce.sales-goods-posting-setup.initialize'
+   AND r.authority_json::jsonb->>'companyId'=s.company_id
+   AND r.result_json::jsonb->>'id'=s.company_id AND r.result_json::jsonb->>'status'='configured'
+   AND r.result_json::jsonb->>'version'='1'
+  WHERE s.company_id=? ORDER BY r.created_at,r.command_id LIMIT 1"#;
+const READ_INITIAL_STOCK_SOURCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_INITIAL_STOCK_SOURCE,
+    sql: SQL_INITIAL_STOCK_SOURCE,
+    bind_count: 1,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_MFG_INITIAL_STOCK_SOURCE: &str = "commerce_rd_mfg_initial_stock_source";
+const SQL_MFG_INITIAL_STOCK_SOURCE: &str = r#"SELECT s.*,r.command_id manufacturing_setup_command_id,r.request_hash manufacturing_setup_request_hash
+ FROM commerce_settings s JOIN (SELECT r.* FROM command_receipts r WHERE
+ (r.operation='commerce.manufacturing-posting-setup.initialize' AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='configured' AND r.result_json::jsonb->>'version'='1' AND r.authority_json::jsonb->>'companyId'=r.record_id)
+ OR (r.operation='commerce.manufacturing-posting-setup.confirm-existing' AND jsonb_exists(r.result_json::jsonb,'_manufacturingExistingPostingSetup')
+ AND r.authority_json::jsonb->>'companyId'=r.record_id AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='confirmed-existing' AND r.result_json::jsonb->>'version'='1'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'kind'='manufacturing-existing-posting-setup'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'companyId'=r.record_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'confirmationCommandId'=r.command_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'company_id'=r.record_id)) r ON r.record_id=s.company_id
+ AND (r.operation='commerce.manufacturing-posting-setup.initialize' OR to_regclass('commerce_mfg_existing_posting_confirmations') IS NOT NULL AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'=to_jsonb(s))
+ JOIN finance_charts chart ON chart.id=s.chart_id AND chart.company_id=s.company_id AND chart.base_currency='THB'
+ WHERE s.company_id=? ORDER BY r.created_at,r.command_id LIMIT 1"#;
+const READ_MFG_INITIAL_STOCK_SOURCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_MFG_INITIAL_STOCK_SOURCE,
+    sql: SQL_MFG_INITIAL_STOCK_SOURCE,
+    bind_count: 1,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_SERVICE_INITIAL_STOCK_SOURCE: &str = "commerce_rd_service_initial_stock_source";
+const SQL_SERVICE_INITIAL_STOCK_SOURCE: &str = r#"SELECT s.*,source.command_id service_setup_command_id,source.request_hash service_setup_request_hash
+ FROM commerce_settings s JOIN (SELECT receipt.command_id,receipt.record_id company_id,receipt.request_hash,receipt.result_json::jsonb->'_servicePartsPostingSetup' source_proof,receipt.result_json::jsonb->'_servicePartsPostingSetup'->'mapping' mapping
+ FROM command_receipts receipt WHERE to_regclass('commerce_service_parts_posting_sources') IS NOT NULL
+ AND receipt.operation IN ('commerce.service-parts-posting-setup.initialize','commerce.service-parts-posting-setup.confirm-existing')
+ AND receipt.authority_json::jsonb->>'companyId'=receipt.record_id AND receipt.result_json::jsonb->>'id'=receipt.record_id AND receipt.result_json::jsonb->>'version'='1'
+ AND receipt.result_json::jsonb->>'status'=CASE receipt.operation WHEN 'commerce.service-parts-posting-setup.initialize' THEN 'configured' ELSE 'confirmed-existing' END
+ AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'kind'='service-parts-posting-setup' AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'companyId'=receipt.record_id AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'commandId'=receipt.command_id AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->'mapping'->>'company_id'=receipt.record_id) source ON source.company_id=s.company_id AND source.mapping=to_jsonb(s)
+ JOIN finance_charts chart ON chart.id=s.chart_id AND chart.company_id=s.company_id AND chart.base_currency=s.currency AND chart.status='active'
+ WHERE s.company_id=? ORDER BY source.command_id LIMIT 1"#;
+const READ_SERVICE_INITIAL_STOCK_SOURCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SERVICE_INITIAL_STOCK_SOURCE,
+    sql: SQL_SERVICE_INITIAL_STOCK_SOURCE,
+    bind_count: 1,
+};
+
+/// Caller binds 3 positional values.
+pub const RD_POS_INITIAL_STOCK_SOURCE: &str = "commerce_rd_pos_initial_stock_source";
+const SQL_POS_INITIAL_STOCK_SOURCE: &str = r#"SELECT settings.*,mapping.command_id pos_setup_command_id,mapping.request_hash pos_setup_request_hash,accounting.bootstrap_receipt_id,accounting.bootstrap_request_hash,accounting.bootstrap_audit_id,accounting.approval_receipt_id,accounting.approval_request_hash,accounting.approval_audit_id,accounting.accounting_image_hash,accounting.accounting_image,accounting.company_id IS NOT NULL accounting_approved
+ FROM commerce_settings settings JOIN command_receipts mapping ON mapping.record_id=settings.company_id AND mapping.operation='commerce.pos-posting-setup.initialize' AND mapping.authority_json::jsonb->>'companyId'=settings.company_id AND mapping.result_json::jsonb->>'id'=settings.company_id AND mapping.result_json::jsonb->>'status'='configured' AND mapping.result_json::jsonb->>'version'='1'
+ LEFT JOIN (SELECT settings.company_id,register.warehouse_id,register.branch_id,settings.currency,settings.accounts_json,
+ bootstrap.id bootstrap_receipt_id,bootstrap.request_hash bootstrap_request_hash,bootstrap_audit.id bootstrap_audit_id,
+ approval.id approval_receipt_id,approval.request_hash approval_request_hash,approval_audit.id approval_audit_id,
+ encode(sha256(convert_to(jsonb_build_object('currency',settings.currency,'accounts',settings.accounts_json::jsonb,'preparedBy',settings.accounting_prepared_by,'approvedBy',settings.accounting_approved_by,'register',to_jsonb(register))::text,'UTF8')),'hex') accounting_image_hash,
+ jsonb_build_object('settings',to_jsonb(settings),'register',to_jsonb(register),'bootstrap',to_jsonb(bootstrap),'bootstrapAudit',to_jsonb(bootstrap_audit),'approval',to_jsonb(approval),'approvalAudit',to_jsonb(approval_audit))::text accounting_image
+ FROM pos_settings settings JOIN pos_registers register ON register.company_id=settings.company_id AND register.active
+ JOIN pos_audit bootstrap_audit ON bootstrap_audit.company_id=settings.company_id AND bootstrap_audit.record_id=settings.company_id AND bootstrap_audit.operation='settings.bootstrap' AND bootstrap_audit.branch_id IS NULL AND bootstrap_audit.actor_id=settings.accounting_prepared_by
+ JOIN pos_receipts bootstrap ON bootstrap.company_id=settings.company_id AND bootstrap.result_json::jsonb=bootstrap_audit.details_json::jsonb->'result' AND bootstrap.result_json::jsonb->>'id'=settings.company_id AND bootstrap.result_json::jsonb->>'registerId'=register.id AND bootstrap.result_json::jsonb->>'warehouseId'=register.warehouse_id
+ JOIN pos_audit approval_audit ON approval_audit.company_id=settings.company_id AND approval_audit.record_id=settings.company_id AND approval_audit.operation='accounting.approve' AND approval_audit.branch_id IS NULL AND approval_audit.actor_id=settings.accounting_approved_by AND approval_audit.actor_id<>bootstrap_audit.actor_id
+ JOIN pos_receipts approval ON approval.company_id=settings.company_id AND approval.result_json::jsonb=approval_audit.details_json::jsonb->'result' AND approval.result_json::jsonb->>'id'=settings.company_id AND approval.result_json::jsonb->>'state'='approved'
+ WHERE settings.accounting_prepared_by IS NOT NULL AND settings.accounting_approved_by IS NOT NULL) accounting ON accounting.company_id=settings.company_id AND accounting.currency=settings.currency AND accounting.accounts_json::jsonb->>'chartId'=settings.chart_id AND accounting.accounts_json::jsonb->>'inventory'=settings.inventory_account_id AND (?::text IS NULL OR accounting.warehouse_id=?)
+ WHERE settings.company_id=? ORDER BY mapping.created_at,mapping.command_id,accounting.bootstrap_receipt_id,accounting.approval_receipt_id LIMIT 1"#;
+const READ_POS_INITIAL_STOCK_SOURCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POS_INITIAL_STOCK_SOURCE,
+    sql: SQL_POS_INITIAL_STOCK_SOURCE,
+    bind_count: 3,
+};
+
+/// Caller binds 3 positional values.
+pub const RD_GUARD_ORDER_STATE: &str = "commerce_rd_guard_order_state";
+const SQL_GUARD_ORDER_STATE: &str = r#"EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND version=? AND state IN (?))"#;
+const READ_GUARD_ORDER_STATE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_ORDER_STATE,
+    sql: SQL_GUARD_ORDER_STATE,
+    bind_count: 3,
+};
+
+/// Caller binds 4 positional values.
+pub const RD_GUARD_ORDER_STATES: &str = "commerce_rd_guard_order_states";
+const SQL_GUARD_ORDER_STATES: &str = r#"EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND version=? AND state IN (?,?))"#;
+const READ_GUARD_ORDER_STATES: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_ORDER_STATES,
+    sql: SQL_GUARD_ORDER_STATES,
+    bind_count: 4,
+};
+
+/// Caller binds 5 positional values.
+pub const RD_PURCHASE_REQUEST_ORDER_ROWS: &str = "commerce_rd_purchase_request_order_rows";
+const SQL_PURCHASE_REQUEST_ORDER_ROWS: &str = r#"SELECT o.id,o.state,o.version FROM commerce_orders o WHERE o.company_id=? AND o.kind='purchase' AND o.branch_id IS NOT DISTINCT FROM ? AND o.department_id IS NOT DISTINCT FROM ? AND (o.id=? OR EXISTS(SELECT 1 FROM (SELECT "request_id","order_id","rfq_id","request_version","request_evidence_version","linked_by","created_at" FROM procurement_request_orders) l WHERE l.request_id=? AND l.order_id=o.id)) ORDER BY o.id"#;
+const READ_PURCHASE_REQUEST_ORDER_ROWS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_PURCHASE_REQUEST_ORDER_ROWS,
+    sql: SQL_PURCHASE_REQUEST_ORDER_ROWS,
+    bind_count: 5,
+};
+
+/// Caller binds 6 positional values.
+pub const RD_GUARD_PURCHASE_ORDER_VERSION: &str = "commerce_rd_guard_purchase_order_version";
+const SQL_GUARD_PURCHASE_ORDER_VERSION: &str = r#"EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND version=? AND state=? AND kind='purchase' AND branch_id IS NOT DISTINCT FROM ? AND department_id IS NOT DISTINCT FROM ?)"#;
+const READ_GUARD_PURCHASE_ORDER_VERSION: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_PURCHASE_ORDER_VERSION,
+    sql: SQL_GUARD_PURCHASE_ORDER_VERSION,
+    bind_count: 6,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_GUARD_RETURN_INVOICE_UNREJECTED: &str = "commerce_rd_guard_return_invoice_unrejected";
+const SQL_GUARD_RETURN_INVOICE_UNREJECTED: &str = r#"NOT EXISTS(SELECT 1 FROM commerce_returns WHERE invoice_id=? AND status!='rejected')"#;
+const READ_GUARD_RETURN_INVOICE_UNREJECTED: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_RETURN_INVOICE_UNREJECTED,
+    sql: SQL_GUARD_RETURN_INVOICE_UNREJECTED,
+    bind_count: 1,
+};
+
+/// Caller binds 2 positional values.
+pub const RD_GUARD_RETURN_PENDING_APPROVED: &str = "commerce_rd_guard_return_pending_approved";
+const SQL_GUARD_RETURN_PENDING_APPROVED: &str = r#"NOT EXISTS(SELECT 1 FROM commerce_returns WHERE company_id=? AND status='approved' AND return_date<=?)"#;
+const READ_GUARD_RETURN_PENDING_APPROVED: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_RETURN_PENDING_APPROVED,
+    sql: SQL_GUARD_RETURN_PENDING_APPROVED,
+    bind_count: 2,
+};
+
+/// Caller binds 2 positional values.
+pub const RD_RETURN_CREDIT_ACCOUNT_TOTALS: &str = "commerce_rd_return_credit_account_totals";
+const SQL_RETURN_CREDIT_ACCOUNT_TOTALS: &str = r#"SELECT l.account_id,SUM(l.credit_minor-l.debit_minor) transaction_amount,
+   SUM(l.base_credit_minor-l.base_debit_minor) base_amount FROM commerce_returns r JOIN (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) l ON l.journal_id=r.credit_journal_id
+   WHERE r.invoice_id=? AND r.id<>? AND r.status IN ('approved','posted') GROUP BY l.account_id"#;
+const READ_RETURN_CREDIT_ACCOUNT_TOTALS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_RETURN_CREDIT_ACCOUNT_TOTALS,
+    sql: SQL_RETURN_CREDIT_ACCOUNT_TOTALS,
+    bind_count: 2,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_BILLING_TEST_ENTRY: &str = "commerce_rd_billing_test_entry";
+const SQL_BILLING_TEST_ENTRY: &str = r#"SELECT entry_kind,amount_satang FROM billing_test_finance_entries
+        WHERE source_key=?"#;
+const READ_BILLING_TEST_ENTRY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_BILLING_TEST_ENTRY,
+    sql: SQL_BILLING_TEST_ENTRY,
+    bind_count: 1,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_BILLING_TEST_SOURCE_KEY: &str = "commerce_rd_billing_test_source_key";
+const SQL_BILLING_TEST_SOURCE_KEY: &str = r#"SELECT 1 FROM billing_test_finance_entries WHERE source_key=?"#;
+const READ_BILLING_TEST_SOURCE_KEY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_BILLING_TEST_SOURCE_KEY,
+    sql: SQL_BILLING_TEST_SOURCE_KEY,
+    bind_count: 1,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_BILLING_TEST_TOTALS: &str = "commerce_rd_billing_test_totals";
+const SQL_BILLING_TEST_TOTALS: &str = r#"SELECT
+      COALESCE(SUM(CASE WHEN entry_kind='issued' THEN amount_satang ELSE 0 END),0)::bigint issued,
+      COALESCE(SUM(CASE WHEN entry_kind='receipt' THEN amount_satang ELSE 0 END),0)::bigint received,
+      COALESCE(SUM(CASE WHEN entry_kind='void' THEN amount_satang ELSE 0 END),0)::bigint reversed,
+      COALESCE(SUM(CASE WHEN entry_kind='credit' THEN amount_satang WHEN entry_kind='credit_reversal' THEN -amount_satang ELSE 0 END),0)::bigint credited
+      FROM billing_test_finance_entries WHERE stripe_invoice_id=?"#;
+const READ_BILLING_TEST_TOTALS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_BILLING_TEST_TOTALS,
+    sql: SQL_BILLING_TEST_TOTALS,
+    bind_count: 1,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_BILLING_TEST_BALANCE: &str = "commerce_rd_billing_test_balance";
+const SQL_BILLING_TEST_BALANCE: &str = r#"SELECT COALESCE(SUM(l.debit_satang-l.credit_satang),0)::bigint balance
+      FROM billing_test_finance_lines l JOIN billing_test_finance_entries e ON e.source_key=l.source_key
+      WHERE e.stripe_invoice_id=? AND l.account_code='accounts_receivable'"#;
+const READ_BILLING_TEST_BALANCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_BILLING_TEST_BALANCE,
+    sql: SQL_BILLING_TEST_BALANCE,
+    bind_count: 1,
+};
+
+/// Caller binds 2 positional values.
+pub const RD_POLICY_COMMERCE_ORDER: &str = "commerce_rd_policy_commerce_order";
+const SQL_POLICY_COMMERCE_ORDER: &str = r#"SELECT company_id,branch_id AS branch_id,NULL AS department_id,version AS version FROM commerce_orders WHERE id=? AND company_id=?"#;
+const READ_POLICY_COMMERCE_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POLICY_COMMERCE_ORDER,
+    sql: SQL_POLICY_COMMERCE_ORDER,
+    bind_count: 2,
+};
+
+/// Caller binds 2 positional values.
+pub const RD_POLICY_COMMERCE_ORDER_DELIVERY: &str = "commerce_rd_policy_commerce_order_delivery";
+const SQL_POLICY_COMMERCE_ORDER_DELIVERY: &str = r#"SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM commerce_orders WHERE id=? AND company_id=? AND kind='sales'"#;
+const READ_POLICY_COMMERCE_ORDER_DELIVERY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POLICY_COMMERCE_ORDER_DELIVERY,
+    sql: SQL_POLICY_COMMERCE_ORDER_DELIVERY,
+    bind_count: 2,
+};
+
+/// Caller binds 2 positional values.
+pub const RD_POLICY_COMMERCE_RETURN: &str = "commerce_rd_policy_commerce_return";
+const SQL_POLICY_COMMERCE_RETURN: &str = r#"SELECT company_id,branch_id AS branch_id,NULL AS department_id,version AS version FROM commerce_returns WHERE id=? AND company_id=?"#;
+const READ_POLICY_COMMERCE_RETURN: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POLICY_COMMERCE_RETURN,
+    sql: SQL_POLICY_COMMERCE_RETURN,
+    bind_count: 2,
+};
+
+/// Caller binds 2 positional values.
+pub const RD_POLICY_PURCHASE_ORDER_DESCRIPTOR: &str = "commerce_rd_policy_purchase_order_descriptor";
+const SQL_POLICY_PURCHASE_ORDER_DESCRIPTOR: &str = r#"SELECT company_id,branch_id AS branch_id,NULL AS department_id,version AS version FROM commerce_orders WHERE id=? AND company_id=? AND kind='purchase'"#;
+const READ_POLICY_PURCHASE_ORDER_DESCRIPTOR: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POLICY_PURCHASE_ORDER_DESCRIPTOR,
+    sql: SQL_POLICY_PURCHASE_ORDER_DESCRIPTOR,
+    bind_count: 2,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_ATTACHMENT_WITNESS_ORDER: &str = "commerce_rd_attachment_witness_order";
+const SQL_ATTACHMENT_WITNESS_ORDER: &str = r#"SELECT (SELECT to_jsonb(commerce_file_target)-'version'-'updated_at' FROM commerce_orders commerce_file_target WHERE commerce_file_target.id=?)::text witness"#;
+const READ_ATTACHMENT_WITNESS_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ATTACHMENT_WITNESS_ORDER,
+    sql: SQL_ATTACHMENT_WITNESS_ORDER,
+    bind_count: 1,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_ATTACHMENT_WITNESS_FULFILLMENT: &str = "commerce_rd_attachment_witness_fulfillment";
+const SQL_ATTACHMENT_WITNESS_FULFILLMENT: &str = r#"SELECT (SELECT to_jsonb(commerce_file_target)-'version'-'updated_at' FROM commerce_fulfillments commerce_file_target WHERE commerce_file_target.id=?)::text witness"#;
+const READ_ATTACHMENT_WITNESS_FULFILLMENT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ATTACHMENT_WITNESS_FULFILLMENT,
+    sql: SQL_ATTACHMENT_WITNESS_FULFILLMENT,
+    bind_count: 1,
+};
+
+/// Caller binds 1 positional values.
+pub const RD_ATTACHMENT_WITNESS_RETURN: &str = "commerce_rd_attachment_witness_return";
+const SQL_ATTACHMENT_WITNESS_RETURN: &str = r#"SELECT (SELECT to_jsonb(commerce_file_target)-'version'-'updated_at' FROM commerce_returns commerce_file_target WHERE commerce_file_target.id=?)::text witness"#;
+const READ_ATTACHMENT_WITNESS_RETURN: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ATTACHMENT_WITNESS_RETURN,
+    sql: SQL_ATTACHMENT_WITNESS_RETURN,
+    bind_count: 1,
+};
+
+/// Caller binds 7 positional values.
+pub const RD_GUARD_ATTACHMENT_SOURCE_ORDER: &str = "commerce_rd_guard_attachment_source_order";
+const SQL_GUARD_ATTACHMENT_SOURCE_ORDER: &str = r#"(SELECT to_jsonb(commerce_file_target)-'version'-'updated_at' FROM commerce_orders commerce_file_target WHERE commerce_file_target.id=?)=?::jsonb AND EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND kind=? AND branch_id IS NOT DISTINCT FROM ?::text AND department_id IS NOT DISTINCT FROM ?::text)"#;
+const READ_GUARD_ATTACHMENT_SOURCE_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_ATTACHMENT_SOURCE_ORDER,
+    sql: SQL_GUARD_ATTACHMENT_SOURCE_ORDER,
+    bind_count: 7,
+};
+
+/// Caller binds 7 positional values.
+pub const RD_GUARD_ATTACHMENT_SOURCE_FULFILLMENT: &str = "commerce_rd_guard_attachment_source_fulfillment";
+const SQL_GUARD_ATTACHMENT_SOURCE_FULFILLMENT: &str = r#"(SELECT to_jsonb(commerce_file_target)-'version'-'updated_at' FROM commerce_fulfillments commerce_file_target WHERE commerce_file_target.id=?)=?::jsonb AND EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND kind=? AND branch_id IS NOT DISTINCT FROM ?::text AND department_id IS NOT DISTINCT FROM ?::text)"#;
+const READ_GUARD_ATTACHMENT_SOURCE_FULFILLMENT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_ATTACHMENT_SOURCE_FULFILLMENT,
+    sql: SQL_GUARD_ATTACHMENT_SOURCE_FULFILLMENT,
+    bind_count: 7,
+};
+
+/// Caller binds 7 positional values.
+pub const RD_GUARD_ATTACHMENT_SOURCE_RETURN: &str = "commerce_rd_guard_attachment_source_return";
+const SQL_GUARD_ATTACHMENT_SOURCE_RETURN: &str = r#"(SELECT to_jsonb(commerce_file_target)-'version'-'updated_at' FROM commerce_returns commerce_file_target WHERE commerce_file_target.id=?)=?::jsonb AND EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND kind=? AND branch_id IS NOT DISTINCT FROM ?::text AND department_id IS NOT DISTINCT FROM ?::text)"#;
+const READ_GUARD_ATTACHMENT_SOURCE_RETURN: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_ATTACHMENT_SOURCE_RETURN,
+    sql: SQL_GUARD_ATTACHMENT_SOURCE_RETURN,
+    bind_count: 7,
+};
+
+/// Caller binds 2 positional values.
+pub const RD_STOCK_AVAILABLE_ROWS: &str = "commerce_rd_stock_available_rows";
+const SQL_STOCK_AVAILABLE_ROWS: &str = r#"SELECT w.id warehouse_id,w.name warehouse_name,p.id product_id,p.sku,p.name product_name,p.unit,p.tracking_mode,
+  GREATEST(0,s.quantity_milli-COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id),0)
+  -inventory_quarantined_quantity(s.warehouse_id,s.product_id)) available_milli
+  FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) s JOIN commerce_warehouses w ON w.id=s.warehouse_id JOIN commerce_products p ON p.id=s.product_id
+  WHERE w.company_id=? AND p.company_id=w.company_id AND w.branch_id=? AND w.status='active' AND p.status='active' AND s.quantity_milli>0
+  ORDER BY w.name,p.sku LIMIT 200"#;
+const READ_STOCK_AVAILABLE_ROWS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_STOCK_AVAILABLE_ROWS,
+    sql: SQL_STOCK_AVAILABLE_ROWS,
+    bind_count: 2,
+};
+
+/// Caller binds 4 positional values.
+pub const RD_STOCK_SERVICE_ROW: &str = "commerce_rd_stock_service_row";
+const SQL_STOCK_SERVICE_ROW: &str = r#"SELECT s.*,p.tracking_mode,w.branch_id
+  FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) s JOIN commerce_products p ON p.id=s.product_id AND p.company_id=? JOIN commerce_warehouses w ON w.id=s.warehouse_id AND w.company_id=p.company_id
+  WHERE s.warehouse_id=? AND s.product_id=? AND w.branch_id=? AND p.status='active' AND w.status='active'"#;
+const READ_STOCK_SERVICE_ROW: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_STOCK_SERVICE_ROW,
+    sql: SQL_STOCK_SERVICE_ROW,
+    bind_count: 4,
+};
+
+/// Caller binds 4 positional values.
+pub const RD_GUARD_STOCK_AVAILABLE: &str = "commerce_rd_guard_stock_available";
+const SQL_GUARD_STOCK_AVAILABLE: &str = r#"EXISTS(SELECT 1 FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) s WHERE s.warehouse_id=? AND s.product_id=? AND s.quantity_milli-
+    COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id),0)
+    -inventory_quarantined_quantity(s.warehouse_id,s.product_id)+?>=?)"#;
+const READ_GUARD_STOCK_AVAILABLE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_STOCK_AVAILABLE,
+    sql: SQL_GUARD_STOCK_AVAILABLE,
+    bind_count: 4,
+};
+
+/// Caller binds 3 positional values.
+pub const RD_COUNT_STOCK_OPTIONS: &str = "commerce_rd_count_stock_options";
+const SQL_COUNT_STOCK_OPTIONS: &str = r#"SELECT s.* FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) s JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?)"#;
+const READ_COUNT_STOCK_OPTIONS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_COUNT_STOCK_OPTIONS,
+    sql: SQL_COUNT_STOCK_OPTIONS,
+    bind_count: 3,
+};
+
+/// Caller binds 3 positional values.
+pub const RD_TRANSFER_STOCK_AVAILABLE: &str = "commerce_rd_transfer_stock_available";
+const SQL_TRANSFER_STOCK_AVAILABLE: &str = r#"SELECT s.*,GREATEST(0,s.quantity_milli-GREATEST(inventory_quarantined_quantity(s.warehouse_id,s.product_id),COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id),0))) available_milli,p.sku,p.name,p.unit,p.tracking_mode FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) s JOIN commerce_products p ON p.id=s.product_id JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE w.company_id=? AND w.status='active' AND p.status='active' AND s.quantity_milli>0 AND (?::text IS NULL OR w.branch_id=?) ORDER BY p.sku"#;
+const READ_TRANSFER_STOCK_AVAILABLE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_TRANSFER_STOCK_AVAILABLE,
+    sql: SQL_TRANSFER_STOCK_AVAILABLE,
+    bind_count: 3,
+};
+
+/// Caller binds 3 positional values.
+pub const RD_TRANSFER_STOCK_SOURCE: &str = "commerce_rd_transfer_stock_source";
+const SQL_TRANSFER_STOCK_SOURCE: &str = r#"SELECT s.*,COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id),0) reserved_milli,inventory_quarantined_quantity(s.warehouse_id,s.product_id) quarantined_milli,p.version product_version,p.name,p.unit,p.tracking_mode FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) s JOIN commerce_products p ON p.id=s.product_id WHERE s.warehouse_id=? AND s.product_id=? AND p.company_id=? AND p.status='active'"#;
+const READ_TRANSFER_STOCK_SOURCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_TRANSFER_STOCK_SOURCE,
+    sql: SQL_TRANSFER_STOCK_SOURCE,
+    bind_count: 3,
+};
+
+/// Caller binds 5 positional values.
+pub const RD_GUARD_TRANSFER_STOCK_SNAPSHOT: &str = "commerce_rd_guard_transfer_stock_snapshot";
+const SQL_GUARD_TRANSFER_STOCK_SNAPSHOT: &str = r#"EXISTS(SELECT 1 FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=? AND quantity_milli=? AND value_minor=? AND version=?)"#;
+const READ_GUARD_TRANSFER_STOCK_SNAPSHOT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_TRANSFER_STOCK_SNAPSHOT,
+    sql: SQL_GUARD_TRANSFER_STOCK_SNAPSHOT,
+    bind_count: 5,
+};
+
+/// Caller binds 2 positional values.
+pub const RD_PRODUCTION_STOCK_AVAILABLE: &str = "commerce_rd_production_stock_available";
+const SQL_PRODUCTION_STOCK_AVAILABLE: &str = r#"SELECT s.version, GREATEST(0,quantity_milli-inventory_quarantined_quantity(s.warehouse_id,s.product_id)
+        -COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id),0)) available
+        FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) s WHERE warehouse_id=? AND product_id=?"#;
+const READ_PRODUCTION_STOCK_AVAILABLE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_PRODUCTION_STOCK_AVAILABLE,
+    sql: SQL_PRODUCTION_STOCK_AVAILABLE,
+    bind_count: 2,
+};
+
 const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_PMS_WAREHOUSE_ACTIVE,
     READ_PMS_SETTINGS_EXISTS,
@@ -1859,6 +2379,53 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_REFUND_CASH_ACCOUNTS,
     READ_SERVICE_REFUND_CASH_SOURCE,
     READ_GUARD_SERVICE_REFUND_CASH_SOURCE,
+    READ_RECORD_SOURCE_ORDER,
+    READ_GUARD_RECORD_SOURCE_ORDER,
+    READ_MASTER_PRODUCT_SOURCE,
+    READ_MASTER_WAREHOUSE_SOURCE,
+    READ_WORK_REFERENCE_ORDERS,
+    READ_GUARD_MFG_INVENTORY_MAPPING,
+    READ_GUARD_MFG_FUNCTIONAL_CURRENCY,
+    READ_INVOICE_GOODS_CARRYING,
+    READ_GUARD_INVOICE_GOODS_CARRYING,
+    READ_WORK_FULFILLMENTS_ROWS,
+    READ_QUALITY_ORIGIN_ROW,
+    READ_LANDED_COST_RECEIPT,
+    READ_SUPPLIER_BILL_RECEIPT_IDS,
+    READ_SUPPLIER_BILL_RECEIPT_IDS_ACTIVE,
+    READ_INITIAL_STOCK_SOURCE,
+    READ_MFG_INITIAL_STOCK_SOURCE,
+    READ_SERVICE_INITIAL_STOCK_SOURCE,
+    READ_POS_INITIAL_STOCK_SOURCE,
+    READ_GUARD_ORDER_STATE,
+    READ_GUARD_ORDER_STATES,
+    READ_PURCHASE_REQUEST_ORDER_ROWS,
+    READ_GUARD_PURCHASE_ORDER_VERSION,
+    READ_GUARD_RETURN_INVOICE_UNREJECTED,
+    READ_GUARD_RETURN_PENDING_APPROVED,
+    READ_RETURN_CREDIT_ACCOUNT_TOTALS,
+    READ_BILLING_TEST_ENTRY,
+    READ_BILLING_TEST_SOURCE_KEY,
+    READ_BILLING_TEST_TOTALS,
+    READ_BILLING_TEST_BALANCE,
+    READ_POLICY_COMMERCE_ORDER,
+    READ_POLICY_COMMERCE_ORDER_DELIVERY,
+    READ_POLICY_COMMERCE_RETURN,
+    READ_POLICY_PURCHASE_ORDER_DESCRIPTOR,
+    READ_ATTACHMENT_WITNESS_ORDER,
+    READ_ATTACHMENT_WITNESS_FULFILLMENT,
+    READ_ATTACHMENT_WITNESS_RETURN,
+    READ_GUARD_ATTACHMENT_SOURCE_ORDER,
+    READ_GUARD_ATTACHMENT_SOURCE_FULFILLMENT,
+    READ_GUARD_ATTACHMENT_SOURCE_RETURN,
+    READ_STOCK_AVAILABLE_ROWS,
+    READ_STOCK_SERVICE_ROW,
+    READ_GUARD_STOCK_AVAILABLE,
+    READ_COUNT_STOCK_OPTIONS,
+    READ_TRANSFER_STOCK_AVAILABLE,
+    READ_TRANSFER_STOCK_SOURCE,
+    READ_GUARD_TRANSFER_STOCK_SNAPSHOT,
+    READ_PRODUCTION_STOCK_AVAILABLE,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -2296,7 +2863,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 136);
+        assert_eq!(STATEMENTS.len(), 183);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep
@@ -2486,6 +3053,70 @@ mod tests {
             );
         }
         assert_eq!(SQL_SERVICE_REFUND_CASH_SOURCES.matches("SELECT refund.id obligation_id").count(), 1);
+    }
+
+    /// Follow-up closed-renderer and fixed-rowset batch keeps exact binds.
+    #[test]
+    fn followup_closed_renderers_keep_exact_binds() {
+        let expected = [
+            (RD_RECORD_SOURCE_ORDER, SQL_RECORD_SOURCE_ORDER, 9usize),
+            (RD_GUARD_RECORD_SOURCE_ORDER, SQL_GUARD_RECORD_SOURCE_ORDER, 10usize),
+            (RD_MASTER_PRODUCT_SOURCE, SQL_MASTER_PRODUCT_SOURCE, 2usize),
+            (RD_MASTER_WAREHOUSE_SOURCE, SQL_MASTER_WAREHOUSE_SOURCE, 4usize),
+            (RD_WORK_REFERENCE_ORDERS, SQL_WORK_REFERENCE_ORDERS, 1usize),
+            (RD_GUARD_MFG_INVENTORY_MAPPING, SQL_GUARD_MFG_INVENTORY_MAPPING, 3usize),
+            (RD_GUARD_MFG_FUNCTIONAL_CURRENCY, SQL_GUARD_MFG_FUNCTIONAL_CURRENCY, 3usize),
+            (RD_INVOICE_GOODS_CARRYING, SQL_INVOICE_GOODS_CARRYING, 2usize),
+            (RD_GUARD_INVOICE_GOODS_CARRYING, SQL_GUARD_INVOICE_GOODS_CARRYING, 11usize),
+            (RD_WORK_FULFILLMENTS_ROWS, SQL_WORK_FULFILLMENTS_ROWS, 1usize),
+            (RD_QUALITY_ORIGIN_ROW, SQL_QUALITY_ORIGIN_ROW, 10usize),
+            (RD_LANDED_COST_RECEIPT, SQL_LANDED_COST_RECEIPT, 4usize),
+            (RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS, SQL_SUPPLIER_BILL_RECEIPT_IDS, 1usize),
+            (RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS_ACTIVE, SQL_SUPPLIER_BILL_RECEIPT_IDS_ACTIVE, 1usize),
+            (RD_INITIAL_STOCK_SOURCE, SQL_INITIAL_STOCK_SOURCE, 1usize),
+            (RD_MFG_INITIAL_STOCK_SOURCE, SQL_MFG_INITIAL_STOCK_SOURCE, 1usize),
+            (RD_SERVICE_INITIAL_STOCK_SOURCE, SQL_SERVICE_INITIAL_STOCK_SOURCE, 1usize),
+            (RD_POS_INITIAL_STOCK_SOURCE, SQL_POS_INITIAL_STOCK_SOURCE, 3usize),
+            (RD_GUARD_ORDER_STATE, SQL_GUARD_ORDER_STATE, 3usize),
+            (RD_GUARD_ORDER_STATES, SQL_GUARD_ORDER_STATES, 4usize),
+            (RD_PURCHASE_REQUEST_ORDER_ROWS, SQL_PURCHASE_REQUEST_ORDER_ROWS, 5usize),
+            (RD_GUARD_PURCHASE_ORDER_VERSION, SQL_GUARD_PURCHASE_ORDER_VERSION, 6usize),
+            (RD_GUARD_RETURN_INVOICE_UNREJECTED, SQL_GUARD_RETURN_INVOICE_UNREJECTED, 1usize),
+            (RD_GUARD_RETURN_PENDING_APPROVED, SQL_GUARD_RETURN_PENDING_APPROVED, 2usize),
+            (RD_RETURN_CREDIT_ACCOUNT_TOTALS, SQL_RETURN_CREDIT_ACCOUNT_TOTALS, 2usize),
+            (RD_BILLING_TEST_ENTRY, SQL_BILLING_TEST_ENTRY, 1usize),
+            (RD_BILLING_TEST_SOURCE_KEY, SQL_BILLING_TEST_SOURCE_KEY, 1usize),
+            (RD_BILLING_TEST_TOTALS, SQL_BILLING_TEST_TOTALS, 1usize),
+            (RD_BILLING_TEST_BALANCE, SQL_BILLING_TEST_BALANCE, 1usize),
+            (RD_POLICY_COMMERCE_ORDER, SQL_POLICY_COMMERCE_ORDER, 2usize),
+            (RD_POLICY_COMMERCE_ORDER_DELIVERY, SQL_POLICY_COMMERCE_ORDER_DELIVERY, 2usize),
+            (RD_POLICY_COMMERCE_RETURN, SQL_POLICY_COMMERCE_RETURN, 2usize),
+            (RD_POLICY_PURCHASE_ORDER_DESCRIPTOR, SQL_POLICY_PURCHASE_ORDER_DESCRIPTOR, 2usize),
+            (RD_ATTACHMENT_WITNESS_ORDER, SQL_ATTACHMENT_WITNESS_ORDER, 1usize),
+            (RD_ATTACHMENT_WITNESS_FULFILLMENT, SQL_ATTACHMENT_WITNESS_FULFILLMENT, 1usize),
+            (RD_ATTACHMENT_WITNESS_RETURN, SQL_ATTACHMENT_WITNESS_RETURN, 1usize),
+            (RD_GUARD_ATTACHMENT_SOURCE_ORDER, SQL_GUARD_ATTACHMENT_SOURCE_ORDER, 7usize),
+            (RD_GUARD_ATTACHMENT_SOURCE_FULFILLMENT, SQL_GUARD_ATTACHMENT_SOURCE_FULFILLMENT, 7usize),
+            (RD_GUARD_ATTACHMENT_SOURCE_RETURN, SQL_GUARD_ATTACHMENT_SOURCE_RETURN, 7usize),
+            (RD_STOCK_AVAILABLE_ROWS, SQL_STOCK_AVAILABLE_ROWS, 2usize),
+            (RD_STOCK_SERVICE_ROW, SQL_STOCK_SERVICE_ROW, 4usize),
+            (RD_GUARD_STOCK_AVAILABLE, SQL_GUARD_STOCK_AVAILABLE, 4usize),
+            (RD_COUNT_STOCK_OPTIONS, SQL_COUNT_STOCK_OPTIONS, 3usize),
+            (RD_TRANSFER_STOCK_AVAILABLE, SQL_TRANSFER_STOCK_AVAILABLE, 3usize),
+            (RD_TRANSFER_STOCK_SOURCE, SQL_TRANSFER_STOCK_SOURCE, 3usize),
+            (RD_GUARD_TRANSFER_STOCK_SNAPSHOT, SQL_GUARD_TRANSFER_STOCK_SNAPSHOT, 5usize),
+            (RD_PRODUCTION_STOCK_AVAILABLE, SQL_PRODUCTION_STOCK_AVAILABLE, 2usize),
+        ];
+        for (kind, sql, bind_count) in expected {
+            let statement = read_statement(kind).expect("registered follow-up read kind");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.sql, sql);
+            assert_eq!(statement.bind_count, bind_count);
+            assert_eq!(sql.matches('?').count(), bind_count);
+            assert!(!sql.contains(';'), "{kind}");
+            assert!(!sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!sql.contains("FOR SHARE"), "{kind}");
+        }
     }
 
     /// The attachment product image keeps its exact alias, projection and

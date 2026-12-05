@@ -421,7 +421,7 @@ describe('commerce read-tail r13 posting receipt native cutover', () => {
     expect(plans).toContain("pub const RD_GUARD_POSTING_ABSENT: &str = \"commerce_rd_guard_posting_absent\";");
     expect(plans).toContain('"NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"');
     expect(bridge).toContain("export const RD_GUARD_POSTING_ABSENT = 'commerce_rd_guard_posting_absent';");
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
     expect(plans).toContain("pub const RD_POSTING_HISTORY_STATE: &str = \"commerce_rd_posting_history_state\";");
     expect(bridge).toContain("export const RD_POSTING_HISTORY_STATE = 'commerce_rd_posting_history_state';");
   });
@@ -473,7 +473,7 @@ describe('commerce read-tail r14 projection guard / adapter pair dedupe', () => 
       value: COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL,
       literal: "EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND version=? AND state=? AND kind='purchase' AND branch_id IS NOT DISTINCT FROM ? AND department_id IS NOT DISTINCT FROM ?)",
       file: 'records-employee-requests-owned-facts.ts',
-      call: 'assertion(database, key, value, COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL',
+      call: 'nativeCommerceGuard(database, key, value, RD_GUARD_PURCHASE_ORDER_VERSION',
       uses: 2,
     },
     {
@@ -501,12 +501,13 @@ describe('commerce read-tail r14 projection guard / adapter pair dedupe', () => 
     for (const { name, literal, file, call, uses } of guards) {
       const text = await readFile(adapters(file), 'utf8');
       expect(text.split(literal).length - 1, `${name} inline in ${file}`).toBe(0);
-      expect(text, `${name} import in ${file}`).toContain(name);
+      if (name === 'COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL') expect(text, `${name} native kind in ${file}`).toContain('RD_GUARD_PURCHASE_ORDER_VERSION');
+      else expect(text, `${name} native kind in ${file}`).toContain('RD_GUARD_RETURN_INVOICE_UNREJECTED');
       if (call) expect(text.split(call).length - 1, `${name} call sites`).toBe(uses);
     }
     const withholding = await readFile(adapters('finance-withholding-source.ts'), 'utf8');
     expect(withholding.split(guards[1].literal).length - 1).toBe(0);
-    expect(withholding).toContain('COMMERCE_RETURN_INVOICE_UNREJECTED_GUARD_SQL');
+    expect(withholding).toContain('RD_GUARD_RETURN_INVOICE_UNREJECTED');
 
     for (const file of ['commerce.ts', 'workflow-flow-routing-facts.ts']) {
       const text = await readFile(adapters(file), 'utf8');
@@ -557,7 +558,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
         `export const ${kind} = '${wire}';`,
       );
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
     expect(plans).toContain('fn schema_ready_probes_keep_their_exact_literals()');
     expect(readFileSync(adapters('read-tail-r15-dedupe-sql.ts'), 'utf8')).not.toContain('to_regclass');
   });
@@ -594,7 +595,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_LEGACY_ATTACHMENT_SCOPE,');
     expect(plans).toContain('fn legacy_attachment_scope_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
     expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
       "export const RD_LEGACY_ATTACHMENT_SCOPE = 'commerce_rd_legacy_attachment_scope';",
     );
@@ -703,7 +704,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(source).not.toContain('SELECT ');
     expect(source).toContain('ownerGuard(db,key,value,RD_TRANSIT_ACTIVE_LOCATION,[value2,company_id,value3])');
     expect(source).toContain('ownerGuard(db,key,value,RD_TRANSIT_PRODUCT_VERSION,[product_id,companyId,product_version])');
-    expect(source).toContain('const planned=await nativeCommerceReadPlan(kind,args);return assertion(db,key,value,planned.sql,args);');
+    expect(source).toContain('return nativeCommerceGuard(db,key,value,kind,args);');
   });
 
   it('owns the POS full active-warehouses read as a native kind', async () => {
@@ -1050,7 +1051,7 @@ describe('Commerce guards and probes are native command-plan kinds', () => {
       expect(plans).toContain(`kind: ${kind},`);
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
     expect(plans).not.toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(bridge).toContain('export function nativeCommerceGuard(');
     expect(bridge).toContain('assertionPlan(db, key, step, { sql: statement.sql, values: statement.values })');
@@ -1122,11 +1123,11 @@ describe('Commerce guards and probes are native command-plan kinds', () => {
     expect(source('commerce.ts')).toContain('COMMERCE_LOCK_RETURN_UPDATE');
     expect(source('commerce.ts')).toContain('RD_STOCK_BY_WAREHOUSE_PRODUCT');
     expect(source('commerce.ts')).not.toContain('COMMERCE_STOCK_VERSION_GUARD_SQL');
-    expect(source('inventory-counts-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('inventory-counts-sources.ts')).toContain('RD_COUNT_STOCK_OPTIONS');
     expect(source('inventory-counts-sources.ts')).toContain('RD_STOCK_BY_WAREHOUSE_PRODUCT');
-    expect(source('inventory-transfers-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('inventory-transfers-sources.ts')).toContain('RD_TRANSFER_STOCK_AVAILABLE');
     expect(source('inventory-transfers-sources.ts')).toContain('RD_STOCK_BY_WAREHOUSE_PRODUCT');
-    expect(source('production-command-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('production-command-sources.ts')).toContain('RD_PRODUCTION_STOCK_AVAILABLE');
     expect(source('production-command-sources.ts')).toContain('COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE');
   });
 
@@ -1184,7 +1185,7 @@ describe('Commerce r32 source witnesses are native command-plan kinds', () => {
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
     expect(plans).toContain('fn order_attachment_return_and_service_sources_keep_their_exact_literals()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
   });
 
   it('rewires every caller and deletes the owner SQL literal', () => {
@@ -1246,13 +1247,13 @@ describe('Commerce r32 source witnesses are native command-plan kinds', () => {
     expect(source('planning-resource-sources.ts')).toContain('COMMERCE_LOCK_ORDER_SOURCE_SHARE');
     expect(source('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
     expect(source('finance-refund-source.ts')).not.toContain('financeProjectionSources');
-    expect(source('inventory-counts-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('inventory-counts-sources.ts')).toContain('RD_COUNT_STOCK_OPTIONS');
     expect(source('production-command-sources.ts')).toContain('COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE');
-    expect(source('inventory-transfers-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
-    expect(source('workflow-flow-routing-facts.ts')).toContain('procurementProjectionSources.procurement_bill_match_receipts');
+    expect(source('inventory-transfers-sources.ts')).toContain('RD_TRANSFER_STOCK_AVAILABLE');
+    expect(source('workflow-flow-routing-facts.ts')).toContain('RD_WORK_FULFILLMENTS_ROWS');
     expect(source('purchase-boundary.ts')).toContain('command.stockLines.map(()=>"?")');
-    expect(source('records-source-facts.ts')).toContain('${d.table}');
-    expect(source('attachment-purchases.ts')).toContain('${table(scope.target)}');
+    expect(source('records-source-facts.ts')).toContain('RD_RECORD_SOURCE_ORDER');
+    expect(source('attachment-purchases.ts')).toContain('RD_ATTACHMENT_WITNESS_ORDER');
   });
 });
 
@@ -1261,9 +1262,9 @@ describe('native Commerce lock-plan contract', () => {
   const lockPlans = JSON.parse(lockJson) as Record<string, string>;
 
   it('is a closed owner contract with the Rust-bound digest', () => {
-    expect(Object.keys(lockPlans)).toHaveLength(46);
+    expect(Object.keys(lockPlans)).toHaveLength(48);
     expect(createHash('sha256').update(lockJson).digest('hex')).toBe(
-      '8d4d946fe544ad9e4dcee580e8509c2f2683f780d85612483990d2c14d3ab5ed',
+      '2fec45fac606f306ec762c9433d443effaafcdcaf0d1e937ade0c5e0f7038393',
     );
     expect(readFileSync(adapters('native_commerce_lock_sql.rs'), 'utf8')).toContain(
       'pub const COMMERCE_LOCK_PLANS_JSON: &str = include_str!("commerce-lock-plans.json");',
@@ -1347,12 +1348,12 @@ describe('native Commerce lock-plan contract', () => {
     expect(http).toContain('native_commerce_lock_sql::lock_plan_bind_count(kind)');
   });
 
-  it('leaves only the two true dynamic row locks in the TypeScript tail', () => {
-    expect(readFileSync(adapters('attachment-purchases.ts'), 'utf8')).toContain(
-      'SELECT id FROM ${table(scope.target)} WHERE id=? FOR SHARE',
-    );
-    expect(readFileSync(adapters('records-source-facts.ts'), 'utf8')).toContain(
-      'SELECT id FROM ${d.table} WHERE id=? AND company_id=? FOR SHARE',
-    );
+  it('has no dynamic row-lock SQL left in the TypeScript tail', () => {
+    for (const file of ['attachment-purchases.ts', 'records-source-facts.ts']) {
+      const text = readFileSync(adapters(file), 'utf8');
+      expect(text).not.toMatch(/FOR (?:UPDATE|SHARE)/);
+    }
+    expect(readFileSync(adapters('attachment-purchases.ts'), 'utf8')).toContain('COMMERCE_LOCK_FULFILLMENT_SHARE');
+    expect(readFileSync(adapters('records-source-facts.ts'), 'utf8')).toContain('COMMERCE_LOCK_ORDER_SHARE');
   });
 });

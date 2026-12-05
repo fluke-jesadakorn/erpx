@@ -44,5 +44,7 @@
   "commerce_lock_settings_row_update": "SELECT * FROM commerce_settings WHERE company_id=? FOR UPDATE",
   "commerce_lock_warehouse_active_share": "SELECT id FROM commerce_warehouses WHERE id=? AND company_id=? AND branch_id=? AND status='active' FOR SHARE",
   "commerce_lock_warehouses_active_share": "SELECT id,branch_id,name FROM commerce_warehouses WHERE company_id=? AND status='active' ORDER BY name,id FOR SHARE",
-  "commerce_lock_billing_test_finance_update": "SELECT source_billing_invoice_id,customer_holding_id,total_satang\n      FROM billing_test_finance_documents WHERE stripe_invoice_id=? FOR UPDATE"
+  "commerce_lock_billing_test_finance_update": "SELECT source_billing_invoice_id,customer_holding_id,total_satang\n      FROM billing_test_finance_documents WHERE stripe_invoice_id=? FOR UPDATE",
+  "commerce_lock_fulfillment_share": "SELECT id FROM commerce_fulfillments WHERE id=? FOR SHARE",
+  "commerce_lock_return_share": "SELECT id FROM commerce_returns WHERE id=? FOR SHARE"
 }

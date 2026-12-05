@@ -100,7 +100,7 @@ describe('commerce read-tail r20 native warehouse kinds', () => {
     }
     // 9 prior kinds (PMS/sales editor/POS startup/settings) + 6 product kinds
     // from r19 + these 5 warehouse kinds.
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
     for (const { constName } of kinds) {
       expect(plans, constName).toContain(`READ_${constName.slice(3)},`);
     }
@@ -201,6 +201,6 @@ describe('commerce read-tail r20 native warehouse kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(247);
+    expect(total).toBe(210);
   });
 });

@@ -69,7 +69,7 @@ describe('Commerce read-tail r22 noop-delegation retirement', () => {
       COMMERCE_FULFILLMENT_ORDER_ID_SQL: 0,
       COMMERCE_PRODUCT_MASTER_ROWS_SQL: 1,
       COMMERCE_WAREHOUSE_MASTER_ROWS_SQL: 1,
-      'EXISTS(SELECT 1': 2,
+      'EXISTS(SELECT 1': 1,
       nativeOrder: 18,
     };
     for (const [token, n] of Object.entries(counts)) expect(s.split(token).length - 1, token).toBe(n);
@@ -85,7 +85,7 @@ describe('Commerce read-tail r22 noop-delegation retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(247);
+    expect(total).toBe(210);
   });
 });
 

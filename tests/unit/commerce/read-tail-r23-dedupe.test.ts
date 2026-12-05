@@ -66,7 +66,7 @@ const SITES: Site[] = [
     id: 'f2-close-guard', file: 'finance-close-source.ts',
     before: `NOT EXISTS(SELECT 1 FROM commerce_returns WHERE ${CLOSE})`,
     after: `NOT EXISTS(${commerceReturnsPointSql('1', CLOSE)})`,
-    call: `\`NOT EXISTS(\${commerceReturnsPointSql('1',"${CLOSE}")})\``,
+    call: `nativeCommerceGuard(db,key,"unfinished-returns",RD_GUARD_RETURN_PENDING_APPROVED,[companyId,endDate])`,
   },
   {
     id: 'f2-close-count', file: 'finance-close-source.ts',
@@ -176,7 +176,7 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     expect(read('commerce.ts')).toContain("COMMERCE_LOCK_RETURN_UPDATE");
     expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 136);');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 183);');
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
     expect(noop()).toBe('SELECT 1');
     expect(sha(noop())).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
@@ -193,6 +193,6 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(247);
+    expect(total).toBe(210);
   });
 });

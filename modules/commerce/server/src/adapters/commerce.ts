@@ -17,7 +17,7 @@ import { commerceFinalOwnerProjectionSources as procurementProjectionSources } f
 import { commerceFinalOwnerProjectionSources as recordsProjectionSources } from "@erpx/records-server/public/commerce-final-owner-projection-sources";
 import {commerceCommerceStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
 import { COMMERCE_LOCK_RETURN_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
-import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, RD_GUARD_ORDER_LINE_FULFILLABLE, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_PRODUCT_COMPANY_VERSION, RD_GUARD_RETURN_LINE_REMAINING, RD_GUARD_RETURN_REQUESTED_VERSION, RD_GUARD_STOCK_VERSION, RD_GUARD_STOCK_WAREHOUSE_EMPTY, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, RD_GUARD_ORDER_LINE_FULFILLABLE, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_PRODUCT_COMPANY_VERSION, RD_GUARD_RETURN_LINE_REMAINING, RD_GUARD_RETURN_REQUESTED_VERSION, RD_GUARD_STOCK_VERSION, RD_GUARD_STOCK_WAREHOUSE_EMPTY, RD_GUARD_ORDER_STATE, RD_GUARD_ORDER_STATES, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
 
 /** r19/r20: normalized authority text for owner-planned master reads. The
  * statements execute only in the mounted native command-plan resolver. */
@@ -38,7 +38,6 @@ import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeCommerceCommandCommit} from "./native-commerce-commit";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
@@ -493,7 +492,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             values: (string | number)[];
             table: string;
             states: string[];
-        }) => facts.table === "finance_expenses" ? commerceExpensePaymentEffects(db).version(facts.key, facts.guardId, facts.values, facts.states) : facts.table === "finance_invoices" ? CommerceFinanceFacts(db).invoiceVersion(facts.key, facts.guardId, facts.values, facts.states) : assertion(db, facts.key, facts.guardId, `EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND version=? AND state IN (${facts.states.map(() => "?").join(",")}))`, facts.values),
+        }) => facts.table === "finance_expenses" ? commerceExpensePaymentEffects(db).version(facts.key, facts.guardId, facts.values, facts.states) : facts.table === "finance_invoices" ? CommerceFinanceFacts(db).invoiceVersion(facts.key, facts.guardId, facts.values, facts.states) : nativeCommerceGuard(db, facts.key, facts.guardId, facts.states.length === 1 ? RD_GUARD_ORDER_STATE : facts.states.length === 2 ? RD_GUARD_ORDER_STATES : (() => { throw new ApiError(503, 'COMMERCE_GUARD_UNAVAILABLE', 'The Commerce order-state guard is unavailable.'); })(), facts.values),
         guardRule2: facts => commerceInventoryJoinedFacts(db).guardRule2(facts),
         guardRule3: (facts: {
             key: string;

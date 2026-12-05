@@ -1,8 +1,6 @@
-import { commercialOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/commercial-owner-projection-sources";
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -14,6 +12,7 @@ import { attachmentsV2Readable } from "@erpx/files-server/public/attachments/fea
 import { CommerceGoodsFinanceFacts } from "@erpx/finance-server/public/commerce-goods-accounting-facts";
 import { nativeCommerceOwnerWrite } from "@erpx/commerce-server/adapters/native-owner-write";
 import { COMMERCE_LOCK_FULFILLMENT_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
+import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_INVOICE_GOODS_CARRYING, RD_INVOICE_GOODS_CARRYING } from "./native-commerce-read";
 function unit(db: SqlDatabase): CommerceGoodsUnit<SqlStatement> {
     return {
         readFinanceAccounts1: facts => CommerceGoodsFinanceFacts(db).readFinanceAccounts1(facts),
@@ -34,16 +33,12 @@ function unit(db: SqlDatabase): CommerceGoodsUnit<SqlStatement> {
         readCommerceInvoiceGoodsCarrying1: (facts: {
             invoiceId: string;
             companyId: string;
-        }) => db.prepare("SELECT * FROM commerce_invoice_goods_carrying WHERE invoice_id=? AND company_id=?").bind(facts.invoiceId, facts.companyId).first<Row>(),
+        }) => nativeCommerceReadFirst<Row>(RD_INVOICE_GOODS_CARRYING,[facts.invoiceId, facts.companyId],db),
         guardRule1: (facts: {
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => assertion(db, facts.key, facts.guardId, `EXISTS(SELECT 1 FROM commerce_fulfillments f
-      JOIN commerce_fulfillment_lines l ON l.fulfillment_id=f.id JOIN (${financeProjectionSources.finance_journals}) j ON j.id=f.journal_id
-      WHERE f.id=? AND f.invoice_id=? AND f.version=? AND j.id=? AND j.version=? AND j.status='posted'
-      AND l.id=? AND l.quantity_milli=? AND l.value_minor=? AND l.subtotal_minor=? AND l.tax_minor=?
-      AND l.stock_currency IS NOT DISTINCT FROM ?::text)`, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_INVOICE_GOODS_CARRYING, facts.values),
         guardRule2: facts => CommerceGoodsFinanceFacts(db).guardRule2(facts),
         prepareJournal: (arg0: WorkContext, arg1: {
             chartId: string;

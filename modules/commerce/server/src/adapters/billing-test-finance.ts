@@ -1,5 +1,4 @@
 import "server-only";
-import { COMMERCE_BILLING_TEST_SOURCE_KEY_SQL } from './guarded-source-dedupe-sql';
 
 import { nativeCommerceOwnerWrite, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
 async function nativeBillingTest(kind: any, values: readonly unknown[], recordId: string, key: string, companyId: string): Promise<{ results: Record<string, unknown>[] }> {
@@ -20,6 +19,7 @@ import { returnCompletionValues } from "@erpx/commerce-server/public/commerce-re
 import { attachmentsV2Readable } from "@erpx/files-server/public/attachments/feature";
 import type { LocalInvoice, Account } from "@erpx/commerce-server/application/billing-test-finance";
 import { COMMERCE_LOCK_BILLING_TEST_FINANCE_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
+import { nativeCommerceReadFirst, RD_BILLING_TEST_BALANCE, RD_BILLING_TEST_ENTRY, RD_BILLING_TEST_SOURCE_KEY, RD_BILLING_TEST_TOTALS } from "./native-commerce-read";
 function unit(db: SqlDatabase): BillingTestFinanceUnit<SqlStatement> {
     return {
         readBillingTestFinanceDocuments1: (facts: {
@@ -47,11 +47,10 @@ function unit(db: SqlDatabase): BillingTestFinanceUnit<SqlStatement> {
       SET stripe_status=?,observed_at=? WHERE stripe_invoice_id=?`).bind(facts.status, facts.now, facts.stripe_id).run(),
         readBillingTestFinanceEntries1: (facts: {
             key: string;
-        }) => db.prepare(`SELECT entry_kind,amount_satang FROM billing_test_finance_entries
-        WHERE source_key=?`).bind(facts.key).first<{
+        }) => nativeCommerceReadFirst<{
             entry_kind: string;
             amount_satang: number;
-        }>(),
+        }>(RD_BILLING_TEST_ENTRY,[facts.key],db),
         writeBillingTestFinanceEntries1: (facts: {
             key: string;
             stripe_id: string;
@@ -72,33 +71,26 @@ function unit(db: SqlDatabase): BillingTestFinanceUnit<SqlStatement> {
         }) => nativeBillingTest('billing-test.line', [facts.key, facts.fact1, facts.debit, facts.amount, facts.key2, facts.fact5, facts.credit, facts.amount2], facts.key, `billing-test:line:${facts.key}`, facts.key),
         readBillingTestFinanceEntries2: (facts: {
             issuedKey: string;
-        }) => db.prepare(COMMERCE_BILLING_TEST_SOURCE_KEY_SQL).bind(facts.issuedKey).first(),
+        }) => nativeCommerceReadFirst<Record<string,unknown>>(RD_BILLING_TEST_SOURCE_KEY,[facts.issuedKey],db),
         readBillingTestFinanceEntries3: (facts: {
             fact0: string;
-        }) => db.prepare(COMMERCE_BILLING_TEST_SOURCE_KEY_SQL).bind(facts.fact0).first(),
+        }) => nativeCommerceReadFirst<Record<string,unknown>>(RD_BILLING_TEST_SOURCE_KEY,[facts.fact0],db),
         readBillingTestFinanceEntries4: (facts: {
             fact0: string;
-        }) => db.prepare(COMMERCE_BILLING_TEST_SOURCE_KEY_SQL).bind(facts.fact0).first(),
+        }) => nativeCommerceReadFirst<Record<string,unknown>>(RD_BILLING_TEST_SOURCE_KEY,[facts.fact0],db),
         readBillingTestFinanceEntries5: (facts: {
             stripe_id: string;
-        }) => db.prepare(`SELECT
-      COALESCE(SUM(CASE WHEN entry_kind='issued' THEN amount_satang ELSE 0 END),0)::bigint issued,
-      COALESCE(SUM(CASE WHEN entry_kind='receipt' THEN amount_satang ELSE 0 END),0)::bigint received,
-      COALESCE(SUM(CASE WHEN entry_kind='void' THEN amount_satang ELSE 0 END),0)::bigint reversed,
-      COALESCE(SUM(CASE WHEN entry_kind='credit' THEN amount_satang WHEN entry_kind='credit_reversal' THEN -amount_satang ELSE 0 END),0)::bigint credited
-      FROM billing_test_finance_entries WHERE stripe_invoice_id=?`).bind(facts.stripe_id).first<{
+        }) => nativeCommerceReadFirst<{
             issued: number;
             received: number;
             reversed: number;
             credited: number;
-        }>(),
+        }>(RD_BILLING_TEST_TOTALS,[facts.stripe_id],db),
         readBillingTestFinanceLines1: (facts: {
             stripe_id: string;
-        }) => db.prepare(`SELECT COALESCE(SUM(l.debit_satang-l.credit_satang),0)::bigint balance
-      FROM billing_test_finance_lines l JOIN billing_test_finance_entries e ON e.source_key=l.source_key
-      WHERE e.stripe_invoice_id=? AND l.account_code='accounts_receivable'`).bind(facts.stripe_id).first<{
+        }) => nativeCommerceReadFirst<{
             balance: number;
-        }>(), transaction: work => {
+        }>(RD_BILLING_TEST_BALANCE,[facts.stripe_id],db), transaction: work => {
             if (!isTransactionalSqlDatabase(db))
                 throw new Error("TEST_FINANCE_TRANSACTION_REQUIRED");
             return db.transaction(tx => work(unit(tx)));

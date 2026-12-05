@@ -1,18 +1,14 @@
 import {commerceProductionCommandSourcesStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
-import { commercialOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/commercial-owner-projection-sources";
 import { COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
-import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_GUARD_PRODUCT_COMPANY_ACTIVE, RD_GUARD_STOCK_ISSUE, RD_GUARD_STOCK_RESERVE_AVAILABILITY, RD_PRODUCTION_DEMAND_SOURCE, RD_PRODUCTION_DEMAND_SOURCES, RD_PRODUCTION_INCOMING_SUPPLY, RD_PRODUCTION_PRODUCTS, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
-import { productionReadProjection as productioninventoryProjection } from '@erpx/inventory-server/public/production-read-projections';
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_GUARD_PRODUCT_COMPANY_ACTIVE, RD_GUARD_STOCK_ISSUE, RD_GUARD_STOCK_RESERVE_AVAILABILITY, RD_PRODUCTION_DEMAND_SOURCE, RD_PRODUCTION_DEMAND_SOURCES, RD_PRODUCTION_STOCK_AVAILABLE, RD_PRODUCTION_INCOMING_SUPPLY, RD_PRODUCTION_PRODUCTS, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import type {Row} from '@erpx/commerce-server/public/commerce';
 export function productionCommandSources(db: SqlDatabase) {
     return { async availableStock(warehouseId: string, product_id: string | number | null) {
-            return db.prepare(`SELECT s.version, GREATEST(0,quantity_milli-${productioninventoryProjection.quarantinedStock}
-        -${productioninventoryProjection.reservedStock}) available
-        FROM (${inventoryProjectionSources.commerce_stock}) s WHERE warehouse_id=? AND product_id=?`).bind(warehouseId, product_id).first<{
+            return nativeCommerceReadFirst<{
                 available: number;
                 version: number;
-            }>();
+            }>(RD_PRODUCTION_STOCK_AVAILABLE,[warehouseId, product_id],db);
         }, async products(companyId: string) {
             const results = await nativeCommerceReadAll<Row>(RD_PRODUCTION_PRODUCTS, [companyId], db);
             return { results };

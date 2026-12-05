@@ -103,6 +103,55 @@ export const RD_FLOW_DEFINITIONS_READY = 'commerce_rd_flow_definitions_ready';
 export const RD_FLOW_DEFINITIONS_STOCK_GL = 'commerce_rd_flow_definitions_stock_gl';
 export const RD_FLOW_PARENT = 'commerce_rd_flow_parent';
 
+/** Follow-up closed-renderer and fixed-rowset read kinds. */
+export const RD_RECORD_SOURCE_ORDER = 'commerce_rd_record_source_order';
+export const RD_GUARD_RECORD_SOURCE_ORDER = 'commerce_rd_guard_record_source_order';
+export const RD_MASTER_PRODUCT_SOURCE = 'commerce_rd_master_product_source';
+export const RD_MASTER_WAREHOUSE_SOURCE = 'commerce_rd_master_warehouse_source';
+export const RD_WORK_REFERENCE_ORDERS = 'commerce_rd_work_reference_orders';
+export const RD_GUARD_MFG_INVENTORY_MAPPING = 'commerce_rd_guard_mfg_inventory_mapping';
+export const RD_GUARD_MFG_FUNCTIONAL_CURRENCY = 'commerce_rd_guard_mfg_functional_currency';
+export const RD_INVOICE_GOODS_CARRYING = 'commerce_rd_invoice_goods_carrying';
+export const RD_GUARD_INVOICE_GOODS_CARRYING = 'commerce_rd_guard_invoice_goods_carrying';
+export const RD_WORK_FULFILLMENTS_ROWS = 'commerce_rd_work_fulfillments_rows';
+export const RD_QUALITY_ORIGIN_ROW = 'commerce_rd_quality_origin_row';
+export const RD_LANDED_COST_RECEIPT = 'commerce_rd_landed_cost_receipt';
+export const RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS = 'commerce_rd_supplier_bill_match_receipt_ids';
+export const RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS_ACTIVE = 'commerce_rd_supplier_bill_match_receipt_ids_active';
+export const RD_INITIAL_STOCK_SOURCE = 'commerce_rd_initial_stock_source';
+export const RD_MFG_INITIAL_STOCK_SOURCE = 'commerce_rd_mfg_initial_stock_source';
+export const RD_SERVICE_INITIAL_STOCK_SOURCE = 'commerce_rd_service_initial_stock_source';
+export const RD_POS_INITIAL_STOCK_SOURCE = 'commerce_rd_pos_initial_stock_source';
+export const RD_GUARD_ORDER_STATE = 'commerce_rd_guard_order_state';
+export const RD_GUARD_ORDER_STATES = 'commerce_rd_guard_order_states';
+export const RD_PURCHASE_REQUEST_ORDER_ROWS = 'commerce_rd_purchase_request_order_rows';
+export const RD_GUARD_PURCHASE_ORDER_VERSION = 'commerce_rd_guard_purchase_order_version';
+export const RD_GUARD_RETURN_INVOICE_UNREJECTED = 'commerce_rd_guard_return_invoice_unrejected';
+export const RD_GUARD_RETURN_PENDING_APPROVED = 'commerce_rd_guard_return_pending_approved';
+export const RD_RETURN_CREDIT_ACCOUNT_TOTALS = 'commerce_rd_return_credit_account_totals';
+export const RD_BILLING_TEST_ENTRY = 'commerce_rd_billing_test_entry';
+export const RD_BILLING_TEST_SOURCE_KEY = 'commerce_rd_billing_test_source_key';
+export const RD_BILLING_TEST_TOTALS = 'commerce_rd_billing_test_totals';
+export const RD_BILLING_TEST_BALANCE = 'commerce_rd_billing_test_balance';
+export const RD_POLICY_COMMERCE_ORDER = 'commerce_rd_policy_commerce_order';
+export const RD_POLICY_COMMERCE_ORDER_DELIVERY = 'commerce_rd_policy_commerce_order_delivery';
+export const RD_POLICY_COMMERCE_RETURN = 'commerce_rd_policy_commerce_return';
+export const RD_POLICY_PURCHASE_ORDER_DESCRIPTOR = 'commerce_rd_policy_purchase_order_descriptor';
+export const RD_ATTACHMENT_WITNESS_ORDER = 'commerce_rd_attachment_witness_order';
+export const RD_ATTACHMENT_WITNESS_FULFILLMENT = 'commerce_rd_attachment_witness_fulfillment';
+export const RD_ATTACHMENT_WITNESS_RETURN = 'commerce_rd_attachment_witness_return';
+export const RD_GUARD_ATTACHMENT_SOURCE_ORDER = 'commerce_rd_guard_attachment_source_order';
+export const RD_GUARD_ATTACHMENT_SOURCE_FULFILLMENT = 'commerce_rd_guard_attachment_source_fulfillment';
+export const RD_GUARD_ATTACHMENT_SOURCE_RETURN = 'commerce_rd_guard_attachment_source_return';
+export const RD_STOCK_AVAILABLE_ROWS = 'commerce_rd_stock_available_rows';
+export const RD_STOCK_SERVICE_ROW = 'commerce_rd_stock_service_row';
+export const RD_GUARD_STOCK_AVAILABLE = 'commerce_rd_guard_stock_available';
+export const RD_COUNT_STOCK_OPTIONS = 'commerce_rd_count_stock_options';
+export const RD_TRANSFER_STOCK_AVAILABLE = 'commerce_rd_transfer_stock_available';
+export const RD_TRANSFER_STOCK_SOURCE = 'commerce_rd_transfer_stock_source';
+export const RD_GUARD_TRANSFER_STOCK_SNAPSHOT = 'commerce_rd_guard_transfer_stock_snapshot';
+export const RD_PRODUCTION_STOCK_AVAILABLE = 'commerce_rd_production_stock_available';
+
 /** Allow-listed billing-correction open-return probe. */
 export const RD_BILLING_CORRECTION_EXTERNAL_CREDIT = 'commerce_rd_billing_correction_external_credit';
 

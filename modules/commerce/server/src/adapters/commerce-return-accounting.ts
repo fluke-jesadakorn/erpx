@@ -1,8 +1,7 @@
-import { commercialOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/commercial-owner-projection-sources";
 import 'server-only';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import { nativeCommerceGuard, RD_GUARD_RETURN_CREDIT_CAPACITY } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadAll, RD_GUARD_RETURN_CREDIT_CAPACITY, RD_RETURN_CREDIT_ACCOUNT_TOTALS } from './native-commerce-read';
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { createCommerceReturnsApplication, type CommerceReturnsUnit } from "@erpx/commerce-server/application/commerce-return-accounting";
@@ -20,13 +19,11 @@ function unit(db: SqlDatabase): CommerceReturnsUnit<SqlStatement> {
         readCommerceReturns1: (facts: {
             id: string;
             returnId: string;
-        }) => db.prepare(`SELECT l.account_id,SUM(l.credit_minor-l.debit_minor) transaction_amount,
-   SUM(l.base_credit_minor-l.base_debit_minor) base_amount FROM commerce_returns r JOIN (${financeProjectionSources.finance_journal_lines}) l ON l.journal_id=r.credit_journal_id
-   WHERE r.invoice_id=? AND r.id<>? AND r.status IN ('approved','posted') GROUP BY l.account_id`).bind(facts.id, facts.returnId).all<{
+        }) => nativeCommerceReadAll<{
             account_id: string;
             transaction_amount: number;
             base_amount: number;
-        }>(),
+        }>(RD_RETURN_CREDIT_ACCOUNT_TOTALS,[facts.id, facts.returnId],db).then(results=>({results})),
         prepareFinanceInvoices1: facts => CommerceReturnsFinanceFacts(db).prepareFinanceInvoices1(facts),
         prepareFinanceJournalLines1: facts => CommerceReturnsFinanceFacts(db).prepareFinanceJournalLines1(facts),
         guardRule1: (facts: {

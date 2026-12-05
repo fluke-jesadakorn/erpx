@@ -105,8 +105,8 @@ describe('Commerce read-tail r25 settlement line-head retirement', () => {
     expect(read('attachment-parent-guard-sql.ts')).toContain('`EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.${parent}=child.${child} AND f.order_id=o.id)`');
     expect(read('commerce.ts')).toContain("COMMERCE_LOCK_RETURN_UPDATE");
     expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
-    expect(read('commerce-goods-accounting.ts')).toContain('SELECT * FROM commerce_invoice_goods_carrying WHERE invoice_id=? AND company_id=?');
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 136);');
+    expect(read('commerce-goods-accounting.ts')).toContain('RD_INVOICE_GOODS_CARRYING');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 183);');
     // The two source witnesses keep their IN SHARE MODE lock statements byte-for-byte.
     expect(read('sales-package-sources.ts')).toContain('COMMERCE_LOCK_SALES_SETTLEMENT_SOURCES');
     expect(read('supply-package-sources.ts')).toContain('COMMERCE_LOCK_SUPPLY_SETTLEMENT_SOURCES');
@@ -122,7 +122,7 @@ describe('Commerce read-tail r25 settlement line-head retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(247);
+    expect(total).toBe(210);
     expect((read('sales-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(11);
     expect((read('supply-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(7);
     expect((read('read-tail-r25-dedupe-sql.ts').match(/SELECT /g) ?? []).length).toBe(1);
@@ -145,7 +145,7 @@ describe('Commerce read-tail r25 settlement line-head retirement', () => {
     // Sales/Procurement/Finance package consumers outside this task cut over.
     expect(plans).toContain('pub const SOURCE_FRAGMENTS: &[NativeCommerceReadStatement] = &[');
     expect(plans).toContain('pub fn source_fragment(kind: &str)');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
     expect(plans).toContain('fn settlement_line_source_fragments_keep_their_exact_literals()');
     expect(norm(read('sales-package-sources.ts'))).toContain(norm(`lines:commerceSettlementLineSql("${SALES_TAIL}")`));
     expect(norm(read('supply-package-sources.ts'))).toContain(norm(`lines:commerceSettlementLineSql("${SUPPLY_TAIL}")`));
