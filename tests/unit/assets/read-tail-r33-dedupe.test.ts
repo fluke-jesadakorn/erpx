@@ -43,7 +43,7 @@ describe('Assets read-tail r33 projection-from head family',()=>{
   expect(text.split('assetProjectionFromSql(').length-1).toBe(2);
   // The Finance physical SHARE lock and the r20 image witness floor stay untouched.
   expect(text).toContain('export function assetsFinancialPhysicalSourceLocks');
-  expect(text).toContain("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE");
+  expect(text).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
   expect(text).toContain('export const assetSourceImageSql = (projection:string,tail="") =>');
  });
 

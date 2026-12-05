@@ -8,10 +8,10 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assetsPackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
-import {ASSETS_RD_ASSET_EXISTS,ASSETS_RD_PLAN_EXISTS,ASSETS_RD_WORK_EXISTS,nativeAssetsClockScalar,nativeAssetsReadFirst} from "./native-assets-read";
+import {ASSETS_RD_ASSET_EXISTS,ASSETS_RD_PLAN_EXISTS,ASSETS_RD_RECORD_ASSET_SOURCE,ASSETS_RD_RECORD_PLAN_SOURCE,ASSETS_RD_RECORD_WORK_SOURCE,ASSETS_RD_WORK_EXISTS,nativeAssetsClockScalar,nativeAssetsReadFirst} from "./native-assets-read";
 
 export type AssetSourceKind="asset"|"maintenance_work"|"maintenance_plan";
-const definitions={asset:{table:"operational_assets",module:"assets",capability:"assets.register",kind:ASSETS_RD_ASSET_EXISTS},maintenance_work:{table:"maintenance_work_orders",module:"maintenance",capability:"assets.maintenance",kind:ASSETS_RD_WORK_EXISTS},maintenance_plan:{table:"maintenance_preventive_plans",module:"maintenance",capability:"assets.preventive",kind:ASSETS_RD_PLAN_EXISTS}} as const;
+const definitions={asset:{table:"operational_assets",module:"assets",capability:"assets.register",kind:ASSETS_RD_ASSET_EXISTS,record:ASSETS_RD_RECORD_ASSET_SOURCE},maintenance_work:{table:"maintenance_work_orders",module:"maintenance",capability:"assets.maintenance",kind:ASSETS_RD_WORK_EXISTS,record:ASSETS_RD_RECORD_WORK_SOURCE},maintenance_plan:{table:"maintenance_preventive_plans",module:"maintenance",capability:"assets.preventive",kind:ASSETS_RD_PLAN_EXISTS,record:ASSETS_RD_RECORD_PLAN_SOURCE}} as const;
 /** Canonical owner-local fixed row-existence probe for Assets. Visibility,
  * record-source, clock-purchase and package-settlement EXISTS checks share this
  * one literal so the TS read tail carries no duplicate statement. The head is
@@ -20,7 +20,6 @@ const definitions={asset:{table:"operational_assets",module:"assets",capability:
  * no SQL or relation name is accepted from a request. */
 export const assetSourceProbeSql=(from:string,where:string)=>assetProjectionFromSql("1",` ${from}`,` WHERE ${where}`);
 const assetSourceVisibleSql=(table:string,alias:string,idValue:string,tail="")=>`EXISTS(${assetSourceProbeSql(`${table} ${alias}`,`${alias}.id=${idValue}${tail}`)})`;
-const assetSourceReadSql=(from:string,idColumn:string,tail="")=>assetSourceProbeSql(from,`${idColumn}=?${tail}`);
 /** Fixed owner kinds select the actual source table. Project/Learning worker
  * references and generic records do not acquire an Assets purchase rule. */
 export async function assetSourcePredicate(database:SqlDatabase,actor:WorkContext,alias:string,kind:AssetSourceKind,purchased=true){
@@ -48,7 +47,8 @@ export async function requireAssetWorkspaceRecordRead(database:SqlDatabase,actor
  for(const [kind,definition] of Object.entries(definitions) as [AssetSourceKind,(typeof definitions)[AssetSourceKind]][]){
   if(definition.module!==moduleId||!await nativeAssetsReadFirst(definition.kind,{targetId:id},database))continue;
   const scope=await assetSourcePredicate(database,actor,"asset_record_source",kind,false);
-  if(!await database.prepare(assetSourceReadSql(`${definition.table} asset_record_source`,"id",` AND ${scope.where}`)).bind(id,...scope.args).first())throw new ApiError(404,"ASSETS_SOURCE_NOT_FOUND","The actual Assets or Maintenance source is unavailable in this workspace.");
+  if(scope.where==="FALSE")throw new ApiError(404,"ASSETS_SOURCE_NOT_FOUND","The actual Assets or Maintenance source is unavailable in this workspace.");
+  if(!await nativeAssetsReadFirst(definition.record,{targetId:id,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role},database))throw new ApiError(404,"ASSETS_SOURCE_NOT_FOUND","The actual Assets or Maintenance source is unavailable in this workspace.");
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:definition.capability,purpose:"history"});
  }
 }

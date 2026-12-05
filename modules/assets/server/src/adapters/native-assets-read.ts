@@ -34,6 +34,9 @@ export const ASSETS_RD_PURCHASE_PERMISSION_WRITE = 'asset-purchase-permission-wr
 export const ASSETS_RD_ASSET_EXISTS = 'asset-source-exists';
 export const ASSETS_RD_WORK_EXISTS = 'maintenance-work-source-exists';
 export const ASSETS_RD_PLAN_EXISTS = 'maintenance-plan-source-exists';
+export const ASSETS_RD_RECORD_ASSET_SOURCE = 'asset-record-source-read';
+export const ASSETS_RD_RECORD_WORK_SOURCE = 'maintenance-work-record-source-read';
+export const ASSETS_RD_RECORD_PLAN_SOURCE = 'maintenance-plan-record-source-read';
 export const ASSETS_RD_OWNER_SOURCE = 'asset-owner-source';
 export const ASSETS_RD_OWNER_FILE_SOURCE = 'asset-owner-file-source';
 export const ASSETS_GD_FILE_AUTHORITY = 'asset-file-authority-guard';
@@ -86,6 +89,9 @@ const KINDS = new Set<string>([
   ASSETS_RD_ASSET_EXISTS,
   ASSETS_RD_WORK_EXISTS,
   ASSETS_RD_PLAN_EXISTS,
+  ASSETS_RD_RECORD_ASSET_SOURCE,
+  ASSETS_RD_RECORD_WORK_SOURCE,
+  ASSETS_RD_RECORD_PLAN_SOURCE,
   ASSETS_RD_OWNER_SOURCE,
   ASSETS_RD_OWNER_FILE_SOURCE,
 ]);

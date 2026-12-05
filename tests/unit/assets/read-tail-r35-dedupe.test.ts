@@ -71,7 +71,7 @@ describe('Assets read-tail r35 scope-tuple universal head family',()=>{
   expect((src('adapters/record-purchases.ts').match(/SELECT/g)??[])).toHaveLength(0);
   expect(src('adapters/record-purchases.ts')).toContain('await nativeAssetsClockScalar()');
   // Locks, native plans and earlier families are not re-opened.
-  expect(src('adapters/financial-workflow-sources.ts')).toContain('LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE');
+  expect(src('adapters/financial-workflow-sources.ts')).toContain('ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK');
   expect(src('adapters/purchases.ts')).toContain('ASSETS_LK_PURCHASE');
   expect(src('adapters/package-obligations.ts')).toContain('ASSETS_LK_PACKAGE_OBLIGATION');
   expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_OBLIGATIONS_BASE');

@@ -256,14 +256,18 @@ it('shares one canonical source-probe projection across the Assets record-purcha
  expect(adapter).toContain('import {assetProjectionFromSql} from "./asset-scope-tuple"');
  expect(adapter).toContain('assetProjectionFromSql("1",` ${from}`,` WHERE ${where}`)');
  expect(adapter).toContain('assetSourceVisibleSql=(table:string,alias:string,idValue:string,tail="")=>`EXISTS(${assetSourceProbeSql(');
- expect(adapter).toContain('assetSourceReadSql=(from:string,idColumn:string,tail="")=>assetSourceProbeSql(from,');
+ // The record predicate now runs the closed native per-source read; no local
+ // prepare site or read builder remains.
+ expect(adapter).not.toContain('assetSourceReadSql');
+ expect(count(adapter,'database.prepare(')).toBe(0);
  // No duplicate raw source-probe literal remains at any of the three call sites.
  expect(count(adapter,'SELECT 1 FROM ${table} ${alias}')).toBe(0);
  expect(count(adapter,'SELECT 1 FROM ${from} WHERE ${idColumn}')).toBe(0);
  expect(adapter).toContain('visible=assetSourceVisibleSql(definition.table,alias,id,` AND ${alias}.company_id=${company} AND ${scope.where}`)');
  expect(adapter).toContain('${assetSourceVisibleSql(definition.table,"actual_asset_source",id)}');
  expect(adapter).toContain('nativeAssetsReadFirst(definition.kind,{targetId:id},database)');
- expect(adapter).toContain('database.prepare(assetSourceReadSql(`${definition.table} asset_record_source`,"id",` AND ${scope.where}`))');
+ expect(adapter).toContain('record:ASSETS_RD_RECORD_ASSET_SOURCE');
+ expect(adapter).toContain('nativeAssetsReadFirst(definition.record,{targetId:id,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role},database)');
  expect(adapter).toContain('${assetSourceProbeSql("asset_source_clock",purchasedCapabilityPredicate(');
 });
 it('shares one canonical aggregate projection across the Assets executive breakdowns (45->44)',async()=>{
@@ -289,24 +293,27 @@ it('shares one canonical aggregate projection across the Assets executive breakd
  expect(count(adapter,'SELECT n.display_name FROM (${organizationProjectionSources.organization_nodes})')).toBe(0);
  expect(adapter).toContain('assetProjectionFromSql("n.display_name",');
 });
-it('shares one fixed owner predicate for attachment owner version guards (46->45)',async()=>{
+it('retires the attachment owner guard and CAS step to the closed native caller-unit contract',async()=>{
   const {readFile}=await import('node:fs/promises');
   const base=new URL('../../../modules/assets/server/src/adapters/',import.meta.url);
-  const guard=await readFile(new URL('attachment-owner-version-guard.ts',base),'utf8');
+  const contract=JSON.parse(await readFile(new URL('asset-caller-unit-plans.json',base),'utf8'));
+  const unit=await readFile(new URL('native-caller-unit.ts',base),'utf8');
   const service=await readFile(new URL('attachments-service-facts.ts',base),'utf8');
   const operational=await readFile(new URL('attachments-operational-facts.ts',base),'utf8');
-  const predicate='EXISTS(${assetSourceProbeSql(table, `id=? AND company_id=? AND version=?${extra ? ` AND ${extra}` : ""}`)})';
-  // The r17 row-probe family owns the single statement; the guard composes it.
-  expect(guard.match(/SELECT/g)??[]).toHaveLength(0);
-  expect(guard).toContain('export const attachmentOwnerVersionGuardSql');
-  expect(guard).toContain(predicate);
-  expect(guard).toContain('import {assetSourceProbeSql} from "./record-purchases"');
-  for(const consumer of [service,operational]){
-   expect(consumer).toContain('import {attachmentOwnerVersionGuardSql} from "./attachment-owner-version-guard"');
-   expect(consumer).not.toContain('EXISTS(SELECT 1 FROM ${');
-  }
-  expect(service).toContain('attachmentOwnerVersionGuardSql(item.table, item.extra)');
-  expect(operational).toContain('attachmentOwnerVersionGuardSql(table)');
+  // The Rust-bound JSON owns the exact pre-retirement statements.
+  expect(contract.attachmentVersionGuard).toBe('EXISTS(SELECT 1 FROM operational_assets WHERE id=? AND company_id=? AND version=?)');
+  expect(contract.attachmentVersionStep).toBe('UPDATE operational_assets SET version=version+1,updated_at=? WHERE id=? AND version=?');
+  expect((unit.match(/SELECT|UPDATE /g)??[])).toHaveLength(0);
+  expect(unit).toContain('ASSET_PLAN_ATTACHMENT_VERSION_GUARD');
+  expect(unit).toContain('ASSET_PLAN_ATTACHMENT_VERSION_STEP');
+  expect(service).toContain('assertionPlan(db, commandId, `attachment-owner-${index}`, assetCallerUnitPlan(ASSET_PLAN_ATTACHMENT_VERSION_GUARD, [targetId, actor.companyId, version])');
+  expect(service).toContain('assetCallerUnitStatement(db, ASSET_PLAN_ATTACHMENT_VERSION_STEP, [now, targetId, expectedVersion])');
+  expect(service).not.toContain('SELECT');
+  expect(service).not.toContain('UPDATE ');
+  expect(operational).not.toContain('EXISTS(SELECT');
+  expect(operational).not.toContain('UPDATE ');
+  expect(operational).toContain('allowedTargets=new Set<string>([])');
+  expect(operational).toContain('return null');
 });
 it('shares one canonical existence probe across the Assets package-settlement read (11->1 after r26 native cutover)',async()=>{
   const {readFile}=await import('node:fs/promises');
@@ -447,7 +454,8 @@ describe('Assets read-tail r17 byte-identical family dedupe',()=>{
  it('keeps every r17 row-existence probe byte-identical to its pre-dedupe literal',async()=>{
   const {readFile}=await import('node:fs/promises');
   const {assetSourceProbeSql}=await import('../../../modules/assets/server/src/adapters/record-purchases');
-  const {attachmentOwnerVersionGuardSql}=await import('../../../modules/assets/server/src/adapters/attachment-owner-version-guard');
+  const {existsSync}=await import('node:fs');
+  const {assetCallerUnitPlan,ASSET_PLAN_ATTACHMENT_VERSION_GUARD,ASSET_PLAN_ATTACHMENT_VERSION_STEP,ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK}=await import('../../../modules/assets/server/src/adapters/native-caller-unit');
   const probe=(from:string,where:string)=>`SELECT 1 FROM ${from} WHERE ${where}`;
   const cases:[string,string,string][]=[
    ['operational_assets','id=? AND company_id=? AND version=?','SELECT 1 FROM operational_assets WHERE id=? AND company_id=? AND version=?'],
@@ -455,11 +463,10 @@ describe('Assets read-tail r17 byte-identical family dedupe',()=>{
    ['maintenance_work_orders w JOIN physical a ON a.id=w.asset_id','w.company_id<>a.company_id','SELECT 1 FROM maintenance_work_orders w JOIN physical a ON a.id=w.asset_id WHERE w.company_id<>a.company_id'],
   ];
   for(const [from,where,expected] of cases)expect(assetSourceProbeSql(from,where)).toBe(expected);
-  expect(attachmentOwnerVersionGuardSql('operational_assets')).toBe(`EXISTS(${probe('operational_assets','id=? AND company_id=? AND version=?')})`);
-  expect(attachmentOwnerVersionGuardSql('operational_assets','extra_predicate')).toBe(`EXISTS(${probe('operational_assets','id=? AND company_id=? AND version=? AND extra_predicate')})`);
-  const guard=await readFile(new URL('attachment-owner-version-guard.ts',adapters),'utf8');
-  expect(guard.match(/SELECT/g)??[]).toHaveLength(0);
-  expect(guard).toContain('import {assetSourceProbeSql} from "./record-purchases"');
+  expect(assetCallerUnitPlan(ASSET_PLAN_ATTACHMENT_VERSION_GUARD,['id','company',3]).sql).toBe(`EXISTS(${probe('operational_assets','id=? AND company_id=? AND version=?')})`);
+  expect(assetCallerUnitPlan(ASSET_PLAN_ATTACHMENT_VERSION_STEP,[1,'id',3]).sql).toBe('UPDATE operational_assets SET version=version+1,updated_at=? WHERE id=? AND version=?');
+  expect(assetCallerUnitPlan(ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK).sql).toBe('LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE');
+  expect(existsSync(new URL('attachment-owner-version-guard.ts',adapters))).toBe(false);
   const financial=await readFile(new URL('financial-workflow-sources.ts',adapters),'utf8');
   expect(financial).toContain('ASSETS_RD_FINANCIAL_PHYSICAL_SOURCE');
   expect(financial).not.toContain('assetSourceProbeSql');
@@ -488,10 +495,10 @@ describe('Assets read-tail r17 byte-identical family dedupe',()=>{
   // r26 retires the package-obligation fallback (BEFORE=20, strictly lower).
   expect(selects).toBe(0);
   const financial=readFileSync(resolve(srcRoot,'adapters/financial-workflow-sources.ts'),'utf8');
-  expect(financial).toContain("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE");
+  expect(financial).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
   const purchases=readFileSync(resolve(srcRoot,'adapters/purchases.ts'),'utf8');
   expect(purchases).toContain('ASSETS_LK_PURCHASE');
-  for(const file of ['asset-scope-probe.ts','attachment-owner-version-guard.ts','financial-workflow-sources.ts','purchases.ts']){
+  for(const file of ['asset-scope-probe.ts','native-caller-unit.ts','financial-workflow-sources.ts','purchases.ts']){
    const text=readFileSync(resolve(srcRoot,'adapters',file),'utf8');
    expect(text).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE/i);
   }
@@ -537,7 +544,7 @@ describe('Assets read-tail r21 id+company keyed-row family',()=>{
   expect(selects).toBe(0);
   // r2-r20 lock/cascade families are untouched.
   expect(readFileSync(resolve(srcRoot,'adapters/financial-workflow-sources.ts'),'utf8'))
-   .toContain("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE");
+   .toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
   expect(readFileSync(resolve(srcRoot,'adapters/purchases.ts'),'utf8'))
    .toContain('ASSETS_LK_PURCHASE');
  });
@@ -597,7 +604,7 @@ describe('Assets read-tail r22 Finance-link keyed read family',()=>{
   expect(text).toContain('ASSETS_RD_FINANCIAL_PHYSICAL_LINKS');
   expect(text).not.toContain('WITH physical AS MATERIALIZED(${assetFinanceLinkReadSql');
   // Locks and every earlier family remain untouched.
-  expect(text).toContain("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE");
+  expect(text).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
  });
 });
 
@@ -832,7 +839,7 @@ describe('Assets read-tail r27 parameterized projection-head family',()=>{
   });
   it('leaves locks, native plans and cross-owner settlement sources untouched',()=>{
     const financial=src('financial-workflow-sources.ts');
-    expect(financial).toContain("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE");
+    expect(financial).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
     expect((financial.match(/SELECT/g)??[])).toHaveLength(0);
     expect(src('purchases.ts')).toContain('ASSETS_LK_PURCHASE');
     const pkg=src('package-obligations.ts');
@@ -875,7 +882,7 @@ describe('Assets read-tail r28 all-rows/projection-from head family',()=>{
   expect((src('asset-scope-tuple.ts').match(/SELECT/g)??[])).toHaveLength(0);
  });
  it('leaves locks, native plans and cross-owner settlement sources untouched',()=>{
-  expect(src('financial-workflow-sources.ts')).toContain("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE");
+  expect(src('financial-workflow-sources.ts')).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
   expect(src('purchases.ts')).toContain('ASSETS_LK_PURCHASE');
   expect(src('package-obligations.ts')).toContain('export const assetPackageSettlementSources={assets:');
   expect(src('native-assets-read.ts')).toContain('ASSETS_RD_OBLIGATIONS_BASE');
@@ -911,7 +918,7 @@ describe('Assets read-tail r29 keyed-row/projection-from head family',()=>{
   expect((src('asset-scope-tuple.ts').match(/SELECT/g)??[])).toHaveLength(0);
  });
  it('leaves locks, native plans and cross-owner settlement sources untouched',()=>{
-  expect(src('financial-workflow-sources.ts')).toContain("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE");
+  expect(src('financial-workflow-sources.ts')).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
   expect(src('purchases.ts')).toContain('ASSETS_LK_PURCHASE');
   expect(src('package-obligations.ts')).toContain('export const assetPackageSettlementSources={assets:');
   expect(src('native-assets-read.ts')).toContain('ASSETS_RD_OBLIGATIONS_BASE');
@@ -955,7 +962,7 @@ describe('Assets read-tail r31 permission-probe/projection-from head family',()=
   expect((src('asset-scope-tuple.ts').match(/SELECT/g)??[])).toHaveLength(0);
  });
  it('leaves locks, native plans and cross-owner settlement sources untouched',()=>{
-  expect(src('financial-workflow-sources.ts')).toContain("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE");
+  expect(src('financial-workflow-sources.ts')).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
   expect(src('purchases.ts')).toContain('ASSETS_LK_PURCHASE');
   expect(src('package-obligations.ts')).toContain('export const assetPackageSettlementSources={assets:');
   expect(src('native-assets-read.ts')).toContain('ASSETS_RD_OBLIGATIONS_BASE');
@@ -1053,7 +1060,7 @@ describe('Assets read-tail r32 projection-from head family',()=>{
   expect(finance).not.toContain('return `SELECT ${projection} FROM operational_assets');
   expect(executive).not.toContain('`SELECT ${label} label,count(*)::text value FROM`');
   expect(executive).not.toContain('`COALESCE((SELECT n.display_name FROM');
-  expect(finance).toContain("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE");
+  expect(finance).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
   expect(src('adapters/purchases.ts')).toContain('ASSETS_LK_PURCHASE');
   expect(src('adapters/package-obligations.ts')).toContain('export const assetPackageSettlementSources={assets:');
   expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_OBLIGATIONS_BASE');

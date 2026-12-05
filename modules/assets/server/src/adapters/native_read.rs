@@ -168,6 +168,30 @@ mod tests {
     }
 
     #[test]
+    fn record_source_binds_follow_the_scope_order() {
+        let bound = bind(kinds::RD_RECORD_ASSET_SOURCE, &full_scope()).unwrap();
+        assert_eq!(
+            bound.binds,
+            vec![
+                Some("target-1".to_owned()),
+                Some("company-1".to_owned()),
+                None,
+                None,
+                Some("department-1".to_owned()),
+                Some("department-1".to_owned()),
+                Some("assignment-1".to_owned()),
+                Some("user-1".to_owned()),
+                Some("owner".to_owned()),
+            ]
+        );
+        for kind in [kinds::RD_RECORD_WORK_SOURCE, kinds::RD_RECORD_PLAN_SOURCE] {
+            let bound = bind(kind, &full_scope()).unwrap();
+            assert_eq!(bound.binds.len(), 9, "{kind}");
+            assert_eq!(bound.sql.matches('?').count(), 9, "{kind}");
+        }
+    }
+
+    #[test]
     fn required_scope_and_unknown_kind_are_validation_errors() {
         assert_eq!(
             bind("bogus.read", &full_scope()).unwrap_err().code,

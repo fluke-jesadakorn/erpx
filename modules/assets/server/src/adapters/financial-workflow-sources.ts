@@ -4,6 +4,7 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
 import {assetProjectionFromSql,assetSelectProjectionSql} from "./asset-scope-tuple";
+import {assetCallerUnitStatement,ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK} from "./native-caller-unit";
 import {ASSETS_RD_FINANCIAL_PHYSICAL_LINKS,ASSETS_RD_FINANCIAL_PHYSICAL_SOURCE,nativeAssetsReadAll,nativeAssetsReadFirst} from "./native-assets-read";
 /** Exact native physical links and original retirement/Maintenance sources.
  * No physical record is created or relabelled by the Finance continuation. */
@@ -28,7 +29,7 @@ export const assetFinanceLinkReadSql = (projection:string,alias="",tail="") => {
   const qualifier=alias?`${alias}.`:"";
   return assetProjectionFromSql(projection,` operational_assets${alias?` ${alias}`:""}`,` WHERE ${qualifier}company_id=? AND ${qualifier}finance_asset_id=?${tail}`);
 };
-export function assetsFinancialPhysicalSourceLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE')];}
+export function assetsFinancialPhysicalSourceLocks(database:SqlDatabase){return [assetCallerUnitStatement(database,ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK)];}
 export async function assetsFinancialPhysicalSource(database:SqlDatabase,companyId:string,financeAssetId:string){
  const value=await nativeAssetsReadFirst<{image:string;invalid:boolean}>(ASSETS_RD_FINANCIAL_PHYSICAL_SOURCE,{companyId,financeAssetId},database);
  if(!value)throw Error('Original physical Asset source unavailable');return value;

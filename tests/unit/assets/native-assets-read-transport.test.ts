@@ -194,6 +194,7 @@ describe('native Assets read-plan transport', () => {
       'asset-attachment-descriptor', 'asset-financial-physical-source', 'asset-financial-physical-links',
       'asset-metric-permission', 'asset-purchase-permission-read', 'asset-purchase-permission-write',
       'asset-source-exists', 'maintenance-work-source-exists', 'maintenance-plan-source-exists',
+      'asset-record-source-read', 'maintenance-work-record-source-read', 'maintenance-plan-record-source-read',
       'asset-owner-source', 'asset-owner-file-source', 'asset-file-authority-guard',
       'asset-owner-source-guard', 'asset-owner-file-source-guard', 'asset-lock-assignment',
       'asset-lock-attachment-read', 'asset-lock-package-obligation', 'asset-lock-purchase',
@@ -246,17 +247,114 @@ describe('native Assets read-plan transport', () => {
     expect(transport).toContain("lock: { path: 'lock-plan'");
   });
 
-  it('leaves eight genuine cross-owner dynamic builders as the only owner findings', () => {
+  it('leaves two genuine cross-owner dynamic builders as the only owner findings', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/assets/'));
-    expect(findings).toHaveLength(8);
+    expect(findings).toHaveLength(2);
     expect([...new Set(findings.map(finding => finding.path))].sort()).toEqual([
       'modules/assets/server/src/adapters/attachment-read.ts',
-      'modules/assets/server/src/adapters/attachments-operational-facts.ts',
-      'modules/assets/server/src/adapters/attachments-service-facts.ts',
       'modules/assets/server/src/adapters/executive-metric-projections.ts',
-      'modules/assets/server/src/adapters/financial-workflow-sources.ts',
-      'modules/assets/server/src/adapters/record-purchases.ts',
     ]);
     for (const finding of findings) expect(['json-renderer', 'literal', 'sql-value']).toContain(finding.kind);
+  });
+});
+
+const guardSql='EXISTS(SELECT 1 FROM operational_assets WHERE id=? AND company_id=? AND version=?)';
+const stepSql='UPDATE operational_assets SET version=version+1,updated_at=? WHERE id=? AND version=?';
+const lockSql='LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE';
+
+function recordedDb(){
+  const prepares:string[]=[],binds:unknown[][]=[];
+  const db={
+    prepare(sql:string){
+      prepares.push(sql);
+      return {bind(...values:unknown[]){binds.push(values);return {sql,values};}};
+    },
+    batch:async()=>[{results:[{id:'target'}],success:true,meta:{changes:0,duration:0}}],
+  };
+  return {db:db as never,prepares,binds};
+}
+
+describe('Assets read-tail r16 native retirement',()=>{
+  it('keeps the retired attachment guard, CAS step and Finance lock byte-identical',async()=>{
+    const {assetCallerUnitPlan,assetCallerUnitStatement,ASSET_PLAN_ATTACHMENT_VERSION_GUARD,ASSET_PLAN_ATTACHMENT_VERSION_STEP,ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK}=await import('../../../modules/assets/server/src/adapters/native-caller-unit');
+    expect(assetCallerUnitPlan(ASSET_PLAN_ATTACHMENT_VERSION_GUARD,['target','company',7]))
+      .toEqual({sql:guardSql,values:['target','company',7]});
+    expect(assetCallerUnitPlan(ASSET_PLAN_ATTACHMENT_VERSION_STEP,[11,'target',7]))
+      .toEqual({sql:stepSql,values:[11,'target',7]});
+    expect(assetCallerUnitPlan(ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK))
+      .toEqual({sql:lockSql,values:[]});
+    expect(()=>assetCallerUnitPlan(ASSET_PLAN_ATTACHMENT_VERSION_GUARD,['target']))
+      .toThrow('ASSET_CALLER_UNIT_PLAN_INVALID');
+    expect(()=>assetCallerUnitPlan(ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK,[1]))
+      .toThrow('ASSET_CALLER_UNIT_PLAN_INVALID');
+    const {db,prepares,binds}=recordedDb();
+    assetCallerUnitStatement(db,ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK);
+    expect(prepares).toEqual([lockSql]);
+    expect(binds).toEqual([[]]);
+  });
+
+  it('keeps the attachment service guard and CAS step bind order on the caller unit',async()=>{
+    const {attachmentServiceAssetsFacts}=await import('../../../modules/assets/server/src/adapters/attachments-service-facts');
+    const {db,prepares,binds}=recordedDb();
+    const facts=attachmentServiceAssetsFacts(db);
+    const guard=facts.versionGuard('command','asset','target',{companyId:'company'} as never,7,2) as unknown as {kind:string;values:unknown[]};
+    expect(guard.kind).toBe('wf_native_command_assertions_3');
+    expect(guard.values).toEqual(['command','attachment-owner-2','target','company',7,guardSql]);
+    expect(facts.versionGuard('command','maintenance_work','target',{companyId:'company'} as never,7,0)).toBeNull();
+    const step=facts.versionStep('asset','target',7,11);
+    expect(prepares).toEqual([stepSql]);
+    expect(binds).toEqual([[11,'target',7]]);
+    expect(step).not.toBeNull();
+    expect(facts.versionStep('maintenance_work','target',7,11)).toBeNull();
+  });
+
+  it('retires the operational fallback to a closed empty target list with null shapes',async()=>{
+    const {OperationalAttachmentAssetsFacts}=await import('../../../modules/assets/server/src/adapters/attachments-operational-facts');
+    const {db,prepares}=recordedDb();
+    const facts=OperationalAttachmentAssetsFacts(db);
+    expect(facts.versionGuard('command','asset','target','company',7,0)).toBeNull();
+    expect(facts.versionStep('asset','target',7,11)).toBeNull();
+    expect(prepares).toEqual([]);
+    const text=readFileSync(resolve(__dirname,'../../../modules/assets/server/src/adapters/attachments-operational-facts.ts'),'utf8');
+    expect(text).not.toContain('EXISTS(SELECT');
+    expect(text).not.toContain('UPDATE ');
+    expect(text).toContain('allowedTargets=new Set<string>([])');
+  });
+
+  it('returns the Finance physical lock as the one caller-unit statement',async()=>{
+    const {assetsFinancialPhysicalSourceLocks}=await import('../../../modules/assets/server/src/adapters/financial-workflow-sources');
+    const {db,prepares,binds}=recordedDb();
+    expect(assetsFinancialPhysicalSourceLocks(db)).toHaveLength(1);
+    expect(prepares).toEqual([lockSql]);
+    expect(binds).toEqual([[]]);
+    const text=readFileSync(resolve(__dirname,'../../../modules/assets/server/src/adapters/financial-workflow-sources.ts'),'utf8');
+    expect(text).toContain('ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK');
+    expect(text).not.toContain('LOCK TABLE');
+  });
+
+  it('runs the closed record-source reads on the caller unit with unchanged bind order',async()=>{
+    const {nativeAssetsReadFirst,ASSETS_RD_RECORD_ASSET_SOURCE}=await import('../../../modules/assets/server/src/adapters/native-assets-read');
+    const {assignmentReadSql}=await import('@erpx/identity-access-server/public/record-source-authority');
+    const sql=`SELECT 1 FROM operational_assets asset_record_source WHERE id=? AND asset_record_source.company_id=? AND (?::text IS NULL OR asset_record_source.branch_id=?) AND (?::text IS NULL OR asset_record_source.department_id=?) AND ${assignmentReadSql('asset_record_source','records.read')} AND TRUE`;
+    const key='ERPX_NATIVE_ASSETS_READ_CONFIG',original=process.env[key];
+    process.env[key]=JSON.stringify({privateBaseUrl:'http://127.0.0.1:44993',timeoutMs:1000,holdings:[{origin:'https://acme.example.com',holdingSlug:'acme'}]});
+    vi.stubGlobal('fetch',vi.fn(async()=>ok({data:{kind:ASSETS_RD_RECORD_ASSET_SOURCE,caller:'records.asset-record-source',statement:{sql,values:['target','company',null,null,null,null,'assignment','user','role']}}})));
+    const {db,prepares,binds}=recordedDb();
+    try{
+      expect(await nativeAssetsReadFirst(ASSETS_RD_RECORD_ASSET_SOURCE,{targetId:'target',companyId:'company',branchId:null,departmentId:null,assignmentId:'assignment',userId:'user',role:'role'},db))
+        .toEqual({id:'target'});
+      expect(prepares).toEqual([sql]);
+      expect(binds).toEqual([['target','company',null,null,null,null,'assignment','user','role']]);
+    }finally{
+      if(original===undefined)delete process.env[key];
+      else process.env[key]=original;
+      vi.unstubAllGlobals();
+    }
+    const text=readFileSync(resolve(__dirname,'../../../modules/assets/server/src/adapters/record-purchases.ts'),'utf8');
+    expect(text).not.toContain('assetSourceReadSql');
+    expect(text).not.toContain('database.prepare(');
+    expect(text).toContain('record:ASSETS_RD_RECORD_ASSET_SOURCE');
+    expect(text).toContain('record:ASSETS_RD_RECORD_WORK_SOURCE');
+    expect(text).toContain('record:ASSETS_RD_RECORD_PLAN_SOURCE');
   });
 });

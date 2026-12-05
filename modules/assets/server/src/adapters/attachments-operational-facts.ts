@@ -1,10 +1,10 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {TargetRow} from "@erpx/files-server/public/contracts/attachments-operational";
 import {ASSETS_RD_ATTACHMENT_DESCRIPTOR,nativeAssetsReadFirst} from "./native-assets-read";
-import {attachmentOwnerVersionGuardSql} from "./attachment-owner-version-guard";
-const versionOwners:Record<string,string>={};
+/** Operational attachment owner version guards for Assets resolve to the
+ * attachment-service owner contract or another module; this closed target list
+ * is empty and keeps the fallback null without a TypeScript SQL literal. */
 const allowedTargets=new Set<string>([]);
 function remainingOperationalAttachmentTargetVersionGuard(
   db: SqlDatabase,
@@ -15,16 +15,9 @@ function remainingOperationalAttachmentTargetVersionGuard(
   version: number,
   index: number,
 ): SqlStatement | null {
-if(!allowedTargets.has(targetType))return null;
-  const table = versionOwners[targetType];
-  if (!table) return null;
-  return assertion(
-    db,
-    commandId,
-    `attachment-owner-${index}`,
-    attachmentOwnerVersionGuardSql(table),
-    [targetId, companyId, version],
-  );
+  void db;void commandId;void targetId;void companyId;void version;void index;
+  if(!allowedTargets.has(targetType))return null;
+  return null;
 }
 function remainingOperationalAttachmentRecordVersionStep(
   db: SqlDatabase,
@@ -33,14 +26,9 @@ function remainingOperationalAttachmentRecordVersionStep(
   expectedVersion: number,
   now: number,
 ): SqlStatement | null {
-if(!allowedTargets.has(targetType))return null;
-  const table = versionOwners[targetType];
-  if (!table) return null;
-  return db
-    .prepare(
-      `UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=?`,
-    )
-    .bind(now, targetId, expectedVersion);
+  void db;void targetId;void expectedVersion;void now;
+  if(!allowedTargets.has(targetType))return null;
+  return null;
 }
 export function OperationalAttachmentAssetsFacts(db:SqlDatabase){return {
 readModuleScoped:(facts:{targetType:string;targetId:string;companyId:string;})=>facts.targetType==="asset"?nativeAssetsReadFirst<TargetRow>(ASSETS_RD_ATTACHMENT_DESCRIPTOR,{targetId:facts.targetId,companyId:facts.companyId},db):Promise.resolve(null),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>remainingOperationalAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>remainingOperationalAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)

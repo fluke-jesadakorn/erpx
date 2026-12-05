@@ -33,6 +33,10 @@ pub const RD_PURCHASE_PERMISSION_WRITE: &str = "asset-purchase-permission-write"
 pub const RD_ASSET_EXISTS: &str = "asset-source-exists";
 pub const RD_WORK_EXISTS: &str = "maintenance-work-source-exists";
 pub const RD_PLAN_EXISTS: &str = "maintenance-plan-source-exists";
+/// Closed per-source record reads retired from the workspace source predicate.
+pub const RD_RECORD_ASSET_SOURCE: &str = "asset-record-source-read";
+pub const RD_RECORD_WORK_SOURCE: &str = "maintenance-work-record-source-read";
+pub const RD_RECORD_PLAN_SOURCE: &str = "maintenance-plan-record-source-read";
 pub const RD_OWNER_SOURCE: &str = "asset-owner-source";
 pub const RD_OWNER_FILE_SOURCE: &str = "asset-owner-file-source";
 
@@ -292,6 +296,34 @@ macro_rules! assignment_read {
         )
     };
 }
+/// Exact workspace record-source probe retired from `assetSourceReadSql` with
+/// the purchase predicate disabled by the retained caller. The assignment
+/// fragment is the cross-owner read authority inlined byte-identically.
+macro_rules! record_source_read {
+    ($table:literal) => {
+        concat!(
+            "SELECT 1 FROM ",
+            $table,
+            " asset_record_source WHERE id=? AND asset_record_source.company_id=? AND (?::text IS NULL OR asset_record_source.branch_id=?) AND (?::text IS NULL OR asset_record_source.department_id=?) AND ",
+            assignment_read!("asset_record_source", "records.read"),
+            " AND TRUE"
+        )
+    };
+}
+const PLAN_RECORD_ASSET_SOURCE: &str = record_source_read!("operational_assets");
+const PLAN_RECORD_WORK_SOURCE: &str = record_source_read!("maintenance_work_orders");
+const PLAN_RECORD_PLAN_SOURCE: &str = record_source_read!("maintenance_preventive_plans");
+const RECORD_SOURCE_BINDS: &[BindField] = &[
+    BindField::TargetId,
+    BindField::CompanyId,
+    BindField::BranchId,
+    BindField::BranchId,
+    BindField::DepartmentId,
+    BindField::DepartmentId,
+    BindField::AssignmentId,
+    BindField::UserId,
+    BindField::Role,
+];
 const PLAN_METRIC_PERMISSION: &str = concat!(
     "SELECT ",
     assignment_read!("asset_metric_scope", "records.read"),
@@ -535,6 +567,33 @@ pub const PLAN_PLAN_EXISTS_READ: ReadPlan = ReadPlan {
     cross_owner: &[],
     authority: EMPTY_AUTHORITY,
 };
+pub const PLAN_RECORD_ASSET_SOURCE_READ: ReadPlan = ReadPlan {
+    kind: RD_RECORD_ASSET_SOURCE,
+    caller: "records.asset-record-source",
+    sql: PLAN_RECORD_ASSET_SOURCE,
+    binds: RECORD_SOURCE_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_record_source", "records.read")],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_RECORD_WORK_SOURCE_READ: ReadPlan = ReadPlan {
+    kind: RD_RECORD_WORK_SOURCE,
+    caller: "records.maintenance-work-record-source",
+    sql: PLAN_RECORD_WORK_SOURCE,
+    binds: RECORD_SOURCE_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_record_source", "records.read")],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_RECORD_PLAN_SOURCE_READ: ReadPlan = ReadPlan {
+    kind: RD_RECORD_PLAN_SOURCE,
+    caller: "records.maintenance-plan-record-source",
+    sql: PLAN_RECORD_PLAN_SOURCE,
+    binds: RECORD_SOURCE_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_record_source", "records.read")],
+    authority: EMPTY_AUTHORITY,
+};
 pub const PLAN_OWNER_SOURCE_READ: ReadPlan = ReadPlan {
     kind: RD_OWNER_SOURCE,
     caller: "assets.owner-source",
@@ -684,6 +743,9 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_ASSET_EXISTS_READ,
     PLAN_WORK_EXISTS_READ,
     PLAN_PLAN_EXISTS_READ,
+    PLAN_RECORD_ASSET_SOURCE_READ,
+    PLAN_RECORD_WORK_SOURCE_READ,
+    PLAN_RECORD_PLAN_SOURCE_READ,
     PLAN_OWNER_SOURCE_READ,
     PLAN_OWNER_FILE_SOURCE_READ,
 ];
@@ -745,15 +807,15 @@ mod tests {
 
     #[test]
     fn closed_registry_has_unique_read_guard_and_lock_kinds() {
-        assert_eq!(PLANS.len(), 19);
-        assert_eq!(kinds().count(), 19);
+        assert_eq!(PLANS.len(), 22);
+        assert_eq!(kinds().count(), 22);
         assert_eq!(GUARDS.len(), 3);
         assert_eq!(LOCKS.len(), 5);
         let all = kinds()
             .chain(guard_kinds())
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 27, "kinds must be unique");
+        assert_eq!(all.len(), 30, "kinds must be unique");
         for kind in kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_read(kind), "{kind}");
@@ -852,6 +914,30 @@ mod tests {
         assert_eq!(PLAN_OWNER_SOURCE, "SELECT jsonb_build_object('asset',to_jsonb(r),'finance',to_jsonb(f),'links',(SELECT jsonb_agg(to_jsonb(link) ORDER BY link.id) FROM operational_asset_finance_links link WHERE link.asset_id=r.id))::text image FROM operational_assets r LEFT JOIN finance_assets f ON f.id=r.finance_asset_id AND f.company_id=r.company_id WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)");
         assert_eq!(PLAN_OWNER_FILE_SOURCE, "SELECT jsonb_build_object('asset',to_jsonb(r)-'version'-'updated_at','finance',to_jsonb(f),'links',(SELECT jsonb_agg(to_jsonb(link) ORDER BY link.id) FROM operational_asset_finance_links link WHERE link.asset_id=r.id))::text image FROM operational_assets r LEFT JOIN finance_assets f ON f.id=r.finance_asset_id AND f.company_id=r.company_id WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)");
         assert_eq!(PLAN_FILE_AUTHORITY_GUARD, "(SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_file_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'records.write')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_file_scope.department_id)) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) asset_file_scope)");
+    }
+
+    #[test]
+    fn record_source_reads_are_byte_exact_and_bind_in_scope_order() {
+        for (plan, table) in [
+            (PLAN_RECORD_ASSET_SOURCE_READ, "operational_assets"),
+            (PLAN_RECORD_WORK_SOURCE_READ, "maintenance_work_orders"),
+            (PLAN_RECORD_PLAN_SOURCE_READ, "maintenance_preventive_plans"),
+        ] {
+            let expected = format!(
+                "SELECT 1 FROM {table} asset_record_source WHERE id=? AND asset_record_source.company_id=? AND (?::text IS NULL OR asset_record_source.branch_id=?) AND (?::text IS NULL OR asset_record_source.department_id=?) AND {} AND TRUE",
+                assignment_read!("asset_record_source", "records.read")
+            );
+            assert_eq!(plan.sql, expected, "{}", plan.kind);
+            assert_eq!(plan.binds, RECORD_SOURCE_BINDS, "{}", plan.kind);
+            assert_eq!(plan.sql.matches('?').count(), 9, "{}", plan.kind);
+            assert_eq!(plan.binds.len(), 9, "{}", plan.kind);
+            assert!(plan
+                .cross_owner
+                .contains(&assignment_read!("asset_record_source", "records.read")));
+        }
+        assert_eq!(plan(RD_RECORD_ASSET_SOURCE).unwrap().kind, RD_RECORD_ASSET_SOURCE);
+        assert_eq!(plan(RD_RECORD_WORK_SOURCE).unwrap().kind, RD_RECORD_WORK_SOURCE);
+        assert_eq!(plan(RD_RECORD_PLAN_SOURCE).unwrap().kind, RD_RECORD_PLAN_SOURCE);
     }
 
     #[test]

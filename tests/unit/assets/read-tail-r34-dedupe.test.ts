@@ -99,7 +99,7 @@ describe('Assets read-tail r34 universal select head family',()=>{
   expect((src('adapters/package-obligations.ts').match(/SELECT/g)??[])).toHaveLength(0);
   expect((src('adapters/metric-purchases.ts').match(/SELECT/g)??[])).toHaveLength(0);
   const financial=src('adapters/financial-workflow-sources.ts');
-  expect(financial).toContain("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links,maintenance_work_orders IN SHARE MODE");
+  expect(financial).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
   expect(src('adapters/purchases.ts')).toContain('ASSETS_LK_PURCHASE');
   expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_OBLIGATIONS_BASE');
   expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE');

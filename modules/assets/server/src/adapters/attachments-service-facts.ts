@@ -1,35 +1,25 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {attachmentOwnerVersionGuardSql} from "./attachment-owner-version-guard";
+import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";
+import {assetCallerUnitPlan,assetCallerUnitStatement,ASSET_PLAN_ATTACHMENT_VERSION_GUARD,ASSET_PLAN_ATTACHMENT_VERSION_STEP} from "./native-caller-unit";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
+/** Closed attachment targets this owner can guard. The table-specific guard and
+ * CAS step are native contracts; the target type only selects the closed kind. */
 const allowedTargets = new Set<string>(["asset"]);
-const recordVersionTables: Record<string, {
-    table: string;
-    extra?: string;
-}> = { "asset": { "table": "operational_assets" } };
 function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: string, targetId: string, actor: WorkContext, version: number, index: number) {
     if (!allowedTargets.has(targetType))
         return null;
-    const companyId = actor.companyId;
-    const aliases: Record<string, {
-        table: string;
-        extra?: string;
-    }> = { "asset": { "table": "operational_assets" } };
-    const item = aliases[targetType];
-    if (!item)
+    if (targetType !== "asset")
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return assertion(db, commandId, `attachment-owner-${index}`, attachmentOwnerVersionGuardSql(item.table, item.extra), [targetId, companyId, version]);
+    return assertionPlan(db, commandId, `attachment-owner-${index}`, assetCallerUnitPlan(ASSET_PLAN_ATTACHMENT_VERSION_GUARD, [targetId, actor.companyId, version]));
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))
         return null;
-    const descriptor = recordVersionTables[targetType];
-    if (!descriptor)
+    if (targetType !== "asset")
         throw new ApiError(422, "RECORD_ATTACHMENT_BIND_UNSUPPORTED", "This record does not support standalone document binding.");
-    return db.prepare(`UPDATE ${descriptor.table} SET version=version+1${["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? "" : ",updated_at=?"} WHERE id=? AND version=?${descriptor.extra ? ` AND ${descriptor.extra}` : ""}`)
-        .bind(...(["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? [targetId, expectedVersion] : [now, targetId, expectedVersion]));
+    return assetCallerUnitStatement(db, ASSET_PLAN_ATTACHMENT_VERSION_STEP, [now, targetId, expectedVersion]);
 }
 export function attachmentServiceAssetsFacts(db: SqlDatabase) {
     return { versionGuard: (...args: Parameters<typeof ownerVersionGuard> extends [
