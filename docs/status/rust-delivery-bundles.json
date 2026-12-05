@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28170,
+    "revision": 28179,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261205-g5-lead-o",
       "agentId": "g5-lead",
       "startedAt": "2026-12-05T04:10:27.318Z",
-      "heartbeatAt": "2026-12-05T04:11:29.583Z",
-      "expiresAt": "2026-12-05T04:41:29.583Z",
+      "heartbeatAt": "2026-12-05T04:28:58.113Z",
+      "expiresAt": "2026-12-05T04:58:58.113Z",
       "generation": 295,
       "tokenHash": "a2e8dc109ddef8b073b5f07522df7a9e9e9e470ebe6d31d66243c79d35ddf093"
     },
@@ -17683,8 +17683,8 @@
           "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T04:11:05.524Z",
-          "heartbeatAt": "2026-12-05T04:11:29.583Z",
-          "expiresAt": "2026-12-05T04:41:29.583Z",
+          "heartbeatAt": "2026-12-05T04:28:58.113Z",
+          "expiresAt": "2026-12-05T04:58:58.113Z",
           "generation": 295
         },
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
@@ -112453,18 +112453,11 @@
         "resources": [
           "owner:files"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261205-g5-lead-o",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T04:11:00.382Z",
-          "heartbeatAt": "2026-12-05T04:11:29.583Z",
-          "expiresAt": "2026-12-05T04:41:29.583Z",
-          "generation": 295
-        },
-        "baseSha": "d22c764789af9636c4fb361bb12e0f9cbef3ea21",
-        "implementedCommit": "1f53dc0a3e2e8e817698d2bbe6c60661a58ce879",
-        "lastPushedSha": "1f53dc0a3e2e8e817698d2bbe6c60661a58ce879",
+        "status": "ready_for_integration",
+        "claim": null,
+        "baseSha": "5f2887db03372219010a9f7dbf425037535ac1aa",
+        "implementedCommit": "52311d1e656205d59618ed85b15f698bc4702bca",
+        "lastPushedSha": "52311d1e656205d59618ed85b15f698bc4702bca",
         "checks": [
           {
             "command": "audit:files-read-tail-inventory",
@@ -113714,19 +113707,39 @@
             "before": 11,
             "after": 4,
             "detail": "Fixed Files locks native; dynamic orphan metadata and cross-owner workforce/beta scopes remain."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "52311d1e656205d59618ed85b15f698bc4702bca",
+            "detail": "139 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/files/*.test.ts",
+            "result": "failed",
+            "sourceSha": "52311d1e656205d59618ed85b15f698bc4702bca",
+            "detail": "182 passed; 98 pre-existing stale byte/count pins."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "52311d1e656205d59618ed85b15f698bc4702bca",
+            "before": 4,
+            "after": 2,
+            "detail": "Files orphan/beta reads native; two workforce actor scopes require Identity Access kinds."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261205-g5-lead-n",
+          "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
-          "at": "2026-12-05T04:10:27.317Z",
-          "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator lease expired during continuous parallel owner integration; pushed tree and all worker WIP reviewed.",
-          "nextAction": "Files final residual wave at 1f53dc0a3e2e8e817698d2bbe6c60661a58ce879."
+          "at": "2026-12-05T04:28:35.052Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "Files residual 2: IA workforce actor-scope helper kinds (base/authority/HR/both)."
         },
-        "nextAction": "Active worker round under run-o at 37585b1d7916b8c3569fadc048ab3a582c163538.",
+        "nextAction": "Files residual 2: IA workforce actor-scope helper kinds (base/authority/HR/both).",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -120420,8 +120433,8 @@
           "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T04:10:50.351Z",
-          "heartbeatAt": "2026-12-05T04:11:29.583Z",
-          "expiresAt": "2026-12-05T04:41:29.583Z",
+          "heartbeatAt": "2026-12-05T04:28:58.113Z",
+          "expiresAt": "2026-12-05T04:58:58.113Z",
           "generation": 295
         },
         "baseSha": "6d095d896c1ae0d520e2760a999027837b37ed0d",
@@ -145738,7 +145751,7 @@
         "owner": "projects",
         "title": "projects TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145750,17 +145763,10 @@
         "resources": [
           "owner:projects"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-o",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T04:10:55.992Z",
-          "heartbeatAt": "2026-12-05T04:11:29.583Z",
-          "expiresAt": "2026-12-05T04:41:29.583Z",
-          "generation": 295
-        },
-        "baseSha": "57b6f22da0d838daf46cb569f07d6479e7cb87b4",
-        "implementedCommit": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
-        "lastPushedSha": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
+        "claim": null,
+        "baseSha": "cb907375593f6e09408ca0ab266e7f87dcd5f904",
+        "implementedCommit": "5f2887db03372219010a9f7dbf425037535ac1aa",
+        "lastPushedSha": "5f2887db03372219010a9f7dbf425037535ac1aa",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-projects/src/**/*.ts'",
@@ -145799,18 +145805,38 @@
             "result": "failed",
             "sourceSha": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
             "detail": "Projects 31 -> 21 sites."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "5f2887db03372219010a9f7dbf425037535ac1aa",
+            "detail": "61 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/projects/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5f2887db03372219010a9f7dbf425037535ac1aa",
+            "detail": "28 files, 290 tests."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5f2887db03372219010a9f7dbf425037535ac1aa",
+            "before": 21,
+            "after": 18,
+            "detail": "Projects member locks native; executive/PMS/Operations compositions remain."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Active worker round under run-o at 37585b1d7916b8c3569fadc048ab3a582c163538.",
+        "blocker": "handoff",
+        "nextAction": "Projects residual 18: executive metrics, PMS rollout, Operations authority compositions, fixed update.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-n",
+          "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
-          "at": "2026-12-05T04:10:27.317Z",
-          "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator lease expired during continuous parallel owner integration; pushed tree and all worker WIP reviewed.",
-          "nextAction": "Projects residual wave at e36dd0248."
+          "at": "2026-12-05T04:18:26.201Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "Projects residual 18: executive metrics, PMS rollout, Operations authority compositions, fixed update."
         },
         "scopeRefinementRequired": false
       },
@@ -162354,7 +162380,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail native cutover (r27)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162366,7 +162392,14 @@
         "resources": [
           "owner:people_payroll"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-o",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-05T04:28:36.341Z",
+          "heartbeatAt": "2026-12-05T04:28:58.113Z",
+          "expiresAt": "2026-12-05T04:58:58.113Z",
+          "generation": 295
+        },
         "baseSha": "b2dbf391c7bba62e4d1696a9e542e8b258766b2b",
         "implementedCommit": "842e04f89b7d04eaa71b2d91abd842bbb3fc153f",
         "lastPushedSha": "842e04f89b7d04eaa71b2d91abd842bbb3fc153f",
@@ -162498,8 +162531,8 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "PP residual 358: 26 batch-bound locks need platform batch contract change; dynamic cross-owner readers.",
+        "blocker": null,
+        "nextAction": "PP cross-owner helper export wave at 52311d1e656205d59618ed85b15f698bc4702bca.",
         "handoff": {
           "runId": "run-20261205-g5-lead-n",
           "agentId": "g5-lead",
@@ -205515,7 +205548,7 @@
         "owner": "pos",
         "title": "pos TS read tail (next round)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205527,7 +205560,14 @@
         "resources": [
           "owner:pos"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-o",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-05T04:18:27.680Z",
+          "heartbeatAt": "2026-12-05T04:28:58.113Z",
+          "expiresAt": "2026-12-05T04:58:58.113Z",
+          "generation": 295
+        },
         "baseSha": "99b3863056743b41cfc2c2b2585f548e770502a9",
         "implementedCommit": "fe9c90b1d1bae0f08b2c3d7eff7ee376a3e53111",
         "lastPushedSha": "fe9c90b1d1bae0f08b2c3d7eff7ee376a3e53111",
@@ -205552,8 +205592,8 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "POS residual 14: cross-owner sync lock helpers and assignment scope.",
+        "blocker": null,
+        "nextAction": "POS residual wave at 5f2887db03372219010a9f7dbf425037535ac1aa.",
         "handoff": {
           "runId": "run-20261205-g5-lead-m",
           "agentId": "g5-lead",
@@ -233141,8 +233181,8 @@
           "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T04:10:53.320Z",
-          "heartbeatAt": "2026-12-05T04:11:29.583Z",
-          "expiresAt": "2026-12-05T04:41:29.583Z",
+          "heartbeatAt": "2026-12-05T04:28:58.113Z",
+          "expiresAt": "2026-12-05T04:58:58.113Z",
           "generation": 295
         },
         "baseSha": "5be67f2cbdf7a3cf99b8f1c98c019b6456966d4e",
@@ -233454,8 +233494,8 @@
           "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T04:11:14.343Z",
-          "heartbeatAt": "2026-12-05T04:11:29.583Z",
-          "expiresAt": "2026-12-05T04:41:29.583Z",
+          "heartbeatAt": "2026-12-05T04:28:58.113Z",
+          "expiresAt": "2026-12-05T04:58:58.113Z",
           "generation": 295
         },
         "baseSha": "2cc6973f505a31a008abfcc7466ee1343729abdb",
@@ -236705,8 +236745,8 @@
           "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T04:11:02.889Z",
-          "heartbeatAt": "2026-12-05T04:11:29.583Z",
-          "expiresAt": "2026-12-05T04:41:29.583Z",
+          "heartbeatAt": "2026-12-05T04:28:58.113Z",
+          "expiresAt": "2026-12-05T04:58:58.113Z",
           "generation": 295
         },
         "baseSha": "3a9186821c70d01358dec8cc9e0236ced02f3f9f",
@@ -237620,8 +237660,8 @@
           "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T04:10:58.080Z",
-          "heartbeatAt": "2026-12-05T04:11:29.583Z",
-          "expiresAt": "2026-12-05T04:41:29.583Z",
+          "heartbeatAt": "2026-12-05T04:28:58.113Z",
+          "expiresAt": "2026-12-05T04:58:58.113Z",
           "generation": 295
         },
         "baseSha": "26508be0c331761db6919786fd5d98e2d185dd97",
@@ -238849,8 +238889,8 @@
           "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T04:10:45.174Z",
-          "heartbeatAt": "2026-12-05T04:11:29.583Z",
-          "expiresAt": "2026-12-05T04:41:29.583Z",
+          "heartbeatAt": "2026-12-05T04:28:58.113Z",
+          "expiresAt": "2026-12-05T04:58:58.113Z",
           "generation": 295
         },
         "baseSha": "94018d5a18b3020eb3342057dc262e6f25d1eda7",
@@ -292754,7 +292794,7 @@
       }
     },
     "lastCoordinatorGeneration": 295,
-    "updatedAt": "2026-12-05T04:11:29.600Z",
+    "updatedAt": "2026-12-05T04:28:58.128Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
