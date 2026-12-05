@@ -13,6 +13,7 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {AttachmentComponentKind} from '@erpx/files-server/public/attachments/types';
 import {nativeFilesRead} from './native-files-command';
+import {FILES_LOCK_PRIVATE_READ_SOURCES,nativeFilesLock} from './native-files-lock';
 
 /** A pool observation selects a fresh owned reader; it never authorizes bytes.
  * Draft sets and links are mutable, so every field must match after leases. */
@@ -27,7 +28,7 @@ export async function attachmentReadSource(database:SqlDatabase,companyId:string
 export function attachmentPrivateReadSourceLocks(database:SqlDatabase){
  // An access audit's deferred effects can write these relations. SRE avoids
  // cross-Company SHARE-to-writer upgrade deadlocks, without a data snapshot.
- return database.prepare('LOCK TABLE attachment_links,attachment_sets,attachments,upload_intents,attachment_scan_attempts IN SHARE ROW EXCLUSIVE MODE');
+ return nativeFilesLock(FILES_LOCK_PRIVATE_READ_SOURCES,database);
 }
 export function attachmentReadChanged(){return new ApiError(409,'ATTACHMENT_FILE_READ_CHANGED','The private file routing, evidence or current authority changed while it was being read.');}
 export function assertAttachmentReadRoute(selected:AttachmentReadRoute|null,actual:AttachmentReadRoute|null){

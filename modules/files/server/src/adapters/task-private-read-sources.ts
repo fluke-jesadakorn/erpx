@@ -2,6 +2,7 @@ import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {AttachmentComponentKind} from '@erpx/files-server/public/attachments/types';
 import {nativeFilesRead} from './native-files-command';
+import {FILES_LOCK_TASK_PRIVATE_SOURCES,nativeFilesLock} from './native-files-lock';
 
 /** A routing hint never authorizes a byte read. The task owner reloads this
  * exact link/set/source tuple inside its fresh, preleased transaction. */
@@ -10,5 +11,5 @@ export async function taskPrivateAttachmentSource(database:SqlDatabase,companyId
  return nativeFilesRead<TaskPrivateAttachmentSource>('RD_FILES_TASK_PRIVATE_SOURCE',[linkId,companyId],database,companyId);
 }
 export function taskPrivateAttachmentSourceReadLocks(database:SqlDatabase){
- return database.prepare('LOCK TABLE attachment_links,attachment_sets,attachments IN SHARE MODE');
+ return nativeFilesLock(FILES_LOCK_TASK_PRIVATE_SOURCES,database);
 }

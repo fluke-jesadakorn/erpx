@@ -112,10 +112,14 @@ describe('Files read-tail r48 byte-oracle dedupe', () => {
         '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
         'LOCK TABLE', 'pg_advisory_xact_lock', 'ORDER BY',
       ]) {
+        // The settlement table lock moved to the closed Files lock registry;
+        // every other bind, row-lock, advisory and ORDER tail stays in place.
+        if (rel === MSG && needle === 'LOCK TABLE') continue;
         expect(count(after, needle)).toBe(count(base, needle));
       }
     }
-    expect(src(MSG)).toContain("messagingFileSettlementSourceLocks(database:SqlDatabase){return database.prepare('LOCK TABLE attachment_links,attachment_sets,attachments,attachment_events,upload_intents,attachment_scan_attempts IN SHARE MODE');}");
+    expect(src(MSG)).toContain('nativeFilesLock(FILES_LOCK_MESSAGING_SETTLEMENT_SOURCES,database)');
+    expect(src('adapters/files-lock-plans.json')).toContain('"files_lock_messaging_settlement_sources": "LOCK TABLE attachment_links,attachment_sets,attachments,attachment_events,upload_intents,attachment_scan_attempts IN SHARE MODE"');
     for (const rel of [ECOM, MKT]) {
       expect(src(rel)).toContain('LOCK TABLE attachment_sets,attachment_links,attachments,upload_intents,attachment_scan_attempts,attachment_publications,attachment_events IN SHARE MODE');
       expect(count(src(rel), '.bind(companyId)')).toBe(1);

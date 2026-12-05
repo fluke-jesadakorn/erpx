@@ -1,6 +1,7 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {nativeFilesRead} from './native-files-command';
+import {FILES_LOCK_SOCIAL_AGENT_IMAGE_SOURCES,nativeFilesLock} from './native-files-lock';
 /** Closed original Social AI source association. Only native draft images
  * published on this exact post/comment may select a private storage key. */
 export async function socialAgentImageSource(database:SqlDatabase,input:{id:string;companyId:string;postId:string;commentId:string|null}){
@@ -9,5 +10,5 @@ export async function socialAgentImageSource(database:SqlDatabase,input:{id:stri
 export function socialAgentImageSourceReadLocks(database:SqlDatabase){
  // Native audit/deferred effects may write these metadata sources. A writer
  // lease avoids cross-Company SHARE upgrades while private bytes are buffered.
- return database.prepare('LOCK TABLE attachments,upload_intents,attachment_scan_attempts IN SHARE ROW EXCLUSIVE MODE');
+ return nativeFilesLock(FILES_LOCK_SOCIAL_AGENT_IMAGE_SOURCES,database);
 }

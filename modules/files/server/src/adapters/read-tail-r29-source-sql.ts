@@ -4,8 +4,8 @@
  * Locks, advisory statements and native write boundaries are not part of
  * these families. r10-r28 helpers are left untouched. */
 
-/** Publication-id prefix shared by the creative share guard and the PMS
- * command fact reader. The FOR SHARE lease stays at its call site. */
+/** Publication-id prefix retained by the PMS command fact reader. The creative
+ * share lease is a closed native Files lock kind. */
 export const PUBLICATION_ID_PREFIX_SQL = 'SELECT id FROM attachment_publications';
 
 /** Stored-ledger presence prefix shared by reconciliation and upload cleanup. */

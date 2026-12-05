@@ -77,7 +77,9 @@ describe('Files read-tail r28 byte-identical private-image projection family', (
 
   test('locks, advisory statements, native writes and r10-r27 helpers stay untouched', () => {
     expect(src('social-agent-image-sources.ts'))
-      .toContain("database.prepare('LOCK TABLE attachments,upload_intents,attachment_scan_attempts IN SHARE ROW EXCLUSIVE MODE')");
+      .toContain('nativeFilesLock(FILES_LOCK_SOCIAL_AGENT_IMAGE_SOURCES,database)');
+    expect(src('files-lock-plans.json'))
+      .toContain('"files_lock_social_agent_image_sources": "LOCK TABLE attachments,upload_intents,attachment_scan_attempts IN SHARE ROW EXCLUSIVE MODE"');
     expect(src('collaboration-home-sources.ts').match(/\$\{SELECT_ATTACHMENT_ID_SQL\}/g) ?? []).toHaveLength(0);
     const sr = src('attachments/service-repository.ts');
     expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');

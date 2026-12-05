@@ -1,5 +1,6 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
+import {FILES_LOCK_RECORD_VERSION_SOURCES,nativeFilesLockContract} from "./native-files-lock";
 /** Historical owner-version steps from the original Files command, immutable
  * binding event and its exact set. A target label or later set state alone
  * cannot prove that a business owner's terminal version legitimately advanced. */
@@ -15,5 +16,5 @@ export const recordAttachmentVersionSteps=`SELECT source.company_id,source.targe
  OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
  AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))`;
 export function recordAttachmentVersionSourceReadLocks(database:SqlDatabase){
- return [database.prepare("LOCK TABLE attachment_sets,attachment_events,command_receipts IN SHARE MODE")];
+ return nativeFilesLockContract(FILES_LOCK_RECORD_VERSION_SOURCES,database);
 }

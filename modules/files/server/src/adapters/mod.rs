@@ -103,6 +103,8 @@ pub(crate) mod messaging_files;
 pub(crate) mod social_draft_uploads;
 pub(crate) mod staff_task_attachments;
 
+pub(crate) mod native_files_lock_sql;
+
 pub mod native_lane_21;
 pub mod native_lane_22;
 pub mod native_media_publications;

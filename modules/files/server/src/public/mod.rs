@@ -67,6 +67,8 @@ pub mod messaging_files;
 pub mod social_draft_uploads;
 pub mod staff_task_attachments;
 
+pub mod native_files_lock_sql;
+
 pub mod native_lane_21;
 pub mod native_lane_22;
 pub mod native_media_publications;

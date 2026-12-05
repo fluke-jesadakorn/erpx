@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
+import {
+  FILES_LOCK_MARKETING_CREATIVE_SOURCES,
+  FILES_LOCK_MARKETING_PUBLICATION_SHARE,
+  FILES_LOCK_MESSAGING_SETTLEMENT_SOURCES,
+  FILES_LOCK_PRIVATE_READ_SOURCES,
+  FILES_LOCK_RECORD_VERSION_SOURCES,
+  FILES_LOCK_SOCIAL_AGENT_IMAGE_SOURCES,
+  FILES_LOCK_TASK_PRIVATE_SOURCES,
+  nativeFilesLock,
+  nativeFilesLockContract,
+} from '../../../modules/files/server/src/adapters/native-files-lock';
 
 const src = (relative: string): string =>
   readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
@@ -114,5 +125,72 @@ describe('native Files document commit ledger', () => {
     expect(composition).toMatch(/HeaderName::from_static\("x-erpx-context-assignment"\)/);
     expect(composition).toMatch(/if input\.has_envelope\(\)/);
     expect(composition).toMatch(/if let Some\(receipt\) = &write_envelope/);
+  });
+});
+
+const lockPlans = JSON.parse(src('../../../modules/files/server/src/adapters/files-lock-plans.json')) as Record<string, string>;
+const fakeDb = () => {
+  const prepared: string[] = [];
+  const bound: unknown[][] = [];
+  const db = {
+    prepare(sql: string) {
+      prepared.push(sql);
+      return {
+        bind(...values: unknown[]) { bound.push(values); return this; },
+      };
+    },
+  };
+  return { db: db as never, prepared, bound };
+};
+
+describe('native Files lock registry bridge', () => {
+  it('maps every closed kind to its exact owner statement and bind arity', () => {
+    const expected: Array<[string, string, unknown[]]> = [
+      [FILES_LOCK_MARKETING_CREATIVE_SOURCES, 'LOCK TABLE attachment_publications,attachment_links,attachment_sets,attachments IN SHARE MODE', []],
+      [FILES_LOCK_MARKETING_PUBLICATION_SHARE, 'SELECT id FROM attachment_publications WHERE id=? AND company_id=? FOR SHARE', ['publication-1', 'company-1']],
+      [FILES_LOCK_MESSAGING_SETTLEMENT_SOURCES, 'LOCK TABLE attachment_links,attachment_sets,attachments,attachment_events,upload_intents,attachment_scan_attempts IN SHARE MODE', []],
+      [FILES_LOCK_PRIVATE_READ_SOURCES, 'LOCK TABLE attachment_links,attachment_sets,attachments,upload_intents,attachment_scan_attempts IN SHARE ROW EXCLUSIVE MODE', []],
+      [FILES_LOCK_RECORD_VERSION_SOURCES, 'LOCK TABLE attachment_sets,attachment_events,command_receipts IN SHARE MODE', []],
+      [FILES_LOCK_SOCIAL_AGENT_IMAGE_SOURCES, 'LOCK TABLE attachments,upload_intents,attachment_scan_attempts IN SHARE ROW EXCLUSIVE MODE', []],
+      [FILES_LOCK_TASK_PRIVATE_SOURCES, 'LOCK TABLE attachment_links,attachment_sets,attachments IN SHARE MODE', []],
+    ];
+    for (const [kind, sql, values] of expected) {
+      expect(lockPlans[kind]).toBe(sql);
+      const { db, prepared, bound } = fakeDb();
+      nativeFilesLock(kind, db, values);
+      expect(prepared).toEqual([sql]);
+      expect(bound).toEqual([values]);
+    }
+    expect(Object.keys(lockPlans).sort()).toEqual(expected.map(([kind]) => kind).sort());
+  });
+
+  it('keeps the synchronous batch contract and fails closed', () => {
+    const { db, prepared } = fakeDb();
+    const batch = nativeFilesLockContract(FILES_LOCK_PRIVATE_READ_SOURCES, db);
+    expect(batch).toHaveLength(1);
+    expect(prepared).toEqual([lockPlans[FILES_LOCK_PRIVATE_READ_SOURCES]]);
+    expect(() => nativeFilesLock('SELECT 1', db)).toThrowError(/native Files lock plan is unavailable/);
+    expect(() => nativeFilesLock('files_lock_unknown', db)).toThrowError(/native Files lock plan is unavailable/);
+    expect(() => nativeFilesLock(FILES_LOCK_MARKETING_PUBLICATION_SHARE, db, ['only-one'])).toThrowError(/native Files lock plan is unavailable/);
+    expect(() => nativeFilesLockContract(FILES_LOCK_MARKETING_CREATIVE_SOURCES, db, ['extra'])).toThrowError(/native Files lock plan is unavailable/);
+  });
+
+  it('keeps every fixed caller on a closed kind in caller-unit order', () => {
+    const cases: Array<[string, string[]]> = [
+      ['marketing-creative.ts', ['nativeFilesLock(FILES_LOCK_MARKETING_PUBLICATION_SHARE,db,[publicationId,companyId])', 'nativeFilesLockContract(FILES_LOCK_MARKETING_CREATIVE_SOURCES,db)']],
+      ['messaging-file-settlements.ts', ['nativeFilesLock(FILES_LOCK_MESSAGING_SETTLEMENT_SOURCES,database)']],
+      ['private-attachment-reads.ts', ['nativeFilesLock(FILES_LOCK_PRIVATE_READ_SOURCES,database)']],
+      ['record-version-receipts.ts', ['nativeFilesLockContract(FILES_LOCK_RECORD_VERSION_SOURCES,database)']],
+      ['social-agent-image-sources.ts', ['nativeFilesLock(FILES_LOCK_SOCIAL_AGENT_IMAGE_SOURCES,database)']],
+      ['task-private-read-sources.ts', ['nativeFilesLock(FILES_LOCK_TASK_PRIVATE_SOURCES,database)']],
+    ];
+    for (const [file, needles] of cases) {
+      const source = src(`../../../modules/files/server/src/adapters/${file}`);
+      for (const needle of needles) expect(source).toContain(needle);
+      expect(source).not.toContain('LOCK TABLE');
+      expect(source).not.toContain("database.prepare('LOCK TABLE");
+    }
+    const marketing = src('../../../modules/files/server/src/adapters/marketing-creative.ts');
+    expect(marketing.indexOf('nativeFilesLock(FILES_LOCK_MARKETING_PUBLICATION_SHARE')).toBeLessThan(marketing.indexOf('nativeFilesGuard(\'files_guard_marketing_media\''));
   });
 });

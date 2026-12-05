@@ -4,6 +4,7 @@ import {scansAggSql} from './read-tail-dedupe-sql';
 import {ATTACHMENT_EVENT_EVENT_HEAD_SQL} from './read-tail-r38-source-sql';
 import {SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL} from './read-tail-r44-source-sql';
 import {MESSAGING_SETTLEMENT_HEAD_SQL} from './read-tail-r48-source-sql';
+import {FILES_LOCK_MESSAGING_SETTLEMENT_SOURCES,nativeFilesLock} from './native-files-lock';
 /** Original immutable Files withdrawal witness; raw software withdrawal never
  * filters this source by purchase, current UI visibility, or the reader's role. */
 export const messagingFileWithdrawalSources=`${MESSAGING_SETTLEMENT_HEAD_SQL}l.attachment_id source_id,s.company_id,s.target_id room_id,s.component_ref file_id,l.created_by,l.withdrawn_by,l.withdrawn_at,l.withdrawal_reason
@@ -23,4 +24,4 @@ export const messagingFileIntakeSources=`${MESSAGING_SETTLEMENT_HEAD_SQL}s.compa
  LEFT JOIN upload_intents intent ON intent.id=source.upload_id AND intent.company_id=s.company_id AND intent.attachment_set_id=s.id AND intent.attachment_link_id=l.id
  LEFT JOIN (${messagingFileWithdrawalSources}) withdrawn ON withdrawn.link_id=l.id AND withdrawn.set_id=s.id AND withdrawn.source_id=source.id AND withdrawn.company_id=s.company_id AND withdrawn.room_id=s.target_id
  WHERE s.target_type='messaging_room'`;
-export function messagingFileSettlementSourceLocks(database:SqlDatabase){return database.prepare('LOCK TABLE attachment_links,attachment_sets,attachments,attachment_events,upload_intents,attachment_scan_attempts IN SHARE MODE');}
+export function messagingFileSettlementSourceLocks(database:SqlDatabase){return nativeFilesLock(FILES_LOCK_MESSAGING_SETTLEMENT_SOURCES,database);}

@@ -57,9 +57,8 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
     ]) expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
-  test('all 13 call sites render byte-identically to their HEAD literals', () => {
+  test('all 12 call sites render byte-identically to their HEAD literals', () => {
     const cases: readonly { file: string; pairs: readonly Pair[]; original: string }[] = [
-      { file: 'marketing-creative.ts', pairs: [P], original: HEAD.publicationShare },
       { file: 'pms-command-facts.ts', pairs: [P], original: HEAD.publicationPms },
       { file: 'attachments/migration.ts', pairs: [L], original: HEAD.ledgerReconcile },
       { file: 'attachments/service.ts', pairs: [L], original: HEAD.ledgerCleanup },
@@ -85,7 +84,8 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
       'PUBLICATION_ID_PREFIX_SQL', 'STORAGE_LEDGER_PRESENCE_SQL', 'LINK_SET_JOIN_SQL',
       'PUBLICATION_EXISTS_SQL', 'packageFileLinkJoinSql',
     ]) expect(helper.split(`export const ${name} =`).length - 1).toBe(1);
-    expect(src('marketing-creative.ts').match(/\$\{PUBLICATION_ID_PREFIX_SQL\}/g) ?? []).toHaveLength(1);
+    expect(src('marketing-creative.ts').match(/\$\{PUBLICATION_ID_PREFIX_SQL\}/g) ?? []).toHaveLength(0);
+    expect(src('marketing-creative.ts')).toContain('nativeFilesLock(FILES_LOCK_MARKETING_PUBLICATION_SHARE,db,[publicationId,companyId])');
     expect(src('pms-command-facts.ts').match(/\$\{PUBLICATION_ID_PREFIX_SQL\}/g) ?? []).toHaveLength(1);
     expect(src('attachments/migration.ts').match(/\$\{STORAGE_LEDGER_PRESENCE_SQL\}/g) ?? []).toHaveLength(1);
     expect(src('attachments/service.ts').match(/\$\{STORAGE_LEDGER_PRESENCE_SQL\}/g) ?? []).toHaveLength(1);
@@ -103,8 +103,10 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
 
   test('locks, advisory statements, native writes and r10-r28 helpers stay untouched', () => {
     const mkt = src('marketing-creative.ts');
-    expect(expand(mkt, [P])).toContain('WHERE id=? AND company_id=? FOR SHARE');
-    expect(mkt).toContain('LOCK TABLE attachment_publications,attachment_links,attachment_sets,attachments IN SHARE MODE');
+    expect(mkt).toContain('FILES_LOCK_MARKETING_PUBLICATION_SHARE');
+    expect(mkt).toContain('nativeFilesLockContract(FILES_LOCK_MARKETING_CREATIVE_SOURCES,db)');
+    expect(src('files-lock-plans.json')).toContain('"files_lock_marketing_publication_share": "SELECT id FROM attachment_publications WHERE id=? AND company_id=? FOR SHARE"');
+    expect(src('files-lock-plans.json')).toContain('"files_lock_marketing_creative_sources": "LOCK TABLE attachment_publications,attachment_links,attachment_sets,attachments IN SHARE MODE"');
     const legal = src('legal-destruction-source-facts.ts');
     expect(legal).toContain("AND owner_id=? FOR UPDATE");
     const sr = src('attachments/service-repository.ts');
