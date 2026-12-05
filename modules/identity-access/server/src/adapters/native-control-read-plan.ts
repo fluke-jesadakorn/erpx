@@ -81,6 +81,23 @@ export const PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT = 'pc_directory_preview_verif
 export const PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS = 'pc_directory_preview_related_connections';
 export const PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT = 'pc_directory_preview_protected_account';
 export const PC_DIRECTORY_PREVIEW_COMPANIES = 'pc_directory_preview_companies';
+export const PC_SAME_PERSON_QUERY = 'pc_same_person_query';
+export const PC_MEMBER_FOR_SHARE = 'pc_member_for_share';
+export const PC_ASSIGNMENT_ACTIVE_QUERY = 'pc_assignment_active_query';
+export const PC_ROLE_ALLOWS_ALLOWED = 'pc_role_allows_allowed';
+export const PC_ROLE_ALLOWS_OK = 'pc_role_allows_ok';
+export const PC_EMERGENCY_MEMBER_PAIR = 'pc_emergency_member_pair';
+export const PC_ROLE_LOCK = 'pc_role_lock';
+export const PC_USER_ID_ATTRIBUTE = 'pc_user_id_attribute';
+export const PC_REVOKED_SESSION_QUERY = 'pc_revoked_session_query';
+export const PC_WORK_CONTEXT_LOCK = 'pc_work_context_lock';
+export const PC_ACTIVE_IAM_ROLE_REVISION = 'pc_active_iam_role_revision';
+export const PC_TECHNOLOGY_ADVISORY_LOCK = 'pc_technology_advisory_lock';
+export const PC_CONNECTION_LOOKUP = 'pc_connection_lookup';
+export const PC_LIFECYCLE_GROUP_PROBE = 'pc_lifecycle_group_probe';
+export const PC_LIFECYCLE_REVIEW_CASE_PROBE = 'pc_lifecycle_review_case_probe';
+export const PC_LIFECYCLE_WORKER_AUTHORITY = 'pc_lifecycle_worker_authority';
+export const PC_RETIREMENT_CLEARANCE_OWNER = 'pc_retirement_clearance_owner';
 
 export type ControlReadPlan = Readonly<{
   sql: string;
@@ -168,6 +185,23 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS]: ['text'],
   [PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT]: ['text', 'text', 'int', 'text'],
   [PC_DIRECTORY_PREVIEW_COMPANIES]: [],
+  [PC_SAME_PERSON_QUERY]: ['text', 'text', 'text'],
+  [PC_MEMBER_FOR_SHARE]: ['text', 'text'],
+  [PC_ASSIGNMENT_ACTIVE_QUERY]: ['text', 'int'],
+  [PC_ROLE_ALLOWS_ALLOWED]: ['text', 'text', 'text'],
+  [PC_ROLE_ALLOWS_OK]: ['text', 'text', 'text'],
+  [PC_EMERGENCY_MEMBER_PAIR]: ['text', 'text'],
+  [PC_ROLE_LOCK]: ['text', 'text'],
+  [PC_USER_ID_ATTRIBUTE]: ['text'],
+  [PC_REVOKED_SESSION_QUERY]: ['text', 'text', 'text'],
+  [PC_WORK_CONTEXT_LOCK]: ['text', 'text'],
+  [PC_ACTIVE_IAM_ROLE_REVISION]: ['text', 'text', 'int'],
+  [PC_TECHNOLOGY_ADVISORY_LOCK]: [],
+  [PC_CONNECTION_LOOKUP]: ['text', 'text'],
+  [PC_LIFECYCLE_GROUP_PROBE]: ['text', 'text'],
+  [PC_LIFECYCLE_REVIEW_CASE_PROBE]: ['text', 'text'],
+  [PC_LIFECYCLE_WORKER_AUTHORITY]: ['text', 'int'],
+  [PC_RETIREMENT_CLEARANCE_OWNER]: ['text', 'text', 'int', 'text-or-null', 'text-or-null', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -238,6 +272,23 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS]: '1776fd05bbec1fb37bbc427442cce4fc45177621da68cc36fefe84f9ebdf6108',
   [PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT]: 'e9a781430e612e9aebf2f68a29abc0ee305cfb1efb8352dfcaa260bdae0c86b0',
   [PC_DIRECTORY_PREVIEW_COMPANIES]: 'fd6cfb7c8157e34ea284862e22ad5bb0baaed9e97c0c89d20f5846e48924f6e8',
+  [PC_SAME_PERSON_QUERY]: '7a43586e956bd2c8945dd0d328ee77058c104ad7b905e4e5ba1f2f65ed81e822',
+  [PC_MEMBER_FOR_SHARE]: '61da4aa437e1973be52b4e357c45c340526f9bcd17377960aab1865f79636669',
+  [PC_ASSIGNMENT_ACTIVE_QUERY]: '2c9e3daad02826f504bbe0c5b82e7a410cdf6e751f3bb2b5dde86be3946ccef6',
+  [PC_ROLE_ALLOWS_ALLOWED]: '3f90049c4c4dc7ada1a935e208e9640ea358f305da8a877c603f24d308a06522',
+  [PC_ROLE_ALLOWS_OK]: '4a8322af0c1c1ce4e86104e043a0ac019be1c06567adb19efa1d5a539431575e',
+  [PC_EMERGENCY_MEMBER_PAIR]: '910a2dff7bdaf20b71f55f6b503007f473bb215e0c16986da6a19f92edfdeefc',
+  [PC_ROLE_LOCK]: 'c17ee2b76c65318f659af7a9533bb7a70cf591ec9861ccc4aaf776298668722e',
+  [PC_USER_ID_ATTRIBUTE]: '2dd3c12b7f5ff5f3748eacc9fa1e5bb59bbccd19b34b627d1cdfb8e7ea8ea760',
+  [PC_REVOKED_SESSION_QUERY]: '1140c036e1318a239ebf7db703456eb28045256c4d640a6fb25dda931cbff1bc',
+  [PC_WORK_CONTEXT_LOCK]: 'db149b1f6073438d25dbdf746f3fba0f3201d0f6621880f2874e8178488f90db',
+  [PC_ACTIVE_IAM_ROLE_REVISION]: '09ba7216fb88f85eafa654ed85a0758206ac04590e90b4635db129ea424166ee',
+  [PC_TECHNOLOGY_ADVISORY_LOCK]: 'b2b646b99ceca955132f809b489eaf2900175fbe7419f0d0f15543def6138dec',
+  [PC_CONNECTION_LOOKUP]: '210a7bb7e7d18cd1d93d7c7e7a16fe88350e63638cfe0ae1505b7b63ab38e40e',
+  [PC_LIFECYCLE_GROUP_PROBE]: 'b46119670127b7e8832cb58d90ec33e00865484b4229e2489b453efaaff36dea',
+  [PC_LIFECYCLE_REVIEW_CASE_PROBE]: '6878234e709e880015d80c16a55537b11531dcbd2a61c5e21d2b4fc3dd118e2a',
+  [PC_LIFECYCLE_WORKER_AUTHORITY]: 'd97405f3c3ba0f6c985017b887c1a4ac1ce7931709eb8665e6faf77d867fb8d8',
+  [PC_RETIREMENT_CLEARANCE_OWNER]: '9bec920598c59661839f07a6fbf40989edff55a3c05a18ee94fe5f61aa0b19b9',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

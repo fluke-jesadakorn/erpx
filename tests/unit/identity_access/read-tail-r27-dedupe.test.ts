@@ -42,10 +42,10 @@ describe('Identity access read-tail r27 seven parameterized families', () => {
       'newestPageSql', 'principalDisplaySql', 'memberByCompanyUserSql', 'assignmentValidUntilSql',
     ]) expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(1);
 
-    // The login routed read is native-only; the builder stays for the other two features.
-    expect(calls('adapters/directory-lookup.ts', 'iamConnectionByIdSql')).toBe(2);
-    // The preview and migration heads are now byte-pinned by the native
-    // Control read-plan owner; only the login-routed caller keeps the builder.
+    // The login routed read is now planned by the native Control owner too.
+    expect(calls('adapters/directory-lookup.ts', 'iamConnectionByIdSql')).toBe(0);
+    // The preview, migration and login heads are now byte-pinned by the native
+    // Control read-plan owner; the builder remains only as a byte oracle.
     for (const rel of ['adapters/directory-operation-preview.ts', 'adapters/iam-migrations.ts'])
       expect(calls(rel, 'iamConnectionByIdSql'), rel).toBe(0);
     expect(calls('adapters/iam-service-reads.ts', 'auditFeedSql')).toBe(2);

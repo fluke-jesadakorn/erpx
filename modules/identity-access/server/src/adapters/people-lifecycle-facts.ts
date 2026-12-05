@@ -1,8 +1,6 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
-import { samePersonQuerySql } from "./iam-probe-sql";
-import { iamGroupProbeSql, iamReviewProbeSql } from "./read-tail-family-r28";
 import { assignmentCompanyUserProbeSql } from './read-tail-family-r32';
-import { PC_ASSIGNMENT_LIFECYCLE_CLEARANCE, PC_LIFECYCLE_CONNECTION_PROBE, PC_LIFECYCLE_GPO_ACCOUNTS, PC_LIFECYCLE_PREVIEW_ASSIGNMENTS, PC_LIFECYCLE_ROLE_REVISION, PC_LIFECYCLE_WORK_REVIEWS, PC_PROTECTED_PERSON_GUARD, PC_PROTECTED_PERSON_OWNER, PC_UM_GROUP_LIFECYCLE, planIdentityControlRead, planIdentityGuard } from './native-control-read-plan';
+import { PC_ASSIGNMENT_LIFECYCLE_CLEARANCE, PC_LIFECYCLE_CONNECTION_PROBE, PC_LIFECYCLE_GPO_ACCOUNTS, PC_LIFECYCLE_GROUP_PROBE, PC_LIFECYCLE_PREVIEW_ASSIGNMENTS, PC_LIFECYCLE_REVIEW_CASE_PROBE, PC_LIFECYCLE_ROLE_REVISION, PC_LIFECYCLE_WORK_REVIEWS, PC_PROTECTED_PERSON_GUARD, PC_PROTECTED_PERSON_OWNER, PC_SAME_PERSON_QUERY, PC_UM_GROUP_LIFECYCLE, planIdentityControlRead, planIdentityGuard } from './native-control-read-plan';
 import { verifiedLifecycleAccountSql } from './read-tail-family-r39';
 import { iamMemberByCompanyPersonSql } from './read-tail-family-r41';
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
@@ -101,12 +99,10 @@ export function peopleLifecycleIdentityAccessFacts(database: SqlDatabase, client
         async applyValidatePackageEffect(companyId: unknown, id: unknown) { const plan = await planIdentityControlRead(PC_UM_GROUP_LIFECYCLE, [companyId, id]); return executeNativeQuery<QueryResult<Record<string, unknown>>>(client!, plan); },
         async readValidatePackagerole(companyId: unknown, roleId: unknown) { const plan = await planIdentityControlRead(PC_LIFECYCLE_ROLE_REVISION, [companyId as string, roleId as string]); return executeNativeQuery<QueryResult<LifecycleRoleFact>>(client!, plan); },
         async applyValidatePackageEffect3(companyId: unknown, connectionId: unknown, account: unknown) { const plan = await planIdentityControlRead(PC_LIFECYCLE_CONNECTION_PROBE, [companyId as string, connectionId as string, account as string]); return executeNativeQuery<QueryResult<Record<string, unknown>>>(client!, plan); },
-        applyValidatePackageEffect4(connectionId: unknown, id: unknown) { return client!.query<Record<string, unknown>>(iamGroupProbeSql("WHERE connection_id=$1 AND external_id=$2"), [connectionId, id]); },
-        applyRequestLifecycleAccessEffect(companyId: unknown, id: unknown) { return client!.query<Record<string, unknown>>(iamReviewProbeSql("company_id=$1 AND payload->>'caseId'=$2 AND status IN ('pending','approved')"), [companyId, id]); },
+        applyValidatePackageEffect4(connectionId: unknown, id: unknown) { const plan = planIdentityControlRead(PC_LIFECYCLE_GROUP_PROBE, [connectionId as string, id as string]); return plan.then(planned => executeNativeQuery<QueryResult<Record<string, unknown>>>(client!, planned)); },
+        applyRequestLifecycleAccessEffect(companyId: unknown, id: unknown) { const plan = planIdentityControlRead(PC_LIFECYCLE_REVIEW_CASE_PROBE, [companyId as string, id as string]); return plan.then(planned => executeNativeQuery<QueryResult<Record<string, unknown>>>(client!, planned)); },
         applyApplyLifecycleReviewEffect2(id: unknown, value: unknown) { return nativeIdentityWrite("w_lifecycle_revoke_case_pg", [id, value]); },
         applyApplyLifecycleReviewEffect3(companyId: unknown, id: unknown) { return nativeIdentityWrite("w_569a11c3d974", [companyId, id]); },
-        applyApplyLifecycleReviewEffect5(userId: unknown, created_by: unknown, companyId: unknown) { return client!.query<{
-            same: boolean;
-        }>(samePersonQuerySql, [userId, created_by, companyId]); },
+        applyApplyLifecycleReviewEffect5(userId: unknown, created_by: unknown, companyId: unknown) { const plan = planIdentityControlRead(PC_SAME_PERSON_QUERY, [userId as string, created_by as string, companyId as string]); return plan.then(planned => executeNativeQuery<QueryResult<{ same: boolean }>>(client!, planned)); },
         applyApplyLifecycleReviewEffect7(assignment: unknown, effective_at: unknown) { return nativeIdentityWrite("w_5d80557e76ba", [assignment, effective_at]); } };
 }

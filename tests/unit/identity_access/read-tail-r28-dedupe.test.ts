@@ -66,9 +66,9 @@ describe('Identity access read-tail r28 seven parameterized families', () => {
     expect(calls('adapters/people-access.ts', 'userIdNameEmailInSql')).toBe(2);
     expect(calls('adapters/collaboration-messaging-accounts.ts', 'userIdNameEmailInSql')).toBe(2);
     expect(calls('adapters/iam-api.ts', 'iamReviewProbeSql')).toBe(2);
-    expect(calls('adapters/people-lifecycle-facts.ts', 'iamReviewProbeSql')).toBe(2);
+    expect(calls('adapters/people-lifecycle-facts.ts', 'iamReviewProbeSql')).toBe(0);
     expect(calls('adapters/directory-mapping.ts', 'iamGroupProbeSql')).toBe(2);
-    expect(calls('adapters/people-lifecycle-facts.ts', 'iamGroupProbeSql')).toBe(2);
+    expect(calls('adapters/people-lifecycle-facts.ts', 'iamGroupProbeSql')).toBe(0);
     expect(calls('adapters/iam-api.ts', 'iamMfaProbeSql')).toBe(2);
     expect(calls('adapters/iam-migrations.ts', 'iamMfaProbeSql')).toBe(2);
     expect(calls('adapters/retirement-clearance-facts.ts', 'peopleDistinctNameSql')).toBe(2);

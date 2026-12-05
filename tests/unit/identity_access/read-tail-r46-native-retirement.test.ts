@@ -10,15 +10,32 @@ import {
   PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT,
   PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS,
   PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT,
+  PC_ACTIVE_IAM_ROLE_REVISION,
+  PC_ASSIGNMENT_ACTIVE_QUERY,
+  PC_CONNECTION_LOOKUP,
+  PC_EMERGENCY_MEMBER_PAIR,
   PC_IAM_MIGRATIONS_PAGE,
   PC_IAM_RECENT_AUDIT,
+  PC_LIFECYCLE_GROUP_PROBE,
   PC_LIFECYCLE_GPO_ACCOUNTS,
+  PC_LIFECYCLE_REVIEW_CASE_PROBE,
+  PC_LIFECYCLE_WORKER_AUTHORITY,
+  PC_MEMBER_FOR_SHARE,
   PC_MIGRATION_UNLINKED_IDENTITY,
+  PC_RETIREMENT_CLEARANCE_OWNER,
+  PC_REVOKED_SESSION_QUERY,
+  PC_ROLE_ALLOWS_ALLOWED,
+  PC_ROLE_ALLOWS_OK,
+  PC_ROLE_LOCK,
+  PC_SAME_PERSON_QUERY,
+  PC_TECHNOLOGY_ADVISORY_LOCK,
   PC_TECHNOLOGY_DIRECTORY_CHILDREN,
   PC_TECHNOLOGY_MEMBERSHIP_SOURCES,
   PC_TECHNOLOGY_PARENT_EXPIRY,
   PC_TRANSACTION_DIRECTORY_IDENTITY,
   PC_TRANSACTION_RECEIPT,
+  PC_USER_ID_ATTRIBUTE,
+  PC_WORK_CONTEXT_LOCK,
   planIdentityControlRead,
   setIdentityControlReadForTest,
 } from '../../../modules/identity-access/server/src/adapters/native-control-read-plan';
@@ -176,6 +193,71 @@ const ORACLES = [
   },
 ] as const;
 
+const PROBES = [
+  { kind: PC_SAME_PERSON_QUERY, sql: 'SELECT iam_same_person($1,$2,$3) same', bytes: 37, sha: '7a43586e956bd2c8945dd0d328ee77058c104ad7b905e4e5ba1f2f65ed81e822', values: ['u1', 'u2', 'c1'], file: 'adapters/iam-service.ts', gone: 'samePersonQuerySql' },
+  { kind: PC_MEMBER_FOR_SHARE, sql: 'SELECT * FROM iam_members WHERE company_id=$1 AND user_id=$2 FOR SHARE', bytes: 70, sha: '61da4aa437e1973be52b4e357c45c340526f9bcd17377960aab1865f79636669', values: ['c1', 'u1'], file: 'adapters/iam-transactions.ts', gone: 'memberForShareSql' },
+  { kind: PC_ASSIGNMENT_ACTIVE_QUERY, sql: 'SELECT iam_assignment_active($1,$2) ok', bytes: 38, sha: '2c9e3daad02826f504bbe0c5b82e7a410cdf6e751f3bb2b5dde86be3946ccef6', values: ['a1', 1_700_000_000_000], file: 'adapters/iam-transactions.ts', gone: 'assignmentActiveQuerySql' },
+  { kind: PC_ROLE_ALLOWS_ALLOWED, sql: 'SELECT iam_role_allows($1,$2,$3) allowed', bytes: 40, sha: '3f90049c4c4dc7ada1a935e208e9640ea358f305da8a877c603f24d308a06522', values: ['r1', 'c1', 'iam.manage'], file: 'adapters/iam-service.ts', gone: "iamRoleAllowsAliasSql('allowed')" },
+  { kind: PC_ROLE_ALLOWS_OK, sql: 'SELECT iam_role_allows($1,$2,$3) ok', bytes: 35, sha: '4a8322af0c1c1ce4e86104e043a0ac019be1c06567adb19efa1d5a539431575e', values: ['r1', 'c1', 'iam.manage'], file: 'adapters/iam-transactions.ts', gone: "iamRoleAllowsAliasSql('ok')" },
+  { kind: PC_EMERGENCY_MEMBER_PAIR, sql: "SELECT 1 FROM iam_members WHERE company_id=$1 AND user_id=$2 AND login_policy='emergency' AND status='active'", bytes: 109, sha: '910a2dff7bdaf20b71f55f6b503007f473bb215e0c16986da6a19f92edfdeefc', values: ['c1', 'u1'], file: 'adapters/iam-service.ts', gone: 'iamMembersPairSql' },
+  { kind: PC_ROLE_LOCK, sql: 'SELECT * FROM iam_roles WHERE company_id=$1 AND id=$2 FOR UPDATE', bytes: 64, sha: 'c17ee2b76c65318f659af7a9533bb7a70cf591ec9861ccc4aaf776298668722e', values: ['c1', 'r1'], file: 'adapters/iam-service.ts', gone: 'SELECT * FROM iam_roles WHERE company_id=$1 AND id=$2 FOR UPDATE' },
+  { kind: PC_USER_ID_ATTRIBUTE, sql: 'SELECT id FROM "user" WHERE id=?', bytes: 32, sha: '2dd3c12b7f5ff5f3748eacc9fa1e5bb59bbccd19b34b627d1cdfb8e7ea8ea760', values: ['u1'], file: 'adapters/iam-service.ts', gone: "userAttributeByIdExtendedSql('id')" },
+  { kind: PC_REVOKED_SESSION_QUERY, sql: 'SELECT 1 FROM iam_revoked_sessions WHERE session_id=$1 AND company_id=$2 AND user_id=$3', bytes: 87, sha: '1140c036e1318a239ebf7db703456eb28045256c4d640a6fb25dda931cbff1bc', values: ['s1', 'c1', 'u1'], file: 'adapters/iam-transactions.ts', gone: "revokedSessionProbeSql('$1','$2','$3')" },
+  { kind: PC_WORK_CONTEXT_LOCK, sql: 'SELECT * FROM active_work_contexts WHERE session_id=$1 AND company_id=$2 FOR UPDATE', bytes: 83, sha: 'db149b1f6073438d25dbdf746f3fba0f3201d0f6621880f2874e8178488f90db', values: ['s1', 'c1'], file: 'adapters/iam-transactions.ts', gone: 'SELECT * FROM active_work_contexts WHERE session_id=$1 AND company_id=$2 FOR UPDATE' },
+  { kind: PC_ACTIVE_IAM_ROLE_REVISION, sql: "SELECT 1 FROM iam_roles WHERE id=$1 AND company_id IN ('*',$2) AND status='active' AND published_revision=$3", bytes: 108, sha: '09ba7216fb88f85eafa654ed85a0758206ac04590e90b4635db129ea424166ee', values: ['r1', 'c1', 3], file: 'adapters/technology.ts', gone: 'activeIamRoleProbeSql(true)' },
+  { kind: PC_TECHNOLOGY_ADVISORY_LOCK, sql: 'SELECT pg_try_advisory_xact_lock(821039320) AS available', bytes: 56, sha: 'b2b646b99ceca955132f809b489eaf2900175fbe7419f0d0f15543def6138dec', values: [], file: 'adapters/technology.ts', gone: 'SELECT pg_try_advisory_xact_lock(821039320) AS available' },
+  { kind: PC_CONNECTION_LOOKUP, sql: 'SELECT * FROM iam_connections WHERE company_id=? AND id=?', bytes: 57, sha: '210a7bb7e7d18cd1d93d7c7e7a16fe88350e63638cfe0ae1505b7b63ab38e40e', values: ['c1', 'i1'], file: 'adapters/directory-lookup.ts', gone: "iamConnectionByIdSql('company_id=? AND id=?')" },
+  { kind: PC_LIFECYCLE_GROUP_PROBE, sql: 'SELECT 1 FROM iam_groups WHERE connection_id=$1 AND external_id=$2', bytes: 66, sha: 'b46119670127b7e8832cb58d90ec33e00865484b4229e2489b453efaaff36dea', values: ['i1', 'e1'], file: 'adapters/people-lifecycle-facts.ts', gone: 'iamGroupProbeSql' },
+  { kind: PC_LIFECYCLE_REVIEW_CASE_PROBE, sql: "SELECT 1 FROM iam_reviews WHERE company_id=$1 AND payload->>'caseId'=$2 AND status IN ('pending','approved')", bytes: 108, sha: '6878234e709e880015d80c16a55537b11531dcbd2a61c5e21d2b4fc3dd118e2a', values: ['c1', 'case1'], file: 'adapters/people-lifecycle-facts.ts', gone: 'iamReviewProbeSql' },
+  { kind: PC_LIFECYCLE_WORKER_AUTHORITY, sql: "SELECT 1 FROM assignments a WHERE a.id=$1 AND iam_assignment_active(a.id,$2) AND iam_role_allows(a.role,a.company_id,'people.manage')", bytes: 133, sha: 'd97405f3c3ba0f6c985017b887c1a4ac1ce7931709eb8665e6faf77d867fb8d8', values: ['a1', 1_700_000_000_000], file: 'adapters/people-lifecycle-worker-effects.ts', gone: 'SELECT 1 FROM assignments a WHERE a.id=$1' },
+  { kind: PC_RETIREMENT_CLEARANCE_OWNER, sql: "SELECT 1 FROM assignments a WHERE a.company_id=? AND a.user_id=? AND iam_assignment_active(a.id,?) AND (?::text IS NULL OR iam_role_allows(a.role,a.company_id,?)) AND (? NOT IN ('payroll','finance','directory') OR a.scope_kind='holding') LIMIT 1", bytes: 245, sha: '9bec920598c59661839f07a6fbf40989edff55a3c05a18ee94fe5f61aa0b19b9', values: ['c1', 'u1', 1_700_000_000_000, null, null, 'equipment'], file: 'adapters/retirement-clearance-facts.ts', gone: 'SELECT 1 FROM assignments a WHERE a.company_id=?' },
+] as const;
+
+describe('Identity access fixed probe retirement', () => {
+  test('the fixed probes carry their recorded bytes and hashes', () => {
+    for (const o of PROBES) {
+      expect(Buffer.byteLength(o.sql), o.kind).toBe(o.bytes);
+      expect(sha256(o.sql), o.kind).toBe(o.sha);
+      expect(o.sql.startsWith('SELECT '), o.kind).toBe(true);
+      expect(o.sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE/i);
+    }
+  });
+
+  test('the owner registry and client mirror every probe', () => {
+    const port = read('adapters/control_read_plan.rs');
+    const client = read('adapters/native-control-read-plan.ts');
+    for (const o of PROBES) {
+      expect(port, o.kind).toContain(`pub const ${o.kind.toUpperCase()}: &str`);
+      expect(port, o.kind).toContain(o.sha);
+      expect(client, o.kind).toContain(o.kind);
+      expect(client, o.kind).toContain(o.sha);
+      expect(client, o.kind).toContain(`[${o.kind.toUpperCase()}]:`);
+    }
+  });
+
+  test('every probe caller plans instead of carrying its old SQL or helper', () => {
+    for (const o of PROBES) {
+      const source = read(o.file);
+      expect(source, `${o.file} still inlines ${o.kind}`).not.toContain(o.gone);
+      expect(source, `${o.file} does not plan ${o.kind}`).toContain(o.kind.toUpperCase());
+    }
+  });
+
+  test('the new kinds plan only through the verified reply', async () => {
+    for (const o of PROBES) {
+      setIdentityControlReadForTest(async (_kind, values) => ({ sql: o.sql, values: [...values] }));
+      const planned = await planIdentityControlRead(o.kind, [...o.values]);
+      expect(planned.sql, o.kind).toBe(o.sql);
+      expect(planned.values, o.kind).toEqual([...o.values]);
+    }
+    setIdentityControlReadForTest(async () => ({ sql: 'SELECT 1', values: [] }));
+    await expect(planIdentityControlRead(PC_TECHNOLOGY_ADVISORY_LOCK, [])).rejects.toMatchObject({
+      code: 'IDENTITY_CONTROL_READ_RESPONSE_INVALID',
+    });
+    setIdentityControlReadForTest(undefined);
+  });
+});
+
 describe('Identity access read-tail r46 byte oracles', () => {
   test('the sixteen retired statements carry their recorded SHA-256', () => {
     for (const o of ORACLES) {
@@ -224,15 +306,16 @@ describe('Identity access read-tail r46 plan wiring', () => {
       expect(read(o.file), `${o.file} still inlines ${o.name}`).not.toContain(o.sql);
     }
     const migrations = read('adapters/iam-migrations.ts');
-    expect((migrations.match(/planIdentityControlRead\(/g) ?? []).length).toBe(6);
-    for (const kind of ['PC_FRESH_REVIEWED_CONNECTION', 'PC_MIGRATION_UNLINKED_IDENTITY'])
+    expect((migrations.match(/planIdentityControlRead\(/g) ?? []).length).toBe(10);
+    for (const kind of ['PC_FRESH_REVIEWED_CONNECTION', 'PC_MIGRATION_UNLINKED_IDENTITY', 'PC_MEMBER_FOR_SHARE', 'PC_SAME_PERSON_QUERY'])
       expect(migrations).toContain(kind);
     expect(migrations).not.toContain('iamConnectionByIdSql');
 
     const technology = read('adapters/technology.ts');
-    expect((technology.match(/planIdentityControlRead\(/g) ?? []).length).toBe(7);
+    expect((technology.match(/planIdentityControlRead\(/g) ?? []).length).toBe(9);
     expect(technology).not.toContain('assignmentValidUntilSql');
-    expect(technology).toContain('activeIamRoleProbeSql');
+    expect(technology).toContain('PC_ACTIVE_IAM_ROLE_REVISION');
+    expect(technology).toContain('PC_TECHNOLOGY_ADVISORY_LOCK');
     for (const kind of [
       'PC_TECHNOLOGY_PARENT_EXPIRY',
       'PC_TECHNOLOGY_MEMBERSHIP_SOURCES',
@@ -246,8 +329,8 @@ describe('Identity access read-tail r46 plan wiring', () => {
     expect(commercial).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
 
     const transactions = read('adapters/iam-transactions.ts');
-    expect((transactions.match(/planIdentityControlRead\(/g) ?? []).length).toBe(3);
-    for (const kind of ['PC_TRANSACTION_DIRECTORY_IDENTITY', 'PC_TRANSACTION_RECEIPT'])
+    expect((transactions.match(/planIdentityControlRead\(/g) ?? []).length).toBe(8);
+    for (const kind of ['PC_TRANSACTION_DIRECTORY_IDENTITY', 'PC_TRANSACTION_RECEIPT', 'PC_ASSIGNMENT_ACTIVE_QUERY', 'PC_MEMBER_FOR_SHARE', 'PC_REVOKED_SESSION_QUERY', 'PC_ROLE_ALLOWS_OK', 'PC_WORK_CONTEXT_LOCK'])
       expect(transactions).toContain(kind);
 
     const reads = read('adapters/iam-service-reads.ts');
@@ -256,8 +339,11 @@ describe('Identity access read-tail r46 plan wiring', () => {
       expect(reads).toContain(kind);
 
     const lifecycle = read('adapters/people-lifecycle-facts.ts');
-    expect((lifecycle.match(/planIdentityControlRead\(/g) ?? []).length).toBe(7);
+    expect((lifecycle.match(/planIdentityControlRead\(/g) ?? []).length).toBe(10);
     expect(lifecycle).toContain('PC_LIFECYCLE_GPO_ACCOUNTS');
+    expect(lifecycle).toContain('PC_LIFECYCLE_GROUP_PROBE');
+    expect(lifecycle).toContain('PC_LIFECYCLE_REVIEW_CASE_PROBE');
+    expect(lifecycle).toContain('PC_SAME_PERSON_QUERY');
 
     const preview = read('adapters/directory-operation-preview.ts');
     expect((preview.match(/planIdentityControlRead\(/g) ?? []).length).toBe(8);
@@ -284,7 +370,8 @@ describe('Identity access read-tail r46 plan wiring', () => {
     expect(reads).toContain('peoplepayrollSources.iam_service_hr_people_from');
     expect(reads).toContain('organizationSources.iam_service_organization_nodes_from');
     const transactions = read('adapters/iam-transactions.ts');
-    expect(transactions).toContain('SELECT * FROM active_work_contexts WHERE session_id=$1 AND company_id=$2 FOR UPDATE');
+    expect(transactions).toContain('SELECT * FROM ${table} WHERE id=$1 AND user_id=$2');
+    expect(transactions).toContain('BEGIN ISOLATION LEVEL SERIALIZABLE');
   });
 
   test('each kind plans only through a verified reply, including empty and numeric binds', async () => {
@@ -320,7 +407,7 @@ describe('Identity access read-tail r46 plan wiring', () => {
 });
 
 describe('Identity access read-tail r46 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 322', () => {
+  test('retirement:ts-statements pins the current owner count of 317', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -331,6 +418,6 @@ describe('Identity access read-tail r46 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(356);
-    expect(total).toBe(322);
+    expect(total).toBe(317);
   });
 });

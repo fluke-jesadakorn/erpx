@@ -1,8 +1,10 @@
 import 'server-only';
-import { samePersonQuerySql, assignmentActiveQuerySql, publishedRoleSql } from "./iam-probe-sql";
+import { publishedRoleSql } from "./iam-probe-sql";
 import { assignmentValidUntilSql, memberByCompanyUserSql } from "./read-tail-family-r27";
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
-import type {PoolClient} from 'pg';
+import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_ASSIGNMENT_ACTIVE_QUERY, PC_SAME_PERSON_QUERY, planIdentityControlRead } from './native-control-read-plan';
+import type {PoolClient, QueryResult} from 'pg';
 import type {IamActor} from '@erpx/identity-access-server/domain/iam-actor';
 import type {IamGrantTransaction} from '@erpx/identity-access-server/application/iam-grants';
 import {identitySnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
@@ -10,19 +12,21 @@ const organizationSources=identitySnapshotSources();
 export function grantTransaction(c: PoolClient, actor: IamActor): IamGrantTransaction {
 return {grantSamePerson: async (facts) => {
             const { input } = facts;
-            return (await c.query(samePersonQuerySql, [
+            const plan = await planIdentityControlRead(PC_SAME_PERSON_QUERY, [
                 input.userId,
                 actor.userId,
                 actor.companyId,
-            ])).rows[0] ?? null;
+            ]);
+            return (await executeNativeQuery<QueryResult<{ same?: boolean; ok?: boolean; allowed?: boolean; active?: boolean }>>(c, plan)).rows[0]!;
         },
 lockGrantParent: async (facts) => { const { parentId } = facts; return (await c.query(`SELECT * FROM ${actor.platform ? "platform_assignments" : "assignments"} WHERE id=$1 FOR SHARE`, [parentId])).rows[0] ?? null; },
 grantParentActive: async (facts) => {
             const { parentId, observedNow } = facts;
-            return (await c.query(assignmentActiveQuerySql, [
+            const plan = await planIdentityControlRead(PC_ASSIGNMENT_ACTIVE_QUERY, [
                 parentId,
                 observedNow,
-            ])).rows[0] ?? null;
+            ]);
+            return (await executeNativeQuery<QueryResult<{ same?: boolean; ok?: boolean; allowed?: boolean; active?: boolean }>>(c, plan)).rows[0]!;
         },
 grantReviewerExpiry: async (facts) => {
             const {} = facts;

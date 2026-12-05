@@ -52,7 +52,7 @@ describe('Identity access read-tail r32 wiring', () => {
     expect(calls('adapters/collaboration-inbox-sources.ts', 'assignmentCompanyUserProbeSql')).toBe(2);
     expect(calls('adapters/people-lifecycle-facts.ts', 'assignmentCompanyUserProbeSql')).toBe(2);
     expect(calls('adapters/iam-probe-sql.ts', 'iamMembersPairSql')).toBe(2);
-    expect(calls('adapters/iam-service.ts', 'iamMembersPairSql')).toBe(2);
+    expect(calls('adapters/iam-service.ts', 'iamMembersPairSql')).toBe(0);
 
     const cal = read('adapters/calendar-commands-facts.ts');
     const col = read('adapters/collaboration-inbox-sources.ts');
@@ -67,7 +67,7 @@ describe('Identity access read-tail r32 wiring', () => {
     expect(plf).toContain(`"?::text IS NULL OR EXISTS(" + assignmentCompanyUserProbeSql("${TAIL_PLF}") + ")"`);
     expect(plf).toContain('[itAssigneeId, companyId, itAssigneeId2]');
     expect(ip).toContain(`protectedMigrationIdentitySql = iamMembersPairSql("${TAIL_IP}")`);
-    expect(is).toContain(`c.query(iamMembersPairSql("${TAIL_IS}"), [actor.companyId, row.user_id])`);
+    expect(is).toContain('PC_EMERGENCY_MEMBER_PAIR');
 
     expect(cal).not.toContain('db.prepare(`SELECT 1 FROM assignments');
     expect(col).not.toContain('db.prepare(`SELECT 1 FROM assignments WHERE company_id=? AND user_id=?');
@@ -104,6 +104,6 @@ describe('Identity access read-tail r32 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(372);
-    expect(total).toBe(322);
+    expect(total).toBe(317);
   });
 });

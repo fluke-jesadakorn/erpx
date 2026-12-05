@@ -1,8 +1,6 @@
 import 'server-only';
-import { assignmentActiveQuerySql, memberForShareSql, revokedSessionProbeSql } from "./iam-probe-sql";
-import { iamRoleAllowsAliasSql } from "./read-tail-family-r35";
 import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_ROLE_POLICY_LOCK, PC_TRANSACTION_DIRECTORY_IDENTITY, PC_TRANSACTION_RECEIPT, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_ASSIGNMENT_ACTIVE_QUERY, PC_MEMBER_FOR_SHARE, PC_REVOKED_SESSION_QUERY, PC_ROLE_ALLOWS_OK, PC_ROLE_POLICY_LOCK, PC_TRANSACTION_DIRECTORY_IDENTITY, PC_TRANSACTION_RECEIPT, PC_WORK_CONTEXT_LOCK, planIdentityControlRead } from "./native-control-read-plan";
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import {createHash} from 'node:crypto';
 import type {PoolClient,QueryResult} from 'pg';
@@ -11,7 +9,7 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {requireFreshMfa} from "@erpx/identity-access-server/public/iam-mfa";
 import {iamDb} from "@erpx/identity-access-server/public/iam-db";
 import type {IamActor} from "@erpx/identity-access-server/domain/iam-actor";
-import type {IamCommandDirectoryIdentity,IamCommandReceipt} from "@erpx/identity-access-server/domain/command-policy";
+import type {IamCommandDirectoryIdentity,IamCommandMember,IamCommandReceipt,IamCommandRolePolicy,IamCommandWorkContext} from "@erpx/identity-access-server/domain/command-policy";
 import {createIamCommand} from "@erpx/identity-access-server/application/iam-command";
 /** Owner extensions are registered only on this command's original client.
  * They run after the complete IAM decision, receipt and audit, before commit. */
@@ -30,27 +28,7 @@ export async function iamCommand<T>(db:PostgresDatabase,actor:IamActor,key:strin
           ? [actor.assignmentId, actor.userId]
           : [actor.assignmentId, actor.userId, actor.companyId],
       )
-    ).rows[0],active:async(assignmentId,now)=>Boolean((await client.query(assignmentActiveQuerySql, [
-          assignmentId,
-          now,
-        ])).rows[0].ok),allowed:async(role,companyId,permission)=>Boolean((await client.query(iamRoleAllowsAliasSql('ok'), [
-          role,
-          companyId,
-          permission,
-        ])).rows[0].ok),rolePolicy:async(role,companyId)=>{const plan=await planIdentityControlRead(PC_ROLE_POLICY_LOCK,[role,companyId]);return (await executeNativeQuery<QueryResult<any>>(client, plan)).rows[0];},member:async actor=>(
-      await client.query(
-        memberForShareSql,
-        [actor.companyId, actor.userId],
-      )
-    ).rows[0],directoryIdentity:async(actor,member)=>{const plan=await planIdentityControlRead(PC_TRANSACTION_DIRECTORY_IDENTITY,[member.identity_id,actor.userId,actor.companyId]);return (await executeNativeQuery<QueryResult<IamCommandDirectoryIdentity>>(client, plan)).rows[0];},revoked:async actor=>Boolean((await client.query(
-          revokedSessionProbeSql('$1','$2','$3'),
-          [actor.sessionId, actor.companyId, actor.userId],
-        )).rowCount),workContext:async actor=>(
-        await client.query(
-          "SELECT * FROM active_work_contexts WHERE session_id=$1 AND company_id=$2 FOR UPDATE",
-          [actor.sessionId, actor.companyId],
-        )
-      ).rows[0],receipt:async key=>{const plan=await planIdentityControlRead(PC_TRANSACTION_RECEIPT,[key]);return (await executeNativeQuery<QueryResult<IamCommandReceipt>>(client, plan)).rows[0];},recovery:async(actor,now)=>Boolean((
+    ).rows[0],active:async(assignmentId,now)=>{const plan=await planIdentityControlRead(PC_ASSIGNMENT_ACTIVE_QUERY,[assignmentId,now]);return Boolean((await executeNativeQuery<QueryResult<{ok:boolean}>>(client, plan)).rows[0]?.ok);},allowed:async(role,companyId,permission)=>{const plan=await planIdentityControlRead(PC_ROLE_ALLOWS_OK,[role,companyId,permission]);return Boolean((await executeNativeQuery<QueryResult<{ok:boolean}>>(client, plan)).rows[0]?.ok);},rolePolicy:async(role,companyId)=>{const plan=await planIdentityControlRead(PC_ROLE_POLICY_LOCK,[role,companyId]);return (await executeNativeQuery<QueryResult<IamCommandRolePolicy>>(client, plan)).rows[0] ?? null;},member:async actor=>{const plan=await planIdentityControlRead(PC_MEMBER_FOR_SHARE,[actor.companyId,actor.userId]);return (await executeNativeQuery<QueryResult<IamCommandMember>>(client, plan)).rows[0] ?? null;},directoryIdentity:async(actor,member)=>{const plan=await planIdentityControlRead(PC_TRANSACTION_DIRECTORY_IDENTITY,[member.identity_id,actor.userId,actor.companyId]);return (await executeNativeQuery<QueryResult<IamCommandDirectoryIdentity>>(client, plan)).rows[0];},revoked:async actor=>{const plan=await planIdentityControlRead(PC_REVOKED_SESSION_QUERY,[actor.sessionId,actor.companyId,actor.userId]);return Boolean((await executeNativeQuery<QueryResult<Record<string,unknown>>>(client, plan)).rowCount);},workContext:async actor=>{const plan=await planIdentityControlRead(PC_WORK_CONTEXT_LOCK,[actor.sessionId,actor.companyId]);return (await executeNativeQuery<QueryResult<IamCommandWorkContext>>(client, plan)).rows[0] ?? null;},receipt:async key=>{const plan=await planIdentityControlRead(PC_TRANSACTION_RECEIPT,[key]);return (await executeNativeQuery<QueryResult<IamCommandReceipt>>(client, plan)).rows[0];},recovery:async(actor,now)=>Boolean((
       await client.query(recoveryQuery, [
         actor.companyId,
         actor.platform ? "platform_admin" : "holding_owner",

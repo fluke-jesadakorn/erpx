@@ -1,6 +1,5 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
-import { activeIamRoleProbeSql } from './active-role-probe-family-r25';
-import { PC_TECHNOLOGY_CONNECTION_INVENTORY, PC_TECHNOLOGY_DIRECTORY_CHILDREN, PC_TECHNOLOGY_DIRECTORY_MEMBERS, PC_TECHNOLOGY_MEMBERSHIP_SOURCES, PC_TECHNOLOGY_OPERATOR_AUTHORITY, PC_TECHNOLOGY_PARENT_EXPIRY, PC_UM_GROUP_TECHNOLOGY, planIdentityControlRead } from './native-control-read-plan';
+import { PC_ACTIVE_IAM_ROLE_REVISION, PC_TECHNOLOGY_ADVISORY_LOCK, PC_TECHNOLOGY_CONNECTION_INVENTORY, PC_TECHNOLOGY_DIRECTORY_CHILDREN, PC_TECHNOLOGY_DIRECTORY_MEMBERS, PC_TECHNOLOGY_MEMBERSHIP_SOURCES, PC_TECHNOLOGY_OPERATOR_AUTHORITY, PC_TECHNOLOGY_PARENT_EXPIRY, PC_UM_GROUP_TECHNOLOGY, planIdentityControlRead } from './native-control-read-plan';
 import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
 import type { QueryResult } from 'pg';
 import 'server-only';import {createHash,randomUUID} from 'node:crypto';import type {PoolClient} from 'pg';import type {TechnologyStore} from '@erpx/identity-access-server/public/technology-contracts';import type {DirectoryMembershipFact,ProvisionConnection,ProvisionChild} from '@erpx/identity-access-server/public/technology-contracts';
@@ -17,10 +16,7 @@ verifiedUsers:async(facts)=>{const{actor,e,definition}=facts;return (await c.que
           definition.connectionId,
         ],
       )).rows;},
-roleRevision:async(facts)=>{const{grant,actor}=facts;return (await c.query(
-            activeIamRoleProbeSql(true),
-            [grant.roleId, actor.companyId, grant.expectedRoleRevision],
-          )).rowCount;},
+roleRevision:async(facts)=>{const{grant,actor}=facts;const plan=await planIdentityControlRead(PC_ACTIVE_IAM_ROLE_REVISION,[grant.roleId,actor.companyId,grant.expectedRoleRevision]);return (await executeNativeQuery<QueryResult<Record<string,unknown>>>(c, plan)).rowCount;},
 connectionInventory:async(facts)=>{const{connectionId,actor}=facts;const plan=await planIdentityControlRead(PC_TECHNOLOGY_CONNECTION_INVENTORY,[connectionId,actor.companyId]);return (await executeNativeQuery<QueryResult<ProvisionConnection>>(c, plan)).rows[0];},
 directoryMembers:async(facts)=>{const{connectionId,actor,e}=facts;const plan=await planIdentityControlRead(PC_TECHNOLOGY_DIRECTORY_MEMBERS,[connectionId,actor.companyId,e.person_id]);return (await executeNativeQuery<QueryResult<{external_id:string}>>(c, plan)).rows;},
 createDirectoryOperation:async(facts)=>{const{operationId,actor,d,now,id}=facts;return void await nativeIdentityWrite("w_55040a146062", [
@@ -37,7 +33,7 @@ createDirectoryOperation:async(facts)=>{const{operationId,actor,d,now,id}=facts;
             actor.sessionId,
             id,
           ]);},
-sharedDirectoryLease:async()=>{return (await c.query<{available:boolean}>("SELECT pg_try_advisory_xact_lock(821039320) AS available")).rows[0];},
+sharedDirectoryLease:async()=>{const plan=await planIdentityControlRead(PC_TECHNOLOGY_ADVISORY_LOCK,[]);return (await executeNativeQuery<QueryResult<{available:boolean}>>(c, plan)).rows[0];},
 directoryChildren:async(facts)=>{const{op}=facts;const plan=await planIdentityControlRead(PC_TECHNOLOGY_DIRECTORY_CHILDREN,[op.id]);return (await executeNativeQuery<QueryResult<ProvisionChild>>(c, plan)).rows;},
 operatorAuthority:async(facts)=>{const{op,observedNow}=facts;const plan=await planIdentityControlRead(PC_TECHNOLOGY_OPERATOR_AUTHORITY,[op.assignment_id,op.created_by,op.company_id,observedNow]);return (await executeNativeQuery<QueryResult<Record<string,unknown>>>(c, plan)).rowCount;},
 revokeOldGrants:async(facts)=>{const{op,plan,observedNow}=facts;return void await nativeIdentityWrite("w_tech_revoke_old_grants", [op.company_id, plan.personId, observedNow, op.id]);},

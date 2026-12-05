@@ -1,7 +1,10 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { iamMfaProbeSql, iamReviewProbeSql } from './read-tail-family-r28';
-import { samePersonQuerySql, sessionExistsSql } from "./iam-probe-sql";
+import { sessionExistsSql } from "./iam-probe-sql";
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
+import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_SAME_PERSON_QUERY, planIdentityControlRead } from './native-control-read-plan';
+import type { QueryResult } from 'pg';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import {identitySnapshotSources as manageerpxSnapshotSources} from '@erpx/manage-erpx-server/public/identity-snapshot-sources';
 import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
@@ -550,11 +553,11 @@ export async function iamApi(
             if (
               p.userId === actor.userId ||
               (
-                await c.query(samePersonQuerySql, [
+                await executeNativeQuery<QueryResult<{ same: boolean }>>(c, await planIdentityControlRead(PC_SAME_PERSON_QUERY, [
                   p.userId,
                   actor.userId,
                   actor.companyId,
-                ])
+                ]))
               ).rows[0].same
             )
               throw new ApiError(

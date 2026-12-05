@@ -20,11 +20,11 @@ describe('Identity access read-tail r19 revoked-session probe family', () => {
     expect(revokedSessionProbeSql('$1', '$2', '$3')).toBe(pgProbe);
   });
 
-  test('is one owner helper with two qmark callers and one pg caller, no inline literal left behind', () => {
+  test('is one owner helper with two qmark callers, no inline literal left behind', () => {
     expect((sqlSrc.match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
     expect((legalSrc.match(/\brevokedSessionProbeSql\(/g) ?? []).length).toBe(1);
     expect((recordSrc.match(/\brevokedSessionProbeSql\(/g) ?? []).length).toBe(1);
-    expect((txSrc.match(/\brevokedSessionProbeSql\(/g) ?? []).length).toBe(1);
+    expect((txSrc.match(/\brevokedSessionProbeSql\(/g) ?? []).length).toBe(0);
     for (const inline of [qmarkProbe, pgProbe]) {
       expect(legalSrc).not.toContain(inline);
       expect(recordSrc).not.toContain(inline);

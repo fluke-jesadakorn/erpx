@@ -1,14 +1,13 @@
 import 'server-only';
 import {iamDb} from '@erpx/identity-access-server/public/iam-db';
 import {createConnectionLookup} from '@erpx/identity-access-server/application/directory-lookup';
-import {iamConnectionByIdSql} from './read-tail-family-r27';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {holdingResources,runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import type {ConnectionRow} from '@erpx/identity-access-server/domain/directories';
 import {requireDirectoryRoute} from '@erpx/identity-access-server/application/directory-lookup';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,PC_CONNECTION_ROUTE} from './native-control-read-plan';
+import {planIdentityControlRead,PC_CONNECTION_LOOKUP,PC_CONNECTION_ROUTE} from './native-control-read-plan';
 
 /**
  * Fail-closed transport for the mounted owner read
@@ -214,4 +213,4 @@ export async function routedConnection(id: string) {
     };
 }
 
-export async function connectionById(db: PostgresDatabase, companyId: string, id: string) { db = iamDb(db); return createConnectionLookup({ error: (...args) => new ApiError(...args), lookup: async (companyId, id) => db.prepare(iamConnectionByIdSql('company_id=? AND id=?')).bind(companyId, id).first<ConnectionRow>() })(companyId, id); }
+export async function connectionById(db: PostgresDatabase, companyId: string, id: string) { db = iamDb(db); return createConnectionLookup({ error: (...args) => new ApiError(...args), lookup: async (companyId, id) => { const plan = await planIdentityControlRead(PC_CONNECTION_LOOKUP, [companyId, id]); return executeNativeFirst<ConnectionRow>(db, plan); } })(companyId, id); }

@@ -20,9 +20,9 @@ describe('Identity access read-tail r21 extended single-id user attribute family
     expect(userAttributeByIdExtendedSql('id,name,email,"updatedAt"')).toBe('SELECT id,name,email,"updatedAt" FROM "user" WHERE id=?');
   });
 
-  test('is one extended owner helper with three callers and no inline literal left behind', () => {
+  test('is one extended owner helper with two callers and no inline literal left behind', () => {
     expect((family21Src.match(/export const userAttributeByIdExtendedSql =/g) ?? []).length).toBe(1);
-    expect((serviceSrc.match(/\buserAttributeByIdExtendedSql\(/g) ?? []).length).toBe(1);
+    expect((serviceSrc.match(/\buserAttributeByIdExtendedSql\(/g) ?? []).length).toBe(0);
     expect((authSrc.match(/\buserAttributeByIdExtendedSql\(/g) ?? []).length).toBe(1);
     expect((recoverySrc.match(/\buserAttributeByIdExtendedSql\(/g) ?? []).length).toBe(0);
     expect(recoverySrc).toContain('nativeRecoveryAccountEmail');

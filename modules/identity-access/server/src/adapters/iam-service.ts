@@ -1,10 +1,6 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
-import { samePersonQuerySql } from "./iam-probe-sql";
-import { iamMembersPairSql } from "./read-tail-family-r32";
-import { userAttributeByIdExtendedSql } from "./identity-user-projection-family-r21";
-import { iamRoleAllowsAliasSql } from "./read-tail-family-r35";
-import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_INDEPENDENT_REVIEW_LOCK, planIdentityControlRead } from "./native-control-read-plan";
+import { executeNativeQuery, nativeStatement } from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_EMERGENCY_MEMBER_PAIR, PC_INDEPENDENT_REVIEW_LOCK, PC_ROLE_ALLOWS_ALLOWED, PC_ROLE_LOCK, PC_SAME_PERSON_QUERY, PC_USER_ID_ATTRIBUTE, planIdentityControlRead } from "./native-control-read-plan";
 import { grantTransaction } from '@erpx/identity-access-server/adapters/iam-grant-transaction';
 import {preparePeopleLifecycleIamReview} from "@erpx/people-payroll-server/public/iam-purchases";
 import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
@@ -24,6 +20,7 @@ import { runtimeEnv } from "@erpx/platform-runtime-server/public/runtime";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 export { roleInput, grantInput, reviewInput } from '@erpx/identity-access-server/domain/iam-service';
 import { grantInput, reviewInput } from '@erpx/identity-access-server/domain/iam-service';
+import type { IamReviewFact, IamRoleFact } from '@erpx/identity-access-server/domain/iam-service';
 
 async function review(client: PoolClient, actor: IamActor, kind: string, payload: unknown, reason: string) { return serviceCommands().review(serviceTransaction(client, actor), actor, kind, payload, reason); }
 export async function grantIamAccess(db: PostgresDatabase, actor: IamActor, input: z.infer<typeof grantInput>, key: string) { return serviceCommands(db).grantIamAccess(actor, input, key); }
@@ -55,15 +52,17 @@ lockRevokedAssignment: async (facts) => {
         },
 revokeSamePerson: async (facts) => {
             const { row } = facts;
-            return (await c.query(samePersonQuerySql, [
+            const plan = await planIdentityControlRead(PC_SAME_PERSON_QUERY, [
                 row.user_id,
                 actor.userId,
                 actor.companyId,
-            ])).rows[0] ?? null;
+            ]);
+            return (await executeNativeQuery<QueryResult<{ same?: boolean; ok?: boolean; allowed?: boolean; active?: boolean }>>(c, plan)).rows[0]!;
         },
 revokeRecoveryMember: async (facts) => {
             const { row } = facts;
-            return (await c.query(iamMembersPairSql("login_policy='emergency' AND status='active'"), [actor.companyId, row.user_id])).rowCount;
+            const plan = await planIdentityControlRead(PC_EMERGENCY_MEMBER_PAIR, [actor.companyId, row.user_id]);
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
         },
 otherRecoveryAdministrators: async (facts) => {
             const { row, observedNow } = facts;
@@ -91,15 +90,16 @@ clearRevokedWorkSelection: async (facts) => {
 lockIndependentReview: async (facts) => {
             const { id } = facts;
             const plan = await planIdentityControlRead(PC_INDEPENDENT_REVIEW_LOCK, [id, actor.companyId]);
-            return (await executeNativeQuery<QueryResult<any>>(c, plan)).rows[0] ?? null;
+            return (await executeNativeQuery<QueryResult<IamReviewFact>>(c, plan)).rows[0] ?? null;
         },
 independentSamePerson: async (facts) => {
             const { r } = facts;
-            return (await c.query(samePersonQuerySql, [
+            const plan = await planIdentityControlRead(PC_SAME_PERSON_QUERY, [
                 r.created_by,
                 actor.userId,
                 actor.companyId,
-            ])).rows[0] ?? null;
+            ]);
+            return (await executeNativeQuery<QueryResult<{ same?: boolean; ok?: boolean; allowed?: boolean; active?: boolean }>>(c, plan)).rows[0]!;
         },
 branchCoversReview: async (facts) => {
             const { p } = facts;
@@ -116,11 +116,12 @@ proposerCurrentAuthority: async (facts) => {
         },
 proposerHasPermission: async (facts) => {
             const { original, required } = facts;
-            return (await c.query(iamRoleAllowsAliasSql('allowed'), [
+            const plan = await planIdentityControlRead(PC_ROLE_ALLOWS_ALLOWED, [
                 original.role,
                 actor.companyId,
                 iamPermission(actor, required),
-            ])).rows[0] ?? null;
+            ]);
+            return (await executeNativeQuery<QueryResult<{ same?: boolean; ok?: boolean; allowed?: boolean; active?: boolean }>>(c, plan)).rows[0]!;
         },
 reviewerAffectedByRole: async (facts) => {
             const { p, observedNow } = facts;
@@ -128,7 +129,8 @@ reviewerAffectedByRole: async (facts) => {
         },
 lockRolePublication: async (facts) => {
             const { p } = facts;
-            return (await c.query("SELECT * FROM iam_roles WHERE company_id=$1 AND id=$2 FOR UPDATE", [actor.companyId, p.id])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_ROLE_LOCK, [actor.companyId, p.id]);
+            return (await executeNativeQuery<QueryResult<IamRoleFact>>(c, plan)).rows[0] ?? null;
         },
 publishRoleRevision: async (facts) => {
             const { p } = facts;
@@ -154,7 +156,7 @@ recordIndependentDecision: async (facts) => {
         }};
 }
 function serviceCommands(db?: PostgresDatabase,prepareOwner?:import("@erpx/identity-access-server/public/iam-transactions").IamOwnerPreparation) {
-    return createIamServiceCommands({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), companyScope: assertCompanyScope, authorize: requirePermission, fresh: requireFreshMfa, userExists: async (userId) => !!await (await runtimeEnv()).CONTROL_DB.prepare(userAttributeByIdExtendedSql('id')).bind(userId).first(), command: async (actor, key, operation, payload, permission, run) => iamCommand(iamDb(db!), actor, key, operation, payload, permission, async (c) => {
+    return createIamServiceCommands({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), companyScope: assertCompanyScope, authorize: requirePermission, fresh: requireFreshMfa, userExists: async (userId) => { const env = await runtimeEnv(); const plan = await planIdentityControlRead(PC_USER_ID_ATTRIBUTE, [userId]); return !!await nativeStatement(env.CONTROL_DB, plan).first(); }, command: async (actor, key, operation, payload, permission, run) => iamCommand(iamDb(db!), actor, key, operation, payload, permission, async (c) => {
             const tx = serviceTransaction(c, actor);
             extensionClients.set(tx, c);
             try {

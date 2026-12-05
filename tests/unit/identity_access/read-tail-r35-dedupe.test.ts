@@ -82,16 +82,6 @@ const SITES = [
     call: 'hrSeatExistsSql(organization.iam_store_authority_seats_s_from,people.iam_store_hr_people_p_join,people.iam_store_hr_engagements_e_join)',
     head: HEADS[4].sql, uses: 1, bind: 's.version=${number(`${iam}->>\'hrAppointmentVersion\'`)}',
   },
-  {
-    file: 'adapters/iam-service.ts', helper: 'iamRoleAllowsAliasSql',
-    call: "iamRoleAllowsAliasSql('allowed')",
-    head: HEADS[5].sql, uses: 1, bind: 'original.role,\n                actor.companyId,\n                iamPermission(actor, required),',
-  },
-  {
-    file: 'adapters/iam-transactions.ts', helper: 'iamRoleAllowsAliasSql',
-    call: "iamRoleAllowsAliasSql('ok')",
-    head: HEADS[6].sql, uses: 1, bind: 'role,\n          companyId,\n          permission,',
-  },
 ] as const;
 
 describe('Identity access read-tail r35 byte oracles', () => {
@@ -126,13 +116,15 @@ describe('Identity access read-tail r35 byte oracles', () => {
 });
 
 describe('Identity access read-tail r35 wiring', () => {
-  test('one helper per family; all eight sites route through it and keep their tails and binds', () => {
+  test('one helper per family; all six structural sites route through it and keep their tails and binds', () => {
     const helper = read('adapters/read-tail-family-r35.ts');
     for (const name of ['scopeBranchExistsSql', 'hrSeatExistsSql', 'iamRoleAllowsAliasSql']) {
       expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(1);
     }
     expect((helper.match(/SELECT /g) ?? []).length).toBe(3);
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    expect(read('adapters/iam-service.ts')).toContain('PC_ROLE_ALLOWS_ALLOWED');
+    expect(read('adapters/iam-transactions.ts')).toContain('PC_ROLE_ALLOWS_OK');
 
     const bySite = new Map<string, number>();
     for (const s of SITES) {
@@ -168,8 +160,8 @@ describe('Identity access read-tail r35 wiring', () => {
       ['adapters/workflow-command-authority.ts', 'e5a716fb8c03d059629ce32f86384a217a4400926838fa28de4d4ba45cb23787'],
       ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
-      ['adapters/iam-service.ts', 'acb279399e34f53d8f6780db396d70683c0e43150a07b81d551b0ef18784d48d'],
-      ['adapters/iam-transactions.ts', '63990572d3012bde307a20f1e9f03fb8bb1c56dbb8dc698c86dfbe45fb21c482'],
+      ['adapters/iam-service.ts', '925874083b1e61f9285c0af395fcff27f770ac3128113d97c061a8c6719ee12d'],
+      ['adapters/iam-transactions.ts', '8fd59203a9678fb3310352c5440459c34542ab77d0d193aeb1d7b3348ddc8340'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
   });
@@ -187,6 +179,6 @@ describe('Identity access read-tail r35 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(459);
-    expect(total).toBe(322);
+    expect(total).toBe(317);
   });
 });
