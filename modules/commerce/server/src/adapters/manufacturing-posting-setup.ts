@@ -1,5 +1,6 @@
 import 'server-only';
 import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT_RECORD } from './native-commerce-read';
+import { COMMERCE_LOCK_RECEIPTS_WRITER, COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLock } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
 import {createHash,randomUUID} from 'node:crypto';
@@ -35,7 +36,7 @@ function authorityImage(actor:WorkContext){return JSON.stringify([actor.holdingI
 async function owner(actor:WorkContext){const database=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(database))throw new ApiError(503,'TRANSACTION_REQUIRED','Manufacturing posting setup requires the original owned Holding transaction.');return database;}
 async function leases(database:SqlDatabase,companyId:string,write=false){
  const purchase=companyPurchaseReadLocks(database,companyId);
- if(write){await lockPackageSettlementSources(database);await database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE').run();await database.prepare('LOCK TABLE commerce_settings IN SHARE ROW EXCLUSIVE MODE').run();}
+ if(write){await lockPackageSettlementSources(database);await nativeCommerceLock(COMMERCE_LOCK_RECEIPTS_WRITER,database).run();await nativeCommerceLock(COMMERCE_LOCK_SETTINGS_WRITER,database).run();}
  else await database.batch([purchase[0]]);
  await database.batch([...manufacturingPostingCommerceReadLocks(database),...manufacturingPostingSourceReadLocks(database,false),...manufacturingPostingInventorySourceLocks(database),...manufacturingPostingFinanceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(write)await database.batch(purchase.slice(1));

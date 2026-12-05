@@ -3,6 +3,7 @@ import { commerceOrdersReadSql } from "./read-tail-r21-dedupe-sql";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import { COMMERCE_WAREHOUSE_IDENTITY_SQL } from "./guarded-source-dedupe-sql";
 import { commerceSettlementLineSql } from "./read-tail-r25-dedupe-sql";
+import { COMMERCE_LOCK_SUPPLY_SETTLEMENT_SOURCES, nativeCommerceLockContract } from "./native-commerce-lock";
 /** Raw native purchasing lineage for Supply withdrawal and its own source
  * witnesses. A source label does not grant access to a foreign Sales order. */
 export const supplyCommerceSettlementSources={
@@ -17,4 +18,4 @@ export const supplyCommerceSettlementSources={
  warehouses:COMMERCE_WAREHOUSE_IDENTITY_SQL,
  products:"SELECT id,company_id,status,item_type,tracking_mode FROM commerce_products",
 } as const;
-export function supplyCommerceSettlementSourceReadLocks(database:SqlDatabase){return [database.prepare("LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_returns,commerce_return_lines,commerce_warehouses,commerce_products,commerce_goods_valuations,commerce_invoice_goods_carrying IN SHARE MODE")];}
+export function supplyCommerceSettlementSourceReadLocks(database:SqlDatabase){return nativeCommerceLockContract(COMMERCE_LOCK_SUPPLY_SETTLEMENT_SOURCES,database);}

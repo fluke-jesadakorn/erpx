@@ -165,7 +165,7 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     walk(src);
     expect(receipts).toBe(0);
     expect(fulfillments).toBe(1);
-    expect(returns).toBe(7);
+    expect(returns).toBe(6);
     const guards = read('guarded-source-dedupe-sql.ts');
     expect(guards.split('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`').length - 1).toBe(1);
     expect(guards.split('`SELECT ${columns} FROM commerce_returns WHERE ${tail}`').length - 1).toBe(1);
@@ -173,10 +173,10 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
 
   test('protected r18-r22 families, locks and native kinds stay untouched', () => {
     // Row locks stay inline in their owner call sites.
-    expect(read('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
-    expect(read('commerce-goods-accounting.ts')).toContain('"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"');
+    expect(read('commerce.ts')).toContain("COMMERCE_LOCK_RETURN_UPDATE");
+    expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 136);');
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
     expect(noop()).toBe('SELECT 1');
     expect(sha(noop())).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
@@ -193,6 +193,6 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(275);
+    expect(total).toBe(247);
   });
 });

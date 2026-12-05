@@ -1,5 +1,6 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
+import {COMMERCE_LOCK_LANDED_COST_SOURCES,nativeCommerceLockContract} from "./native-commerce-lock";
 /** Original receipt/order/line identities. Source labels on an accounting or
  * Inventory record cannot manufacture this relationship. */
 export const commerceLandedCostReceiptSources=`SELECT f.id,o.id order_id,o.company_id,o.branch_id,o.warehouse_id,f.journal_id,w.status='active' warehouse_active,
@@ -8,4 +9,4 @@ export const commerceLandedCostReceiptSources=`SELECT f.id,o.id order_id,o.compa
  WHERE EXISTS(SELECT 1 FROM commerce_fulfillment_lines fl JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.item_type<>'service' WHERE fl.fulfillment_id=f.id)`;
 export type LandedReceiptPurchaseSource={id:string;order_id:string;company_id:string;branch_id:string;warehouse_id:string;journal_id:string;warehouse_active:boolean;witness:string};
 export async function commerceLandedCostReceiptSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){return database.prepare(`SELECT id,order_id,company_id,branch_id,warehouse_id,journal_id,warehouse_active,witness::text witness FROM (${commerceLandedCostReceiptSources}) actual_receipt WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)`).bind(id,scope.companyId,scope.branchId,scope.branchId).first<LandedReceiptPurchaseSource>();}
-export function commerceLandedCostSourceReadLocks(database:SqlDatabase){return [database.prepare("LOCK TABLE commerce_orders,commerce_order_lines,commerce_warehouses,commerce_fulfillments,commerce_fulfillment_lines,inventory_fulfillment_lot_allocations IN SHARE MODE")];}
+export function commerceLandedCostSourceReadLocks(database:SqlDatabase){return nativeCommerceLockContract(COMMERCE_LOCK_LANDED_COST_SOURCES,database);}

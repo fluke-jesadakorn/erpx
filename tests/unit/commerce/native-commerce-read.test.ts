@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,9 +25,17 @@ import {
   COMMERCE_WAREHOUSE_IDENTITY_SQL,
 } from '../../../modules/commerce/server/src/adapters/guarded-source-dedupe-sql';
 import { COMMERCE_BRANCH_LABEL_SQL, COMMERCE_FULFILLMENT_ORDER_ID_SQL } from '../../../modules/commerce/server/src/adapters/projection-source-dedupe-sql';
-import { COMMERCE_STOCK_PRODUCT_FOR_UPDATE_SQL, COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL } from '../../../modules/commerce/server/src/adapters/stock-source-dedupe-sql';
 import { COMMERCE_POSTING_MAPPING_STATE_SQL } from '../../../modules/commerce/server/src/adapters/settings-dedupe-sql';
 import { COMMERCE_SETTLEMENT_BY_ORDER_SQL } from '../../../modules/commerce/server/src/adapters/read-tail-r15-dedupe-sql';
+import {
+  COMMERCE_LOCK_ORDERS_WRITER,
+  COMMERCE_LOCK_OWNER_SOURCES,
+  COMMERCE_LOCK_RETURN_UPDATE,
+  COMMERCE_LOCK_SERVICE_REFUND_SOURCES,
+  COMMERCE_LOCK_STOCK_PRODUCT_UPDATE,
+  nativeCommerceLock,
+  nativeCommerceLockContract,
+} from '../../../modules/commerce/server/src/adapters/native-commerce-lock';
 import { ecommerceCommerceSettlementSources } from '@erpx/commerce-server/public/ecommerce-package-sources';
 import { salesCommerceSettlementSources } from '@erpx/commerce-server/public/sales-package-sources';
 import { ecommerceNativeOrderRoots } from '@erpx/ecommerce-server/public/package-sources';
@@ -282,8 +291,11 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
     expect(COMMERCE_MASTER_SOURCE_SQL('commerce_products', false)).toContain('to_jsonb(master)::text source FROM commerce_products');
     expect(COMMERCE_MASTER_SOURCE_SQL('commerce_warehouses', true)).toContain('AND (?::text IS NULL OR branch_id=?)');
     expect(COMMERCE_BRANCH_LABEL_SQL).toContain('COALESCE((SELECT n.display_name');
-    expect(COMMERCE_STOCK_PRODUCT_FOR_UPDATE_SQL).toContain('SELECT product_id FROM (');
-    expect(COMMERCE_STOCK_PRODUCT_FOR_UPDATE_SQL).toContain('FOR UPDATE');
+    const lockPlans = JSON.parse(
+      readFileSync(adapters('commerce-lock-plans.json'), 'utf8'),
+    ) as Record<string, string>;
+    expect(lockPlans.commerce_lock_stock_product_update).toContain('SELECT product_id FROM (');
+    expect(lockPlans.commerce_lock_stock_product_update).toContain('FOR UPDATE');
 
     const files = [
       'billing-test-finance.ts',
@@ -336,27 +348,24 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
   });
 });
 
-describe('commerce read-tail r12 stock warehouse lock dedupe', () => {
+describe('commerce r33 stock lock plan cutover', () => {
   const lockLiteral = 'SELECT warehouse_id FROM (';
 
-  it('keeps one byte-identical FOR UPDATE literal behind the shared constant', async () => {
-    // Runtime value is byte-identical to the two original inline literals.
-    expect(COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL).toBe(
+  it('keeps one byte-identical FOR UPDATE plan in the owner JSON contract', async () => {
+    const plans = JSON.parse(readFileSync(adapters('commerce-lock-plans.json'), 'utf8')) as Record<string, string>;
+    expect(plans.commerce_lock_stock_warehouse_update).toBe(
       `SELECT warehouse_id FROM (${commercialOwnerProjectionSources.commerce_stock}) commerce_stock WHERE warehouse_id=? AND product_id=? FOR UPDATE`,
     );
-    const shared = await readFile(adapters('stock-source-dedupe-sql.ts'), 'utf8');
-    expect(shared.split(lockLiteral).length - 1).toBe(1);
-    expect(COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL).toContain('FOR UPDATE');
+    expect(plans.commerce_lock_stock_warehouse_update).toContain('FOR UPDATE');
   });
 
-  it('backs both lock call sites with the constant and no inline literal or shared statement', async () => {
+  it('backs both lock call sites with the owner contract and no inline literal', async () => {
     const text = await readFile(adapters('production-command-sources.ts'), 'utf8');
     expect(text.split(lockLiteral).length - 1).toBe(0);
-    expect(text.split('COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL').length - 1).toBe(3); // import + 2 prepares
+    expect(text.split('COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE').length - 1).toBe(3); // import + 2 calls
     expect(text).toContain('lockReserveStock');
     expect(text).toContain('lockIssueStock');
-    // Every site still prepares its own statement in its own transaction.
-    expect(text).toContain('db.prepare(COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL)');
+    expect(text).toContain('nativeCommerceLock(COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE,db,[warehouse_id,product_id])');
   });
 });
 
@@ -412,7 +421,7 @@ describe('commerce read-tail r13 posting receipt native cutover', () => {
     expect(plans).toContain("pub const RD_GUARD_POSTING_ABSENT: &str = \"commerce_rd_guard_posting_absent\";");
     expect(plans).toContain('"NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"');
     expect(bridge).toContain("export const RD_GUARD_POSTING_ABSENT = 'commerce_rd_guard_posting_absent';");
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
     expect(plans).toContain("pub const RD_POSTING_HISTORY_STATE: &str = \"commerce_rd_posting_history_state\";");
     expect(bridge).toContain("export const RD_POSTING_HISTORY_STATE = 'commerce_rd_posting_history_state';");
   });
@@ -548,7 +557,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
         `export const ${kind} = '${wire}';`,
       );
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
     expect(plans).toContain('fn schema_ready_probes_keep_their_exact_literals()');
     expect(readFileSync(adapters('read-tail-r15-dedupe-sql.ts'), 'utf8')).not.toContain('to_regclass');
   });
@@ -568,7 +577,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     const mfg = await readFile(adapters('manufacturing-existing-posting-setup.ts'), 'utf8');
     expect(mfg).not.toContain('to_regclass');
     expect(mfg.split('nativeCommerceReadFirst<boolean>(RD_MFG_EXISTING_POSTING_SCHEMA, [], database)').length - 1).toBe(1);
-    expect(mfg.split('LOCK TABLE commerce_mfg_existing_posting_confirmations IN SHARE ROW EXCLUSIVE MODE').length - 1).toBe(1);
+    expect(mfg.split('COMMERCE_LOCK_MFG_CONFIRMATION_WRITER').length - 1).toBe(2);
 
     const billing = await readFile(adapters('billing-test-finance-ready.ts'), 'utf8');
     expect(billing).not.toContain('to_regclass');
@@ -585,7 +594,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_LEGACY_ATTACHMENT_SCOPE,');
     expect(plans).toContain('fn legacy_attachment_scope_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
     expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
       "export const RD_LEGACY_ATTACHMENT_SCOPE = 'commerce_rd_legacy_attachment_scope';",
     );
@@ -652,7 +661,8 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(source).toContain(
       'nativeCommerceReadFirst<string>(RD_POS_PRODUCT_IMAGE,[productId,companyId],db)',
     );
-    expect(source).toContain('LOCK TABLE commerce_products IN SHARE ROW EXCLUSIVE MODE');
+    expect(source).toContain('COMMERCE_LOCK_PRODUCT_WRITER');
+    expect(source).toContain('nativeCommerceLock(COMMERCE_LOCK_PRODUCT_WRITER,db)');
   });
 
   it('owns both landed-cost reads as native kinds with no inline SQL', async () => {
@@ -803,7 +813,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(source).toContain('command_receipts');
   });
 
-  it('owns the three PMS owner-local reads while the FOR UPDATE stock read stays inline', async () => {
+  it('owns the three PMS owner-local reads and the stock row-lock kind', async () => {
     const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
     for (const [kind, wire, sql] of [
       ['RD_PMS_PRODUCT_OPTIONS', 'commerce_rd_pms_product_options', "SELECT id,name FROM commerce_products WHERE company_id=? AND status='active'"],
@@ -827,7 +837,8 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(source).toContain('nativeCommerceReadAll<{\n            id: string;\n            name: string;\n        }>(RD_PMS_PRODUCT_OPTIONS,[facts.companyId],db)');
     expect(source).toContain('nativeCommerceReadFirst<{id:string}>(RD_PMS_WAREHOUSE_ID,[facts.warehouseId,facts.companyId,facts.branchId],db)');
     expect(source).toContain("nativeCommerceReadFirst<{ '1': number }>(RD_PMS_PRODUCT_WAREHOUSE_SCOPE,[facts.warehouseId,facts.productId,facts.companyId,facts.branchId],db)");
-    expect(source).toContain('FOR UPDATE');
+    expect(source).toContain('COMMERCE_LOCK_STOCK_QUANTITY_UPDATE');
+    expect(source).toContain('nativeCommerceLock(COMMERCE_LOCK_STOCK_QUANTITY_UPDATE,db,[facts.warehouseId,facts.productId])');
   });
 
   it('owns the attachment product source image as a native kind', async () => {
@@ -964,7 +975,8 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(source).toContain('(RD_INVENTORY_ATTACHMENT_PRODUCTS,[input.companyId,JSON.stringify(input.productIds)],database)');
     expect(source).toContain('(RD_INVENTORY_ATTACHMENT_STOCK,[input.companyId,JSON.stringify(input.warehouseIds),JSON.stringify(input.productIds)],database)');
     expect(source).toContain('(RD_INVENTORY_ATTACHMENT_RECEIPT,[input.companyId,input.receiptId],database)');
-    expect(source).toContain('LOCK TABLE commerce_warehouses,commerce_products,commerce_stock');
+    expect(source).toContain('COMMERCE_LOCK_INVENTORY_ATTACHMENT_SOURCES');
+    expect(source).toContain('nativeCommerceLock(COMMERCE_LOCK_INVENTORY_ATTACHMENT_SOURCES,database)');
   });
 
   it('owns the workspace order-existence probe as a native kind', async () => {
@@ -1038,7 +1050,7 @@ describe('Commerce guards and probes are native command-plan kinds', () => {
       expect(plans).toContain(`kind: ${kind},`);
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
     expect(plans).not.toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(bridge).toContain('export function nativeCommerceGuard(');
     expect(bridge).toContain('assertionPlan(db, key, step, { sql: statement.sql, values: statement.values })');
@@ -1106,13 +1118,16 @@ describe('Commerce guards and probes are native command-plan kinds', () => {
     expect(shared.split('COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL').length - 1).toBe(1);
   });
 
-  it('leaves cross-owner projections and caller-unit locks unchanged', () => {
-    expect(source('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
+  it('keeps cross-owner projections but moves fixed stock locks and rowsets native', () => {
+    expect(source('commerce.ts')).toContain('COMMERCE_LOCK_RETURN_UPDATE');
+    expect(source('commerce.ts')).toContain('RD_STOCK_BY_WAREHOUSE_PRODUCT');
     expect(source('commerce.ts')).not.toContain('COMMERCE_STOCK_VERSION_GUARD_SQL');
     expect(source('inventory-counts-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('inventory-counts-sources.ts')).toContain('RD_STOCK_BY_WAREHOUSE_PRODUCT');
     expect(source('inventory-transfers-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('inventory-transfers-sources.ts')).toContain('RD_STOCK_BY_WAREHOUSE_PRODUCT');
     expect(source('production-command-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
-    expect(source('production-command-sources.ts')).toContain('COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL');
+    expect(source('production-command-sources.ts')).toContain('COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE');
   });
 
   it('owns the refund and flow probes as native read kinds', () => {
@@ -1169,7 +1184,7 @@ describe('Commerce r32 source witnesses are native command-plan kinds', () => {
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
     expect(plans).toContain('fn order_attachment_return_and_service_sources_keep_their_exact_literals()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
   });
 
   it('rewires every caller and deletes the owner SQL literal', () => {
@@ -1226,21 +1241,118 @@ describe('Commerce r32 source witnesses are native command-plan kinds', () => {
     );
   });
 
-  it('leaves caller locks, cross-owner projections and dynamic IN lists untouched', () => {
-    expect(source('workflow-purchases.ts')).toContain(
-      '"SELECT state,version FROM commerce_orders WHERE company_id=? AND id=? FOR SHARE"',
-    );
-    expect(source('planning-resource-sources.ts')).toContain(
-      '"SELECT id FROM commerce_orders WHERE id=? FOR SHARE"',
-    );
-    expect(source('commerce-goods-accounting.ts')).toContain(
-      '"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"',
-    );
-    expect(source('finance-refund-source.ts')).toContain('financeProjectionSources.finance_refund_obligations');
+  it('moves fixed caller locks native and leaves true dynamic projections', () => {
+    expect(source('workflow-purchases.ts')).toContain('COMMERCE_LOCK_ORDER_STATE_SHARE');
+    expect(source('planning-resource-sources.ts')).toContain('COMMERCE_LOCK_ORDER_SOURCE_SHARE');
+    expect(source('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
+    expect(source('finance-refund-source.ts')).not.toContain('financeProjectionSources');
     expect(source('inventory-counts-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
-    expect(source('production-command-sources.ts')).toContain('COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL');
+    expect(source('production-command-sources.ts')).toContain('COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE');
     expect(source('inventory-transfers-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
     expect(source('workflow-flow-routing-facts.ts')).toContain('procurementProjectionSources.procurement_bill_match_receipts');
     expect(source('purchase-boundary.ts')).toContain('command.stockLines.map(()=>"?")');
+    expect(source('records-source-facts.ts')).toContain('${d.table}');
+    expect(source('attachment-purchases.ts')).toContain('${table(scope.target)}');
+  });
+});
+
+describe('native Commerce lock-plan contract', () => {
+  const lockJson = readFileSync(adapters('commerce-lock-plans.json'), 'utf8');
+  const lockPlans = JSON.parse(lockJson) as Record<string, string>;
+
+  it('is a closed owner contract with the Rust-bound digest', () => {
+    expect(Object.keys(lockPlans)).toHaveLength(46);
+    expect(createHash('sha256').update(lockJson).digest('hex')).toBe(
+      '8d4d946fe544ad9e4dcee580e8509c2f2683f780d85612483990d2c14d3ab5ed',
+    );
+    expect(readFileSync(adapters('native_commerce_lock_sql.rs'), 'utf8')).toContain(
+      'pub const COMMERCE_LOCK_PLANS_JSON: &str = include_str!("commerce-lock-plans.json");',
+    );
+    for (const [kind, sql] of Object.entries(lockPlans)) {
+      expect(kind, kind).toMatch(/^commerce_lock_[a-z0-9_]{1,100}$/);
+      expect(
+        sql.startsWith('LOCK TABLE ') ||
+          (sql.startsWith('SELECT ') &&
+            (sql.endsWith(' FOR UPDATE') || sql.endsWith(' FOR SHARE'))),
+        kind,
+      ).toBe(true);
+      expect(sql, kind).not.toMatch(/;|INSERT |DELETE |UPDATE /);
+      if (sql.startsWith('LOCK TABLE ')) expect(sql, kind).not.toContain('?');
+    }
+  });
+
+  it('keeps the retired fixed statements byte-exact', () => {
+    expect(lockPlans[COMMERCE_LOCK_ORDERS_WRITER]).toBe(
+      'LOCK TABLE commerce_orders IN SHARE ROW EXCLUSIVE MODE',
+    );
+    expect(lockPlans[COMMERCE_LOCK_OWNER_SOURCES]).toBe(
+      'LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_fulfillment_evidence,commerce_returns,commerce_return_lines,commerce_return_lot_allocations,commerce_return_stock_moves,commerce_goods_valuations,commerce_invoice_goods_carrying,commerce_stock,commerce_stock_moves IN SHARE ROW EXCLUSIVE MODE',
+    );
+    expect(lockPlans[COMMERCE_LOCK_SERVICE_REFUND_SOURCES]).toBe(
+      'LOCK TABLE commerce_settings,commerce_order_lines,commerce_fulfillment_lines IN SHARE MODE',
+    );
+    expect(lockPlans[COMMERCE_LOCK_RETURN_UPDATE]).toBe(
+      'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE',
+    );
+    expect(lockPlans[COMMERCE_LOCK_STOCK_PRODUCT_UPDATE]).toBe(
+      'SELECT product_id FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=? FOR UPDATE',
+    );
+  });
+
+  it('has one TypeScript kind constant per owner contract key', () => {
+    const bridge = readFileSync(adapters('native-commerce-lock.ts'), 'utf8');
+    const declared = [...bridge.matchAll(/export const COMMERCE_LOCK_[A-Z0-9_]+ = "([a-z0-9_]+)"/g)]
+      .map(match => match[1])
+      .sort();
+    expect(declared).toEqual(Object.keys(lockPlans).sort());
+    expect(new Set(declared).size).toBe(declared.length);
+  });
+
+  it('prepares the exact statement and positional binds synchronously', () => {
+    const calls: Call[] = [];
+    const db = database(calls);
+    nativeCommerceLock(COMMERCE_LOCK_RETURN_UPDATE, db, ['return-1']);
+    expect(calls).toEqual([
+      { sql: 'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE', values: ['return-1'], first: false },
+    ]);
+    const batch = nativeCommerceLockContract(COMMERCE_LOCK_ORDERS_WRITER, db);
+    expect(batch).toHaveLength(1);
+    expect(calls[1]).toEqual({
+      sql: 'LOCK TABLE commerce_orders IN SHARE ROW EXCLUSIVE MODE',
+      values: [],
+      first: false,
+    });
+  });
+
+  it('fails closed on unknown kinds and wrong bind counts', () => {
+    const db = database([]);
+    expect(() => nativeCommerceLock('SELECT 1', db)).toThrowError(/native Commerce lock plan is unavailable/);
+    expect(() => nativeCommerceLock('commerce_lock_unknown', db)).toThrowError(
+      /native Commerce lock plan is unavailable/,
+    );
+    expect(() => nativeCommerceLock(COMMERCE_LOCK_RETURN_UPDATE, db, [])).toThrowError(
+      /native Commerce lock plan is unavailable/,
+    );
+    expect(() => nativeCommerceLock(COMMERCE_LOCK_ORDERS_WRITER, db, ['company-1'])).toThrowError(
+      /native Commerce lock plan is unavailable/,
+    );
+  });
+
+  it('mounts the owner lock-plan route beside the command-plan resolver', () => {
+    const http = readFileSync(adapters('order_http.rs'), 'utf8');
+    expect(http).toContain(
+      '"/api/v1/holdings/{holding_slug}/commerce/lock-plan",\n            post(lock_plan_handler),',
+    );
+    expect(http).toContain('native_commerce_lock_sql::lock_plan(kind)');
+    expect(http).toContain('native_commerce_lock_sql::lock_plan_bind_count(kind)');
+  });
+
+  it('leaves only the two true dynamic row locks in the TypeScript tail', () => {
+    expect(readFileSync(adapters('attachment-purchases.ts'), 'utf8')).toContain(
+      'SELECT id FROM ${table(scope.target)} WHERE id=? FOR SHARE',
+    );
+    expect(readFileSync(adapters('records-source-facts.ts'), 'utf8')).toContain(
+      'SELECT id FROM ${d.table} WHERE id=? AND company_id=? FOR SHARE',
+    );
   });
 });

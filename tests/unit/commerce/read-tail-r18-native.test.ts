@@ -46,7 +46,7 @@ describe('commerce read-tail r18 native settings kinds', () => {
     }
     // r18 added these 3 settings kinds; r19 added 6 product kinds and r20
     // added 5 warehouse kinds, so the mounted registry now holds 20.
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
     expect(plans).toContain('READ_SETTINGS_BY_COMPANY,');
     expect(plans).toContain('READ_CURRENCY_BY_COMPANY,');
     expect(plans).toContain('READ_POSTING_MAPPING_STATE,');
@@ -101,7 +101,7 @@ describe('commerce read-tail r18 native settings kinds', () => {
     expect(registry).toContain('"warehouse.identity"');
     expect(guards).toContain("NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)");
     expect(guards).toContain("'SELECT id,company_id,branch_id,status FROM commerce_warehouses'");
-    expect(authority).toContain('LOCK TABLE commerce_settings IN SHARE MODE');
+    expect(read('modules/commerce/server/src/adapters/commerce-lock-plans.json')).toContain('LOCK TABLE commerce_settings IN SHARE MODE');
   });
 
   it('pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
@@ -115,7 +115,7 @@ describe('commerce read-tail r18 native settings kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(275);
+    expect(total).toBe(247);
     expect(authority.match(/SELECT /g) ?? []).toHaveLength(0);
   });
 });

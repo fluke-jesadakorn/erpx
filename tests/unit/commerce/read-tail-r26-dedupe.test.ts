@@ -66,7 +66,7 @@ describe('Commerce r26 order-source image family native cutover', () => {
       expect(text, `${site.id} renderer call`).not.toContain('commerceOrderSourceImageSql');
       expect(text, `${site.id} retired literal`).not.toContain(site.sql);
       // The sibling SHARE ROW EXCLUSIVE lock is byte-unchanged (not FOR SHARE).
-      expect(text, `${site.id} lock`).toContain('LOCK TABLE commerce_orders IN SHARE ROW EXCLUSIVE MODE');
+      expect(text, `${site.id} lock`).toContain('COMMERCE_LOCK_ORDERS_WRITER');
       expect(text, `${site.id} inline SELECT`).not.toContain('SELECT ');
     }
     const bridge = read('native-commerce-read.ts');
@@ -94,7 +94,7 @@ describe('Commerce r26 order-source image family native cutover', () => {
       expect(plans).toContain(`kind: ${constant},`);
     }
     expect(sha(FAMILY.map((site) => site.sql).join('\n'))).toBe('5649861c056454b2df0d2d659ce6588aff74ff279566966d4db525ae194981c7');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
     expect(plans).toContain('fn attachment_order_source_images_keep_their_exact_literals()');
     // Near-miss image heads are not this family and stay untouched.
     expect(read('expense-posting-setup.ts')).not.toContain('SELECT to_jsonb(s)::text image FROM commerce_settings s WHERE s.company_id=?');
@@ -107,15 +107,15 @@ describe('Commerce r26 order-source image family native cutover', () => {
     expect(read('guarded-source-dedupe-sql.ts')).not.toContain('SELECT 1 FROM command_receipts');
     expect(read('guarded-source-dedupe-sql.ts')).toContain('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`');
     expect(read('attachment-parent-guard-sql.ts')).toContain('`EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.${parent}=child.${child} AND f.order_id=o.id)`');
-    expect(read('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
-    expect(read('commerce-goods-accounting.ts')).toContain('"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"');
+    expect(read('commerce.ts')).toContain("COMMERCE_LOCK_RETURN_UPDATE");
+    expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
     expect(read('commerce-goods-accounting.ts')).toContain('SELECT * FROM commerce_invoice_goods_carrying WHERE invoice_id=? AND company_id=?');
-    expect(read('sales-package-sources.ts')).toContain('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_fulfillment_evidence,commerce_returns,commerce_return_lines,commerce_return_lot_allocations,commerce_return_stock_moves,commerce_goods_valuations,commerce_invoice_goods_carrying,commerce_stock,commerce_stock_moves,commerce_warehouses,commerce_products,commerce_settings IN SHARE MODE');
-    expect(read('supply-package-sources.ts')).toContain('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_returns,commerce_return_lines,commerce_warehouses,commerce_products,commerce_goods_valuations,commerce_invoice_goods_carrying IN SHARE MODE');
+    expect(read('sales-package-sources.ts')).toContain('COMMERCE_LOCK_SALES_SETTLEMENT_SOURCES');
+    expect(read('supply-package-sources.ts')).toContain('COMMERCE_LOCK_SUPPLY_SETTLEMENT_SOURCES');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(275);
+    expect(count(src, /SELECT /g)).toBe(247);
     expect((read('crm-attachment-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('support-attachment-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('sales-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(11);

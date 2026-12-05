@@ -1,11 +1,12 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {commerceQualityOriginRows} from '@erpx/commerce-server/adapters/quality-purchase-sources';
+import {COMMERCE_LOCK_QUALITY_ATTACHMENT_SOURCES,nativeCommerceLockContract} from './native-commerce-lock';
 
 /** Quality reads can append their original access audit/source effects. Acquire
  * writer-safe leases before the first snapshot, including absent source rows. */
 export function commerceQualityAttachmentReadSourceLocks(database:SqlDatabase){
- return [database.prepare('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,inventory_fulfillment_lot_allocations,commerce_returns,commerce_return_lines,commerce_return_lot_allocations,commerce_products,commerce_warehouses,inventory_lots IN SHARE ROW EXCLUSIVE MODE')];
+ return nativeCommerceLockContract(COMMERCE_LOCK_QUALITY_ATTACHMENT_SOURCES,database);
 }
 
 /** Closed native source image. Only an actual reciprocal Quality-origin row

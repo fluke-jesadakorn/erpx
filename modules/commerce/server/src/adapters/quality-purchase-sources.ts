@@ -1,5 +1,6 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
+import {COMMERCE_LOCK_QUALITY_SOURCES,nativeCommerceLockContract} from "./native-commerce-lock";
 export type QualityHoldOrigin={id:string;companyId:string;branchId:string;warehouseId:string;productId:string;lotId:string|null;sourceType:string|null;sourceId:string|null;createdBy:string;quantityMilli:number};
 export type CommerceQualityOrigin={kind:"receipt"|"customer-return";ownerId:string;sourceId:string;capabilities:readonly string[];stockCapability:"supply.stock"|"inventory.stock-core";financeCapability:"finance.inventory-valuation"|"finance.sales-posting";witness:string};
 /** Closed actual owner rows, reusable by Quality's correlated history scopes.
@@ -30,4 +31,4 @@ export async function commerceQualityHoldOrigin(database:SqlDatabase,hold:Qualit
  return {kind:row.kind,ownerId:row.owner_id,sourceId:row.source_id,capabilities:row.kind==='receipt'?["supply.receiving","supply.stock"]:["sales.orders","inventory.stock-core"],stockCapability:row.kind==='receipt'?"supply.stock":"inventory.stock-core",financeCapability:row.kind==='receipt'?"finance.inventory-valuation":"finance.sales-posting",witness:JSON.stringify(row)};
 }
 /** Full owner callers acquire these before their first source snapshot. */
-export function commerceQualitySourceReadLocks(database:SqlDatabase){return [database.prepare("LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,inventory_fulfillment_lot_allocations,commerce_returns,commerce_return_lines,commerce_return_lot_allocations IN SHARE MODE")];}
+export function commerceQualitySourceReadLocks(database:SqlDatabase){return nativeCommerceLockContract(COMMERCE_LOCK_QUALITY_SOURCES,database);}

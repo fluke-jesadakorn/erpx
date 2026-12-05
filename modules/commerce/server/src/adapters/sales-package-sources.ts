@@ -3,6 +3,7 @@ import { commerceOrdersReadSql } from './read-tail-r21-dedupe-sql';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import { COMMERCE_WAREHOUSE_IDENTITY_SQL } from './guarded-source-dedupe-sql';
 import { commerceSettlementLineSql } from './read-tail-r25-dedupe-sql';
+import { COMMERCE_LOCK_SALES_SETTLEMENT_SOURCES, nativeCommerceLockContract } from './native-commerce-lock';
 /** Raw native identities for Sales withdrawal. Invalid same-Company lineage is
  * retained for the owner to count, rather than disappearing in valid-only joins. */
 export const salesCommerceSettlementSources={
@@ -21,4 +22,4 @@ export const salesCommerceSettlementSources={
  ,stockMoves:'SELECT * FROM commerce_stock_moves'
  ,returnStockMoves:'SELECT * FROM commerce_return_stock_moves'
 } as const;
-export function salesCommerceSettlementSourceReadLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_fulfillment_evidence,commerce_returns,commerce_return_lines,commerce_return_lot_allocations,commerce_return_stock_moves,commerce_goods_valuations,commerce_invoice_goods_carrying,commerce_stock,commerce_stock_moves,commerce_warehouses,commerce_products,commerce_settings IN SHARE MODE')];}
+export function salesCommerceSettlementSourceReadLocks(database:SqlDatabase){return nativeCommerceLockContract(COMMERCE_LOCK_SALES_SETTLEMENT_SOURCES,database);}

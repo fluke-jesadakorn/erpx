@@ -13,6 +13,7 @@ import { returnCompletionValues } from "@erpx/commerce-server/public/commerce-re
 import { attachmentsV2Readable } from "@erpx/files-server/public/attachments/feature";
 import { CommerceGoodsFinanceFacts } from "@erpx/finance-server/public/commerce-goods-accounting-facts";
 import { nativeCommerceOwnerWrite } from "@erpx/commerce-server/adapters/native-owner-write";
+import { COMMERCE_LOCK_FULFILLMENT_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
 function unit(db: SqlDatabase): CommerceGoodsUnit<SqlStatement> {
     return {
         readFinanceAccounts1: facts => CommerceGoodsFinanceFacts(db).readFinanceAccounts1(facts),
@@ -20,7 +21,7 @@ function unit(db: SqlDatabase): CommerceGoodsUnit<SqlStatement> {
         readFinanceJournalLines1: facts => CommerceGoodsFinanceFacts(db).readFinanceJournalLines1(facts),
         prepareCommerceFulfillments1: (facts: {
             id: string | number | null;
-        }) => db.prepare("SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE").bind(facts.id),
+        }) => nativeCommerceLock(COMMERCE_LOCK_FULFILLMENT_UPDATE,db,[facts.id]),
         // Write authority moved to the native Commerce axum command route.
         prepareCommerceInvoiceGoodsCarrying1: (_facts: {
             id: string | number | null; companyId: string; chartId: string; currency: string;

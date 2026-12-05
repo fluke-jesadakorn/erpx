@@ -1,9 +1,10 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {nativeCommerceReadFirst,RD_INVENTORY_ATTACHMENT_WAREHOUSES,RD_INVENTORY_ATTACHMENT_PRODUCTS,RD_INVENTORY_ATTACHMENT_STOCK,RD_INVENTORY_ATTACHMENT_RECEIPT} from './native-commerce-read';
+import {COMMERCE_LOCK_INVENTORY_ATTACHMENT_SOURCES,nativeCommerceLock} from './native-commerce-lock';
 /** Query-free native leases. Only actual Inventory FKs select these private
  * point images; they cannot grant Commerce collections or source ownership. */
-export function inventoryAttachmentCommerceSourceLocks(database:SqlDatabase){return database.prepare('LOCK TABLE commerce_warehouses,commerce_products,commerce_stock,commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines IN SHARE ROW EXCLUSIVE MODE');}
+export function inventoryAttachmentCommerceSourceLocks(database:SqlDatabase){return nativeCommerceLock(COMMERCE_LOCK_INVENTORY_ATTACHMENT_SOURCES,database);}
 export async function inventoryAttachmentCommerceSourceImage(database:SqlDatabase,input:{companyId:string;warehouseIds:readonly string[];productIds:readonly string[];receiptId:string|null}){
  const warehouses=await nativeCommerceReadFirst<string>(RD_INVENTORY_ATTACHMENT_WAREHOUSES,[input.companyId,JSON.stringify(input.warehouseIds)],database);
  const products=await nativeCommerceReadFirst<string>(RD_INVENTORY_ATTACHMENT_PRODUCTS,[input.companyId,JSON.stringify(input.productIds)],database);

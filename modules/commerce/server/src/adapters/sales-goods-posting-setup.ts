@@ -1,5 +1,6 @@
 import{salesGoodsPostingFulfillmentSources}from '@erpx/commerce-server/public/sales-goods-posting-sources';
 import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT } from './native-commerce-read';
+import { COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLockContract } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
 export{salesGoodsPostingFulfillmentSources};
@@ -59,7 +60,7 @@ function contextKey(actor:WorkContext,finance:Awaited<ReturnType<typeof salesGoo
 async function owner(actor:WorkContext){const write=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED','Sales goods setup requires its original owned Holding transaction.');return write;}
 async function leases(database:SqlDatabase,companyId:string){
  const purchase=companyPurchaseReadLocks(database,companyId);
- await database.batch([purchase[0],...commerceCompleteOwnerSourceReadLocks(database),database.prepare('LOCK TABLE commerce_settings IN SHARE ROW EXCLUSIVE MODE'),...salesGoodsPostingFinanceSourceLocks(database)]);
+ await database.batch([purchase[0],...commerceCompleteOwnerSourceReadLocks(database),...nativeCommerceLockContract(COMMERCE_LOCK_SETTINGS_WRITER,database),...salesGoodsPostingFinanceSourceLocks(database)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
 }
 const unavailable=(companyId:string,reason:'authority-required'|'purchase-required'):SalesGoodsPostingSetupView=>({companyId,available:false,configured:null,version:null,canConfigure:false,contextKey:null,configuration:null,charts:[],accounts:[],expectedSalesDefaults:null,requiresApprovedDefaults:false,unavailableReason:reason});

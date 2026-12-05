@@ -3,7 +3,8 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {posStartupMappingState} from '@erpx/commerce-server/adapters/pos-posting-setup-sources';
 import {nativeCommerceReadAll} from './native-commerce-read';
-export function posStartupMasterChoiceLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE commerce_settings,commerce_warehouses,commerce_products IN SHARE MODE')];}
+import {COMMERCE_LOCK_SETUP_SHARE,nativeCommerceLockContract} from './native-commerce-lock';
+export function posStartupMasterChoiceLocks(database:SqlDatabase){return nativeCommerceLockContract(COMMERCE_LOCK_SETUP_SHARE,database);}
 export async function posStartupMasterChoices(database:SqlDatabase,actor:WorkContext){
  const [warehouses,products,mapping]=await Promise.all([
  nativeCommerceReadAll<{id:string;branch_id:string;code:string;name:string;status:string;version:number}>('commerce_rd_pos_startup_warehouses',[actor.companyId,actor.branchId,actor.branchId],database),

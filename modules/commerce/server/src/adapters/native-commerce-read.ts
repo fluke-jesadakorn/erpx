@@ -50,6 +50,15 @@ export const RD_EXPENSE_PREREQUISITE_SETTINGS_SOURCE = 'commerce_rd_expense_prer
 
 /** Allow-listed supplier-bill attachment receipt-id read. */
 
+/** Allow-listed fixed Commerce→Inventory stock rowset. */
+export const RD_STOCK_BY_WAREHOUSE_PRODUCT = 'commerce_rd_stock_by_warehouse_product';
+
+/** Allow-listed Service refund cash account/source rowsets. */
+export const RD_SERVICE_REFUND_CASH_ACCOUNTS = 'commerce_rd_service_refund_cash_accounts';
+export const RD_REFUND_CASH_ACCOUNTS = 'commerce_rd_refund_cash_accounts';
+export const RD_SERVICE_REFUND_CASH_SOURCE = 'commerce_rd_service_refund_cash_source';
+export const RD_GUARD_SERVICE_REFUND_CASH_SOURCE = 'commerce_rd_guard_service_refund_cash_source';
+
 /** Allow-listed POS private-image product reads. */
 export const RD_POS_PRODUCT_VERSION = 'commerce_rd_pos_product_version';
 export const RD_POS_PRODUCT_IMAGE = 'commerce_rd_pos_product_image';

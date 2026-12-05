@@ -65,7 +65,7 @@ describe('Commerce read-tail r22 noop-delegation retirement', () => {
   test('protected r18-r21 read/warehouse/renderer families stay untouched', () => {
     const s = commerce();
     const counts: Record<string, number> = {
-      COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL: 2,
+      COMMERCE_LOCK_RETURN_UPDATE: 2,
       COMMERCE_FULFILLMENT_ORDER_ID_SQL: 0,
       COMMERCE_PRODUCT_MASTER_ROWS_SQL: 1,
       COMMERCE_WAREHOUSE_MASTER_ROWS_SQL: 1,
@@ -85,7 +85,7 @@ describe('Commerce read-tail r22 noop-delegation retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(275);
+    expect(total).toBe(247);
   });
 });
 

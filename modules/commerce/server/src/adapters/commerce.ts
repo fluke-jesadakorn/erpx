@@ -16,8 +16,8 @@ import {ensureCustomerReceipt} from '@erpx/finance-server/public/customer-receip
 import { commerceFinalOwnerProjectionSources as procurementProjectionSources } from "@erpx/procurement-server/public/commerce-final-owner-projection-sources";
 import { commerceFinalOwnerProjectionSources as recordsProjectionSources } from "@erpx/records-server/public/commerce-final-owner-projection-sources";
 import {commerceCommerceStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
-import { COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL } from "./stock-source-dedupe-sql";
-import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, RD_GUARD_ORDER_LINE_FULFILLABLE, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_PRODUCT_COMPANY_VERSION, RD_GUARD_RETURN_LINE_REMAINING, RD_GUARD_RETURN_REQUESTED_VERSION, RD_GUARD_STOCK_VERSION, RD_GUARD_STOCK_WAREHOUSE_EMPTY, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
+import { COMMERCE_LOCK_RETURN_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, RD_GUARD_ORDER_LINE_FULFILLABLE, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_PRODUCT_COMPANY_VERSION, RD_GUARD_RETURN_LINE_REMAINING, RD_GUARD_RETURN_REQUESTED_VERSION, RD_GUARD_STOCK_VERSION, RD_GUARD_STOCK_WAREHOUSE_EMPTY, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
 
 /** r19/r20: normalized authority text for owner-planned master reads. The
  * statements execute only in the mounted native command-plan resolver. */
@@ -237,12 +237,12 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readProcurementBillMatches1: facts => CommerceProcurementFacts(db).readProcurementBillMatches1(facts),
         prepareCommerceReturns3: (facts: {
             returnId: string;
-        }) => db.prepare('SELECT id FROM commerce_returns WHERE id=? FOR UPDATE').bind(facts.returnId),
+        }) => nativeCommerceLock(COMMERCE_LOCK_RETURN_UPDATE,db,[facts.returnId]),
         prepareFinanceInvoices1: facts => CommerceFinanceFacts(db).prepareFinanceInvoices1(facts),
         readCommerceStock1: (facts: {
             warehouse_id: string | number | null;
             product_id: string | number | null;
-        }) => db.prepare(COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL).bind(facts.warehouse_id, facts.product_id).first<Row>(),
+        }) => nativeCommerceReadFirst<Row>(RD_STOCK_BY_WAREHOUSE_PRODUCT,[facts.warehouse_id, facts.product_id],db),
         prepareCommerceStock1: (facts: {
             fact0: string | number | null;
             fact1: string | number | null;

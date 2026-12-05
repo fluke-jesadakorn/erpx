@@ -14,6 +14,7 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {isTransactionalSqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {nativeCommerceReadAll} from './native-commerce-read';
+import {COMMERCE_LOCK_SETUP_SHARE,nativeCommerceLockContract} from './native-commerce-lock';
 
 export type SalesEditorOptions={
  currency:string;
@@ -32,7 +33,7 @@ export async function salesEditorOptions(actor:WorkContext,kind:'quote'|'sales')
  if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED','Sales editor references require their owned Holding read.');
  return write.transaction(async database=>{
  const purchase=companyPurchaseReadLocks(database,actor.companyId);
- await database.batch([purchase[0],database.prepare('LOCK TABLE commerce_settings,commerce_products,commerce_warehouses IN SHARE MODE'),...salesEditorFinanceSourceReadLocks(database),...commerceOwnerPricingSourceReadLocks(database)]);
+ await database.batch([purchase[0],...nativeCommerceLockContract(COMMERCE_LOCK_SETUP_SHARE,database),...salesEditorFinanceSourceReadLocks(database),...commerceOwnerPricingSourceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
  const current=async()=>{await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:kind==='quote'?'sales.quotes':'sales.orders',purpose:'new-work'});await requireCommerceCurrentAuthority(database,actor,['commerce.read','commerce.sales'],null,key);await assertProductionModuleEnabled(database,actor.companyId,'sales');await assertProductionModuleEnabled(database,actor.companyId,'finance');};
  await current();

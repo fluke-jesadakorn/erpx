@@ -5,11 +5,12 @@ import {commerceAttachmentStockSourceLocks,commerceAttachmentStockSourceImage} f
 import {commerceAttachmentPosSourceLocks,commerceAttachmentPosSourceImage} from '@erpx/pos-server/public/commerce-attachment-sources';
 import { fulfillmentParentGuardSql } from './attachment-parent-guard-sql';
 import { nativeCommerceReadFirst, RD_ATTACHMENT_PRODUCT_IMAGE } from './native-commerce-read';
+import { COMMERCE_LOCK_ATTACHMENT_SOURCES, nativeCommerceLockContract } from './native-commerce-lock';
 const targets=['purchase_order','purchase_receipt','commerce_order','commerce_order_delivery','commerce_fulfillment','commerce_return','product'] as const;
 export type CommerceAttachmentReadTarget=typeof targets[number];
 export function isCommerceAttachmentReadTarget(target:string):target is CommerceAttachmentReadTarget{return (targets as readonly string[]).includes(target);}
 /** Query-free source leases, never a Company advisory/data observation. */
-export function commerceAttachmentReadSourceLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_fulfillment_evidence,commerce_returns,commerce_return_lines,commerce_return_lot_allocations,commerce_return_stock_moves,commerce_goods_valuations,commerce_invoice_goods_carrying,commerce_stock,commerce_stock_moves,commerce_products,commerce_warehouses IN SHARE ROW EXCLUSIVE MODE'),...commerceAttachmentFinanceSourceLocks(database),commerceAttachmentStockSourceLocks(database),commerceAttachmentPosSourceLocks(database)];}
+export function commerceAttachmentReadSourceLocks(database:SqlDatabase){return [...nativeCommerceLockContract(COMMERCE_LOCK_ATTACHMENT_SOURCES,database),...commerceAttachmentFinanceSourceLocks(database),commerceAttachmentStockSourceLocks(database),commerceAttachmentPosSourceLocks(database)];}
 const rows=(table:string,predicate:string)=>`(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM ${table} child WHERE ${predicate})`;
 /** Byte-identical parent guards shared by the paired attachment row sources.
  * Text only: each rows() call still composes its own fragment and the single

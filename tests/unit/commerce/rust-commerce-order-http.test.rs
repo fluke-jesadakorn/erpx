@@ -1016,6 +1016,72 @@ async fn command_plan_route_returns_owner_fixed_sql_and_fails_closed() {
 }
 
 #[tokio::test]
+async fn lock_plan_route_returns_owner_fixed_sql_and_fails_closed() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let router = commerce_order_http_router(vec![target(
+        "acme.example.test",
+        "acme",
+        seen.clone(),
+        None,
+        false,
+    )])
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let _server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+    let path = "/api/v1/holdings/acme/commerce/lock-plan";
+
+    let (status, body, headers) = http(
+        addr,
+        post(
+            path,
+            "acme.example.test",
+            None,
+            r#"{"kind":"commerce_lock_orders_writer","values":[]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        body["data"]["statements"][0]["sql"],
+        "LOCK TABLE commerce_orders IN SHARE ROW EXCLUSIVE MODE"
+    );
+    assert_eq!(body["data"]["statements"][0]["values"], serde_json::json!([]));
+    assert!(headers.contains("cache-control: private, no-store"));
+    assert!(seen.lock().unwrap().is_empty());
+
+    let (status, body, _) = http(
+        addr,
+        post(
+            path,
+            "acme.example.test",
+            None,
+            r#"{"kind":"commerce_lock_return_update","values":["return-1"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        body["data"]["statements"][0]["sql"],
+        "SELECT id FROM commerce_returns WHERE id=? FOR UPDATE"
+    );
+    assert_eq!(body["data"]["statements"][0]["values"][0], "return-1");
+
+    for request in [
+        r#"{"kind":"SELECT 1","values":[]}"#,
+        r#"{"kind":"commerce_lock_orders_writer","values":["company-1"]}"#,
+        r#"{"kind":"commerce_lock_return_update","values":[]}"#,
+        r#"{"kind":"commerce_lock_owner_sources"}"#,
+    ] {
+        let (status, _, _) = http(addr, post(path, "acme.example.test", None, request)).await;
+        assert_ne!(status, 200, "invalid lock request must fail closed: {request}");
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn catchall_order_detail_native_payload_is_accepted_by_typescript_client() {
     // Same fixture as tests/unit/commerce/native-commerce-orders-transport.test.ts.
     let document = serde_json::json!({

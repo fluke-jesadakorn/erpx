@@ -19,7 +19,7 @@ import {holdingResources} from '../../../../../platform/runtime/server/src/publi
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
-import {MFG_POS_LOCK_COMMAND_RECEIPTS,MFG_POS_LOCK_PRODUCTS_WAREHOUSES,MFG_POS_LOCK_SETTINGS_SHARE} from './settings-dedupe-sql';
+import {COMMERCE_LOCK_PRODUCT_WAREHOUSE_WRITER,COMMERCE_LOCK_RECEIPTS_WRITER,COMMERCE_LOCK_SETTINGS_SHARE,nativeCommerceLock} from './native-commerce-lock';
 import {manufacturingInitialPhysicalStockCommerceSource} from '@erpx/commerce-server/adapters/manufacturing-initial-physical-stock-sources';
 import {createManufacturingInitialPhysicalStockMasterInTransaction} from '@erpx/commerce-server/adapters/commerce';
 import {manufacturingInitialPhysicalStockProductSchema,manufacturingInitialPhysicalStockWarehouseSchema,type ManufacturingInitialPhysicalStockProductInput,type ManufacturingInitialPhysicalStockWarehouseInput,type ManufacturingInitialPhysicalStockMasterResult} from '@erpx/commerce-server/domain/manufacturing-initial-physical-stock-masters';
@@ -40,9 +40,9 @@ async function leases(database:SqlDatabase,actor:WorkContext){
  await lockPackageSettlementSources(database);
  // Original generic masters take their receipt before business effects, even
  // with legacy enforcement disabled. Acquire this exclusion before any source.
- await database.prepare(MFG_POS_LOCK_COMMAND_RECEIPTS).run();
- await database.prepare(MFG_POS_LOCK_PRODUCTS_WAREHOUSES).run();
- await database.prepare(MFG_POS_LOCK_SETTINGS_SHARE).run();
+ await nativeCommerceLock(COMMERCE_LOCK_RECEIPTS_WRITER,database).run();
+ await nativeCommerceLock(COMMERCE_LOCK_PRODUCT_WAREHOUSE_WRITER,database).run();
+ await nativeCommerceLock(COMMERCE_LOCK_SETTINGS_SHARE,database).run();
  await database.batch(manufacturingInitialPhysicalStockMasterFinanceLeases(database));
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
 }

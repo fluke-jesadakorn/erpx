@@ -86,7 +86,7 @@ describe('commerce read-tail r19 native product kinds', () => {
     }
     // 9 prior kinds (PMS/sales editor/POS startup/settings) + these 6 + 5
     // warehouse kinds added by r20.
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
     for (const { constName } of kinds) {
       expect(plans, constName).toContain(`READ_${constName.slice(3)},`);
     }
@@ -145,9 +145,9 @@ describe('commerce read-tail r19 native product kinds', () => {
   it('leaves the excluded guard and the warehouse/lock fragments untouched', () => {
     const guards = read(adapters('guarded-source-dedupe-sql.ts'));
     expect(guards).toContain('EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND status=\'active\')');
-    expect(read(adapters('attachment-read-sources.ts'))).toContain('LOCK TABLE');
+    expect(read(adapters('attachment-read-sources.ts'))).toContain('COMMERCE_LOCK_ATTACHMENT_SOURCES');
     const pos = read(adapters('pos-core-facts.ts'));
-    expect(pos).toContain('FOR UPDATE');
+    expect(pos).toContain('COMMERCE_LOCK_STOCK_ROW_UPDATE');
     expect(plans).toContain('lock_support_order_attachment_sources');
     for (const { SQL } of kinds) expect(SQL).not.toMatch(/FOR UPDATE|LOCK /);
   });
@@ -163,6 +163,6 @@ describe('commerce read-tail r19 native product kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(275);
+    expect(total).toBe(247);
   });
 });

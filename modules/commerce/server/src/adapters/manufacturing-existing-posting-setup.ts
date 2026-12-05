@@ -24,6 +24,7 @@ import {manufacturingExistingPostingMarker} from '@erpx/commerce-server/adapters
 import {manufacturingExistingPostingSetupSchema,type ManufacturingExistingPostingSetupResult,type ManufacturingExistingPostingSetupView} from '@erpx/commerce-server/domain/manufacturing-existing-posting-setup';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import { nativeCommerceReadFirst, RD_MFG_EXISTING_POSTING_SCHEMA, RD_MFG_EXISTING_SETTINGS_IMAGE, RD_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE, RD_MFG_EXISTING_RECEIPT_IMAGE, RD_MFG_INITIALIZED_RECEIPT } from './native-commerce-read';
+import { COMMERCE_LOCK_MFG_CONFIRMATION_WRITER, COMMERCE_LOCK_RECEIPTS_WRITER, nativeCommerceLock } from './native-commerce-lock';
 
 const operation='commerce.manufacturing-posting-setup.confirm-existing',capabilities=['manufacturing.materials','manufacturing.costs','inventory.stock-core','finance.production-costing'] as const;
 type StoredResult=ManufacturingExistingPostingSetupResult&{_manufacturingExistingPostingSetup:Record<string,unknown>};
@@ -32,7 +33,7 @@ function authorityImage(actor:WorkContext){return JSON.stringify([actor.holdingI
 async function owner(actor:WorkContext){const database=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(database))throw new ApiError(503,'TRANSACTION_REQUIRED','Existing Manufacturing posting confirmation requires its original Holding transaction.');return database;}
 async function leases(database:SqlDatabase,companyId:string,write=false){
  const purchase=companyPurchaseReadLocks(database,companyId);
- if(write){await lockPackageSettlementSources(database);await database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE').run();}else await database.batch([purchase[0]]);
+ if(write){await lockPackageSettlementSources(database);await nativeCommerceLock(COMMERCE_LOCK_RECEIPTS_WRITER,database).run();}else await database.batch([purchase[0]]);
  await database.batch([...manufacturingPostingCommerceReadLocks(database),...manufacturingPostingSourceReadLocks(database,false),...manufacturingPostingInventorySourceLocks(database),...manufacturingPostingFinanceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(write)await database.batch(purchase.slice(1));
 }
@@ -69,7 +70,7 @@ export async function confirmExistingManufacturingPostingSetup(actor:WorkContext
  try{return await (await owner(actor)).transaction(async database=>{
   await leases(database,actor.companyId,true);const authority=await requireManufacturingPostingFinanceAuthority(database,actor);
   if(!await schema(database))throw new ApiError(503,'MANUFACTURING_EXISTING_POSTING_SCHEMA_REQUIRED','Install the reviewed existing-mapping confirmation schema before confirming.');
-  await database.prepare('LOCK TABLE commerce_mfg_existing_posting_confirmations IN SHARE ROW EXCLUSIVE MODE').run();
+  await nativeCommerceLock(COMMERCE_LOCK_MFG_CONFIRMATION_WRITER,database).run();
   const prior=await receiptImage(database,actor.companyId,key),purpose=prior?'history' as const:'new-work' as const;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const guard=`manufacturing-existing-posting:${randomUUID()}`,boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));

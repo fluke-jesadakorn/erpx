@@ -75,8 +75,8 @@ describe('Commerce r27 settings-image family native cutover', () => {
     );
     expect(bridge).not.toContain('SELECT ');
     // Sibling SHARE ROW EXCLUSIVE locks and neighbouring source reads stay live.
-    expect(read('expense-posting-setup.ts')).toContain('LOCK TABLE command_receipts,commerce_settings IN SHARE ROW EXCLUSIVE MODE');
-    expect(read('manufacturing-existing-posting-setup.ts')).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(read('expense-posting-setup.ts')).toContain('COMMERCE_LOCK_RECEIPTS_SETTINGS_WRITER');
+    expect(read('manufacturing-existing-posting-setup.ts')).toContain('COMMERCE_LOCK_RECEIPTS_WRITER');
     expect(read('expense-posting-setup.ts')).not.toContain('SELECT to_jsonb(r)::text image FROM command_receipts r WHERE r.command_id=? AND r.operation=?');
     expect(read('expense-posting-setup.ts')).toContain('nativeCommerceReadFirst<string>(RD_EXPENSE_RECEIPT_IMAGE,[key,operation,actor.userId,actor.companyId,actor.companyId],database)');
     expect(read('manufacturing-existing-posting-setup.ts')).not.toContain('SELECT to_jsonb(r)::text image FROM command_receipts r WHERE r.operation=? AND r.record_id=?');
@@ -97,7 +97,7 @@ describe('Commerce r27 settings-image family native cutover', () => {
       expect(plans).toContain(`"${site.sql}"`);
       expect(plans).toContain(`kind: ${constant},`);
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
     expect(plans).toContain('fn posting_setup_settings_image_reads_keep_their_exact_literals()');
     expect(sha(FAMILY.map((site) => site.sql).join('\n'))).toBe('b41fa29dda25eb56b97ddf900caf59512e1d12211e5bca16954a5f844d2706a8');
   });
@@ -110,15 +110,15 @@ describe('Commerce r27 settings-image family native cutover', () => {
     expect(read('guarded-source-dedupe-sql.ts')).toContain("NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)");
     expect(read('guarded-source-dedupe-sql.ts')).not.toContain('SELECT 1 FROM command_receipts');
     expect(read('attachment-parent-guard-sql.ts')).toContain('`EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.${parent}=child.${child} AND f.order_id=o.id)`');
-    expect(read('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
-    expect(read('commerce-goods-accounting.ts')).toContain('"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"');
+    expect(read('commerce.ts')).toContain("COMMERCE_LOCK_RETURN_UPDATE");
+    expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
     expect(read('commerce-goods-accounting.ts')).toContain('SELECT * FROM commerce_invoice_goods_carrying WHERE invoice_id=? AND company_id=?');
-    expect(read('sales-package-sources.ts')).toContain('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_fulfillment_evidence,commerce_returns,commerce_return_lines,commerce_return_lot_allocations,commerce_return_stock_moves,commerce_goods_valuations,commerce_invoice_goods_carrying,commerce_stock,commerce_stock_moves,commerce_warehouses,commerce_products,commerce_settings IN SHARE MODE');
-    expect(read('supply-package-sources.ts')).toContain('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_returns,commerce_return_lines,commerce_warehouses,commerce_products,commerce_goods_valuations,commerce_invoice_goods_carrying IN SHARE MODE');
+    expect(read('sales-package-sources.ts')).toContain('COMMERCE_LOCK_SALES_SETTLEMENT_SOURCES');
+    expect(read('supply-package-sources.ts')).toContain('COMMERCE_LOCK_SUPPLY_SETTLEMENT_SOURCES');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(275);
+    expect(count(src, /SELECT /g)).toBe(247);
     expect((read('expense-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('manufacturing-existing-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });
@@ -164,8 +164,8 @@ describe('Commerce r30 receipt-image family native cutover', () => {
     expect(bridge).toContain("export const RD_MFG_EXISTING_RECEIPT_IMAGE = 'commerce_rd_mfg_existing_receipt_image';");
     expect(bridge).not.toContain('SELECT ');
     // Neighbouring locks, guards and settings-image reads stay live.
-    expect(read('expense-posting-setup.ts')).toContain('LOCK TABLE command_receipts,commerce_settings IN SHARE ROW EXCLUSIVE MODE');
-    expect(read('manufacturing-existing-posting-setup.ts')).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(read('expense-posting-setup.ts')).toContain('COMMERCE_LOCK_RECEIPTS_SETTINGS_WRITER');
+    expect(read('manufacturing-existing-posting-setup.ts')).toContain('COMMERCE_LOCK_RECEIPTS_WRITER');
     expect(read('expense-posting-setup.ts')).toContain('nativeCommerceReadFirst<string>(RD_EXPENSE_RECEIPT_SOURCE_IMAGE,[key],database)');
     expect(read('manufacturing-existing-posting-setup.ts')).toContain('nativeCommerceReadFirst<string>(RD_MFG_EXISTING_SETTINGS_IMAGE, [actor.companyId], database)');
   });
@@ -188,11 +188,11 @@ describe('Commerce r30 receipt-image family native cutover', () => {
     expect(sha(R30_EXPENSE_TAIL)).not.toBe(sha(R30_MFG_TAIL));
     expect((plans.match(/const SQL_(EXPENSE_RECEIPT_IMAGE|MFG_EXISTING_RECEIPT_IMAGE|EXPENSE_RECEIPT_SOURCE_IMAGE): &str =\s*"SELECT to_jsonb\(r\)::text image FROM command_receipts r WHERE /g) ?? []).length).toBe(3);
     expect(plans).toContain('fn posting_setup_receipt_image_reads_keep_their_exact_literals()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(275);
+    expect(count(src, /SELECT /g)).toBe(247);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.command_id=\? AND r\.operation=\?/g)).toBe(0);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.operation=\? AND r\.record_id=\?/g)).toBe(0);
   });
@@ -229,14 +229,14 @@ describe('Commerce r31 command-id receipt image guard native cutover', () => {
     expect(plans).toContain('kind: RD_EXPENSE_RECEIPT_SOURCE_IMAGE,');
     expect(plans).toMatch(/\(\s*RD_EXPENSE_RECEIPT_SOURCE_IMAGE,\s*SQL_EXPENSE_RECEIPT_SOURCE_IMAGE,\s*1usize,?\s*\)/);
     expect(plans).toContain('fn expense_receipt_source_image_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 131);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 136);');
     expect((SQL.match(/SELECT /g) ?? []).length).toBe(1);
     expect((SQL.match(/\?/g) ?? []).length).toBe(1);
     expect(SQL).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|;/);
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(275);
+    expect(count(src, /SELECT /g)).toBe(247);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.command_id=\?/g)).toBe(0);
     expect((read('expense-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });

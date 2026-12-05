@@ -1,3 +1,4 @@
+pub mod native_commerce_lock_sql;
 pub mod native_commerce_read_sql;
 pub mod native_read;
 pub use crate::adapters::native_read::{BoundPlan, ReadScope, bind};

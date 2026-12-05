@@ -1,16 +1,13 @@
 import { commerceFinalOwnerProjectionSources as posProjectionSources } from "@erpx/pos-server/public/commerce-final-owner-projection-sources";
 import {commercePosCoreFactsStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
-import { commercialOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/commercial-owner-projection-sources";
 import "server-only";
-import {one,all,run,type SqlValueRow} from '@erpx/platform-runtime-server/public/runtime/sql';
+import { one, type SqlValueRow } from '@erpx/platform-runtime-server/public/runtime/sql';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {nativeCommerceReadFirst,RD_CURRENCY_BY_COMPANY,RD_PRODUCT_POINT} from './native-commerce-read';
-import { COMMERCE_STOCK_PRODUCT_FOR_UPDATE_SQL } from './stock-source-dedupe-sql';
+import {COMMERCE_LOCK_SETTINGS_ROW_UPDATE,COMMERCE_LOCK_STOCK_PRODUCT_UPDATE,COMMERCE_LOCK_STOCK_ROW_UPDATE,COMMERCE_LOCK_WAREHOUSES_ACTIVE_SHARE,COMMERCE_LOCK_WAREHOUSE_ACTIVE_SHARE,nativeCommerceLock} from './native-commerce-lock';
 
-/** Byte-identical text deduped; every call site still prepares and executes it.
- * r19: the product point read below delegates to the mounted native Commerce
+/** r19: the product point read below delegates to the mounted native Commerce
  * command-plan port; its tabbed literal is the normalized authority text. */
-const COMMERCE_STOCK_FOR_UPDATE_SQL = `SELECT * FROM (${inventoryProjectionSources.commerce_stock}) commerce_stock WHERE warehouse_id=? AND product_id=? FOR UPDATE`;
 const COMMERCE_PRODUCT_POINT_SQL = "SELECT	id FROM commerce_products WHERE id=? AND company_id=? AND status='active'";
 
 export function posCoreCommerceFacts(db: SqlDatabase) {
@@ -18,11 +15,11 @@ export function posCoreCommerceFacts(db: SqlDatabase) {
         readCommerceStock1: (facts: {
             warehouse_id: string | number | boolean | null;
             productId: string;
-        }) => one(db, COMMERCE_STOCK_FOR_UPDATE_SQL, facts.warehouse_id, facts.productId),
+        }) => nativeCommerceLock(COMMERCE_LOCK_STOCK_ROW_UPDATE,db,[facts.warehouse_id,facts.productId]).first<SqlValueRow>(),
         readCommerceStock2: (facts: {
             warehouse_id: string | number | boolean | null;
             productId: string;
-        }) => one(db, COMMERCE_STOCK_FOR_UPDATE_SQL, facts.warehouse_id, facts.productId),
+        }) => nativeCommerceLock(COMMERCE_LOCK_STOCK_ROW_UPDATE,db,[facts.warehouse_id,facts.productId]).first<SqlValueRow>(),
         writeCommerceStock1: (facts: {
             quantityMilli: number;
             value: number;
@@ -31,15 +28,15 @@ export function posCoreCommerceFacts(db: SqlDatabase) {
         }) => commercePosCoreFactsStockEffects(db).writeCommerceStock1(facts),
         readCommerceSettings1: (facts: {
             company: string;
-        }) => one(db, 'SELECT * FROM commerce_settings WHERE company_id=? FOR UPDATE', facts.company),
+        }) => nativeCommerceLock(COMMERCE_LOCK_SETTINGS_ROW_UPDATE,db,[facts.company]).first<SqlValueRow>(),
         readCommerceWarehouses1: (facts: {
             warehouseId: string;
             company: string;
             branchId: string;
-        }) => one(db, "SELECT id FROM commerce_warehouses WHERE id=? AND company_id=? AND branch_id=? AND status='active' FOR SHARE", facts.warehouseId, facts.company, facts.branchId),
+        }) => nativeCommerceLock(COMMERCE_LOCK_WAREHOUSE_ACTIVE_SHARE,db,[facts.warehouseId,facts.company,facts.branchId]).first<SqlValueRow>(),
         readCommerceWarehouses2: (facts: {
             company: string;
-        }) => all(db, "SELECT id,branch_id,name FROM commerce_warehouses WHERE company_id=? AND status='active' ORDER BY name,id FOR SHARE", facts.company),
+        }) => nativeCommerceLock(COMMERCE_LOCK_WAREHOUSES_ACTIVE_SHARE,db,[facts.company]).all<SqlValueRow>().then(result=>result.results),
         readCommerceSettings2: (facts: {
             company: string;
         }) => nativeCommerceReadFirst<SqlValueRow>(RD_CURRENCY_BY_COMPANY, [facts.company], db),
@@ -57,7 +54,7 @@ export function posCoreCommerceFacts(db: SqlDatabase) {
         readCommerceStock3: (facts: {
             warehouse_id: string | number | boolean | null;
             product_id: string | number | boolean | null;
-        }) => one(db, COMMERCE_STOCK_FOR_UPDATE_SQL, facts.warehouse_id, facts.product_id),
+        }) => nativeCommerceLock(COMMERCE_LOCK_STOCK_ROW_UPDATE,db,[facts.warehouse_id,facts.product_id]).first<SqlValueRow>(),
         writeCommerceStock2: (facts: {
             quantity_milli: string | number | boolean | null;
             cost: number;
@@ -72,7 +69,7 @@ export function posCoreCommerceFacts(db: SqlDatabase) {
         writeCommerceStock3: (facts: {
             warehouse_id: string | number | boolean | null;
             product_id: string | number | boolean | null;
-        }) => run(db, COMMERCE_STOCK_PRODUCT_FOR_UPDATE_SQL, facts.warehouse_id, facts.product_id),
+        }) => nativeCommerceLock(COMMERCE_LOCK_STOCK_PRODUCT_UPDATE,db,[facts.warehouse_id,facts.product_id]).run(),
         writeCommerceStock4: (facts: {
             quantityMilli: number;
             restoredCost: number;

@@ -19,12 +19,12 @@ import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { returnCompletionValues } from "@erpx/commerce-server/public/commerce-return-accounting";
 import { attachmentsV2Readable } from "@erpx/files-server/public/attachments/feature";
 import type { LocalInvoice, Account } from "@erpx/commerce-server/application/billing-test-finance";
+import { COMMERCE_LOCK_BILLING_TEST_FINANCE_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
 function unit(db: SqlDatabase): BillingTestFinanceUnit<SqlStatement> {
     return {
         readBillingTestFinanceDocuments1: (facts: {
             stripe_id: string;
-        }) => db.prepare(`SELECT source_billing_invoice_id,customer_holding_id,total_satang
-      FROM billing_test_finance_documents WHERE stripe_invoice_id=? FOR UPDATE`).bind(facts.stripe_id).first<{
+        }) => nativeCommerceLock(COMMERCE_LOCK_BILLING_TEST_FINANCE_UPDATE,db,[facts.stripe_id]).first<{
             source_billing_invoice_id: string;
             customer_holding_id: string;
             total_satang: number;

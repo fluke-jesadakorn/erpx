@@ -1,5 +1,6 @@
 import 'server-only';
 import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT } from './native-commerce-read';
+import { COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLockContract } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
 import {createHash,randomUUID} from 'node:crypto';
@@ -38,7 +39,7 @@ function sameMapping(a:CommercePostingSetupConfiguration|null,b:CommercePostingS
 function contextKey(actor:WorkContext,image:string){return createHash('sha256').update(JSON.stringify([actor.holdingId,actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam?.queuedAssignmentVersion??null,actor.iam?.identityVersion??null,actor.iam?.roleRevision??null,actor.iam?.hrAppointmentVersion??null,image])).digest('hex');}
 async function leases(database:SqlDatabase,companyId:string){
  const purchase=companyPurchaseReadLocks(database,companyId);
- await database.batch([purchase[0],...commerceCompleteOwnerSourceReadLocks(database),database.prepare('LOCK TABLE commerce_settings IN SHARE ROW EXCLUSIVE MODE'),...commercePostingFinanceSourceReadLocks(database)]);
+ await database.batch([purchase[0],...commerceCompleteOwnerSourceReadLocks(database),...nativeCommerceLockContract(COMMERCE_LOCK_SETTINGS_WRITER,database),...commercePostingFinanceSourceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
 }
 const unavailable=(companyId:string,reason:'authority-required'|'purchase-required'):CommercePostingSetupView=>({companyId,available:false,configured:null,version:null,canConfigure:false,contextKey:null,configuration:null,charts:[],accounts:[],unavailableReason:reason});

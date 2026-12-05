@@ -10,6 +10,7 @@ import {financialConstraintError} from '@erpx/workflow-server/public/command-gua
 import {commerceKindCapability,commercePurchaseSource,requireCommerceCurrentAuthority,type CommercePurchaseActor} from "@erpx/commerce-server/adapters/purchase-boundary";
 import {commerceWorkAccess} from "@erpx/commerce-server/adapters/record-purchases";
 import {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/adapters/owner-source-locks";
+import {COMMERCE_LOCK_ORDER_STATE_SHARE,nativeCommerceLock} from "./native-commerce-lock";
 import {nativeCommerceReadFirst, RD_FLOW_ASSIGN_RECEIPT, RD_ORDER_STATE_VERSION} from "./native-commerce-read";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
@@ -38,7 +39,7 @@ export async function withCommerceFlowAssignment<Result>(owner:SqlDatabase,actor
  try{return await owner.transaction(async database=>{
   const locks=companyPurchaseReadLocks(database,actor.companyId);
   await database.batch([locks[0],...commerceCompleteOwnerSourceReadLocks(database),...locks.slice(1)]);
-  const order=await database.prepare("SELECT state,version FROM commerce_orders WHERE company_id=? AND id=? FOR SHARE").bind(actor.companyId,id).first<{state:string;version:number}>();
+  const order=await nativeCommerceLock(COMMERCE_LOCK_ORDER_STATE_SHARE,database,[actor.companyId,id]).first<{state:string;version:number}>();
   const before=await commercePurchaseSource(database,actor,{type:"order",id});
   if(!before)throw new ApiError(404,"FLOW_NOT_FOUND","Workflow document not found in this workspace.");
   if(!hasPermission(actor,"commerce.read"))throw new ApiError(403,"COMMERCE_ACCESS_CHANGED","Choose a current authorized Commerce work role.");

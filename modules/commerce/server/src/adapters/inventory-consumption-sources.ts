@@ -1,7 +1,7 @@
 import {commerceInventoryConsumptionSourcesStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
 import { commercialOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/commercial-owner-projection-sources";
 import { inventoryReadProjection as inventoryinventoryProjection } from '@erpx/inventory-server/public/inventory-read-projections';
-import { COMMERCE_STOCK_PRODUCT_FOR_UPDATE_SQL } from "./stock-source-dedupe-sql";
+import { COMMERCE_LOCK_STOCK_PRODUCT_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { nativeCommerceGuard, RD_GUARD_STOCK_VERSION } from './native-commerce-read';
@@ -35,7 +35,7 @@ export function inventoryConsumptionSources(db: SqlDatabase) {
                 branch_id: string;
             }>();
         },
-        lockStock(warehouseId: string, productId: string) { return db.prepare(COMMERCE_STOCK_PRODUCT_FOR_UPDATE_SQL).bind(warehouseId, productId); },
+        lockStock(warehouseId: string, productId: string) { return nativeCommerceLock(COMMERCE_LOCK_STOCK_PRODUCT_UPDATE,db,[warehouseId,productId]); },
         guardStockVersion(key: string, value: "part-stock-version", warehouseId: string, productId: string, version: number) { return nativeCommerceGuard(db, key, value, RD_GUARD_STOCK_VERSION, [warehouseId, productId, version]); },
         guardAvailableStock(key: string, value: "part-source-availability", warehouseId: string, productId: string, value2: number, quantityMilli: number) {
             return assertion(db, key, value, `EXISTS(SELECT 1 FROM (${inventoryProjectionSources.commerce_stock}) s WHERE s.warehouse_id=? AND s.product_id=? AND s.quantity_milli-

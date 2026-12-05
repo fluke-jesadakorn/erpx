@@ -1,7 +1,7 @@
 import {commerceProductionCommandSourcesStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
 import { commercialOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/commercial-owner-projection-sources";
-import { COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL, COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL } from "./stock-source-dedupe-sql";
-import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_GUARD_PRODUCT_COMPANY_ACTIVE, RD_GUARD_STOCK_ISSUE, RD_GUARD_STOCK_RESERVE_AVAILABILITY, RD_PRODUCTION_DEMAND_SOURCE, RD_PRODUCTION_DEMAND_SOURCES, RD_PRODUCTION_INCOMING_SUPPLY, RD_PRODUCTION_PRODUCTS, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
+import { COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_GUARD_PRODUCT_COMPANY_ACTIVE, RD_GUARD_STOCK_ISSUE, RD_GUARD_STOCK_RESERVE_AVAILABILITY, RD_PRODUCTION_DEMAND_SOURCE, RD_PRODUCTION_DEMAND_SOURCES, RD_PRODUCTION_INCOMING_SUPPLY, RD_PRODUCTION_PRODUCTS, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
 import { productionReadProjection as productioninventoryProjection } from '@erpx/inventory-server/public/production-read-projections';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import type {Row} from '@erpx/commerce-server/public/commerce';
@@ -41,7 +41,7 @@ export function productionCommandSources(db: SqlDatabase) {
             const results = await nativeCommerceReadAll<Row>(RD_PRODUCTION_INCOMING_SUPPLY, [companyId, warehouseId, dueDate, product_id], db);
             return { results };
         },
-        lockReserveStock(warehouse_id: string | number | null, product_id: string | number | null) { return db.prepare(COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL).bind(warehouse_id, product_id); },
+        lockReserveStock(warehouse_id: string | number | null, product_id: string | number | null) { return nativeCommerceLock(COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE,db,[warehouse_id,product_id]); },
         guardReserveAvailability(key: string, value: string, warehouse_id: string | number | null, product_id: string | number | null, warehouse_id2: string | number | null, product_id2: string | number | null, required: number) {
             return nativeCommerceGuard(db, key, value, RD_GUARD_STOCK_RESERVE_AVAILABILITY, [
                 warehouse_id,
@@ -52,12 +52,9 @@ export function productionCommandSources(db: SqlDatabase) {
             ]);
         },
         async materialStock(warehouse_id: string | number | null, product_id: string | number | null) {
-            return db
-                .prepare(COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL)
-                .bind(warehouse_id, product_id)
-                .first<Row>();
+            return nativeCommerceReadFirst<Row>(RD_STOCK_BY_WAREHOUSE_PRODUCT,[warehouse_id,product_id],db);
         },
-        lockIssueStock(warehouse_id: string | number | null, product_id: string | number | null) { return db.prepare(COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL).bind(warehouse_id, product_id); },
+        lockIssueStock(warehouse_id: string | number | null, product_id: string | number | null) { return nativeCommerceLock(COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE,db,[warehouse_id,product_id]); },
         guardIssueStock(key: string, value: string, warehouse_id: string | number | null, product_id: string | number | null, value2: number, amount: number, value3: number) { return nativeCommerceGuard(db, key, value, RD_GUARD_STOCK_ISSUE, [warehouse_id, product_id, value2, amount, value3]); },
         prepareStockIssue(amount: number, value: number, warehouse_id: string | number | null, product_id: string | number | null) {
             return commerceProductionCommandSourcesStockEffects(db).prepareStockIssue(amount, value, warehouse_id, product_id);

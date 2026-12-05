@@ -1,7 +1,6 @@
 import {commerceInventoryTransfersSourcesStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
 import { commercialOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/commercial-owner-projection-sources";
-import { COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL } from "./stock-source-dedupe-sql";
-import { nativeCommerceGuard, nativeCommerceReadAll, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_STOCK_ABSENT, RD_GUARD_STOCK_VERSION, RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE, RD_TRANSFER_ACTIVE_WAREHOUSES } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_STOCK_ABSENT, RD_GUARD_STOCK_VERSION, RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_TRANSFER_ACTIVE_WAREHOUSES } from './native-commerce-read';
 import { inventoryReadProjection as inventoryinventoryProjection } from '@erpx/inventory-server/public/inventory-read-projections';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
@@ -13,7 +12,7 @@ export function inventoryTransferSources(db: SqlDatabase) {
         guardWarehouseVersion(key: string, value: string, value2: string | number | null, company_id: string | number | null, value3: string | number | null, value4: string | number | null) { return nativeCommerceGuard(db, key, value, RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE, [value2, company_id, value3, value4]); },
         guardProductVersion(key: string, value: string, productId: string, product_version: string | number | null) { return nativeCommerceGuard(db, key, value, RD_GUARD_PRODUCT_ACTIVE_VERSION, [productId, product_version]); },
         guardReviewProductVersion(key: string, value: string, product_id: string | number | null, product_version: string | number | null) { return nativeCommerceGuard(db, key, value, RD_GUARD_PRODUCT_ACTIVE_VERSION, [product_id, product_version]); },
-        async targetStock(target_warehouse_id: string | number | null, product_id: string | number | null) { return db.prepare(COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL).bind(target_warehouse_id, product_id).first<TransferRow>(); },
+        async targetStock(target_warehouse_id: string | number | null, product_id: string | number | null) { return nativeCommerceReadFirst<TransferRow>(RD_STOCK_BY_WAREHOUSE_PRODUCT,[target_warehouse_id,product_id],db); },
         guardTargetStockVersion(key: string, value: string, target_warehouse_id: string | number | null, product_id: string | number | null, version: string | number | null) { return nativeCommerceGuard(db, key, value, RD_GUARD_STOCK_VERSION, [target_warehouse_id, product_id, version]); },
         guardTargetAbsent(key: string, value: string, target_warehouse_id: string | number | null, product_id: string | number | null) { return nativeCommerceGuard(db, key, value, RD_GUARD_STOCK_ABSENT, [target_warehouse_id, product_id]); },
         prepareTargetStock(target_warehouse_id: string | number | null, product_id: string | number | null) {

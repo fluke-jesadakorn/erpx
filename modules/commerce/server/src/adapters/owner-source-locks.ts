@@ -6,13 +6,14 @@ import {commerceOwnerQualitySourceReadLocks} from "@erpx/quality-server/public/c
 import {commerceOwnerRequestSourceReadLocks} from "@erpx/records-server/public/commerce-owner-sources";
 import {commerceOwnerFinanceSourceReadLocks} from "@erpx/finance-server/public/commerce-owner-sources";
 import {commerceOwnerPricingSourceReadLocks} from "@erpx/sales-server/public/commerce-owner-sources";
+import {COMMERCE_LOCK_OWNER_SOURCES,COMMERCE_LOCK_SETUP_SHARE,nativeCommerceLockContract} from "./native-commerce-lock";
 
 /** Writer leases prevent a later SHARE-to-writer upgrade between Companies.
  * These statements contain no SELECT and establish no SERIALIZABLE snapshot.
  * Shared product/warehouse setup remains an original owner reference. */
 export function commerceOwnerSourceReadLocks(database:SqlDatabase){return [
- database.prepare("LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_fulfillment_evidence,commerce_returns,commerce_return_lines,commerce_return_lot_allocations,commerce_return_stock_moves,commerce_goods_valuations,commerce_invoice_goods_carrying,commerce_stock,commerce_stock_moves IN SHARE ROW EXCLUSIVE MODE"),
- database.prepare("LOCK TABLE commerce_settings,commerce_products,commerce_warehouses IN SHARE MODE")
+ ...nativeCommerceLockContract(COMMERCE_LOCK_OWNER_SOURCES,database),
+ ...nativeCommerceLockContract(COMMERCE_LOCK_SETUP_SHARE,database)
 ];}
 
 /** Both complete Commerce and Procurement units acquire this closed chain

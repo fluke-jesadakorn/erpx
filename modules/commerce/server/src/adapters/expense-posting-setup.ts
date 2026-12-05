@@ -26,6 +26,7 @@ import {expensePostingSetupSchema,type ExpensePostingSetupInput,type ExpensePost
 import type {CommercePostingSetupConfiguration} from '@erpx/commerce-server/domain/posting-setup';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import { nativeCommerceReadFirst, RD_EXPENSE_SETTINGS_IMAGE, RD_EXPENSE_RECEIPT_IMAGE, RD_EXPENSE_RECEIPT_SOURCE_IMAGE } from './native-commerce-read';
+import { COMMERCE_LOCK_RECEIPTS_SETTINGS_WRITER, nativeCommerceLock } from './native-commerce-lock';
 const operation='commerce.expense-posting-setup.initialize',capabilities=['people.directory','people.expenses'] as const;
 const columns={chartId:'chart_id',currency:'currency',receivableAccountId:'receivable_account_id',payableAccountId:'payable_account_id',revenueAccountId:'revenue_account_id',inventoryAccountId:'inventory_account_id',clearingAccountId:'clearing_account_id',cogsAccountId:'cogs_account_id',inputTaxAccountId:'input_tax_account_id',outputTaxAccountId:'output_tax_account_id',cashAccountId:'cash_account_id'} as const;
 const fields=Object.keys(columns) as (keyof typeof columns)[];
@@ -34,7 +35,7 @@ const changed=()=>new ApiError(409,'EXPENSE_POSTING_SOURCE_CHANGED','The origina
 async function owner(actor:WorkContext){const database=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(database))throw new ApiError(503,'TRANSACTION_REQUIRED','Expense posting setup requires its owned Holding transaction.');return database;}
 async function leases(database:SqlDatabase,companyId:string,write=false){
  const purchase=companyPurchaseReadLocks(database,companyId);
- if(write){await lockPackageSettlementSources(database);await database.prepare('LOCK TABLE command_receipts,commerce_settings IN SHARE ROW EXCLUSIVE MODE').run();}else await database.batch([purchase[0]]);
+ if(write){await lockPackageSettlementSources(database);await nativeCommerceLock(COMMERCE_LOCK_RECEIPTS_SETTINGS_WRITER,database).run();}else await database.batch([purchase[0]]);
  await database.batch([...posStartupCommerceReadLocks(database),...manufacturingPostingInventorySourceLocks(database),...manufacturingPostingSourceReadLocks(database),...expensePostingSetupSourceLocks(database),...expensePostingFinanceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(write)await database.batch(purchase.slice(1));
 }

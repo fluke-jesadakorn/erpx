@@ -2,6 +2,7 @@ import {financeSalesReceiptOriginalSources} from '@erpx/finance-server/public/sa
 import {supplierPaymentOriginalSources,financePaymentReversalSources} from "@erpx/finance-server/public/supplier-payment-correction-sources";
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
+import {COMMERCE_LOCK_FINANCE_PAYMENT_A,COMMERCE_LOCK_FINANCE_PAYMENT_B,COMMERCE_LOCK_FINANCE_PAYMENT_C,COMMERCE_LOCK_FINANCE_READER,COMMERCE_LOCK_FINANCE_REFUND_A,COMMERCE_LOCK_FINANCE_REFUND_B,COMMERCE_LOCK_FINANCE_REFUND_C,nativeCommerceLockContract} from "./native-commerce-lock";
 
 /** Byte-identical empty correction source shared by the two same-kind branches.
  * Text only: each branch still composes its own union CTE and prepares once. */
@@ -61,6 +62,6 @@ export const commercePurchaseFinanceOrdinaryRecordSources=sources("purchase",fal
 /** Keep actual source relationships, including absent mixed allocations,
  * stable through the included Finance command/Files transaction. */
 export function commerceFinanceSourceReadLocks(database:SqlDatabase,paymentWriter=false,refundCashWriter=false){
- if(refundCashWriter)return [database.prepare("LOCK TABLE commerce_orders,commerce_fulfillments,commerce_returns,finance_customer_receipts,finance_allocations IN SHARE MODE"),database.prepare("LOCK TABLE finance_refund_instructions IN SHARE ROW EXCLUSIVE MODE"),database.prepare("LOCK TABLE finance_supplier_batches,finance_supplier_instructions IN SHARE MODE")];
- return paymentWriter?[database.prepare("LOCK TABLE commerce_orders,commerce_fulfillments,commerce_returns,finance_customer_receipts IN SHARE MODE"),database.prepare("LOCK TABLE finance_allocations IN SHARE ROW EXCLUSIVE MODE"),database.prepare("LOCK TABLE finance_refund_instructions,finance_supplier_batches,finance_supplier_instructions IN SHARE MODE")]:[database.prepare("LOCK TABLE commerce_orders,commerce_fulfillments,commerce_returns,finance_customer_receipts,finance_allocations,finance_refund_instructions,finance_supplier_batches,finance_supplier_instructions IN SHARE MODE")];
+ if(refundCashWriter)return [...nativeCommerceLockContract(COMMERCE_LOCK_FINANCE_REFUND_A,database),...nativeCommerceLockContract(COMMERCE_LOCK_FINANCE_REFUND_B,database),...nativeCommerceLockContract(COMMERCE_LOCK_FINANCE_REFUND_C,database)];
+ return paymentWriter?[...nativeCommerceLockContract(COMMERCE_LOCK_FINANCE_PAYMENT_A,database),...nativeCommerceLockContract(COMMERCE_LOCK_FINANCE_PAYMENT_B,database),...nativeCommerceLockContract(COMMERCE_LOCK_FINANCE_PAYMENT_C,database)]:nativeCommerceLockContract(COMMERCE_LOCK_FINANCE_READER,database);
 }

@@ -21,6 +21,7 @@ import {createSalesServiceProductInTransaction} from '@erpx/commerce-server/adap
 import {salesServiceProductSchema,type SalesServiceProductInput,type SalesServiceProductResult,type SalesServiceProductsView} from '@erpx/commerce-server/domain/sales-service-products';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {nativeCommerceReadAll, nativeCommerceReadFirst, RD_PRODUCT_CREATE_RECEIPT, RD_PRODUCT_SOURCE_IMAGE, RD_SERVICE_PRODUCTS} from "./native-commerce-read";
+import {COMMERCE_LOCK_RECEIPTS_PRODUCTS_SHARE,COMMERCE_LOCK_RECEIPTS_PRODUCTS_WRITER,COMMERCE_LOCK_SETTINGS_SHARE,COMMERCE_LOCK_WORK_CONTEXTS_EXCLUSIVE,nativeCommerceLock} from "./native-commerce-lock";
 const capabilities=['sales.quotes','sales.orders','finance.sales-posting'] as const;
 const changed=()=>new ApiError(409,'SALES_SERVICE_PRODUCT_SOURCE_CHANGED','The original Sales posting, product or price source changed before completion.');
 const authorityImage=(actor:WorkContext)=>JSON.stringify([actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam]);
@@ -32,9 +33,9 @@ async function authority(database:SqlDatabase,actor:WorkContext,write=false){
 }
 async function leases(database:SqlDatabase,actor:WorkContext,write=false){
  const purchase=companyPurchaseReadLocks(database,actor.companyId);await lockPackageSettlementSources(database);
- if(write)await database.prepare('LOCK TABLE active_work_contexts IN EXCLUSIVE MODE').run();
- await database.prepare(`LOCK TABLE command_receipts,commerce_products IN ${write?'SHARE ROW EXCLUSIVE':'SHARE'} MODE`).run();
- await database.prepare('LOCK TABLE commerce_settings IN SHARE MODE').run();await database.batch(salesServiceProductFinanceLeases(database,write));
+ if(write)await nativeCommerceLock(COMMERCE_LOCK_WORK_CONTEXTS_EXCLUSIVE,database).run();
+ await nativeCommerceLock(write?COMMERCE_LOCK_RECEIPTS_PRODUCTS_WRITER:COMMERCE_LOCK_RECEIPTS_PRODUCTS_SHARE,database).run();
+ await nativeCommerceLock(COMMERCE_LOCK_SETTINGS_SHARE,database).run();await database.batch(salesServiceProductFinanceLeases(database,write));
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
 }
 async function owner(actor:WorkContext){const database=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(database))throw new ApiError(503,'TRANSACTION_REQUIRED','Sales service creation requires its original Holding transaction.');return database;}

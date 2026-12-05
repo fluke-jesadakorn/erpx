@@ -1601,6 +1601,127 @@ const READ_GUARD_POSTING_ABSENT: NativeCommerceReadStatement = NativeCommerceRea
     bind_count: 1,
 };
 
+
+/// Native successor of the fixed Commerce→Inventory stock rowset. The caller
+/// binds `[warehouse_id, product_id]`.
+pub const RD_STOCK_BY_WAREHOUSE_PRODUCT: &str = "commerce_rd_stock_by_warehouse_product";
+const SQL_STOCK_BY_WAREHOUSE_PRODUCT: &str = r#"SELECT * FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) commerce_stock WHERE warehouse_id=? AND product_id=?"#;
+const READ_STOCK_BY_WAREHOUSE_PRODUCT: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_STOCK_BY_WAREHOUSE_PRODUCT,
+        sql: SQL_STOCK_BY_WAREHOUSE_PRODUCT,
+        bind_count: 2,
+    };
+
+/// The Service refund source relation is one owner-authored projection. The
+/// four closed read/guard statements below embed the same text; keeping the
+/// literal once stops the owner contract from drifting between wrappers.
+macro_rules! service_refund_cash_sql {
+    ($sources:literal) => {
+        const SQL_SERVICE_REFUND_CASH_SOURCES: &str = $sources;
+        const SQL_SERVICE_REFUND_CASH_ACCOUNTS: &str = concat!(
+            "SELECT account_id id,code,name FROM (",
+            $sources,
+            ") source WHERE source.company_id=? AND source.obligation_id=? ORDER BY code"
+        );
+        const SQL_SERVICE_REFUND_CASH_SOURCE: &str = concat!(
+            "SELECT image FROM (",
+            $sources,
+            ") source WHERE source.company_id=? AND source.obligation_id=? AND source.account_id=?"
+        );
+        const SQL_GUARD_SERVICE_REFUND_CASH_SOURCE: &str = concat!(
+            "(SELECT image FROM (",
+            $sources,
+            ") original WHERE original.company_id=? AND original.obligation_id=? AND original.account_id=?)=?"
+        );
+    };
+}
+service_refund_cash_sql!(r#"SELECT refund.id obligation_id,refund.company_id,account.id account_id,account.code,account.name,
+ jsonb_agg(jsonb_build_array(receipt.image,to_jsonb(account),to_jsonb(chart),to_jsonb(returned),to_jsonb(sale),to_jsonb(fulfilled),to_jsonb(primary_completion),to_jsonb(invoiced),
+ jsonb_build_array(refund.id,refund.company_id,refund.return_id,refund.invoice_id,refund.party_id,refund.direction,refund.currency,refund.chart_id,refund.balance_account_id,refund.amount_minor,refund.base_amount_minor,refund.source_credit_journal_id),
+ (SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) line WHERE line.journal_id=receipt.journal_id)) ORDER BY receipt.id)::text image
+ FROM (SELECT "id","company_id","branch_id","department_id","return_id","invoice_id","party_id","direction","currency","chart_id","balance_account_id","amount_minor","outstanding_minor","status","beneficiary_name","beneficiary_account","approval_reason","created_by","approved_by","approved_at","version","created_at","updated_at","base_amount_minor","base_outstanding_minor","source_credit_journal_id","billing_correction_id" FROM finance_refund_obligations) refund
+ JOIN commerce_returns returned ON returned.id=refund.return_id AND returned.company_id=refund.company_id AND returned.invoice_id=refund.invoice_id AND returned.credit_journal_id=refund.source_credit_journal_id
+ JOIN commerce_orders sale ON sale.id=returned.order_id AND sale.company_id=refund.company_id AND sale.kind='sales' AND sale.party_id=refund.party_id AND sale.currency=refund.currency
+ JOIN commerce_fulfillments fulfilled ON fulfilled.id=returned.fulfillment_id AND fulfilled.order_id=sale.id AND fulfilled.invoice_id=refund.invoice_id
+ JOIN (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) invoice ON invoice.id=refund.invoice_id AND invoice.company_id=refund.company_id AND invoice.party_id=refund.party_id AND invoice.kind='receivable' AND invoice.currency=refund.currency AND invoice.debit_account_id=refund.balance_account_id AND invoice.source_type='commerce_fulfillment'
+ JOIN commerce_fulfillments primary_completion ON primary_completion.id=invoice.source_id AND primary_completion.order_id=sale.id AND primary_completion.invoice_id=invoice.id AND primary_completion.completion_kind='service' AND primary_completion.journal_id IS NULL
+ JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) invoiced ON invoiced.id=invoice.journal_id AND invoiced.company_id=refund.company_id AND invoiced.chart_id=refund.chart_id AND invoiced.currency=refund.currency AND invoiced.status='posted' AND invoiced.source_type='invoice' AND invoiced.source_id=invoice.id
+ JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) customer ON customer.id=refund.party_id AND customer.company_id=refund.company_id AND customer.kind='customer' AND customer.person_id IS NULL
+ JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) credit ON credit.id=refund.source_credit_journal_id AND credit.company_id=refund.company_id AND credit.chart_id=refund.chart_id AND credit.currency=refund.currency AND credit.status='posted' AND credit.source_type='credit_note' AND credit.source_id=returned.id
+ JOIN (SELECT p.id,p.company_id,p.party_id,p.currency,p.amount_minor,p.bank_account,p.journal_id,p.created_by,p.status,invoice.id invoice_id,
+ jsonb_build_array(to_jsonb(receipt),to_jsonb(created),to_jsonb(allocation),
+ jsonb_build_array(p.id,p.company_id,p.party_id,p.kind,p.currency,p.amount_minor,p.bank_account,p.journal_id,p.created_by,p.created_at),
+ jsonb_build_array(invoice.id,invoice.company_id,invoice.party_id,invoice.kind,invoice.currency,invoice.total_minor,invoice.source_type,invoice.source_id))::text image
+ FROM finance_payments p JOIN finance_customer_receipts receipt ON receipt.payment_id=p.id AND receipt.company_id=p.company_id AND receipt.currency=p.currency AND receipt.amount_minor=p.amount_minor AND receipt.issued_by=p.created_by
+ JOIN finance_allocations allocation ON allocation.payment_id=p.id AND allocation.company_id=p.company_id AND allocation.amount_minor=p.amount_minor
+ JOIN finance_invoices invoice ON invoice.id=allocation.invoice_id AND invoice.company_id=p.company_id AND invoice.party_id=p.party_id AND invoice.currency=p.currency AND invoice.kind='receivable'
+ JOIN command_receipts created ON created.record_id=invoice.id AND created.operation='commerce.invoice.settle' AND created.actor_id=p.created_by AND created.authority_json::jsonb->>'companyId'=p.company_id AND created.result_json::jsonb->>'paymentId'=p.id
+ JOIN finance_journals journal ON journal.id=p.journal_id AND journal.company_id=p.company_id AND journal.source_type='commerce_payment' AND journal.source_id=p.id AND journal.currency=p.currency AND journal.status IN ('posted','reversed')
+ JOIN finance_financial_events captured ON captured.journal_id=journal.id AND captured.company_id=p.company_id AND captured.source_type='commerce_payment' AND captured.source_id=p.id AND captured.legacy_snapshot=0
+ JOIN money_transaction_snapshots money ON money.company_id=p.company_id AND money.source_type='finance_payment' AND money.source_id=p.id AND money.amount_kind='settled' AND money.currency=p.currency AND money.currency_scale=2 AND money.amount_units=p.amount_minor
+ WHERE p.kind='receipt' AND p.amount_minor>0 AND ((p.status='settled' AND journal.status='posted') OR (p.status='voided' AND journal.status='reversed'))
+ AND receipt.snapshot_json::jsonb->>'paymentId'=p.id AND receipt.snapshot_json::jsonb->>'journalId'=p.journal_id
+ AND jsonb_array_length(receipt.snapshot_json::jsonb->'allocations')=1
+ AND receipt.snapshot_json::jsonb->'allocations' @> jsonb_build_array(jsonb_build_object('invoiceId',invoice.id,'amountMinor',allocation.amount_minor::text))
+ AND captured.evidence_json::jsonb->'lines'=(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM finance_journal_lines line WHERE line.journal_id=journal.id)
+ AND NOT EXISTS(SELECT 1 FROM finance_allocations other WHERE other.payment_id=p.id AND other.id<>allocation.id)) receipt ON receipt.company_id=refund.company_id AND receipt.invoice_id=invoice.id AND receipt.party_id=refund.party_id AND receipt.currency=refund.currency AND receipt.status='settled'
+ JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) received ON received.id=receipt.journal_id AND received.company_id=refund.company_id AND received.chart_id=refund.chart_id AND received.currency=refund.currency AND received.status='posted'
+ JOIN (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) account ON account.id=receipt.bank_account AND account.company_id=refund.company_id AND account.chart_id=refund.chart_id AND account.currency=refund.currency AND account.category='asset' AND account.control_kind='bank' AND account.status='active' AND account.id<>refund.balance_account_id
+ JOIN (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) chart ON chart.id=refund.chart_id AND chart.company_id=refund.company_id AND chart.status='active'
+ WHERE refund.billing_correction_id IS NULL AND refund.direction='outgoing' AND refund.branch_id IS NULL AND refund.department_id IS NULL
+ AND returned.kind='customer_return' AND returned.status='posted' AND returned.branch_id IS NULL AND returned.stock_journal_id IS NULL AND returned.goods_fx_journal_id IS NULL AND returned.refund_minor=refund.amount_minor AND returned.base_refund_minor=refund.base_amount_minor
+ AND sale.branch_id IS NULL AND sale.department_id IS NULL AND sale.warehouse_id IS NULL AND fulfilled.completion_kind='service' AND fulfilled.journal_id IS NULL
+ AND NOT EXISTS(SELECT 1 FROM commerce_settings configured WHERE configured.company_id=refund.company_id)
+ AND EXISTS(SELECT 1 FROM commerce_fulfillment_lines actual JOIN commerce_order_lines line ON line.id=actual.order_line_id AND line.order_id=sale.id WHERE actual.fulfillment_id=fulfilled.id AND line.item_type='service')
+ AND NOT EXISTS(SELECT 1 FROM commerce_fulfillment_lines actual LEFT JOIN commerce_order_lines line ON line.id=actual.order_line_id AND line.order_id=sale.id WHERE actual.fulfillment_id=fulfilled.id AND line.item_type IS DISTINCT FROM 'service')
+ AND (SELECT count(*) FROM (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) line WHERE line.journal_id=received.id)=2
+ AND EXISTS(SELECT 1 FROM (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) line WHERE line.journal_id=received.id AND line.account_id=account.id AND line.debit_minor=receipt.amount_minor AND line.credit_minor=0)
+ AND EXISTS(SELECT 1 FROM (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) line WHERE line.journal_id=received.id AND line.account_id=refund.balance_account_id AND line.credit_minor=receipt.amount_minor AND line.debit_minor=0)
+ GROUP BY refund.id,refund.company_id,account.id,account.code,account.name"#);
+
+/// Native successor of the Service refund cash-account list. The caller binds
+/// `[company_id, obligation_id]`.
+pub const RD_SERVICE_REFUND_CASH_ACCOUNTS: &str = "commerce_rd_service_refund_cash_accounts";
+const READ_SERVICE_REFUND_CASH_ACCOUNTS: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SERVICE_REFUND_CASH_ACCOUNTS,
+        sql: SQL_SERVICE_REFUND_CASH_ACCOUNTS,
+        bind_count: 2,
+    };
+
+/// Native successor of the ordinary refund cash-account list. The caller binds
+/// `[company_id, chart_id, balance_account_id, billing_correction_id]`.
+pub const RD_REFUND_CASH_ACCOUNTS: &str = "commerce_rd_refund_cash_accounts";
+const SQL_REFUND_CASH_ACCOUNTS: &str = r#"SELECT id,code,name FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND category='asset' AND id<>? AND (id=(SELECT cash_account_id FROM commerce_settings WHERE company_id=finance_accounts.company_id) OR (?::text IS NOT NULL AND control_kind='bank')) ORDER BY code"#;
+const READ_REFUND_CASH_ACCOUNTS: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_REFUND_CASH_ACCOUNTS,
+        sql: SQL_REFUND_CASH_ACCOUNTS,
+        bind_count: 4,
+    };
+
+/// Native successor of the Service refund source-image read. The caller binds
+/// `[company_id, obligation_id, cash_account_id]`.
+pub const RD_SERVICE_REFUND_CASH_SOURCE: &str = "commerce_rd_service_refund_cash_source";
+const READ_SERVICE_REFUND_CASH_SOURCE: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SERVICE_REFUND_CASH_SOURCE,
+        sql: SQL_SERVICE_REFUND_CASH_SOURCE,
+        bind_count: 3,
+    };
+
+/// Native authority for the Service refund source-image guard. The caller binds
+/// `[company_id, obligation_id, cash_account_id, image]`.
+pub const RD_GUARD_SERVICE_REFUND_CASH_SOURCE: &str =
+    "commerce_rd_guard_service_refund_cash_source";
+const READ_GUARD_SERVICE_REFUND_CASH_SOURCE: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_SERVICE_REFUND_CASH_SOURCE,
+        sql: SQL_GUARD_SERVICE_REFUND_CASH_SOURCE,
+        bind_count: 4,
+    };
+
 const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_PMS_WAREHOUSE_ACTIVE,
     READ_PMS_SETTINGS_EXISTS,
@@ -1733,6 +1854,11 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_FLOW_ASSIGN_RECEIPT,
     READ_GUARD_POSTING_ABSENT,
     READ_POSTING_HISTORY_STATE,
+    READ_STOCK_BY_WAREHOUSE_PRODUCT,
+    READ_SERVICE_REFUND_CASH_ACCOUNTS,
+    READ_REFUND_CASH_ACCOUNTS,
+    READ_SERVICE_REFUND_CASH_SOURCE,
+    READ_GUARD_SERVICE_REFUND_CASH_SOURCE,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -1743,6 +1869,7 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeCommerceReadStatement
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
 
     #[test]
     fn owner_reads_are_owner_authored_select_only_with_exact_binds() {
@@ -2127,6 +2254,11 @@ mod tests {
                 SQL_POSTING_HISTORY_STATE,
                 4usize,
             ),
+            (RD_STOCK_BY_WAREHOUSE_PRODUCT, SQL_STOCK_BY_WAREHOUSE_PRODUCT, 2usize),
+            (RD_SERVICE_REFUND_CASH_ACCOUNTS, SQL_SERVICE_REFUND_CASH_ACCOUNTS, 2usize),
+            (RD_REFUND_CASH_ACCOUNTS, SQL_REFUND_CASH_ACCOUNTS, 4usize),
+            (RD_SERVICE_REFUND_CASH_SOURCE, SQL_SERVICE_REFUND_CASH_SOURCE, 3usize),
+            (RD_GUARD_SERVICE_REFUND_CASH_SOURCE, SQL_GUARD_SERVICE_REFUND_CASH_SOURCE, 4usize),
         ];
         for (kind, sql, bind_count) in expected {
             let statement = read_statement(kind).expect("registered owner read kind");
@@ -2164,7 +2296,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 131);
+        assert_eq!(STATEMENTS.len(), 136);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep
@@ -2319,6 +2451,41 @@ mod tests {
             assert!(plan.sql.starts_with("SELECT "), "{kind}");
             assert!(!plan.sql.contains(';'), "{kind}");
         }
+    }
+
+    /// The Service refund projection and its three closed wrappers keep the
+    /// exact bytes of the retired TypeScript relation.
+    #[test]
+    fn service_refund_rowsets_keep_their_exact_bytes() {
+        assert_eq!(
+            format!("{:x}", Sha256::digest(SQL_SERVICE_REFUND_CASH_SOURCES.as_bytes())),
+            "4696a387f82689d6da38e8f7d14fed2be1cad21e9ab6a37f6c320edc81911c06"
+        );
+        for (kind, sql, digest) in [
+            (
+                RD_SERVICE_REFUND_CASH_ACCOUNTS,
+                SQL_SERVICE_REFUND_CASH_ACCOUNTS,
+                "46c88cbeaf0c641ad48c7a81f6cad26d092836d0279cfaa83da8014edccc1307",
+            ),
+            (
+                RD_SERVICE_REFUND_CASH_SOURCE,
+                SQL_SERVICE_REFUND_CASH_SOURCE,
+                "9ecbd283f4fdf44da2b335aedfc6fae41efea573056da2622a9f21a68dbc0aa8",
+            ),
+            (
+                RD_GUARD_SERVICE_REFUND_CASH_SOURCE,
+                SQL_GUARD_SERVICE_REFUND_CASH_SOURCE,
+                "53f1aeac0effbc4ad58cf05f199ad1f10fef8a3f471bff8fdbe0e49cb39e81e8",
+            ),
+        ] {
+            assert_eq!(sql, read_statement(kind).expect("service refund rowset").sql);
+            assert_eq!(
+                format!("{:x}", Sha256::digest(sql.as_bytes())),
+                digest,
+                "{kind}"
+            );
+        }
+        assert_eq!(SQL_SERVICE_REFUND_CASH_SOURCES.matches("SELECT refund.id obligation_id").count(), 1);
     }
 
     /// The attachment product image keeps its exact alias, projection and
