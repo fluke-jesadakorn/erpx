@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28690,
+    "revision": 28700,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
       "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T19:57:51.158Z",
-      "expiresAt": "2026-12-06T20:27:51.158Z",
+      "heartbeatAt": "2026-12-06T20:13:43.923Z",
+      "expiresAt": "2026-12-06T20:43:43.923Z",
       "generation": 316,
       "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
@@ -246368,14 +246368,14 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": "951c67f888d61d76ff6c0f2c3f871fcfe1f11406",
-        "implementedCommit": "a3cd979b3ebc0834d6b017c0d31ae7aed601fc91",
-        "lastPushedSha": "a3cd979b3ebc0834d6b017c0d31ae7aed601fc91",
+        "implementedCommit": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+        "lastPushedSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
         "checks": [
           {
             "command": "cargo test -p erpx-collaboration-server --lib",
@@ -246399,10 +246399,132 @@
             "result": "failed",
             "sourceSha": "a3cd979b3ebc0834d6b017c0d31ae7aed601fc91",
             "detail": "Collaboration 99 -> 83 sites."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/collaboration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "detail": "Test Files 72 passed (72); Tests 601 passed (601)."
+          },
+          {
+            "command": "cargo test -p erpx-collaboration-server --lib",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "detail": "284 passed; 0 failed; 0 ignored."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2"
+          },
+          {
+            "command": "bun scripts/assets/workspace-styles.ts --check",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "detail": "{\"valid\": true}"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "owner": "collaboration",
+            "before": 99,
+            "after": 24,
+            "residual": [
+              {
+                "path": "modules/collaboration/server/src/adapters/social-home.ts",
+                "writes": 4,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 4 TypeScript read statement(s) in modules/collaboration/server/src/adapters/social-home.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-social-read-policy.ts",
+                "writes": 4,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 4 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-social-read-policy.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-social-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 3 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-social-purchases.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-task-purchase-source.ts",
+                "writes": 3,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 3 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-task-purchase-source.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/staff-notifications.ts",
+                "writes": 2,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 2 TypeScript read statement(s) in modules/collaboration/server/src/adapters/staff-notifications.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/executive-metric-projections.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/handover-receipts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/handover-receipts.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/inbox.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/inbox.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/messaging-attachment-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/messaging-attachment-purchases.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/messaging-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/messaging-purchases.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/social-source.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/social-source.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/social.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/social.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-social-draft-policy.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-social-draft-policy.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              }
+            ],
+            "detail": "Owner scope modules/collaboration/server/src/ measured with scripts/testing/ts-sql-execution-audit.ts. Baseline 951c67f88 is this task's registered baseSha; after 24 is measured at delivery candidate 87545e16d, the single pushed commit carrying the re-pinned collaboration oracles. All 24 residual findings are read-side (0 write findings) across 13 files and are classified under retire.reads.collaboration."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
@@ -246422,7 +246544,7 @@
         "resources": [
           "owner:collaboration"
         ],
-        "nextAction": "Collaboration reads native at a3cd979b3ebc0834d6b017c0d31ae7aed601fc91; remaining variable IN lists, cross-owner scopes and locks."
+        "nextAction": "Collaboration read-tail oracle wave re-pinned to the native collaboration owner registry at 87545e16d8c40a21419f85dc0f67e3bbbad669e2; lane 72 files/601 tests and cargo erpx-collaboration-server --lib green. Owner scope modules/collaboration/server/src fell from 99 at this task's baseSha to 24 read-side residual statements across 13 files at the pushed candidate, classified under retire.reads.collaboration."
       },
       {
         "goalId": "G4",
@@ -250291,14 +250413,14 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": "5128d129cb49ed92943db7754d6748cd86bd9add",
-        "implementedCommit": "f460f6e35e6c4939a2b8247ed7beec287f589729",
-        "lastPushedSha": "f460f6e35e6c4939a2b8247ed7beec287f589729",
+        "implementedCommit": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+        "lastPushedSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
         "checks": [
           {
             "command": "cargo test -p erpx-collaboration-server --lib",
@@ -250322,10 +250444,132 @@
             "result": "failed",
             "sourceSha": "f460f6e35e6c4939a2b8247ed7beec287f589729",
             "detail": "Collaboration 83 -> 68 sites."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/collaboration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "detail": "Test Files 72 passed (72); Tests 601 passed (601)."
+          },
+          {
+            "command": "cargo test -p erpx-collaboration-server --lib",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "detail": "284 passed; 0 failed; 0 ignored."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2"
+          },
+          {
+            "command": "bun scripts/assets/workspace-styles.ts --check",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "detail": "{\"valid\": true}"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "owner": "collaboration",
+            "before": 83,
+            "after": 24,
+            "residual": [
+              {
+                "path": "modules/collaboration/server/src/adapters/social-home.ts",
+                "writes": 4,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 4 TypeScript read statement(s) in modules/collaboration/server/src/adapters/social-home.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-social-read-policy.ts",
+                "writes": 4,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 4 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-social-read-policy.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-social-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 3 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-social-purchases.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-task-purchase-source.ts",
+                "writes": 3,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 3 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-task-purchase-source.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/staff-notifications.ts",
+                "writes": 2,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 2 TypeScript read statement(s) in modules/collaboration/server/src/adapters/staff-notifications.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/executive-metric-projections.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/handover-receipts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/handover-receipts.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/inbox.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/inbox.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/messaging-attachment-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/messaging-attachment-purchases.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/messaging-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/messaging-purchases.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/social-source.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/social-source.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/social.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/social.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-social-draft-policy.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-social-draft-policy.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              }
+            ],
+            "detail": "Owner scope modules/collaboration/server/src/ measured with scripts/testing/ts-sql-execution-audit.ts. Baseline 5128d129c is this task's registered baseSha; after 24 is measured at delivery candidate 87545e16d, the single pushed commit carrying the re-pinned collaboration oracles. All 24 residual findings are read-side (0 write findings) across 13 files and are classified under retire.reads.collaboration."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261205-g5-lead-k",
           "agentId": "g5-lead",
@@ -250345,7 +250589,7 @@
         "resources": [
           "owner:collaboration"
         ],
-        "nextAction": "Collaboration reads native at f460f6e35e6c4939a2b8247ed7beec287f589729; remaining variable IN lists, cross-owner scopes and locks."
+        "nextAction": "Collaboration read-tail oracle wave re-pinned to the native collaboration owner registry at 87545e16d8c40a21419f85dc0f67e3bbbad669e2; lane 72 files/601 tests and cargo erpx-collaboration-server --lib green. Owner scope modules/collaboration/server/src fell from 83 at this task's baseSha to 24 read-side residual statements across 13 files at the pushed candidate, classified under retire.reads.collaboration."
       },
       {
         "goalId": "G4",
@@ -250719,14 +250963,14 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": "2f11765372252ac43a4cb7cd2cee7d10708cfdaf",
-        "implementedCommit": "a3edd45b8a2c2e4a4b5c8bc4893c940152c59234",
-        "lastPushedSha": "a3edd45b8a2c2e4a4b5c8bc4893c940152c59234",
+        "implementedCommit": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+        "lastPushedSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
         "checks": [
           {
             "command": "cargo test -p erpx-collaboration-server --lib",
@@ -250763,10 +251007,132 @@
             "result": "failed",
             "sourceSha": "a3edd45b8a2c2e4a4b5c8bc4893c940152c59234",
             "detail": "Collaboration 58 -> 43 sites."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/collaboration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "detail": "Test Files 72 passed (72); Tests 601 passed (601)."
+          },
+          {
+            "command": "cargo test -p erpx-collaboration-server --lib",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "detail": "284 passed; 0 failed; 0 ignored."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2"
+          },
+          {
+            "command": "bun scripts/assets/workspace-styles.ts --check",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "detail": "{\"valid\": true}"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "87545e16d8c40a21419f85dc0f67e3bbbad669e2",
+            "owner": "collaboration",
+            "before": 58,
+            "after": 24,
+            "residual": [
+              {
+                "path": "modules/collaboration/server/src/adapters/social-home.ts",
+                "writes": 4,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 4 TypeScript read statement(s) in modules/collaboration/server/src/adapters/social-home.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-social-read-policy.ts",
+                "writes": 4,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 4 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-social-read-policy.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-social-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 3 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-social-purchases.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-task-purchase-source.ts",
+                "writes": 3,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 3 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-task-purchase-source.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/staff-notifications.ts",
+                "writes": 2,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 2 TypeScript read statement(s) in modules/collaboration/server/src/adapters/staff-notifications.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/executive-metric-projections.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/handover-receipts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/handover-receipts.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/inbox.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/inbox.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/messaging-attachment-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/messaging-attachment-purchases.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/messaging-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/messaging-purchases.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/social-source.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/social-source.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/social.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/social.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              },
+              {
+                "path": "modules/collaboration/server/src/adapters/work-social-draft-policy.ts",
+                "writes": 1,
+                "removalTaskId": "retire.reads.collaboration",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/collaboration/server/src/adapters/work-social-draft-policy.ts onto the native collaboration owner port and delete the statement once no TypeScript caller remains; retire.reads.collaboration closes the collaboration read tail."
+              }
+            ],
+            "detail": "Owner scope modules/collaboration/server/src/ measured with scripts/testing/ts-sql-execution-audit.ts. Baseline 2f1176537 is this task's registered baseSha; after 24 is measured at delivery candidate 87545e16d, the single pushed commit carrying the re-pinned collaboration oracles. All 24 residual findings are read-side (0 write findings) across 13 files and are classified under retire.reads.collaboration."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261205-g5-lead-m",
           "agentId": "g5-lead",
@@ -250786,7 +251152,7 @@
         "resources": [
           "owner:collaboration"
         ],
-        "nextAction": "Collaboration residual 43 + 76 stale pins; fixed purchase rowsets and dynamic scopes."
+        "nextAction": "Collaboration read-tail oracle wave re-pinned to the native collaboration owner registry at 87545e16d8c40a21419f85dc0f67e3bbbad669e2; lane 72 files/601 tests and cargo erpx-collaboration-server --lib green. Owner scope modules/collaboration/server/src fell from 58 at this task's baseSha to 24 read-side residual statements across 13 files at the pushed candidate, classified under retire.reads.collaboration."
       },
       {
         "goalId": "G4",
@@ -314515,20 +314881,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2634,
-      "migratedPackets": 2057,
+      "migratedPackets": 2060,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 12,
+        "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2057,
+        "migrated": 2060,
         "blocked": 550,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T19:57:51.167Z",
+    "updatedAt": "2026-12-06T20:13:44.871Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
