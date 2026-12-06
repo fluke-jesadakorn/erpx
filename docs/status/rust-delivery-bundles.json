@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28715,
+    "revision": 28727,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
       "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T20:54:41.667Z",
-      "expiresAt": "2026-12-06T21:24:41.667Z",
+      "heartbeatAt": "2026-12-06T21:54:16.091Z",
+      "expiresAt": "2026-12-06T22:24:16.091Z",
       "generation": 316,
       "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
@@ -286522,11 +286522,11 @@
         "resources": [
           "resource:test-harness"
         ],
-        "status": "ready_for_integration",
+        "status": "blocked",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "aaffde2efd1ca429d3560fb6968201cbf286a57f",
+        "lastPushedSha": "aaffde2efd1ca429d3560fb6968201cbf286a57f",
         "checks": [
           {
             "command": "bun scripts/testing/test.ts integration tests/integration/** (reorg-touched Postgres suites, 98 suites, disposable erpx_test_* databases)",
@@ -286534,19 +286534,40 @@
             "sourceSha": "e1d3ae9daeb574a26c4ca4e34a5b8df29ad26c59",
             "sourceKind": "committed",
             "note": "78 PASS / 22 FAIL / 1 BLOCKED. 4 failures are migrations-root path bugs in tests/support/** (files/scan-facts.rs:52, finance/review-facts.rs:241 — hardcode ../../migrations/postgres, depth-3 crates resolve to modules/migrations/postgres); 18 other failures are pre-existing stale-path/compile/runtime issues outside tests/integration/** (assets, brand, collaboration SIGABRT, commerce, field_service x6, files, finance x2, inventory, maintenance, procurement x2, shared.records compile, support). BLOCKED: finance/rust-finance-root-r3-postgres.test.rs unregistered (UNKNOWN_TEST_FILE, needs suite-manifest edit outside tests/integration/**). 0 files edited. No dev/staging/production DB touched; no shared database leak."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/workflow/rust-command-ledger-postgres.test.rs",
+            "result": "failed",
+            "sourceSha": "aaffde2efd1ca429d3560fb6968201cbf286a57f",
+            "sourceKind": "committed",
+            "note": "27 passed / 1 failed, down from 23 passed / 5 failed at 44940ce1d. Repaired: the Inventory marker-source oracle now runs on the pinned Bun runtime because those owners import their shared ./read-tail-sql fragment extensionless, which the pinned Node runtime cannot resolve; the stale ../server-inventory, ../server-commerce and ../.. anchors now resolve to modules/<owner>/server and the repo root. The sole remaining failure is asset_purchase_receipt_purpose_matches_actual_ts_without_hash_or_target, which still scrapes a retired TypeScript literal from modules/assets/server/src/adapters/purchases.ts; that file migrated to the native Assets owner transport and now holds no SQL. Tracked by reorg.integration-suite-sweep-asset-oracle-native-repins."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/finance/rust-journal-source-postgres.test.rs",
+            "result": "failed",
+            "sourceSha": "aaffde2efd1ca429d3560fb6968201cbf286a57f",
+            "sourceKind": "committed",
+            "note": "22 passed / 1 failed, down from 20 passed / 3 failed at 44940ce1d. Repaired: the stale ../server-field_service anchor now resolves to modules/field-service/server, and initial_history_marker_roots_match_actual_legacy_book_company_rule no longer scrapes the retired inline const roots= literal from three Finance owners — it renders the shared finance-read-tail-r23-sql bookRootUnionSql fragment instead, asserts all three owners delegate to it and no longer inline it, and the rendered roots SQL is byte-identical to the retired literal. The sole remaining failure is asset_finance_join_source_matches_actual_asset_ts_left_join, which still scrapes the retired const scope= and if(target.kind===\"asset\") image literals from modules/assets/server/src/adapters/purchases.ts. Tracked by reorg.integration-suite-sweep-asset-oracle-native-repins."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "aaffde2efd1ca429d3560fb6968201cbf286a57f",
+            "sourceKind": "committed",
+            "note": "Exit 0. Repository layout passed: test lanes/owners, providers and support categories."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": "released with work preserved",
         "handoff": {
-          "runId": "run-20261202-g5u",
-          "agentId": "opencode-lead",
-          "at": "2026-12-02T04:34:29.647Z",
-          "previousStatus": "ready_for_integration",
-          "reason": "handoff",
-          "nextAction": "Sweep complete: 78 PASS / 22 FAIL / 1 BLOCKED. Path failures in tests/support/** (scan-facts.rs, review-facts.rs) — depth-independent migrations root; fix needs the tests/support owner. 18 other pre-existing failures recorded. Next: Slice B caller threading; then G5."
+          "runId": "run-20261207-g5-lead-r21",
+          "agentId": "g5-lead",
+          "at": "2026-12-06T21:55:19.380Z",
+          "previousStatus": "blocked",
+          "reason": "released with work preserved",
+          "nextAction": "Path sweep landed at aaffde2ef: five stale ../server-<owner>/ oracle anchors under tests/integration/** now resolve to modules/<owner>/server and the repo root, the retired inline book-root literal oracle renders the shared finance-read-tail-r23-sql bookRootUnionSql fragment at byte parity, and the Inventory marker-source oracle runs on the pinned Bun runtime because those owners import their shared ./read-tail-sql fragment extensionless. Workflow suite went 23 passed / 5 failed -> 27 passed / 1 failed; Finance 20 passed / 3 failed -> 22 passed / 1 failed. Both remaining failures are one Assets defect: asset_finance_join_source_matches_actual_asset_ts_left_join and asset_purchase_receipt_purpose_matches_actual_ts_without_hash_or_target still scrape retired TypeScript literals from modules/assets/server/src/adapters/purchases.ts, which migrated to the native Assets owner transport and now holds no SQL. Tracked by reorg.integration-suite-sweep-asset-oracle-native-repins. The files.rust-attachment-scan-postgres failures (PgUnitOfWork 40P01 deadlock replay and the legacy cleanup path) are a separate files-owner production lane, not a tests/integration path defect."
         },
-        "nextAction": "Sweep complete: 78 PASS / 22 FAIL / 1 BLOCKED. Path failures in tests/support/** (scan-facts.rs, review-facts.rs) — depth-independent migrations root; fix needs the tests/support owner. 18 other pre-existing failures recorded. Next: Slice B caller threading; then G5."
+        "nextAction": "Path sweep landed at aaffde2ef: five stale ../server-<owner>/ oracle anchors under tests/integration/** now resolve to modules/<owner>/server and the repo root, the retired inline book-root literal oracle renders the shared finance-read-tail-r23-sql bookRootUnionSql fragment at byte parity, and the Inventory marker-source oracle runs on the pinned Bun runtime because those owners import their shared ./read-tail-sql fragment extensionless. Workflow suite went 23 passed / 5 failed -> 27 passed / 1 failed; Finance 20 passed / 3 failed -> 22 passed / 1 failed. Both remaining failures are one Assets defect: asset_finance_join_source_matches_actual_asset_ts_left_join and asset_purchase_receipt_purpose_matches_actual_ts_without_hash_or_target still scrape retired TypeScript literals from modules/assets/server/src/adapters/purchases.ts, which migrated to the native Assets owner transport and now holds no SQL. Tracked by reorg.integration-suite-sweep-asset-oracle-native-repins. The files.rust-attachment-scan-postgres failures (PgUnitOfWork 40P01 deadlock replay and the legacy cleanup path) are a separate files-owner production lane, not a tests/integration path defect."
       },
       {
         "id": "retire.r3.finance-root-route",
@@ -315016,6 +315037,90 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Learning Rust owner suites are green at 3e78a4c63 (cargo lib/learning/learning_http/learning_postgres = 70 passed, both registered Postgres harness suites passed). Keep these four targets and the two harness suites as the evidence floor for the Executive metric cutover packets; they still need the authenticated LearningService binding and the TypeScript projection/history/source retirement before any cutover.learning.executive-metric-* task can migrate."
+      },
+      {
+        "id": "reorg.integration-suite-sweep-asset-oracle-native-repins",
+        "goalId": "G4",
+        "owner": "runtime",
+        "title": "Re-pin the Finance and Workflow Assets source oracles onto the native Assets read registry",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/finance/rust-journal-source-postgres.test.rs",
+          "tests/integration/workflow/rust-command-ledger-postgres.test.rs",
+          "modules/finance/server/Cargo.toml",
+          "modules/workflow/server/Cargo.toml"
+        ],
+        "resources": [
+          "lane:reorg.integration-suite-sweep-asset-oracle-native-repins"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Both oracles still scrape retired TypeScript literals from modules/assets/server/src/adapters/purchases.ts, which migrated to the native Assets owner transport (assetOwnerSourceImage calls nativeAssetsReadFirst with ASSETS_RD_OWNER_SOURCE and the file now holds no SQL). Finance asset_finance_join_source_matches_actual_asset_ts_left_join needs the LEFT JOIN finance_assets f image; its native owner is PLAN_OWNER_SOURCE registered as PLAN_OWNER_SOURCE_READ (kind asset-owner-source) in modules/assets/server/src/public/native_read.rs and already byte-pinned by retired_read_guard_and_source_plans_are_byte_exact. Workflow asset_purchase_receipt_purpose_matches_actual_ts_without_hash_or_target needs the SELECT 1 FROM command_receipts ... companyId'=? probe; the Assets module now holds no command_receipts literal and that lookup is owned by modules/workflow/server/src/adapters/asset_purchase_receipt.rs. erpx-finance-server and erpx-workflow-server do not depend on erpx-assets-server, while erpx-assets-server lists both as dev-dependencies, so confirm Cargo accepts the dev-dependency back-edge before adding it. Repair: read PLAN_OWNER_SOURCE_READ.sql and the owner receipt probe instead of scraping TypeScript, keep the ?-to-$n binding conversion and the CTE-substitution equivalence assertions, and require both suites at 0 failed. Evidence at aaffde2efd1ca429d3560fb6968201cbf286a57f: workflow.rust-command-ledger-postgres 27 passed / 1 failed and finance.rust-journal-source-postgres 22 passed / 1 failed, the sole remaining failure in each being this Assets oracle."
+      },
+      {
+        "id": "verify.files.legacy-cleanup-byte-deletion-oracle",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Files legacy cleanup deletes exactly the non-Field source bytes the integration oracle expects",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/files/rust-attachment-scan-postgres.test.rs",
+          "scripts/testing/fixtures/field-cleanup-legacy.ts",
+          "modules/files/server/src/application/attachments/service.ts",
+          "modules/files/server/src/adapters/attachments/service-repository.ts"
+        ],
+        "resources": [
+          "lane:verify.files.legacy-cleanup-byte-deletion-oracle"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Reproduce with the corrected invocation (Bun loads .env.local itself; do NOT source it with `set -a && . ./.env.local && set +a`, which strips the JSON quotes and makes every native config env var unparseable). At that invocation files.rust-attachment-scan-postgres is 25 passed / 1 failed, down from 21 passed / 5 failed. The four previously failing object-lock and snapshot-wait cases were artifacts of the mangled ERPX_NATIVE_RUNTIME_CONTROL_PLANE_CONFIG, not defects. The one genuine failure is actual_legacy_cleanup_never_deletes_field_source_bytes at tests/integration/files/rust-attachment-scan-postgres.test.rs:568, where the fixture reports deleted=0 and the oracle requires 1: cleanupAttachmentDrafts must transition the non-Field managed source to source_state='destroyed' through RD_FILES_ATTACHMENT_OBJECT_KEYS pending deletion and then call FileStore.delete once for its object keys while leaving the ManagedField source available. Trace readAttachments138 -> readAttachments145 -> legacyCleanupAtomic in modules/files/server/src/application/attachments/service.ts:928-995 and the RD_FILES_ATTACHMENT_OBJECT_KEYS / RD_FILES_ATTACHMENT_LOCK / RD_FILES_LEDGER_OBJECT_KEYS native plans behind modules/files/server/src/adapters/attachments/service-repository.ts:847, then decide whether the native read plan or the oracle's fixture expectations moved. Keep the assertion strict; do not weaken it to deleted>=0."
+      },
+      {
+        "id": "coordination.integration-env-sourcing-method",
+        "goalId": "G4",
+        "owner": "runtime",
+        "title": "Stop sourcing .env.local in the shell before integration runs; 43 JSON-valued native config variables are corrupted",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "docs/production-plan.md"
+        ],
+        "resources": [
+          "lane:coordination.integration-env-sourcing-method"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Integration evidence recorded with `set -a && . ./.env.local && set +a` is suspect. That zsh pattern does not preserve quotes, so the 43 JSON-shaped variables in .env.local every one of them an ERPX_NATIVE_*_CONFIG document arrive stripped to `{privateBaseUrl:http://127.0.0.1:3197,...}`, which every native config parser rejects with its UNAVAILABLE/CONFIG_INVALID 503. Reproduced on 2026-12-07: files.rust-attachment-scan-postgres is 22 passed / 4 failed when sourced and 25 passed / 1 failed when the shell is left alone, because Bun already loads .env.local itself. Prove it with `bun -e \"...process.env.ERPX_NATIVE_RUNTIME_CONTROL_PLANE_CONFIG...\"` under both invocations, then record the corrected invocation (`bun scripts/testing/test.ts integration <file>` with only ERPX_NODE_BIN and ERPX_BUN_BIN exported, no sourcing) in docs/production-plan.md#rust-migration-current, and re-run the integration suites whose recorded checks used the sourcing pattern before trusting their pass counts."
       }
     ],
     "migrationProgress": {
@@ -315038,7 +315143,7 @@
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T20:58:31.811Z",
+    "updatedAt": "2026-12-06T22:06:18.084Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
