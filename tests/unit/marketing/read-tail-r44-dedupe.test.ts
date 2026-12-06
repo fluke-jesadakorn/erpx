@@ -74,17 +74,29 @@ describe('marketing read-tail r44 dedupe', () => {
     expect(marketingSourceRowGuardSql('t', 'p')).toBe('EXISTS(SELECT 1 FROM t WHERE p)');
   });
 
-  it('renders both retired point-existence heads byte-identically from HEAD', async () => {
+  it('renders the retired public-submission head byte-identically and moves the actor-scope head to the identity owner port', async () => {
     // Public-submission witness: the shared head replaces the inline literal.
     const sources = await src('crm-purchase-sources.ts');
     expect(sources).not.toContain(witnessOracle);
     expect(sources).toContain('export const publicSubmissionReceiptWitness=marketingPointExistsSql(');
     expect(publicSubmissionReceiptWitness).toBe(witnessOracle);
 
-    // Workforce-actor-scope probe: the no-gap admission preserves FROM bytes.
+    // Workforce-actor-scope probe: the private attachment reader composes no
+    // head of its own any more. Its actor-scope witness is planned on the
+    // identity owner's native port and its image snapshot on the Marketing
+    // native read/lock ports, so the retired Marketing literals are unresolvable
+    // here while the head renderer still emits its original bytes for the
+    // remaining admitted callers.
     const attachment = await src('attachment-read.ts');
     expect(attachment).not.toContain('`SELECT 1 FROM${marketingActorScopeSql}workforce_actor_scope WHERE ${current.where}`');
-    expect(attachment).toContain("marketingPointExistsSql(`${marketingActorScopeSql}workforce_actor_scope`,current.where,'')");
+    expect(attachment).not.toContain('marketingPointExistsSql(');
+    expect(attachment).not.toContain('marketingActorScopeSql');
+    expect(attachment).toContain(
+      "import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';",
+    );
+    expect(attachment).toContain('(await identityAccessWorkforceActorScope(database,actor)).first()');
+    expect(attachment).toContain('nativeMarketingReadFirst<{image:string}>(target===');
+    expect(attachment).toContain('nativeMarketingLock(MARKETING_LK_ATTACHMENT_READ,{},database)');
     expect(marketingPointExistsSql('(SCOPE)workforce_actor_scope', '«where»', '')).toBe(
       'SELECT 1 FROM(SCOPE)workforce_actor_scope WHERE «where»',
     );

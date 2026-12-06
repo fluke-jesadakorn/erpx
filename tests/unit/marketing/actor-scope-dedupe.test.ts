@@ -31,9 +31,15 @@ describe('marketing actor-scope subquery dedupe', () => {
     expect(guard).toContain('marketingSelectHeadSql(');
     expect(guard).toContain("from './marketing-actor-scope-sql'");
 
+    // The private attachment witness left this owner: the actor-scope head is
+    // now an Identity Access owner port and the image reads are native
+    // Marketing read kinds, so no canonical scope reference remains here.
     const read = await readFile(adapter('attachment-read.ts'), 'utf8');
     expect(read).not.toContain(scope);
-    expect(read).toContain('marketingActorScopeSql');
+    expect(read).not.toContain('marketingActorScopeSql');
+    expect(read).not.toContain('marketingPointExistsSql');
+    expect(read).toContain("import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';");
+    expect(read).toContain('(await identityAccessWorkforceActorScope(database,actor)).first()');
   });
 
   it('emits the original byte-identical scope for the canonical const', async () => {
@@ -61,7 +67,11 @@ describe('marketing actor-scope subquery dedupe', () => {
     expect(attachments).toContain('MARKETING_RD_ATTACHMENT_REVIEWER,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId}');
     expect(attachments).toContain('MARKETING_GUARD_ATTACHMENT_REVIEWER,[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]');
     expect(metric).toContain('MARKETING_RD_METRIC_SCOPE,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId}');
-    expect(read).toContain("marketingPointExistsSql(`${marketingActorScopeSql}workforce_actor_scope`,current.where,'')");
-    expect(read).toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...current.args)');
+    // The witness bind sites moved with the head: the actor scope is read
+    // through the Identity Access port and the image bytes through the two
+    // native Marketing read kinds, each carrying its own closed value list.
+    expect(read).toContain("nativeMarketingReadFirst<{image:string}>(target==='marketing_asset'?MARKETING_RD_ATTACHMENT_IMAGE_ASSET:MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,{recordId:id,companyId},database)");
+    expect(read).toContain('nativeMarketingLock(MARKETING_LK_ATTACHMENT_READ,{},database)');
+    expect(read).not.toContain('.bind(');
   });
 });

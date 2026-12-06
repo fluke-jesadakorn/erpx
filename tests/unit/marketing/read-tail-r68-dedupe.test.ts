@@ -80,9 +80,8 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
     expect(transport).toContain('export async function nativeMarketingLock(');
   });
 
-  it('keeps the 11 residual dynamic cross-owner, filter and version-write sites', async () => {
+  it('keeps the 10 residual dynamic cross-owner, filter and version-write sites', async () => {
     const residual: ReadonlyArray<readonly [string, string]> = [
-      ['attachment-read.ts', "marketingPointExistsSql(`${marketingActorScopeSql}workforce_actor_scope`,current.where,'')"],
       ['attachments-operational-facts.ts', 'UPDATE ${table} SET version=version+1'],
       ['attachments-service-facts.ts', 'UPDATE ${descriptor.table} SET version=version+1'],
       ['crm-purchase-sources.ts', 'LOCK TABLE marketing_assets,marketing_asset_events'],
@@ -94,7 +93,17 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
       ['marketing.ts', "marketingEvidenceEventRows('marketing_lead_candidates')"],
       ['record-purchases.ts', 'database.prepare(marketingSelectHeadSql('],
     ];
-    expect(residual).toHaveLength(11);
+    expect(residual).toHaveLength(10);
     for (const [name, marker] of residual) expect(await src(name), `${name}:${marker}`).toContain(marker);
+
+    // The retired workforce-actor-scope point-existence site left this family:
+    // the private attachment reader now plans the witness on the identity owner
+    // port and the image snapshot plus table lock on the Marketing native ports.
+    const attachment = await src('attachment-read.ts');
+    expect(attachment).not.toContain('marketingPointExistsSql(');
+    expect(attachment).not.toContain('marketingActorScopeSql');
+    expect(attachment).toContain('(await identityAccessWorkforceActorScope(database,actor)).first()');
+    expect(attachment).toContain('nativeMarketingReadFirst<{image:string}>(target===');
+    expect(attachment).toContain('nativeMarketingLock(MARKETING_LK_ATTACHMENT_READ,{},database)');
   });
 });

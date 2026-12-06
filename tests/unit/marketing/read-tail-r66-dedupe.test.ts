@@ -34,10 +34,16 @@ describe('marketing read-tail r66 point-existence head cutover', () => {
     for (const name of [
       'crm-purchase-sources.ts',
       'attachment-owner-version-guard.ts',
-      'attachment-read.ts',
       'package-obligations.ts',
     ])
       expect(await src(name)).toContain('marketingPointExistsSql(');
+    // The private attachment reader left this family: its actor-scope witness
+    // and image snapshot are planned on the owner native ports, so it composes
+    // no local selection head.
+    const attachment = await src('attachment-read.ts');
+    expect(attachment).not.toContain('marketingPointExistsSql(');
+    expect(attachment).toContain('(await identityAccessWorkforceActorScope(database,actor)).first()');
+    expect(attachment).toContain('nativeMarketingReadFirst<{image:string}>(target===');
     expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
   });
 
