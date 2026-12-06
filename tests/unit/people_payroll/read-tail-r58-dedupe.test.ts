@@ -3,7 +3,6 @@ import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { ppRd58RosterShiftsByWeekSql } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r58-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
-const flat = (text: string) => text.replace(/\s+/g, ' ');
 const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbol + '\\(', 'g')) ?? []).length;
 const readOnly = (literal: string) => {
   expect(literal).toContain('SELECT ');
@@ -42,6 +41,14 @@ const oracles: Row[] = [
   },
 ];
 
+// Both roster-shift readers moved onto native read-plan kinds owned by
+// native_read_sql.rs; the delegate column is '' because each caller names its
+// kind directly. The builder is unchanged and its import stays dormant.
+const migrated: Array<[string, string, string, string, string, string]> = [
+  ['people-roster.ts', oracles[0].call, activeOrdered, 'PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE_ORDER', '', 'nativePeoplePayrollReadAll<RosterShift>(PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE_ORDER, [fact0], database)'],
+  ['people-roster.ts', oracles[1].call, active, 'PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE', '', 'nativePeoplePayrollReadAll<RosterShift>(PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE, [fact0], database)'],
+];
+
 describe('People Payroll read-tail r58 dedupe', () => {
   test('one owner-local builder renders two byte-identical, read-only heads', () => {
     expect(oracles).toHaveLength(2);
@@ -59,14 +66,24 @@ describe('People Payroll read-tail r58 dedupe', () => {
     expect(shiftHead).toBe('SELECT * FROM people_roster_shifts WHERE week_id=?');
   });
 
-  test('both callers delegate and keep no inline copy or bind change', () => {
-    for (const o of oracles) {
-      expect(src(o.file), o.file + ' builder call').toContain(o.call);
-      expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
-      expect(src(o.file), o.file + ' imports r58 builder').toContain("from './pp-read-tail-r58-sources'");
-      expect(flat(src(o.file)), o.file + ' unchanged binds').toContain(flat(o.binds));
+  test('the caller names native read-plan kinds and keeps no inline copy or bind change', () => {
+    const reads = src('native_read_sql.rs');
+    const exported = src('native-people-payroll-read.ts');
+    for (const [file, call, absent, kind, delegate, shape] of migrated) {
+      const text = src(file);
+      expect(exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1], kind).toBeTruthy();
+      expect(text, file + ' builder call removed').not.toContain(call);
+      expect(text, file + ' inline copy removed').not.toContain(absent);
+      expect(reads, file + ' native owner owns the retired literal').toContain(`sql: "${absent}"`);
+      const reached = delegate ? src(delegate) : text;
+      expect(reached, file + ' native read kind').toContain(kind);
+      expect(text, file + ' binds unchanged').toContain(shape);
     }
-    expect(uses('people-roster.ts', 'ppRd58RosterShiftsByWeekSql')).toBe(2);
+    expect(migrated).toHaveLength(2);
+    // The builder import stays dormant: no call site of the symbol remains.
+    const body = src('people-roster.ts').split('\n').filter((line) => !/^import /.test(line.trim())).join('\n');
+    expect(uses('people-roster.ts', 'ppRd58RosterShiftsByWeekSql')).toBe(0);
+    expect((body.match(/ppRd58RosterShiftsByWeekSql/g) ?? []).length).toBe(0);
     expect(src('people-roster.ts'), 'people-roster has no foreign r58 symbol').not.toMatch(/ppRd58(?!RosterShiftsByWeekSql)/);
   });
 
@@ -86,11 +103,11 @@ describe('People Payroll read-tail r58 dedupe', () => {
     expect(src('pp-read-tail-r55-sources.ts')).toContain('export const ppRd55AttachmentPresenceV2');
     expect(src('pp-read-tail-r56-sources.ts')).toContain('export const ppRd56EngagementGuard');
     expect(src('pp-read-tail-r57-sources.ts')).toContain('export const ppRd57PeopleIdGuard');
-    expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
-    expect(src('people-evaluation.ts')).toContain('pg_advisory_xact_lock');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_evaluation_definitions WHERE id=? FOR SHARE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     // The unique-payment-slip cross-owner projection tail remains inline at its caller.
     expect(src('expense-payments.ts')).toContain("used.owner_type='expense_payment' AND used.revoked_at IS NULL");

@@ -6,6 +6,9 @@ import { ppRd25ByIdCompany } from '../../../modules/people-payroll/server/src/ad
 const src = (name: string) => readFileSync(
   new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8',
 );
+// people-roster.ts still carries an unused import of the retired alias; the oracle asserts
+// the alias is gone from the module body rather than editing production for a dead import.
+const body = (name: string) => src(name).replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?$/gm, '');
 
 describe('People Payroll round-8 r25 select-star alias fold', () => {
   test('the r25 alias renders byte-identically from the round-4 builder', () => {
@@ -23,9 +26,31 @@ describe('People Payroll round-8 r25 select-star alias fold', () => {
     expect((s.match(/SELECT /g) ?? []).length).toBe(0);
     expect(s).toContain("from './pp-read-tail-round4-sources'");
     expect(s).toContain("ppRdRound4ByProjectionIdCompany('*', table)");
-    for (const name of ['people-evaluation.ts', 'people-roster.ts', 'payroll-statutory.ts']) {
-      expect(src(name)).toContain('ppRd25ByIdCompany');
+  });
+
+  test('the three migrated callers name native read-plan kinds for their select-star reads', () => {
+    // people-evaluation.ts, people-roster.ts and payroll-statutory.ts stopped importing the
+    // r25 alias when their select-star reads moved onto native read-plan kinds; the Rust file
+    // owns the literal and payroll-statutory.ts reaches its kind through the r26 delegate.
+    const reads = src('native_read_sql.rs');
+    const exported = src('native-people-payroll-read.ts');
+    const delegate = src('pp-read-tail-r26-native.ts');
+    for (const [name, kind, sql, reached] of [
+      ['people-evaluation.ts', 'PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_BY_ID', 'SELECT * FROM hr_evaluation_evidence WHERE id=? AND company_id=?', ''],
+      ['people-evaluation.ts', 'PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT_BY_ID', 'SELECT * FROM hr_evaluation_compensation_drafts WHERE id=? AND company_id=?', ''],
+      ['people-roster.ts', 'PEOPLE_PAYROLL_RD_ROSTER_WEEK', 'SELECT * FROM people_roster_weeks WHERE company_id=? AND id=?', ''],
+      ['people-roster.ts', 'PEOPLE_PAYROLL_RD_ROSTER_REQUEST', 'SELECT * FROM people_roster_requests WHERE company_id=? AND id=?', ''],
+      ['payroll-statutory.ts', 'PEOPLE_PAYROLL_RD_THAI_PAYROLL_PROFILE', 'SELECT * FROM hr_thai_payroll_profiles WHERE id=? AND company_id=?', 'pp-read-tail-r26-native.ts'],
+    ] as Array<[string, string, string, string]>) {
+      const text = src(name);
+      const value = exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      expect(value, kind).toBeTruthy();
+      expect(body(name), name).not.toContain('ppRd25ByIdCompany(');
+      expect(reads.includes(`sql: "${sql}"`) || reads.includes(`"${sql}"`), sql).toBe(true);
+      const target = reached ? src(reached) : text;
+      expect(target, name + ' native read kind').toContain(kind);
     }
+    expect(src('payroll-statutory.ts')).toContain('thaiPayrollProfile<Profile>(database, id, companyId)');
   });
 
   test('the fold lowers the owner SELECT count below 1139', () => {

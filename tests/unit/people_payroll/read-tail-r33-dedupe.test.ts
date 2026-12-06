@@ -22,15 +22,10 @@ describe('People Payroll read-tail r33 four-column and select-star family dedupe
     readOnly(reversed);
   });
 
-  test('each of the 7 callers keeps no local copy and uses a shared builder', () => {
+  test('the composing callers keep no local copy and use a shared builder', () => {
     const callers: Array<[string, string, string]> = [
       ['project-worker-startup-jobs.ts', 'SELECT status,version,definition,review_snapshot FROM people_lifecycle_cases WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('status,version,definition,review_snapshot', 'people_lifecycle_cases')"],
-      ['people-payroll.ts', 'SELECT source_type,source_id,status,version FROM hr_payment_batches WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('source_type,source_id,status,version', 'hr_payment_batches')"],
-      ['payroll-readiness.ts', 'SELECT id,status,version,input_digest FROM hr_payroll_runs WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('id,status,version,input_digest', 'hr_payroll_runs')"],
       ['overtime-read.ts', 'SELECT * FROM overtime_payroll_handoffs WHERE request_id=? AND company_id=?', "ppRd33StarByTwoPredicates('overtime_payroll_handoffs', 'request_id', 'company_id')"],
-      ['payroll-adjustments.ts', 'SELECT * FROM hr_payroll_runs WHERE id=? AND company_id=?', "ppRd25ByIdCompany('hr_payroll_runs')"],
-      ['payroll-recoveries.ts', 'SELECT * FROM hr_payroll_recoveries WHERE id=? AND company_id=?', "ppRd25ByIdCompany('hr_payroll_recoveries')"],
-      ['people-lifecycle.ts', 'SELECT * FROM people_lifecycle_cases WHERE company_id=? AND id=?', "ppRd33StarByTwoPredicates('people_lifecycle_cases', 'company_id', 'id')"],
     ];
     for (const [name, literal, call] of callers) {
       expect(src(name), name).not.toContain(`"${literal}"`);
@@ -38,12 +33,30 @@ describe('People Payroll read-tail r33 four-column and select-star family dedupe
       expect(src(name), name).toContain(call);
     }
     expect(uses('project-worker-startup-jobs.ts', 'ppRd33FourColByIdCompany\\(')).toBe(1);
-    expect(uses('people-payroll.ts', 'ppRd33FourColByIdCompany\\(')).toBe(1);
-    expect(uses('payroll-readiness.ts', 'ppRd33FourColByIdCompany\\(')).toBe(1);
     expect(uses('overtime-read.ts', 'ppRd33StarByTwoPredicates\\(')).toBe(1);
-    expect(uses('payroll-adjustments.ts', 'ppRd25ByIdCompany\\(')).toBe(1);
-    expect(uses('payroll-recoveries.ts', 'ppRd25ByIdCompany\\(')).toBe(1);
-    expect(uses('people-lifecycle.ts', 'ppRd33StarByTwoPredicates\\(')).toBe(1);
+  });
+
+  test('the migrated callers name native read-plan kinds instead of the builders', () => {
+    // native_read_sql.rs owns each retired literal; callers name the kind.
+    const reads = src('native_read_sql.rs');
+    const exported = src('native-people-payroll-read.ts');
+    const migrated: Array<[string, string, string, string, string?]> = [
+      ['people-payroll.ts', 'SELECT source_type,source_id,status,version FROM hr_payment_batches WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('source_type,source_id,status,version', 'hr_payment_batches')", 'PEOPLE_PAYROLL_RD_PAYMENT_BATCH_RETRY'],
+      ['payroll-readiness.ts', 'SELECT id,status,version,input_digest FROM hr_payroll_runs WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('id,status,version,input_digest', 'hr_payroll_runs')", 'PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN'],
+      ['payroll-adjustments.ts', 'SELECT * FROM hr_payroll_runs WHERE id=? AND company_id=?', "ppRd25ByIdCompany('hr_payroll_runs')", 'PEOPLE_PAYROLL_RD_ADJ_PANEL_RUN'],
+      ['payroll-recoveries.ts', 'SELECT * FROM hr_payroll_recoveries WHERE id=? AND company_id=?', "ppRd25ByIdCompany('hr_payroll_recoveries')", 'PEOPLE_PAYROLL_RD_RECOVERY_ROW', 'pp-read-tail-r67-native.ts'],
+      ['people-lifecycle.ts', 'SELECT * FROM people_lifecycle_cases WHERE company_id=? AND id=?', "ppRd33StarByTwoPredicates('people_lifecycle_cases', 'company_id', 'id')", 'PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_ROW'],
+    ];
+    for (const [name, literal, call, kind, delegate] of migrated) {
+      expect(src(name), name).not.toContain(`"${literal}"`);
+      expect(src(name), name).not.toContain(`'${literal}'`);
+      expect(src(name), name).not.toContain(call);
+      expect(reads).toContain(literal);
+      expect(exported).toContain(kind);
+      const reached = src(name).includes(kind) || (delegate ? src(delegate).includes(kind) : false);
+      expect(reached, name + ' ' + kind).toBe(true);
+    }
+    expect(src('pp-read-tail-r67-native.ts')).toContain('PEOPLE_PAYROLL_RD_RECOVERY_ROW');
   });
 
   test('the shared module declares its star head and delegates the id/company head', () => {
@@ -57,8 +70,8 @@ describe('People Payroll read-tail r33 four-column and select-star family dedupe
   test('lock-bearing and advisory reads in touched files remain untouched', () => {
     expect(src('payroll-readiness.ts')).toContain('PP_LOCK_PAY_GROUP_IMAGE_SCHEDULE');
     expect(src('people-handoffs.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
-    expect(src('payroll-adjustments.ts')).toContain('"SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE"');
-    expect(src('payroll-adjustments.ts')).toContain('"SELECT id FROM hr_time_entries WHERE id=? FOR SHARE"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
     expect(src('payroll-recoveries.ts')).toContain('nativePpLock(PP_LOCK_RECOVERY_ROW');
     expect(src('people-lifecycle.ts')).toContain('PP_LOCK_LIFECYCLE_CASE_ROW');
   });

@@ -55,14 +55,23 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
       expect(uses(name, 'ppRd28LifecycleCasesProjectionSql\\('), name).toBe(1);
     }
 
+    // The advance/contractor/pending-time fragments moved out of TS into the
+    // native read plan (native_read_sql.rs); callers keep only the kind names.
+    const read = src('native_read_sql.rs');
+    expect(read).toContain('SELECT r.id,r.version,r.amount_minor,r.due_period_start,r.due_period_end,a.reason FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id');
+    expect(read).toContain(PP_RD28_CONTRACTOR_COUNT_SQL.split(' WHERE ')[0]);
+    expect(read).toContain(PP_RD28_PENDING_TIME_COUNT_SQL.split(' WHERE ')[0]);
     for (const name of ['people-payroll.ts', 'payroll-readiness.ts']) {
       expect(src(name), name).not.toContain('SELECT r.id,r.version,r.amount_minor,r.due_period_start,r.due_period_end,a.reason FROM hr_payroll_advance_repayments');
-      expect(uses(name, 'PP_RD28_ADVANCE_REPAYMENTS_SQL'), name).toBeGreaterThanOrEqual(1);
+      expect(src(name), name).not.toContain('PP_RD28_ADVANCE_REPAYMENTS_SQL');
+      expect(src(name), name).not.toContain('PP_RD28_CONTRACTOR_COUNT_SQL');
+      expect(src(name), name).not.toContain('PP_RD28_PENDING_TIME_COUNT_SQL');
     }
-    expect(src('payroll-readiness.ts')).not.toContain("e.worker_type='contractor' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=?");
-    expect(src('payroll-readiness.ts')).not.toContain('COUNT(*) AS count FROM hr_time_entries t JOIN hr_engagements e');
-    expect(uses('payroll-readiness.ts', 'PP_RD28_CONTRACTOR_COUNT_SQL')).toBeGreaterThanOrEqual(2);
-    expect(uses('payroll-readiness.ts', 'PP_RD28_PENDING_TIME_COUNT_SQL')).toBeGreaterThanOrEqual(2);
+    expect(src('people-payroll.ts')).toContain('PEOPLE_PAYROLL_RD_PAYROLL_CALC_ADVANCE_REPAYMENTS');
+    const readiness = src('payroll-readiness.ts');
+    expect(readiness).toContain('PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS');
+    expect(readiness).toContain('PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME');
+    expect(readiness).toContain('PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES');
 
     for (const name of ['finance-group-person-facts.ts', 'records-request-preview-facts.ts']) {
       expect(src(name), name).not.toContain('user_id,legal_name FROM hr_people WHERE company_id=? AND merged_into_id');
@@ -94,8 +103,8 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
     expect(src('payroll-readiness.ts')).toContain('PP_LOCK_PAYROLL_PREVIEW_RUN');
     expect(src('payroll-readiness.ts')).toContain('PP_LOCK_PAY_GROUP_IMAGE_SCHEDULE');
     expect(src('project-package-obligations.ts')).toContain('PP_LOCK_TABLE_LIFECYCLE_COMMAND');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_evaluation_definitions WHERE id=? FOR SHARE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
   });
 
   test('worktree SELECT count is strictly lower than the recorded 1432 r27 baseline', () => {

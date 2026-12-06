@@ -107,10 +107,10 @@ describe('People Payroll read-tail r52 dedupe', () => {
     expect(helper).toContain('expensePaymentTreasurySql');
     expect(src('expense-payment-cancellation.ts')).toContain('PP_LOCK_EXPENSE_ROW');
     expect(src('expense-payment-cancellation.ts')).toContain('PP_LOCK_EXPENSE_PAYMENT_DRAFT_ROW');
-    expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
-    expect(src('payroll-adjustments.ts')).toContain('SELECT id FROM hr_payroll_runs WHERE id=? FOR UPDATE');
-    expect(src('payroll-adjustments.ts')).toContain('FOR SHARE');
-    expect(src('people-evaluation.ts')).toContain('pg_advisory_xact_lock');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_payroll_run_row"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
     expect(src('people-evaluation.ts')).toContain('nativePpStatement');
     for (const name of ['expense-payment-cancellation.ts']) {
       expect(src(name), name + ' has no foreign r52 symbol').not.toMatch(/ppRd52(?!PaymentImage|PaymentValidity)/);

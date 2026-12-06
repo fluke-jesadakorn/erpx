@@ -50,15 +50,6 @@ const oracles: Row[] = [
     literal: 'EXISTS(SELECT 1 FROM leave_requests l WHERE l.id=a.owner_id AND l.company_id=?)',
     call: `ppRd46OwnerFileProbe('leave_requests','l')`,
   },
-  // Family 2 — by-id/by-company status IN point read; the payslips caller is
-  // now native-lane-8 delegated, leaving one live builder caller.
-  {
-    file: 'payroll-adjustments.ts',
-    sym: 'ppRd46ByIdCompanyStatusIn',
-    args: [engagementCols, 'hr_engagements', "'active','ended'"],
-    literal: `SELECT ${engagementCols} FROM hr_engagements WHERE id=? AND company_id=? AND status IN ('active','ended')`,
-    call: `ppRd46ByIdCompanyStatusIn('${engagementCols}','hr_engagements',"'active','ended'")`,
-  },
   // Family 3 — named JOIN source fragment (2 -> 1, -1)
   {
     file: 'finance-owned-snapshot-sources.ts',
@@ -76,6 +67,12 @@ const oracles: Row[] = [
   },
 ];
 
+// Callers that moved onto native read-plan kinds; the delegate column is '' when the
+// caller names the kind directly, otherwise the module that reaches it on its behalf.
+const migrated: Array<[string, string, string, string, string, string]> = [
+  ['payroll-adjustments.ts', `ppRd46ByIdCompanyStatusIn('${engagementCols}','hr_engagements',"'active','ended'")`, `SELECT ${engagementCols} FROM hr_engagements`, 'PEOPLE_PAYROLL_RD_ADJ_INPUTS_ENGAGEMENT', '', '[engagement_id, company_id]'],
+];
+
 describe('People Payroll read-tail r46 three-family dedupe', () => {
   test('the three shared builders own byte-identical, read-only literals', () => {
     expect(ppRd46OwnerFileProbe('finance_expenses', 'e')).toBe('EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=a.owner_id AND e.company_id=?)');
@@ -88,14 +85,13 @@ describe('People Payroll read-tail r46 three-family dedupe', () => {
       expect(render[o.sym](o.args), o.file + ' ' + o.sym).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(6);
+    expect(oracles.length).toBe(5);
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds', () => {
     expect((src('pp-read-tail-r46-sources.ts').match(/export const ppRd46/g) ?? []).length).toBe(3);
     const expectedCounts: Record<string, [Sym, number][]> = {
       'beta-management-sources.ts': [['ppRd46OwnerFileProbe', 3]],
-      'payroll-adjustments.ts': [['ppRd46ByIdCompanyStatusIn', 1]],
       'finance-owned-snapshot-sources.ts': [['ppRd46NamedJoinSource', 1]],
       'identity-snapshot-sources.ts': [['ppRd46NamedJoinSource', 1]],
     };
@@ -110,7 +106,6 @@ describe('People Payroll read-tail r46 three-family dedupe', () => {
     expect(src('payroll-payslips.ts')).not.toContain(`SELECT * FROM hr_payroll_runs WHERE id=? AND company_id=? AND status IN ('approved','posted')`);
     expect(src('finance-owned-snapshot-sources.ts')).not.toContain('JOIN (SELECT \\"id\\",\\"company_id\\",\\"pay_group_id\\"');
     expect(src('identity-snapshot-sources.ts')).not.toMatch(/"people_lifecycle_worker_effects_people_package_revisions_r_join": "JOIN \(SELECT/);
-    expect(src('payroll-adjustments.ts')).toContain('.bind(engagement_id, company_id).first<Row>()');
     // payroll-payslips.ts issuable-run read is native-lane-8 delegated.
     expect(src('payroll-payslips.ts')).toContain('readIssuableRun');
     expect(uses('payroll-payslips.ts', 'ppRd46ByIdCompanyStatusIn')).toBe(0);
@@ -119,10 +114,30 @@ describe('People Payroll read-tail r46 three-family dedupe', () => {
     }
   });
 
+  test('the migrated adjustments caller names a native read-plan kind instead of the builder', () => {
+    // native_read_sql.rs owns the retired literal; the caller names the kind directly and
+    // keeps its original bind order.
+    const reads = src('native_read_sql.rs');
+    const exported = src('native-people-payroll-read.ts');
+    for (const [file, call, absent, kind, delegate, shape] of migrated) {
+      const text = src(file);
+      const value = exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      expect(value, kind).toBeTruthy();
+      expect(text, file + ' builder call removed').not.toContain(call);
+      expect(text, file + ' inline copy removed').not.toContain(absent);
+      expect(reads).toContain(`sql: "${absent} WHERE id=? AND company_id=? AND status IN ('active','ended')"`);
+      const reached = delegate ? src(delegate) : text;
+      expect(reached, file + ' native read kind').toContain(kind);
+      expect(text, file + ' binds unchanged').toContain(shape);
+    }
+    expect(src('payroll-adjustments.ts')).toContain('nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_INPUTS_ENGAGEMENT, [engagement_id, company_id], database)');
+    expect(uses('payroll-adjustments.ts', 'ppRd46ByIdCompanyStatusIn')).toBe(0);
+  });
+
   test('locks, advisory, native kinds, cross-owner projections and r1-r45 builders stay untouched', () => {
-    expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
-    expect(src('payroll-adjustments.ts')).toContain('SELECT id FROM hr_time_entries WHERE id=? FOR SHARE');
-    expect(src('payroll-adjustments.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_advisory"');
     expect(src('payroll-adjustments.ts')).toContain("nativePpStatement('pp_payroll_adjustments_stmt_7')");
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');

@@ -20,12 +20,6 @@ describe('People Payroll read-tail r25 parameterized family dedupe', () => {
       ['expense-payment-read.ts', 1, 'expense_payment_drafts'],
       ['leave.ts', 1, 'leave_requests'],
       ['operations-staff-settings-facts.ts', 1, 'hr_engagements'],
-      ['overtime.ts', 1, 'overtime_requests'],
-      ['payroll-statutory.ts', 1, 'hr_thai_payroll_profiles'],
-      ['people-evaluation-read.ts', 1, 'hr_evaluation_assessments'],
-      ['people-evaluation.ts', 2, 'hr_evaluation_evidence'],
-      ['people-lifecycle.ts', 1, 'people_lifecycle_cases'],
-      ['people-roster.ts', 2, 'people_roster_weeks'],
       ['expenses.ts', 1, 'finance_expenses'],
     ];
     for (const [name, count, calledTable] of callers) {
@@ -33,8 +27,29 @@ describe('People Payroll read-tail r25 parameterized family dedupe', () => {
       expect(s, name).not.toContain(quoted(ppRd25ByIdCompany(calledTable)));
       expect(s.match(/ppRd25ByIdCompany/g) ?? [], name).toHaveLength(count + 1);
     }
-    expect(src('people-evaluation.ts')).toContain("ppRd25ByIdCompany('hr_evaluation_compensation_drafts')");
-    expect(src('people-roster.ts')).toContain("ppRd25ByIdCompany('people_roster_requests')");
+    expect(src('expense-payment-read.ts')).toContain("ppRd25ByIdCompany('expense_payment_drafts')");
+    expect(src('expenses.ts')).toContain("ppRd25ByIdCompany('finance_expenses')");
+  });
+
+  test('callers that moved to the native read transport keep their kinds, not the r25 builder', () => {
+    // overtime/payroll-statutory/evaluation-read now route through their owner
+    // native read helpers; evaluation/lifecycle/roster read native plan kinds.
+    expect(src('overtime.ts')).toContain('nativeOvertimeReadRepository');
+    expect(src('overtime.ts')).not.toContain('ppRd25ByIdCompany');
+    expect(src('payroll-statutory.ts')).toContain("from './native-lane-8/client'");
+    expect(src('payroll-statutory.ts')).not.toContain('ppRd25ByIdCompany');
+    expect(src('people-evaluation-read.ts')).toContain('evaluationAssessmentRow');
+    expect(src('people-evaluation-read.ts')).not.toContain('ppRd25ByIdCompany');
+    const evaluation = src('people-evaluation.ts');
+    expect(evaluation).toContain('PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT');
+    expect(evaluation).toContain('PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT_BY_ID');
+    expect(evaluation).not.toContain('ppRd25ByIdCompany(');
+    const roster = src('people-roster.ts');
+    expect(roster).toContain('nativePeoplePayrollReadAll<RosterRequest>(PEOPLE_PAYROLL_RD_ROSTER_REQUEST');
+    expect(roster).not.toContain('ppRd25ByIdCompany(');
+    const lifecycle = src('people-lifecycle.ts');
+    expect(lifecycle).toContain('nativePeoplePayrollReadAll');
+    expect(lifecycle).not.toContain('ppRd25ByIdCompany(');
   });
 
   test('the shared module delegates the fragment to the round-4 owner builder', () => {

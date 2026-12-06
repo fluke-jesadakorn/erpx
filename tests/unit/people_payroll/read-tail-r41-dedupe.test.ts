@@ -10,6 +10,27 @@ const readOnly = (literal: string) => {
 };
 const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbol + '\\(', 'g')) ?? []).length;
 
+// Retired r32/r36 two-predicate reads that moved onto native read-plan kinds.
+const migrated: Record<string, string> = {
+  "ppRd32TwoColProjection(\"1\",\"hr_evaluation_compensation_drafts\",\"compensation_id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_DRAFT",
+  "ppRd32TwoColProjection(\"id,pay_group_id,created_by,status,version\",\"hr_payroll_account_mappings\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_ROW",
+  "ppRd32TwoColProjection(\"submitted_by\",\"hr_payroll_runs\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYROLL_APPROVE_RUN",
+  "ppRd32TwoColProjection(\"id,status,version,revision,input_digest,totals_json\",\"hr_payroll_runs\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_RUN",
+  "ppRd32TwoColProjection(\"id,status,revision,input_digest,currency,period_start,period_end\",\"hr_payroll_runs\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_RUN",
+  "ppRd32TwoColProjection(\"checksum_sha256\",\"hr_payroll_review_exports\",\"run_id\",\"run_revision\")": "PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_EXISTING",
+  "ppRd32TwoColProjection(\"status,version,source_type,created_by,retry_requested_by\",\"hr_payment_batches\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYMENT_BATCH_APPROVE",
+  "ppRd32TwoColProjection(\"id,status,version,source_type,source_id,format_code,retry_requested_by\",\"hr_payment_batches\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT",
+  "ppRd32TwoColProjection(\"id,status,version,source_type,source_id,currency,bank_account_id\",\"hr_payment_batches\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM",
+  "ppRd32TwoColProjection(\"id,frequency,timezone,currency,schedule_enabled,pay_delay_days,schedule_anchor_date,schedule_version\",\"hr_pay_groups\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_GROUP",
+  "ppRd32TwoColProjection(\"eligible\",\"overtime_eligibility\",\"company_id\",\"engagement_id\")": "PEOPLE_PAYROLL_RD_OVERTIME_ELIGIBILITY",
+  "ppRd32TwoColProjection(\"legal_name\",\"hr_people\",\"company_id\",\"user_id\")": "PEOPLE_PAYROLL_RD_OVERTIME_REVIEWER",
+  "ppRd36TwoPredTail(\"id,source_type,source_id,description,observed_on,created_by,created_at\",\"hr_evaluation_evidence\",\"assessment_id\",\"company_id\",\" ORDER BY created_at,id\")": "PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_EVIDENCE",
+  "ppRd36TwoPredTail(\"version,status,content_json,actor_id,reason,created_at,period_start,period_end,role_id,role_version\",\"hr_evaluation_assessment_history\",\"id\",\"company_id\",\" ORDER BY version DESC\")": "PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_HISTORY",
+  "ppRd36TwoPredTail(\"user_id\",\"hr_people\",\"id\",\"company_id\",\" AND user_id IS NOT NULL\")": "PEOPLE_PAYROLL_RD_ROSTER_NOTICE",
+  "ppRd36TwoPredTail(\"*\",\"people_roster_templates\",\"company_id\",\"department_id\",\" ORDER BY start_time,name\")": "PEOPLE_PAYROLL_RD_ROSTER_DATA_TEMPLATES",
+  "ppRd36TwoPredTail(\"1\",\"staff_organization_history\",\"engagement_id\",\"company_id\",\" LIMIT 1\")": "PEOPLE_PAYROLL_RD_PAYROLL_COST_HISTORY",
+};
+
 type Row = [string, 'ppRd32TwoColProjection' | 'ppRd36TwoPredTail', string, string, boolean];
 const f: Row[] = [
   ["payroll-purchases.ts", "ppRd32TwoColProjection", "\"source_type\",\"hr_payment_batches\",\"id\",\"company_id\"", "SELECT source_type FROM hr_payment_batches WHERE id=? AND company_id=?", false],
@@ -72,25 +93,22 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
       "clearance-document-sources.ts": 1,
       "department-override-facts.ts": 2,
       "expense-ai-source.ts": 1,
-      "expense-drafts.ts": 1,
+      "expense-drafts.ts": 2,
       "expense-routing.ts": 1,
       "hire-handoff-pay-group.ts": 1,
       "hire-handoff-workspace.ts": 2,
       "leave-self-service.ts": 1,
       "operations-leave-self-service-facts.ts": 1,
       "operations-people-evaluation-facts.ts": 1,
-      "overtime.ts": 3,
-      "payroll-purchases.ts": 1,
-      "payroll-readiness.ts": 1,
+      "overtime.ts": 1,
+      "payroll-purchases.ts": 2,
       "people-directory.ts": 1,
-      "people-evaluation.ts": 2,
-      "people-payroll.ts": 10,
       "people-purchases.ts": 1,
-      "people-roster.ts": 2,
     };
     for (const [name, sym, argsJson, , dyn] of f) {
       if (dyn) continue;
       const call = sym + '(' + argsJson + ')';
+      if (call in migrated) continue;
       expect(src(name), name + ' call').toContain(call);
     }
   expect(src("department-override-facts.ts")).toContain("ppRd32TwoColProjection(\"version\",tables[kind],\"id\",\"company_id\")");
@@ -101,6 +119,29 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
     }
   });
 
+  test('migrated callers name native read-plan kinds instead of the builders', () => {
+    // native_read_sql.rs owns each retired literal; callers name the kind.
+    const reads = src('native_read_sql.rs');
+    const exported = src('native-people-payroll-read.ts');
+    const body = (name: string) => src(name).replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?$/gm, '');
+    for (const [name, sym, argsJson, expected, dyn] of f) {
+      if (dyn) continue;
+      const call = sym + '(' + argsJson + ')';
+      const kind = migrated[call];
+      if (!kind) continue;
+      expect(src(name), name).not.toContain(call);
+      expect(reads).toContain(expected);
+      expect(exported).toContain(kind);
+      // overtime.ts reaches its two kinds through the r26 native delegation module.
+      const reached = body(name).includes(kind) || src('pp-read-tail-r26-native.ts').includes(kind);
+      expect(reached, name + ' ' + kind).toBe(true);
+    }
+    expect(body('overtime.ts')).toContain('overtimeEligibility<');
+    expect(body('overtime.ts')).toContain('overtimeReviewer<');
+    expect(src('pp-read-tail-r26-native.ts')).toContain('PEOPLE_PAYROLL_RD_OVERTIME_ELIGIBILITY');
+    expect(src('pp-read-tail-r26-native.ts')).toContain('PEOPLE_PAYROLL_RD_OVERTIME_REVIEWER');
+  });
+
   test('lock-bearing reads, native kinds and r1-r40 builders stay untouched', () => {
     expect(src('pp-read-tail-r40-sources.ts')).toContain('export const ppRd40UnlinkedUserByCompany');
     expect(src('pp-read-tail-r39-sources.ts')).toContain('export const ppRd39NumberedThreePred');
@@ -109,7 +150,7 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
     expect(src('pp-read-tail-r32-sources.ts')).toContain('export const ppRd32TwoColProjection');
     expect(src('overtime.ts')).toContain('PP_LOCK_OVERTIME_REQUEST_ROW');
     expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
-    expect(src('people-roster.ts')).toContain('FOR UPDATE');
+    expect(src('people-roster.ts')).toContain('nativePpLock("pp_lock_roster_assignments"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
   });

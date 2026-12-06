@@ -31,10 +31,10 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
 
   test('each duplicate family has one shared literal and composed callers with wrappers/binds kept', () => {
     const families = [
-      { constant: 'PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL', literal: PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, callers: [['leave.ts', 1], ['people-directory.ts', 1], ['people-evaluation.ts', 5]] as [string, number][] },
+      { constant: 'PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL', literal: PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, callers: [['leave.ts', 1], ['people-directory.ts', 1]] as [string, number][] },
       { constant: 'PP_RD19_HR_PEOPLE_P_FROM_SQL', literal: PP_RD19_HR_PEOPLE_P_FROM_SQL, callers: [['identity-snapshot-sources.ts', 3], ['learning-talent-snapshot-sources.ts', 1]] as [string, number][] },
-      { constant: 'PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL', literal: PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL, callers: [['people-evaluation.ts', 4]] as [string, number][] },
-      { constant: 'PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL', literal: PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL, callers: [['people-evaluation.ts', 2], ['people-payroll.ts', 1], ['expense-routing.ts', 1]] as [string, number][] },
+      { constant: 'PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL', literal: PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL, callers: [] as [string, number][] },
+      { constant: 'PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL', literal: PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL, callers: [['expense-routing.ts', 1]] as [string, number][] },
     ];
     for (const f of families) {
       for (const [name, count] of f.callers) {
@@ -47,6 +47,35 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
     expect(src('people-directory.ts')).toContain('PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, [engagement, value2]');
     expect(src('expense-routing.ts')).toContain('query: PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL, args: [staff.engagement_id, staff.engagement_version]');
     expect(src('identity-snapshot-sources.ts')).toContain('"account_access_hr_people_p_from": PP_RD19_HR_PEOPLE_P_FROM_SQL');
+  });
+
+  test('retired guard literals are owned by the native guard plan, not by TS callers', () => {
+    const guards = src('native_guard_sql.rs');
+    for (const literal of [
+      PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL,
+      PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL,
+      PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL,
+    ]) {
+      expect(guards).toContain(`condition: ${quoted(literal)},`);
+    }
+    const evaluation = src('people-evaluation.ts');
+    expect(evaluation).toContain('nativePpGuard("pp_guard_eval_engagement_version"');
+    expect(evaluation).toContain('nativePpGuard("pp_guard_eval_def_open"');
+    expect(evaluation).toContain('nativePpGuard("pp_guard_eval_active_engagement"');
+    expect(evaluation.match(/nativePpGuard\("pp_guard_eval_engagement_version"/g) ?? []).toHaveLength(5);
+    expect(evaluation.match(/nativePpGuard\("pp_guard_eval_def_open"/g) ?? []).toHaveLength(4);
+    expect(evaluation.match(/nativePpGuard\("pp_guard_eval_active_engagement"/g) ?? []).toHaveLength(2);
+    const payroll = src('people-payroll.ts');
+    expect(payroll).toContain('nativePpGuard("pp_guard_active_engagement"');
+    // The retired constants survive only as unused imports in these two callers;
+    // every guard now resolves through the native plan kind.
+    for (const name of ['people-evaluation.ts', 'people-payroll.ts']) {
+      const s = src(name);
+      for (const constant of literals) {
+        const uses = s.split('\n').filter(line => !/^import\s/.test(line) && line.includes(constant));
+        expect(uses, `${name} ${constant}`).toHaveLength(0);
+      }
+    }
   });
 
   test('the four calendar inList helpers import one shared builder; index and access reads are native', () => {

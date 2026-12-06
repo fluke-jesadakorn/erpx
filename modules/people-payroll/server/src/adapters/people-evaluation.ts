@@ -155,7 +155,7 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         guard100(key: string, value: "engagement-version", id: string, version: number) { return nativePpGuard("pp_guard_eval_engagement_version", key, value, [id, version]); },
         stageCancelEvaluationCompensationEffect2(draftId: string) { return nativePpLock("pp_lock_compensation_draft", [draftId]); },
         guard102(key: string, value: "pay-draft-version", draftId: string, expectedVersion: number) { return nativePpGuard("pp_guard_eval_draft_version", key, value, [draftId, expectedVersion]); },
-        guard103(key: string, value: "unapproved-pay", value2: string) { return nativePpGuard("pp_guard_eval_compensation_not_draft", key, value, [value2]); },
+        guard103(key: string, value: "unapproved-pay", value2: string) { return nativePpGuard("pp_guard_eval_compensation_unapproved", key, value, [value2]); },
         stageCancelEvaluationCompensationEffect3(now: number, compensation_id: unknown) { return nativePpStatement('people_eval_stmt_15').bind(now, compensation_id); },
         stageCancelEvaluationCompensationEffect4(reason: string, now: number, draftId: string) { return nativePpStatement('people_eval_stmt_16').bind(reason, now, draftId); } };
     return createPeopleEvaluationApplication({ repository, clock: { now: Date.now }, ids: { newId: () => crypto.randomUUID() }, authorize: requirePermission, prepare: async (holding) => {

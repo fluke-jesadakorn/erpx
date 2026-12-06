@@ -137,7 +137,7 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
   });
 
   test('locks, native kinds, cross-owner projections and r1-r43 builders stay untouched', () => {
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
     expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');

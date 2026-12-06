@@ -27,15 +27,22 @@ describe('People Payroll read-tail r30 parameterized family dedupe', () => {
     for (const [name, literal, table] of callers) {
       expect(src(name), name).not.toContain(literal);
     }
-    expect(uses('people-evaluation.ts', 'ppRd30Exists4Guard\\(')).toBe(1);
-    expect(uses('payroll-statutory.ts', 'ppRd30Exists4Guard\\(')).toBe(1);
-    expect(uses('people-payroll.ts', 'ppRd30Exists4Guard\\(')).toBe(2);
-    expect(uses('people-lifecycle.ts', 'ppRd30Exists4Guard\\(')).toBe(1);
-    expect(src('people-evaluation.ts')).toContain("ppRd30Exists4Guard('hr_evaluation_definitions'");
-    expect(src('payroll-statutory.ts')).toContain("ppRd30Exists4Guard('hr_thai_payroll_profiles'");
-    expect(src('people-payroll.ts')).toContain("ppRd30Exists4Guard('hr_country_packs'");
-    expect(src('people-payroll.ts')).toContain("ppRd30Exists4Guard('hr_engagements'");
-    expect(src('people-lifecycle.ts')).toContain("ppRd30Exists4Guard('people_position_packages'");
+    // The five 4-column guards are owned by native_guard_sql.rs; each caller
+    // names the plan kind instead of composing the builder.
+    const guards = src('native_guard_sql.rs');
+    for (const literal of callers.map(([, literal]) => literal)) {
+      expect(guards, literal).toContain(`condition: ${JSON.stringify(literal)},`);
+    }
+    expect(uses('people-evaluation.ts', 'ppRd30Exists4Guard\\(')).toBe(0);
+    expect(uses('payroll-statutory.ts', 'ppRd30Exists4Guard\\(')).toBe(0);
+    expect(uses('people-payroll.ts', 'ppRd30Exists4Guard\\(')).toBe(0);
+    // people-lifecycle.ts keeps the builder only as an unused import.
+    expect(src('people-lifecycle.ts').split('\n').filter(l => !/^import\s/.test(l) && l.includes('ppRd30Exists4Guard'))).toHaveLength(0);
+    expect(src('people-evaluation.ts')).toContain('nativePpGuard("pp_guard_eval_def_kind_version"');
+    expect(src('payroll-statutory.ts')).toContain('nativePpGuard(PP_GUARD_THAI_PROFILE_VERSION');
+    expect(src('people-payroll.ts')).toContain('nativePpGuard("pp_guard_country_pack_status"');
+    expect(src('people-payroll.ts')).toContain('nativePpGuard("pp_guard_engagement_pay_group"');
+    expect(src('people-lifecycle.ts')).toContain('nativePpGuard("pp_guard_lifecycle_position_package"');
   });
 
   test('the shared module declares the read fragment exactly once', () => {
@@ -60,8 +67,8 @@ describe('People Payroll read-tail r30 parameterized family dedupe', () => {
   });
 
   test('lock-bearing reads in touched owners remain untouched', () => {
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
-    expect(src('people-evaluation.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
   });
 

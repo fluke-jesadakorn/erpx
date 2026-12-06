@@ -70,7 +70,7 @@ describe('native people-payroll caller ledger commit', () => {
     const assignment = index(ledger, /workflowAssignmentGuard\(database, actor, key\)/);
     const effects = index(ledger, /\.\.\.prepared/);
     const boundary = index(ledger, /\.\.\.\(boundary\?\.after \?\? \[\]\)/);
-    const post = index(ledger, /nativePpCommand\(/);
+    const post = index(ledger, /nativePpLedger\(/);
     const clear = index(ledger, /clearWorkflowCommandAssertions\(database, key\)\.run\(\)/);
     expect(guards).toBeLessThan(iam);
     expect(iam).toBeLessThan(assignment);
@@ -81,20 +81,26 @@ describe('native people-payroll caller ledger commit', () => {
     expect(ledger).toMatch(/boundary\?\.observe\?\.\(results\)/);
   });
 
-  it('runs thenables, SQL-less statements and batched SQL in order', () => {
+  it('runs native writes, SQL-less statements and batched SQL in order', () => {
+    // `b1073fd7f` replaced the Workflow `resolveNativeEffects` pass with the
+    // owner-local `__nativeWrite` descriptor, so the ordering oracle now pins
+    // that descriptor instead of the removed helper.
     expect(commit).toContain('async function runPpEffects');
-    expect(commit).toMatch(/resolveNativeEffects\(effects as SqlStatement\[\], \{/);
+    expect(commit).toMatch(/candidate\.__nativeWrite === true && typeof candidate\.withContext === 'function'/);
     expect(commit).toMatch(/companyId: actor\.companyId/);
-    expect(commit).toMatch(/typeof \(item as \{ then\?: unknown \}\)\.then === 'function' \? await item : item/);
+    expect(commit).toMatch(/await candidate\.withContext\(\{ now: Date\.now\(\), db: database, companyId: actor\.companyId \}\)\.run\(\)/);
     expect(commit).toMatch(/typeof candidate\.run === 'function' && typeof candidate\.sql !== 'string'/);
-    expect(commit).toMatch(/await database\.batch\(sql\)/);
+    expect(commit).toMatch(/const batch = pending\.splice\(0\);/);
+    expect(commit).toMatch(/await database\.batch\(batch\)/);
     expect(commit).not.toMatch(/Promise\.all/);
   });
 
   it('posts only the bounded caller envelope and fails closed without config', () => {
     const ledger = commit.slice(index(commit, /export async function nativePpLedgerCommit/));
-    expect(ledger).toContain("'pp_command_receipt'");
-    const envelope = ledger.slice(index(ledger, /nativePpCommand\(/));
+    // The receipt kind moved onto the ledger transport; the commit only names
+    // the caller-scoped envelope.
+    expect(transport).toMatch(/kind: 'pp_command_receipt'/);
+    const envelope = ledger.slice(index(ledger, /nativePpLedger\(/));
     for (const field of [
       '{ operation, recordId, requestHash, result, authority }',
       'operation, recordId, requestHash,',
@@ -115,7 +121,9 @@ describe('native people-payroll caller ledger commit', () => {
     expect(sql).toMatch(/kind: "pp_command_receipt"/);
     expect(sql).toMatch(/SELECT 1 WHERE \$1\|\|\$2\|\|\$3\|\|\$4\|\|\$5\|\|\$6\|\|\$7\|\|\$8<>''/);
     expect(sql).toMatch(/bind_count: 8/);
-    expect(sql).toMatch(/assert_eq!\(statement_count\(\), 279\)/);
+    // `93fac74a6` admitted one further owner command kind; the Rust lock test
+    // in the same file owns the current count.
+    expect(sql).toMatch(/assert_eq!\(statement_count\(\), 280\)/);
     expect(sql).toMatch(/ledger_only_receipt_kind_is_admitted_without_business_sql/);
     // The existing ingress already routes this kind; no new mount is required.
     expect(ingress).toContain('/people-payroll/native-command');

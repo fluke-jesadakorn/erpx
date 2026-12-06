@@ -1,6 +1,7 @@
 import { describe, expect, test, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { ppReadConfig, startNativeTransport, wireRequests, type NativeRequest, type NativeTransport } from '../../support/native-transport/server';
 import {
   PEOPLE_PAYROLL_RD_ACTIVE_PAYEE,
   PEOPLE_PAYROLL_RD_COMMAND_RECEIPT_PRIOR,
@@ -55,16 +56,29 @@ const cases: Case[] = [
 
 const envKey = 'ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG';
 const original = process.env[envKey];
-beforeEach(() => {
-  process.env[envKey] = JSON.stringify({
-    privateBaseUrl: 'http://127.0.0.1:44993', timeoutMs: 1000,
-    holdings: [{ origin: 'https://acme.example.com', holdingSlug: 'acme', holdingId: 'h001', companyId: 'company' }],
-  });
+/** Every kind/bind pair the owner transport received, in arrival order. */
+let bodies: { kind: string; values: unknown[] }[] = [];
+/** The case whose SQL the owner responder currently plans. */
+let current: Case = cases[0]!;
+let server: NativeTransport;
+
+beforeEach(async () => {
+  server = await startNativeTransport();
+  process.env[envKey] = ppReadConfig(server);
+  // Answer with the case under test and echo the caller's binds back as the
+  // planned statement values, then keep answering so a wrapper may read twice.
+  const respond = (request: NativeRequest) => {
+    const body = JSON.parse(request.body) as { kind: string; values: unknown[] };
+    bodies.push({ kind: body.kind, values: body.values });
+    server.enqueue(respond);
+    return { body: { data: { statements: [{ sql: current.sql, values: body.values }] } } };
+  };
+  server.enqueue(respond);
 });
-afterEach(() => {
+afterEach(async () => {
   if (original === undefined) delete process.env[envKey];
   else process.env[envKey] = original;
-  vi.unstubAllGlobals();
+  await server.close();
 });
 
 const fakeDb = () => {
@@ -111,14 +125,8 @@ describe('People Payroll read-tail r53 native read tail', () => {
 
   test('each wrapper sends its exact kind/binds and runs the planned statement on the caller unit', async () => {
     for (const c of cases) {
-      const bodies: { kind: string; values: unknown[] }[] = [];
-      vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-        const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-        bodies.push({ kind: body.kind, values: body.values });
-        return new Response(JSON.stringify({
-          data: { statements: [{ sql: c.sql, values: body.values }] },
-        }), { status: 200, headers: { 'content-type': 'application/json' } });
-      }));
+      current = c;
+      bodies = [];
       const { db, bound, prepared } = fakeDb();
       await c.run(db as never);
 
@@ -126,10 +134,10 @@ describe('People Payroll read-tail r53 native read tail', () => {
       expect(bodies[0]?.values, c.name + ' bind arity').toHaveLength(c.binds);
       expect(bound, c.name + ' caller unit binds').toEqual([c.values]);
       expect(prepared, c.name + ' planned literal').toEqual([c.sql]);
-      const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-      expect(url.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/people-payroll/command-plan');
-      expect((init.headers as Record<string, string>).origin).toBe('https://acme.example.com');
-      vi.unstubAllGlobals();
+      const [url, init] = wireRequests(server).at(-1)!;
+      expect(url).toBe(`${server.baseUrl}/api/v1/holdings/acme/people-payroll/command-plan`);
+      expect(init.headers.origin).toBe('https://acme.example.com');
+      expect(init.headers.host).toBe('acme.example.com');
     }
   });
 
@@ -152,9 +160,15 @@ describe('People Payroll read-tail r53 native read tail', () => {
     expect(roster.match(/rosterAssignmentsByShift<RosterAssignment>\(/g) ?? []).toHaveLength(2);
     expect(roster).not.toContain('PP_RD20_ROSTER_ASSIGN_BY_ID_SQL');
     expect(roster).not.toContain('PP_RD20_ROSTER_ASSIGN_BY_SHIFT_SQL');
-    expect(roster.match(/SELECT \* FROM people_roster_assignments WHERE shift_id=\? AND state='assigned' FOR UPDATE/g) ?? []).toHaveLength(3);
-    expect(src('adapters/payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
-    expect(src('adapters/payroll-adjustments.ts')).toContain('FOR SHARE');
+    // The shift lock moved to the owner registry; the caller names the kind.
+    expect(roster).not.toContain("SELECT * FROM people_roster_assignments WHERE shift_id=? AND state='assigned' FOR UPDATE");
+    expect((roster.match(/nativePpLock\("pp_lock_roster_assignments"/g) ?? [])).toHaveLength(3);
+    expect(src('adapters/native_lock_sql.rs')).toContain("sql: \"SELECT * FROM people_roster_assignments WHERE shift_id=? AND state='assigned' FOR UPDATE\"");
+    // The shared locks moved to the owner registry too; the caller names the kinds.
+    expect(src('adapters/payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
+    expect(src('adapters/payroll-adjustments.ts')).not.toContain('FOR SHARE');
+    expect((src('adapters/payroll-adjustments.ts').match(/nativePpLock\("/g) ?? [])).toHaveLength(5);
+    expect(src('adapters/native_lock_sql.rs')).toContain('sql: "SELECT id FROM hr_time_entries WHERE id=? FOR SHARE"');
     expect(src('adapters/pp-read-tail-r15-sources.ts')).not.toContain('command_receipts');
     expect(src('adapters/pp-read-tail-r20-sources.ts')).not.toContain('people_roster_assignments');
   });

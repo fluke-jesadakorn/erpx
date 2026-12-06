@@ -109,11 +109,11 @@ describe('People Payroll read-tail r62 dedupe', () => {
     ] as const) {
       expect(src(file), file).toContain('export const ' + symbol);
     }
-    expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
-    expect(src('people-evaluation.ts')).toContain('pg_advisory_xact_lock');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_evaluation_definitions WHERE id=? FOR SHARE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('native_read_sql.rs')).toContain('SQL_PAYROLL_OPTIONS_GROUPS');
     // The distinct people-id guard stays on its r57 builder, not this fold.

@@ -167,7 +167,7 @@ pub const PP_GUARD_EVAL_ASSESSMENT_CONFIRMED: &str = "pp_guard_eval_assessment_c
 pub const PP_GUARD_EVAL_COMPENSATION_APPROVED: &str = "pp_guard_eval_compensation_approved";
 pub const PP_GUARD_EVAL_DRAFT_VERSION: &str = "pp_guard_eval_draft_version";
 pub const PP_GUARD_EVAL_COMPENSATION_DRAFT: &str = "pp_guard_eval_compensation_draft";
-pub const PP_GUARD_EVAL_COMPENSATION_NOT_DRAFT: &str = "pp_guard_eval_compensation_not_draft";
+pub const PP_GUARD_EVAL_COMPENSATION_UNAPPROVED: &str = "pp_guard_eval_compensation_unapproved";
 
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
@@ -182,7 +182,7 @@ const GUARDS: &[NativeGuardStatement] = &[
     },
     NativeGuardStatement {
         kind: PP_GUARD_BATCH_RETRY_ITEMS,
-        condition: "NOT EXISTS(SELECT 1 FROM hr_payment_batch_items WHERE batch_id=? AND status='failed')",
+        condition: "EXISTS(SELECT 1 FROM hr_payment_batch_items WHERE batch_id=? AND status='failed')",
         bind_count: 1,
     },
     NativeGuardStatement {
@@ -455,8 +455,8 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
-        kind: PP_GUARD_EVAL_COMPENSATION_NOT_DRAFT,
-        condition: "NOT EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND status='draft')",
+        kind: PP_GUARD_EVAL_COMPENSATION_UNAPPROVED,
+        condition: "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND status='draft')",
         bind_count: 1,
     },
     NativeGuardStatement {
@@ -903,6 +903,30 @@ mod tests {
             (PP_GUARD_THAI_PROFILE_APPROVED, "EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE id=? AND company_id=? AND engagement_id=? AND status='approved' AND version=?)", 4usize),
             (PP_GUARD_THAI_RETAINED_YTD_COUNT, "(SELECT COUNT(*) FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=?)=?", 7usize),
             (PP_GUARD_THAI_RETAINED_YTD_ITEM, "EXISTS(SELECT 1 FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE i.id=? AND i.run_id=? AND r.version=? AND r.status='posted' AND r.input_digest=? AND i.result_json=?)", 5usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let guard = guard_statement(kind).expect("guard kind");
+            assert_eq!(guard.kind, kind);
+            assert_eq!(guard.condition, literal);
+            assert_eq!(guard.bind_count, binds);
+            assert_eq!(guard.condition.matches('?').count(), binds);
+        }
+    }
+
+    // The r31 status guards were rendered by one parameterized builder whose
+    // first argument selected EXISTS or NOT EXISTS. Carrying that builder into
+    // the registry dropped the negation on two kinds, inverting a business rule:
+    // cancelEvaluationCompensation would have superseded an approved revision
+    // instead of a draft one, and preparing a payment retry would have required
+    // zero failed items. Pin each condition to the literal its caller used
+    // before the migration so the polarity cannot drift again.
+    #[test]
+    fn r31_retired_status_guards_keep_their_original_exists_polarity() {
+        let cases = [
+            (PP_GUARD_EVAL_DRAFT_NOT_DRAFT, "NOT EXISTS(SELECT 1 FROM hr_evaluation_compensation_drafts WHERE assessment_id=? AND status='draft')", 1usize),
+            (PP_GUARD_EVAL_COMPENSATION_UNAPPROVED, "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND status='draft')", 1usize),
+            (PP_GUARD_ADVANCE_NO_PENDING, "NOT EXISTS(SELECT 1 FROM hr_payroll_advances WHERE engagement_id=? AND status='pending')", 1usize),
+            (PP_GUARD_BATCH_RETRY_ITEMS, "EXISTS(SELECT 1 FROM hr_payment_batch_items WHERE batch_id=? AND status='failed')", 1usize),
         ];
         for (kind, literal, binds) in cases {
             let guard = guard_statement(kind).expect("guard kind");

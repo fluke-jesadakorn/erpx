@@ -151,3 +151,13 @@ export function pmsReadConfig(
 ): string {
   return JSON.stringify({ privateBaseUrl: transport.baseUrl, timeoutMs: 1_000, holdings });
 }
+
+/** People Payroll additionally requires a company id per holding. */
+export function ppReadConfig(
+  transport: NativeTransport,
+  holdings: readonly { origin: string; holdingSlug: string; holdingId: string; companyId: string }[] = [
+    { origin: 'https://acme.example.com', holdingSlug: 'acme', holdingId: 'h001', companyId: 'company' },
+  ],
+): string {
+  return JSON.stringify({ privateBaseUrl: transport.baseUrl, timeoutMs: 1_000, holdings });
+}

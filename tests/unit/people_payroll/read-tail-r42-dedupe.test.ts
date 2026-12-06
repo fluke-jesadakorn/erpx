@@ -51,20 +51,12 @@ const oracles: Oracle[] = [
     render: a => ppRd42FourColOwnerProjection(a[0], a[1]),
     binds: '.bind(target.id)',
   },
-  {
-    file: 'people-payroll.ts',
-    call: 'ppRd42IdVersionLiteralGuard("hr_engagements","currency")',
-    literal: 'EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND version=? AND currency=?)',
-    render: a => ppRd42IdVersionLiteralGuard(a[0], a[1]),
-    binds: '[engagementId, version, currency]',
-  },
-  {
-    file: 'people-payroll.ts',
-    call: 'ppRd42IdVersionLiteralGuard("hr_compensation_revisions","status")',
-    literal: 'EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND version=? AND status=?)',
-    render: a => ppRd42IdVersionLiteralGuard(a[0], a[1]),
-    binds: '[compensationId, expectedVersion, value2]',
-  },
+];
+
+// people-payroll.ts moved both id/version literal guards onto native guard-plan kinds.
+const migrated: Array<[string, string, string, string, string]> = [
+  ['people-payroll.ts', 'ppRd42IdVersionLiteralGuard("hr_engagements","currency")', 'EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND version=? AND currency=?)', 'pp_guard_engagement_version_currency', '[engagementId, version, currency]'],
+  ['people-payroll.ts', 'ppRd42IdVersionLiteralGuard("hr_compensation_revisions","status")', 'EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND version=? AND status=?)', 'pp_guard_compensation_revision_version', '[compensationId, expectedVersion, value2]'],
 ];
 
 const argsOf = (call: string) => JSON.parse('[' + call.slice(call.indexOf('(') + 1, -1) + ']') as string[];
@@ -78,7 +70,7 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
       expect(o.render(argsOf(o.call)), o.file + ' ' + o.call).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(6);
+    expect(oracles.length).toBe(4);
   });
 
   test('each caller uses its builder, keeps no inline copy and keeps its binds', () => {
@@ -94,11 +86,27 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
     expect(uses('organization-authority-people.ts', 'ppRd42ActivePersonPoint')).toBe(1);
     expect(uses('beta-management-sources.ts', 'ppRd42FourColOwnerProjection')).toBe(1);
     expect(uses('people-purchases.ts', 'ppRd42FourColOwnerProjection')).toBe(1);
-    expect(uses('people-payroll.ts', 'ppRd42IdVersionLiteralGuard')).toBe(2);
+    expect(uses('people-payroll.ts', 'ppRd42IdVersionLiteralGuard')).toBe(0);
+  });
+
+  test('the migrated guards name native guard-plan kinds instead of the builder', () => {
+    // native_guard_sql.rs owns each retired literal; callers name the kind and keep the binds.
+    const guards = src('native_guard_sql.rs');
+    for (const [file, call, literal, kind, binds] of migrated) {
+      const text = src(file);
+      expect(text, file + ' builder call removed').not.toContain(call);
+      expect(text, file + ' inline copy removed').not.toContain(literal);
+      expect(guards).toContain(`condition: "${literal}"`);
+      expect(text, file + ' native guard kind').toContain(`nativePpGuard("${kind}"`);
+      expect(text, file + ' binds unchanged').toContain(binds);
+    }
+    const text = src('people-payroll.ts');
+    expect((text.match(/nativePpGuard\("pp_guard_engagement_version_currency"/g) ?? []).length).toBe(1);
+    expect((text.match(/nativePpGuard\("pp_guard_compensation_revision_version"/g) ?? []).length).toBe(1);
   });
 
   test('locks, native kinds and r1-r41 builders stay untouched', () => {
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
     expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');

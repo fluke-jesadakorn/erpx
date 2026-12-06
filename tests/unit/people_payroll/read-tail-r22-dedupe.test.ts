@@ -43,11 +43,9 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
       { name: 'PP_RD22_WORKFORCE_SCOPE_SQL', literal: PP_RD22_WORKFORCE_SCOPE_SQL, callers: [
         ['attachment-read.ts', 1], ['self-service-product-entry.ts', 1],
       ] as [string, number][] },
-      { name: 'PP_RD22_ACTIVE_PERSON_VERSION_GUARD', literal: PP_RD22_ACTIVE_PERSON_VERSION_GUARD, callers: [
-        ['payroll-adjustments.ts', 1],
-      ] as [string, number][] },
+      { name: 'PP_RD22_ACTIVE_PERSON_VERSION_GUARD', literal: PP_RD22_ACTIVE_PERSON_VERSION_GUARD, callers: [] as [string, number][] },
       { name: 'PP_RD22_ENGAGEMENT_VERSION_GUARD', literal: PP_RD22_ENGAGEMENT_VERSION_GUARD, callers: [
-        ['people-evaluation.ts', 1], ['operations-staff-settings-facts.ts', 1],
+        ['operations-staff-settings-facts.ts', 1],
       ] as [string, number][] },
     ];
     for (const f of families) {
@@ -61,8 +59,19 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
     expect(src('last-audit-owner-projection-sources.ts')).toContain('leave_requests: PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL');
     expect(src('attachment-read.ts')).toContain('`${PP_RD22_WORKFORCE_SCOPE_SQL}${current.where}`');
     expect(src('self-service-product-entry.ts')).toContain('`${PP_RD22_WORKFORCE_SCOPE_SQL}(${current.where}) AND EXISTS');
-    expect(src('payroll-adjustments.ts')).toContain('PP_RD22_ACTIVE_PERSON_VERSION_GUARD');
-    expect(src('people-evaluation.ts')).toContain('PP_RD22_ENGAGEMENT_VERSION_GUARD');
+    expect(src('operations-staff-settings-facts.ts')).toContain('PP_RD22_ENGAGEMENT_VERSION_GUARD, [id, companyId, expectedVersion]');
+  });
+
+  test('retired r22 guards are owned by the native guard plan, not by TS callers', () => {
+    const guards = src('native_guard_sql.rs');
+    expect(guards).toContain(`condition: ${quoted(PP_RD22_ACTIVE_PERSON_VERSION_GUARD)},`);
+    expect(guards).toContain(`condition: ${quoted(PP_RD22_ENGAGEMENT_VERSION_GUARD)},`);
+    const adjustments = src('payroll-adjustments.ts');
+    expect(adjustments).toContain('nativePpGuard("pp_guard_adjustment_person"');
+    expect(adjustments).not.toContain('PP_RD22_ACTIVE_PERSON_VERSION_GUARD');
+    const evaluation = src('people-evaluation.ts');
+    expect(evaluation).toContain('nativePpGuard("pp_guard_eval_engagement_company_version"');
+    expect(evaluation).not.toContain('PP_RD22_ENGAGEMENT_VERSION_GUARD');
   });
 
   test('the shared module declares each fragment once, or delegates to round-3', () => {

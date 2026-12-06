@@ -5,6 +5,7 @@ import {
   nativePpStatement,
   nativePpWriteOf,
 } from '../../../modules/people-payroll/server/src/adapters/native-people-payroll-command';
+import { ppReadConfig, startNativeTransport, wireRequests, type NativeTransport } from '../../support/native-transport/server';
 import { readFileSync } from 'node:fs';
 
 const actor = {
@@ -23,24 +24,19 @@ const result = { id: 'run-1', status: 'in_review', version: 4, submittedBy: 'use
 const authority = { role: 'payroll_preparer', assignmentId: 'assignment-1', companyId: 'company-1' };
 
 describe('native submit-review command envelope', () => {
-  const original = process.env.ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG;
-  const fetchMock = vi.fn();
+  const envKey = 'ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG';
+  const holdings = [{ origin: 'https://acme.example.test', holdingSlug: 'acme', holdingId: 'holding-1', companyId: 'company-1' }];
+  let server: NativeTransport;
 
-  beforeEach(() => {
-    process.env.ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG = JSON.stringify({
-      privateBaseUrl: 'http://127.0.0.1:44971',
-      timeoutMs: 1000,
-      holdings: [{ origin: 'https://acme.example.test', holdingSlug: 'acme', holdingId: 'holding-1', companyId: 'company-1' }],
-    });
-    fetchMock.mockReset();
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ data: { kind: 'pp_payroll_readiness_stmt_1', rows: 1 }, context: { companyId: 'company-1' } }), { status: 200, headers: { 'content-type': 'application/json' } }));
-    vi.stubGlobal('fetch', fetchMock);
+  beforeEach(async () => {
+    server = await startNativeTransport();
+    process.env[envKey] = ppReadConfig(server, holdings);
+    server.enqueueJson({ data: { kind: 'pp_payroll_readiness_stmt_1', rows: 1 } });
   });
 
-  afterEach(() => {
-    if (original === undefined) delete process.env.ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG;
-    else process.env.ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG = original;
-    vi.unstubAllGlobals();
+  afterEach(async () => {
+    delete process.env[envKey];
+    await server.close();
   });
 
   it('posts the workflow receipt fields with the allow-listed statement', async () => {
@@ -51,12 +47,13 @@ describe('native submit-review command envelope', () => {
       result,
       authority,
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
-    expect(String(url)).toBe('http://127.0.0.1:44971/api/v1/holdings/acme/people-payroll/native-command');
-    expect((init.headers as Record<string, string>)['idempotency-key']).toBe('review-key-1');
-    expect((init.headers as Record<string, string>)['x-erpx-context-user']).toBe('user-1');
-    const body = JSON.parse(init.body as string);
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0]!;
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/people-payroll/native-command`);
+    expect(init.headers['idempotency-key']).toBe('review-key-1');
+    expect(init.headers['x-erpx-context-user']).toBe('user-1');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.test');
+    const body = JSON.parse(init.body);
     expect(body.kind).toBe('pp_payroll_readiness_stmt_1');
     expect(body.operation).toBe('people.payroll.submit-review');
     expect(body.recordId).toBe('run-1');
@@ -73,7 +70,7 @@ describe('native submit-review command envelope', () => {
       result,
       authority,
     })).rejects.toMatchObject({ code: 'NATIVE_PEOPLE_PAYROLL_UNAVAILABLE' });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('marks only owner-native writes inside a prepared effect list', () => {

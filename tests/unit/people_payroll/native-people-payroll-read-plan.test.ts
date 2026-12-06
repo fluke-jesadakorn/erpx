@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
+import { ppReadConfig, startNativeTransport, wireRequests, type NativeTransport } from '../../support/native-transport/server';
 vi.mock('../../../modules/people-payroll/server/src/adapters/native-pay-group-options', () => ({
   nativePayGroupOptions: vi.fn(async () => [
     { id: 'pg-1', name: 'Monthly', currency: 'THB', frequency: 'monthly' },
@@ -46,20 +47,42 @@ import { evaluationEngagementTimezone, evaluationPayBasisRow } from '../../../mo
 
 const envKey = 'ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG';
 const original = process.env[envKey];
-beforeEach(() => {
-  process.env[envKey] = JSON.stringify({
-    privateBaseUrl: 'http://127.0.0.1:44993',
-    timeoutMs: 1000,
-    holdings: [{ origin: 'https://acme.example.com', holdingSlug: 'acme', holdingId: 'h001', companyId: 'company' }],
-  });
+/** Every kind/bind pair the owner transport received, in arrival order. */
+const bodies: { kind: string; values: unknown[] }[] = [];
+let server: NativeTransport;
+
+/** Queue an owner reply whose planned statement carries `sql` and echoes the caller's binds. */
+function plan(sql: string | ((kind: string) => string)) {
+  const respond = (request: { body: string }) => {
+    const body = JSON.parse(request.body) as { kind: string; values: unknown[] };
+    bodies.push({ kind: body.kind, values: body.values });
+    const resolved = typeof sql === 'string' ? sql : sql(body.kind);
+    return { body: { data: { statements: [{ sql: resolved, values: body.values }] } } };
+  };
+  // The retired fetch stubs answered every call; keep the same shape for
+  // multi-read planners without falling back to fetch.
+  const persistent = (request: { body: string }) => {
+    server.enqueue(persistent);
+    return respond(request);
+  };
+  server.enqueue(persistent);
+}
+
+beforeEach(async () => {
+  server = await startNativeTransport();
+  bodies.length = 0;
+  process.env[envKey] = ppReadConfig(server);
 });
-afterEach(() => {
+afterEach(async () => {
+  await server.close();
   if (original === undefined) delete process.env[envKey];
   else process.env[envKey] = original;
-  vi.unstubAllGlobals();
 });
 
-const fakeDb = () => {
+/** Stand-in caller driver. The owner plan executes through
+ * `executeNativePlan`, which runs each planned statement with `.all()`, so the
+ * fake answers rows from `all()` and carries no batch/exec surface. */
+const fakeDb = (rows: unknown[] = [{ id: 'run-1' }]) => {
   const bound: unknown[][] = [];
   const prepared: string[] = [];
   const db = {
@@ -67,12 +90,10 @@ const fakeDb = () => {
       prepared.push(sql);
       return {
         bind(...values: unknown[]) { bound.push(values); return this; },
-        async all() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; },
+        async all() { return { results: rows, success: true, meta: { changes: 0, duration: 0 } }; },
         async first() { return null; },
       };
     },
-    async batch() { return [{ results: [{ id: 'run-1' }], success: true, meta: { changes: 0, duration: 0 } }]; },
-    async exec() { return { count: 0, duration: 0 }; },
   };
   return { db, bound, prepared };
 };
@@ -84,14 +105,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the record-supplement read and runs it on the caller unit with its binds', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS row', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS row');
     const { db, bound, prepared } = fakeDb();
 
     const result = await RecordDetailsPeoplePayrollOwnedFacts(db as never)
@@ -105,8 +119,9 @@ describe('native People Payroll caller-unit read plan', () => {
     expect(bound).toEqual([['company', '2026-11', 'THB', 30]]);
     expect(prepared).toEqual(['SELECT 1 AS row']);
 
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(url.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/people-payroll/command-plan');
+    const [url, init] = wireRequests(server)[0];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/people-payroll/command-plan`);
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
     expect((init.headers as Record<string, string>).origin).toBe('https://acme.example.com');
     expect((init.headers as Record<string, string>)['x-erpx-context-company']).toBe('company');
   });
@@ -120,14 +135,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the organization roster exit read on the caller unit with its binds', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS row', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS row');
     const { db, bound, prepared } = fakeDb();
 
     const exits = await organizationRosterExitEngagementIds(db as never, 'company', 'position-1');
@@ -151,14 +159,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the work-report people read on the caller unit with its bind', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS row', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS row');
     const { db, bound, prepared } = fakeDb();
 
     const people = await workReportPeoplePayrollFacts(db as never).people('company');
@@ -178,26 +179,17 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the zero-bind final-pay schema probe on the caller unit and reads its boolean', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS ready', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS ready');
     const prepared: string[] = [];
     const db = {
       prepare(sql: string) {
         prepared.push(sql);
         return {
           bind() { return this; },
-          async all() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; },
+          async all() { return { results: [{ ready: true }], success: true, meta: { changes: 0, duration: 0 } }; },
           async first() { return null; },
         };
       },
-      async batch() { return [{ results: [{ ready: true }], success: true, meta: { changes: 0, duration: 0 } }]; },
-      async exec() { return { count: 0, duration: 0 }; },
     };
 
     expect(await finalPayCancellationSchemaAvailable(db as never)).toBe(true);
@@ -215,14 +207,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the zero-bind Payroll-other schema probe on the caller unit and reads its row presence', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1');
     const prepared: string[] = [];
     let rows: unknown[] = [{ '?column?': 1 }];
     const db = {
@@ -230,12 +215,10 @@ describe('native People Payroll caller-unit read plan', () => {
         prepared.push(sql);
         return {
           bind() { return this; },
-          async all() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; },
+          async all() { return { results: rows, success: true, meta: { changes: 0, duration: 0 } }; },
           async first() { return null; },
         };
       },
-      async batch() { return [{ results: rows, success: true, meta: { changes: 0, duration: 0 } }]; },
-      async exec() { return { count: 0, duration: 0 }; },
     };
 
     expect(await payrollOtherSchemaAvailable(db as never)).toBe(true);
@@ -255,14 +238,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the deduped flow-routing legal-name reads on the caller unit with their binds', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS row', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS row');
     const prepared: string[] = [];
     const bound: unknown[][] = [];
     const db = {
@@ -270,12 +246,10 @@ describe('native People Payroll caller-unit read plan', () => {
         prepared.push(sql);
         return {
           bind(...values: unknown[]) { bound.push(values); return this; },
-          async all() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; },
+          async all() { return { results: [{ legal_name: 'Alice' }], success: true, meta: { changes: 0, duration: 0 } }; },
           async first() { return null; },
         };
       },
-      async batch() { return [{ results: [{ legal_name: 'Alice' }], success: true, meta: { changes: 0, duration: 0 } }]; },
-      async exec() { return { count: 0, duration: 0 }; },
     };
 
     const repo = createFlowRoutingSourceRepository(db as never);
@@ -296,14 +270,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the work-UI head-placement read on the caller unit with its binds', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS row', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS row');
     const { db, bound, prepared } = fakeDb();
 
     const placement = await workUiStaffFacts(db as never).headPlacement('company', 'department-1', 'person-1');
@@ -326,14 +293,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans both zero-bind attachment reconciliation reads on the caller unit', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS row', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS row');
     const { db, bound, prepared } = fakeDb();
 
     const facts = attachmentMigrationpeoplepayroll(db as never);
@@ -356,14 +316,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the deduped expense-payment-draft expense-id reads on the caller unit with their binds', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS expense_id', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS expense_id');
     const prepared: string[] = [];
     const bound: unknown[][] = [];
     const db = {
@@ -371,12 +324,10 @@ describe('native People Payroll caller-unit read plan', () => {
         prepared.push(sql);
         return {
           bind(...values: unknown[]) { bound.push(values); return this; },
-          async all() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; },
+          async all() { return { results: [{ expense_id: 'exp-1' }], success: true, meta: { changes: 0, duration: 0 } }; },
           async first() { return null; },
         };
       },
-      async batch() { return [{ results: [{ expense_id: 'exp-1' }], success: true, meta: { changes: 0, duration: 0 } }]; },
-      async exec() { return { count: 0, duration: 0 }; },
     };
 
     const canonical = await expensePaymentDraftExpenseId(db as never, 'draft-1', 'company');
@@ -403,14 +354,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the leave-legacy employee read on the caller unit with its binds', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS id', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS id');
     const prepared: string[] = [];
     const bound: unknown[][] = [];
     const db = {
@@ -418,12 +362,10 @@ describe('native People Payroll caller-unit read plan', () => {
         prepared.push(sql);
         return {
           bind(...values: unknown[]) { bound.push(values); return this; },
-          async all() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; },
+          async all() { return { results: [{ id: 'employee-1' }], success: true, meta: { changes: 0, duration: 0 } }; },
           async first() { return null; },
         };
       },
-      async batch() { return [{ results: [{ id: 'employee-1' }], success: true, meta: { changes: 0, duration: 0 } }]; },
-      async exec() { return { count: 0, duration: 0 }; },
     };
 
     const employee = await leaveLegacyEmployeeFacts(db as never).readCreateLeaveEmployee('person-1', 'company');
@@ -443,14 +385,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the payroll-options groups read on the caller unit with its single bind', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS id', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS id');
     const prepared: string[] = [];
     const bound: unknown[][] = [];
     const db = {
@@ -458,12 +393,10 @@ describe('native People Payroll caller-unit read plan', () => {
         prepared.push(sql);
         return {
           bind(...values: unknown[]) { bound.push(values); return this; },
-          async all() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; },
+          async all() { return { results: [{ id: 'group-1' }], success: true, meta: { changes: 0, duration: 0 } }; },
           async first() { return null; },
         };
       },
-      async batch() { return [{ results: [{ id: 'group-1' }], success: true, meta: { changes: 0, duration: 0 } }]; },
-      async exec() { return { count: 0, duration: 0 }; },
     };
 
     const groups = await nativePeoplePayrollReadAll<{ id: string }>(
@@ -483,14 +416,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the deduped project-worker person-user reads on the caller unit with their binds', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS user_id', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS user_id');
     const prepared: string[] = [];
     const bound: unknown[][] = [];
     const db = {
@@ -498,12 +424,10 @@ describe('native People Payroll caller-unit read plan', () => {
         prepared.push(sql);
         return {
           bind(...values: unknown[]) { bound.push(values); return this; },
-          async all() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; },
+          async all() { return { results: [{ user_id: 'acct-1' }], success: true, meta: { changes: 0, duration: 0 } }; },
           async first() { return null; },
         };
       },
-      async batch() { return [{ results: [{ user_id: 'acct-1' }], success: true, meta: { changes: 0, duration: 0 } }]; },
-      async exec() { return { count: 0, duration: 0 }; },
     };
 
     const state = await projectWorkerPersonUser(db as never, 'person-1', 'company');
@@ -525,14 +449,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the deduped payroll-item source-rows reads on the caller unit with their binds', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql: 'SELECT 1 AS engagement_id', values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+    plan('SELECT 1 AS engagement_id');
     const prepared: string[] = [];
     const bound: unknown[][] = [];
     const db = {
@@ -540,15 +457,10 @@ describe('native People Payroll caller-unit read plan', () => {
         prepared.push(sql);
         return {
           bind(...values: unknown[]) { bound.push(values); return this; },
-          async all() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; },
+          async all() { return { results: [{ engagement_id: 'eng-1', input_snapshot_json: '{}' }], success: true, meta: { changes: 0, duration: 0 } }; },
           async first() { return null; },
         };
       },
-      async batch() { return [{
-        results: [{ engagement_id: 'eng-1', input_snapshot_json: '{}' }],
-        success: true, meta: { changes: 0, duration: 0 },
-      }]; },
-      async exec() { return { count: 0, duration: 0 }; },
     };
 
     const blockers = await payrollItemSourceRows(db as never, 'run-1');
@@ -573,17 +485,11 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('plans the deduped evaluation timezone and pay-basis reads on the caller unit with their binds', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push({ kind: body.kind, values: body.values });
-      const sql = body.kind === PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT_TIMEZONE
+    plan((kind) => (
+      kind === PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT_TIMEZONE
         ? 'SELECT 1 AS timezone'
-        : 'SELECT 1 AS version';
-      return new Response(JSON.stringify({
-        data: { statements: [{ sql, values: body.values }] },
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
+        : 'SELECT 1 AS version'
+    ));
     const prepared: string[] = [];
     const bound: unknown[][] = [];
     const db = {
@@ -591,12 +497,10 @@ describe('native People Payroll caller-unit read plan', () => {
         prepared.push(sql);
         return {
           bind(...values: unknown[]) { bound.push(values); return this; },
-          async all() { return { results: [], success: true, meta: { changes: 0, duration: 0 } }; },
+          async all() { return { results: [{ timezone: 'Asia/Bangkok' }], success: true, meta: { changes: 0, duration: 0 } }; },
           async first() { return null; },
         };
       },
-      async batch() { return [{ results: [{ timezone: 'Asia/Bangkok' }], success: true, meta: { changes: 0, duration: 0 } }]; },
-      async exec() { return { count: 0, duration: 0 }; },
     };
 
     const today = await evaluationEngagementTimezone(db as never, 'eng-1');
@@ -630,13 +534,8 @@ describe('native People Payroll caller-unit read plan', () => {
       .rejects.toMatchObject({ code: 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE' });
     expect(prepared).toEqual([]);
 
-    process.env[envKey] = JSON.stringify({
-      privateBaseUrl: 'http://127.0.0.1:44993', timeoutMs: 1000,
-      holdings: [{ origin: 'https://acme.example.com', holdingSlug: 'acme', holdingId: 'h001', companyId: 'company' }],
-    });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: {} }), {
-      status: 200, headers: { 'content-type': 'application/json' },
-    })));
+    process.env[envKey] = ppReadConfig(server);
+    server.enqueueJson({ data: {} });
     await expect(nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS, ['company', '2026-11', 'THB', 0], db as never))
       .rejects.toMatchObject({ code: 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE' });
   });

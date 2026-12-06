@@ -30,8 +30,9 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
     expect(s.includes('SELECT ${cols} FROM hr_payroll_items WHERE run_id=?${tail}')).toBe(true);
   });
 
-  // payroll-statutory retired its local payroll-item read to the native lane-8 owner.
-  const native = new Set(['payroll-statutory.ts']);
+  // payroll-statutory retired its local payroll-item read to the native lane-8 owner;
+  // people-payroll and payroll-adjustments moved onto native read-plan kinds.
+  const native = new Set(['payroll-statutory.ts', 'people-payroll.ts', 'payroll-adjustments.ts']);
 
   test('each TypeScript caller keeps no local copy and uses the shared builder', () => {
     for (const [name, cols, tail, call] of callers) {
@@ -44,16 +45,35 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
     }
   });
 
+  test('the migrated callers name native read-plan kinds instead of the builder', () => {
+    // native_read_sql.rs owns each retired literal; callers name the kind.
+    const reads = src('native_read_sql.rs');
+    const exported = src('native-people-payroll-read.ts');
+    const migrated: Array<[string, string, string, string]> = [
+      ['people-payroll.ts', 'SELECT id,worker_type,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id', "ppRd35PayrollItemsByRun('id,worker_type,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json', ' ORDER BY id')", 'PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_ITEMS'],
+      ['payroll-adjustments.ts', 'SELECT input_snapshot_json FROM hr_payroll_items WHERE run_id=?', "ppRd35PayrollItemsByRun('input_snapshot_json')", 'PEOPLE_PAYROLL_RD_ADJ_SOURCE_FRESH_ROW'],
+    ];
+    for (const [name, literal, call, kind] of migrated) {
+      expect(src(name), name).not.toContain(`"${literal}"`);
+      expect(src(name), name).not.toContain(`'${literal}'`);
+      expect(src(name), name).not.toContain(call);
+      expect(reads).toContain(literal);
+      expect(exported).toContain(kind);
+      expect(src(name), name).toContain(kind);
+    }
+  });
+
   test('lock-bearing reads and r1-r34 families stay untouched', () => {
     expect(src('pp-read-tail-r34-sources.ts')).toContain("export const ppRd34ActivePayGroupProjection = (cols: string) =>");
     expect(src('pp-read-tail-r33-sources.ts')).toContain('export const ppRd33FourColByIdCompany');
     expect(src('payroll-statutory.ts')).toContain('readStatutoryPayGroup(');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
-    expect(src('payroll-adjustments.ts')).toContain('ppRd25ByIdCompany(');
-    expect(src('payroll-adjustments.ts')).toContain('"SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE"');
-    expect(src('payroll-adjustments.ts')).toContain('"SELECT id FROM hr_time_entries WHERE id=? FOR SHARE"');
-    expect(src('people-payroll.ts')).toContain('ppRd34ActivePayGroupProjection(');
-    expect(src('people-payroll.ts')).toContain("NOT EXISTS(SELECT 1 FROM hr_payroll_items WHERE run_id=? AND status NOT IN ('calculated','approved','posted'))");
+    expect(src('payroll-adjustments.ts')).toContain('PEOPLE_PAYROLL_RD_ADJ_PANEL_RUN');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
+    expect(src('people-payroll.ts')).toContain('PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_PAY_GROUP');
+    expect(src('native_guard_sql.rs')).toContain("NOT EXISTS(SELECT 1 FROM hr_payroll_items WHERE run_id=? AND status NOT IN ('calculated','approved','posted'))");
+    expect(src('people-payroll.ts')).toContain('nativePpGuard("pp_guard_run_items_settled"');
   });
 
   test('worktree SELECT count is strictly lower than the recorded 1390 r34 baseline', () => {

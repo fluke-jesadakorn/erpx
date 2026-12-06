@@ -19,19 +19,28 @@ describe('People Payroll read-tail r31 parameterized family dedupe', () => {
     readOnly(notExists);
   });
 
-  test('each caller keeps no local copy and uses the shared builder', () => {
-    const callers: Array<[string, string, string]> = [
-      ['people-evaluation.ts', "NOT EXISTS(SELECT 1 FROM hr_evaluation_compensation_drafts WHERE assessment_id=? AND status='draft')", "ppRd31StatusGuard(true, 'hr_evaluation_compensation_drafts', 'assessment_id', 'draft')"],
-      ['people-evaluation.ts', "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND status='draft')", "ppRd31StatusGuard(false, 'hr_compensation_revisions', 'id', 'draft')"],
-      ['people-payroll.ts', "NOT EXISTS(SELECT 1 FROM hr_payroll_advances WHERE engagement_id=? AND status='pending')", "ppRd31StatusGuard(true, 'hr_payroll_advances', 'engagement_id', 'pending')"],
-      ['people-payroll.ts', "EXISTS(SELECT 1 FROM hr_payment_batch_items WHERE batch_id=? AND status='failed')", "ppRd31StatusGuard(false, 'hr_payment_batch_items', 'batch_id', 'failed')"],
-    ];
-    for (const [name, literal, call] of callers) {
-      expect(src(name), name).not.toContain(literal);
-      expect(src(name), name).toContain(call);
+  // [caller, retired literal, native kind, key parameter, bind order]. The
+  // literal is the pre-migration predicate the caller used to inline; the native
+  // kind must own that exact text, so a dropped EXISTS/NOT EXISTS negation
+  // fails here instead of silently inverting a business rule.
+  const migrated: Array<[string, string, string, string, string]> = [
+    ['people-evaluation.ts', "NOT EXISTS(SELECT 1 FROM hr_evaluation_compensation_drafts WHERE assessment_id=? AND status='draft')", 'pp_guard_eval_draft_not_draft', 'key', '[assessmentId]'],
+    ['people-evaluation.ts', "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND status='draft')", 'pp_guard_eval_compensation_unapproved', 'key', '[value2]'],
+    ['people-payroll.ts', "NOT EXISTS(SELECT 1 FROM hr_payroll_advances WHERE engagement_id=? AND status='pending')", 'pp_guard_advance_no_pending', 'key', '[engagementId]'],
+    ['people-payroll.ts', "EXISTS(SELECT 1 FROM hr_payment_batch_items WHERE batch_id=? AND status='failed')", 'pp_guard_batch_retry_items', 'commandId', '[batchId]'],
+  ];
+
+  test('each caller keeps no local copy and delegates to a polarity-identical native guard', () => {
+    const guards = src('native_guard_sql.rs');
+    for (const [name, literal, kind, id, binds] of migrated) {
+      const text = src(name);
+      expect(text, name + ' literal retired').not.toContain(literal);
+      expect(guards, kind + ' native condition').toContain('condition: "' + literal + '"');
+      expect(guards, kind + ' registry entry').toContain('kind: PP_GUARD_' + kind.slice('pp_guard_'.length).toUpperCase());
+      expect(text, name + ' native guard call').toContain(`nativePpGuard("${kind}", ${id}, value, ${binds})`);
     }
-    expect(uses('people-evaluation.ts', 'ppRd31StatusGuard\\(')).toBe(2);
-    expect(uses('people-payroll.ts', 'ppRd31StatusGuard\\(')).toBe(2);
+    expect(uses('people-evaluation.ts', 'ppRd31StatusGuard\\(')).toBe(0);
+    expect(uses('people-payroll.ts', 'ppRd31StatusGuard\\(')).toBe(0);
   });
 
   test('the shared module declares the read fragment exactly once', () => {
@@ -41,9 +50,12 @@ describe('People Payroll read-tail r31 parameterized family dedupe', () => {
   });
 
   test('lock-bearing and cross-owner reads in touched owners remain untouched', () => {
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
-    expect(src('people-evaluation.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-    expect(src('people-payroll.ts')).toContain('organizationFinalSources.people_payroll_position_pay_defaults_from');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
+    // The position-pay-defaults read moved onto the native read plan kind.
+    expect(src('people-payroll.ts')).toContain('PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_PAY');
+    expect(src('native_read_sql.rs')).toContain('RD_PAYROLL_RECOMMENDED_PAY');
+    expect(src('people-payroll.ts')).not.toContain('organizationFinalSources.');
   });
 
   test('worktree SELECT count is strictly lower than the recorded 1412 r30 baseline', () => {

@@ -4,7 +4,6 @@ import { describe, expect, test } from 'vitest';
 import { ppRd63CompRevisionEngagementGuard } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r63-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
-const flat = (text: string) => text.replace(/\s+/g, ' ');
 const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbol + '\\(', 'g')) ?? []).length;
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const readOnly = (literal: string) => {
@@ -52,6 +51,13 @@ const oracles: Row[] = [
   },
 ];
 
+// The two former builder callers moved onto native guard kinds owned by
+// native_guard_sql.rs; each keeps its original bind order.
+const migrated: Array<[string, string, string, string, string]> = [
+  ['people-evaluation.ts', oracles[0].call, oracles[0].original, 'pp_guard_eval_no_other_wage', '[id, value2, value3, effective]'],
+  ['people-payroll.ts', oracles[1].call, oracles[1].original, 'pp_guard_compensation_overlap', '[engagement_id, compensationId, effective_to, effective_from]'],
+];
+
 describe('People Payroll read-tail r63 dedupe', () => {
   test('one owner-local builder renders two byte-identical, read-only heads', () => {
     expect(oracles).toHaveLength(2);
@@ -70,16 +76,17 @@ describe('People Payroll read-tail r63 dedupe', () => {
     expect(oracles[1].original).toContain(head);
   });
 
-  test('both callers delegate with unchanged binds and no inline copy', () => {
-    for (const o of oracles) {
-      expect(src(o.file), o.file + ' builder call').toContain(o.call);
-      expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
-      expect(src(o.file), o.file + ' imports r63 builder').toContain("from './pp-read-tail-r63-sources'");
-      expect(flat(src(o.file)), o.file + ' unchanged binds').toContain(flat(o.bindExpr));
-      expect(src(o.file), o.file + ' no foreign r63 symbol').not.toMatch(/ppRd63(?!CompRevisionEngagementGuard)/);
+  test('both callers delegate to native guard kinds with unchanged binds and no inline copy', () => {
+    for (const [file, call, original, kind, binds] of migrated) {
+      const text = src(file);
+      expect(text, file + ' builder call retired').not.toContain(call);
+      expect(text, file + ' inline copy removed').not.toContain(original);
+      expect(text, file + ' no r63 symbol').not.toContain('ppRd63');
+      expect(text, file + ' no r63 import').not.toContain("pp-read-tail-r63-sources");
+      expect(uses(file, 'ppRd63CompRevisionEngagementGuard'), file + ' builder uses').toBe(0);
+      expect(src('native_guard_sql.rs'), kind + ' native condition').toContain('condition: "' + original + '"');
+      expect(text, file + ' native guard call').toContain(`nativePpGuard("${kind}", key, value, ${binds})`);
     }
-    expect(uses('people-evaluation.ts', 'ppRd63CompRevisionEngagementGuard')).toBe(1);
-    expect(uses('people-payroll.ts', 'ppRd63CompRevisionEngagementGuard')).toBe(1);
   });
 
   test('helper delegates its SELECT head to the shared round-2b builder', () => {
@@ -109,17 +116,24 @@ describe('People Payroll read-tail r63 dedupe', () => {
     ] as const) {
       expect(src(file), file).toContain('export const ' + symbol);
     }
-    expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
-    expect(src('people-evaluation.ts')).toContain('pg_advisory_xact_lock');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_evaluation_definitions WHERE id=? FOR SHARE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('native_read_sql.rs')).toContain('SQL_PAYROLL_OPTIONS_GROUPS');
-    // The r57 row-list head now delegates to round-2c; r31/r42 guards stay local.
+    // The r57 row-list head now delegates to round-2c; the r31/r42 guards moved
+    // onto native kinds that keep each caller's original EXISTS polarity.
     expect(src('pp-read-tail-r57-sources.ts')).toContain("ppRdRound2cStarByOnePred('hr_compensation_revisions', 'engagement_id', tail)");
-    expect(src('people-evaluation.ts')).toContain("ppRd31StatusGuard(false, 'hr_compensation_revisions', 'id', 'draft')");
-    expect(src('people-payroll.ts')).toContain('ppRd42IdVersionLiteralGuard("hr_compensation_revisions","status")');
+    for (const [file, kind, condition, call] of [
+      ['people-evaluation.ts', 'pp_guard_eval_compensation_unapproved', "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND status='draft')", 'nativePpGuard("pp_guard_eval_compensation_unapproved", key, value, [value2])'],
+      ['people-payroll.ts', 'pp_guard_compensation_revision_version', 'EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND version=? AND status=?)', 'nativePpGuard("pp_guard_compensation_revision_version", key, value, [compensationId, expectedVersion, value2])'],
+    ] as const) {
+      expect(src(file), file + ' native guard call').toContain(call);
+      expect(src('native_guard_sql.rs'), kind + ' native condition').toContain('condition: "' + condition + '"');
+      expect(src(file), file + ' no retired builder').not.toMatch(/ppRd31StatusGuard\(|ppRd42IdVersionLiteralGuard\(/);
+    }
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 1196 (before 1197)', () => {

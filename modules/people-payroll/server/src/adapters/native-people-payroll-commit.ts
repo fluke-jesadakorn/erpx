@@ -151,10 +151,12 @@ export async function runPpEffects(database: SqlDatabase, actor: Pick<CommandAct
 /**
  * Ledger-preserving native commit for cross-owner people-payroll effects.
  * Replay, caller-unit guards and every business effect stay in TypeScript in
- * their original order. The workflow receipt/audit/outbox is then written by
- * the mounted people-payroll axum route under the caller Idempotency-Key with
- * the operation, fingerprint, result and authority envelope. No TypeScript
- * ledger writer and no fallback exist; a missing transport fails closed.
+ * their original order. The workflow receipt/audit/outbox is then planned by
+ * the mounted people-payroll axum ledger route and executed on the caller's
+ * already-open unit under the caller Idempotency-Key with the operation,
+ * fingerprint, result and authority envelope, so a failing effect rolls the
+ * receipt back with it. No TypeScript ledger writer and no fallback exist; a
+ * missing transport fails closed.
  */
 export async function nativePpLedgerCommit<Result>(
   database: SqlDatabase,
@@ -199,14 +201,6 @@ export async function nativePpLedgerCommit<Result>(
     ...scope,
   };
   try {
-    await nativePpLedger(
-      actor as WorkContext,
-      actor.companyId,
-      [operation, recordId, requestHash, JSON.stringify(result), JSON.stringify(authority), String(version), actor.userId, key],
-      key,
-      now,
-      { operation, recordId, requestHash, result, authority },
-    );
     await withPpCallerUnit(database, false, async () => {
       const results = await runPpEffects(database, actor, [
         ...(boundary?.before ?? []),
@@ -216,6 +210,14 @@ export async function nativePpLedgerCommit<Result>(
         ...prepared,
         ...(boundary?.after ?? []),
       ]);
+      await nativePpLedger(
+        actor as WorkContext,
+        actor.companyId,
+        [operation, recordId, requestHash, JSON.stringify(result), JSON.stringify(authority), String(version), actor.userId, key],
+        key,
+        now,
+        { operation, recordId, requestHash, result, authority },
+      );
       boundary?.observe?.(results);
     });
   } catch (error) {

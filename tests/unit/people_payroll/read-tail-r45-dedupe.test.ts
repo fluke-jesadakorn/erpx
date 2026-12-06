@@ -59,21 +59,6 @@ const oracles: Row[] = [
     literal: 'SELECT id,company_id,person_id,id engagement_id FROM hr_engagements',
     call: `ppRd45EngagementProjection("id,company_id,person_id,id engagement_id")`,
   },
-  // Family 2 — run by id (2 -> 1, -1)
-  {
-    file: 'payroll-readiness.ts',
-    sym: 'ppRd45RunByIdProjection',
-    args: [runCols],
-    literal: `SELECT ${runCols} FROM hr_payroll_runs WHERE id=? AND company_id=?`,
-    call: `ppRd45RunByIdProjection("${runCols}")`,
-  },
-  {
-    file: 'people-payroll.ts',
-    sym: 'ppRd45RunByIdProjection',
-    args: ['id,status,currency'],
-    literal: 'SELECT id,status,currency FROM hr_payroll_runs WHERE id=? AND company_id=?',
-    call: `ppRd45RunByIdProjection("id,status,currency")`,
-  },
   // Family 3 — people projection (2 -> 1, -1)
   {
     file: 'calendar-people-projection-sources.ts',
@@ -121,6 +106,13 @@ const oracles: Row[] = [
   },
 ];
 
+// Callers that moved onto native read-plan kinds; the delegate column is '' when the
+// caller names the kind directly, otherwise the module that reaches it on its behalf.
+const migrated: Array<[string, string, string, string, string, string]> = [
+  ['payroll-readiness.ts', `ppRd45RunByIdProjection("${runCols}")`, '"SELECT id,company_id,pay_group_id,country_pack_id', 'PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN', '', '[runId, companyId]'],
+  ['people-payroll.ts', 'ppRd45RunByIdProjection("id,status,currency")', 'SELECT id,status,currency FROM hr_payroll_runs WHERE id=? AND company_id=?', 'PEOPLE_PAYROLL_RD_PAYMENT_BATCH_SOURCE', '', '[sourceId, companyId]'],
+];
+
 describe('People Payroll read-tail r45 five-family dedupe', () => {
   test('the five shared builders own byte-identical, read-only literals', () => {
     expect(ppRd45EngagementProjection('"a"')).toBe('SELECT "a" FROM hr_engagements');
@@ -134,7 +126,7 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
       expect(render[o.sym](o.args), o.file + ' ' + o.sym).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(12);
+    expect(oracles.length).toBe(10);
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds', () => {
@@ -145,13 +137,11 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
       'calendar-people-projection-sources.ts': [['ppRd45PeopleProjection', 1], ['ppRd45EngagementProjection', 1]],
       'package-obligations.ts': [['ppRd45EngagementProjection', 1], ['ppRd45CompRevisionProjection', 1]],
       'people-purchases.ts': [['ppRd45PeopleProjection', 1], ['ppRd45EngagementProjection', 1]],
-      'payroll-readiness.ts': [['ppRd45RunByIdProjection', 1]],
-      'people-payroll.ts': [['ppRd45RunByIdProjection', 1]],
       'platform-owner-projection-sources.ts': [['ppRd45CompRevisionProjection', 1]],
       'project-worker-startup-source-sql.ts': [['ppRd45ReceiptMarkerProjection', 2]],
     };
     for (const o of oracles) expect(src(o.file), o.file + ' builder call').toContain(o.call);
-    for (const name of ['benefits-owner-facts.ts', 'calendar-people-projection-sources.ts', 'package-obligations.ts', 'people-purchases.ts', 'payroll-readiness.ts', 'people-payroll.ts', 'platform-owner-projection-sources.ts', 'project-worker-startup-source-sql.ts']) {
+    for (const name of ['benefits-owner-facts.ts', 'calendar-people-projection-sources.ts', 'package-obligations.ts', 'people-purchases.ts', 'platform-owner-projection-sources.ts', 'project-worker-startup-source-sql.ts']) {
       expect(src(name), name + ' imports r45 builders').toContain("from './pp-read-tail-r45-sources'");
     }
     expect(src('benefits-owner-facts.ts')).not.toContain('engagements:"SELECT');
@@ -166,8 +156,6 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     expect(src('platform-owner-projection-sources.ts')).not.toContain('hr_compensation_revisions: "SELECT');
     expect(src('project-worker-startup-source-sql.ts')).not.toContain('projectWorkerMarkedRows=`SELECT');
     expect(src('project-worker-startup-source-sql.ts')).not.toContain('projectWorkerPlacementMarkedRows=`SELECT');
-    expect(src('payroll-readiness.ts')).toContain('.bind(runId, companyId).first<Run>()');
-    expect(src('people-payroll.ts')).toContain('.bind(sourceId, companyId).first<{');
     expect(src('people-purchases.ts')).toContain('.bind(target.id).first<Source>()');
     expect(src('project-worker-startup-source-sql.ts')).toContain("ppRd45ReceiptMarkerProjection('record_id person_id',projectWorkerMarker)");
     expect(src('project-worker-startup-source-sql.ts')).toContain("ppRd45ReceiptMarkerProjection('record_id id',projectWorkerPlacementMarker)");
@@ -176,8 +164,28 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     }
   });
 
+  test('the migrated run-by-id callers name native read-plan kinds instead of the builder', () => {
+    // native_read_sql.rs owns each retired literal; callers name the kind and keep their
+    // original bind order.
+    const reads = src('native_read_sql.rs');
+    const exported = src('native-people-payroll-read.ts');
+    for (const [file, call, absent, kind, delegate, shape] of migrated) {
+      const text = src(file);
+      const value = exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      expect(value, kind).toBeTruthy();
+      expect(text, file + ' builder call removed').not.toContain(call);
+      expect(text, file + ' inline copy removed').not.toContain(absent);
+      expect(reads).toContain(`"${value}"`);
+      const reached = delegate ? src(delegate) : text;
+      expect(reached, file + ' native read kind').toContain(kind);
+      expect(text, file + ' binds unchanged').toContain(shape);
+    }
+    expect(src('payroll-readiness.ts')).toContain('one<Run>(PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN, [runId, companyId])');
+    expect(src('people-payroll.ts')).toContain('PEOPLE_PAYROLL_RD_PAYMENT_BATCH_SOURCE, [sourceId, companyId]');
+  });
+
   test('locks, native kinds, cross-owner projections and r1-r44 builders stay untouched', () => {
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
     expect(src('payroll-other-remittance.ts')).toContain('PP_LOCK_PAYROLL_RUN_COMPANY_ROW');
     expect(src('payroll-remittance.ts')).toContain('PP_LOCK_PAYROLL_RUN_COMPANY_ROW');
     expect(src('payroll-purchases.ts')).toContain('FOR SHARE');

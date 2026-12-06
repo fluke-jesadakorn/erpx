@@ -14,6 +14,7 @@ const readOnly = (literal: string) => {
   expect(literal).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 };
 const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbol + '\\(', 'g')) ?? []).length;
+const count = (name: string, needle: string) => src(name).split(needle).length - 1;
 
 const render = {
   ppRd43AiReservationProjection: (cols: string) => ppRd43AiReservationProjection(cols),
@@ -73,24 +74,6 @@ const oracles: Row[] = [
     binds: 'month=?)<?',
   },
   {
-    file: 'payroll-readiness.ts',
-    sym: 'ppRd43EmployeeEngagementProjection',
-    cols: 'e.id,e.start_date,e.end_date,p.id person_id,p.legal_name',
-    literal: "SELECT e.id,e.start_date,e.end_date,p.id person_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) ORDER BY e.id",
-    call: "ppRd43EmployeeEngagementProjection('e.id,e.start_date,e.end_date,p.id person_id,p.legal_name')",
-    absent: 'e.start_date,e.end_date,p.id person_id,p.legal_name FROM hr_engagements',
-    binds: '.bind(company_id, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2)',
-  },
-  {
-    file: 'payroll-readiness.ts',
-    sym: 'ppRd43EmployeeEngagementProjection',
-    cols: 'e.id',
-    literal: "SELECT e.id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) ORDER BY e.id",
-    call: "ppRd43EmployeeEngagementProjection('e.id')",
-    absent: 'SELECT e.id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id',
-    binds: '.bind(company_id, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2)',
-  },
-  {
     file: 'expense-ai-source.ts',
     sym: 'ppRd43DraftPaymentProjection',
     cols: '1',
@@ -109,33 +92,6 @@ const oracles: Row[] = [
     binds: '.bind(paymentId, id, companyId)',
   },
   {
-    file: 'technology-provisioning-facts.ts',
-    sym: 'ppRd43EffectiveCutoffProjection',
-    cols: '1',
-    literal: 'SELECT 1 FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2 AND cancelled_at IS NULL AND restored_at IS NULL AND effective_at<=$3',
-    call: "ppRd43EffectiveCutoffProjection('1')",
-    absent: 'FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2',
-    binds: '[actor.companyId, e.person_id, observedNow]',
-  },
-  {
-    file: 'technology-provisioning-facts.ts',
-    sym: 'ppRd43EffectiveCutoffProjection',
-    cols: 'max(effective_at) at',
-    literal: 'SELECT max(effective_at) at FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2 AND cancelled_at IS NULL AND restored_at IS NULL AND effective_at<=$3',
-    call: "ppRd43EffectiveCutoffProjection('max(effective_at) at')",
-    absent: 'FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2',
-    binds: '[op.company_id, plan.personId, observedNow]',
-  },
-  {
-    file: 'people-hr-settings.ts',
-    sym: 'ppRd43ActiveLeavePolicyProjection',
-    cols: 'id,name,version,effective_from',
-    literal: "SELECT id,name,version,effective_from FROM leave_policy_versions WHERE company_id=? AND status='active' ORDER BY name,version DESC",
-    call: "ppRd43ActiveLeavePolicyProjection('id,name,version,effective_from')",
-    absent: "FROM leave_policy_versions WHERE company_id=? AND status='active'",
-    binds: "policies: (companyId: string) => write.prepare",
-  },
-  {
     file: 'flow-settings-facts.ts',
     sym: 'ppRd43ActiveLeavePolicyProjection',
     cols: 'name,version,status',
@@ -144,6 +100,16 @@ const oracles: Row[] = [
     absent: "FROM leave_policy_versions WHERE company_id=? AND status='active'",
     binds: '.bind(companyId).all<{ name: string; version: number; status: string }>()',
   },
+];
+
+// Callers that moved onto native read-plan kinds; the delegate column is '' when the
+// caller names the kind directly, otherwise the module that reaches it on its behalf.
+const migrated: Array<[string, string, string, string, string, string]> = [
+  ['payroll-readiness.ts', "ppRd43EmployeeEngagementProjection('e.id,e.start_date,e.end_date,p.id person_id,p.legal_name')", 'e.start_date,e.end_date,p.id person_id,p.legal_name FROM hr_engagements', 'PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS', '', '[company_id, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2]'],
+  ['payroll-readiness.ts', "ppRd43EmployeeEngagementProjection('e.id')", 'SELECT e.id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id', 'PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_CURRENT', '', '[company_id, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2]'],
+  ['technology-provisioning-facts.ts', "ppRd43EffectiveCutoffProjection('1')", 'FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2', 'PEOPLE_PAYROLL_RD_TECH_ACCESS_CUTOFF', 'pp-read-tail-r67-native.ts', 'techAccessCutoff<Record<string,unknown>>(database, actor.companyId, e.person_id, observedNow)'],
+  ['technology-provisioning-facts.ts', "ppRd43EffectiveCutoffProjection('max(effective_at) at')", 'FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2', 'PEOPLE_PAYROLL_RD_TECH_EFFECTIVE_CUTOFF', 'pp-read-tail-r67-native.ts', 'techEffectiveCutoff<{at:number|null}>(database, op.company_id, plan.personId, observedNow)'],
+  ['people-hr-settings.ts', "ppRd43ActiveLeavePolicyProjection('id,name,version,effective_from')", 'FROM leave_policy_versions WHERE company_id=? AND status=\'active\'', 'PEOPLE_PAYROLL_RD_HR_ACTIVE_POLICIES', 'pp-read-tail-r69-native.ts', 'hrActivePolicies<{'],
 ];
 
 describe('People Payroll read-tail r43 five-family dedupe', () => {
@@ -157,7 +123,7 @@ describe('People Payroll read-tail r43 five-family dedupe', () => {
       expect(render[o.sym](o.cols), o.file + ' ' + o.sym).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(13);
+    expect(oracles.length).toBe(8);
   });
 
   test('each caller uses its builder, keeps no inline copy and keeps its binds', () => {
@@ -166,10 +132,7 @@ describe('People Payroll read-tail r43 five-family dedupe', () => {
     const expectedCounts: Record<string, [Sym, number]> = {
       'finance-ai-quota-sources.ts': ['ppRd43AiReservationProjection', 3],
       'expense-ai.ts': ['ppRd43AiReservationProjection', 2],
-      'payroll-readiness.ts': ['ppRd43EmployeeEngagementProjection', 2],
       'expense-ai-source.ts': ['ppRd43DraftPaymentProjection', 2],
-      'technology-provisioning-facts.ts': ['ppRd43EffectiveCutoffProjection', 2],
-      'people-hr-settings.ts': ['ppRd43ActiveLeavePolicyProjection', 1],
       'flow-settings-facts.ts': ['ppRd43ActiveLeavePolicyProjection', 1],
     };
     for (const o of oracles) {
@@ -181,10 +144,39 @@ describe('People Payroll read-tail r43 five-family dedupe', () => {
     for (const [name, [sym, count]] of Object.entries(expectedCounts)) {
       expect(uses(name, sym), name).toBe(count);
     }
+    expect(uses('payroll-readiness.ts', 'ppRd43EmployeeEngagementProjection')).toBe(0);
+    expect(uses('technology-provisioning-facts.ts', 'ppRd43EffectiveCutoffProjection')).toBe(0);
+    expect(uses('people-hr-settings.ts', 'ppRd43ActiveLeavePolicyProjection')).toBe(0);
+  });
+
+  test('the migrated projections name native read-plan kinds instead of the builder', () => {
+    // native_read_sql.rs owns each retired literal; callers name the kind, directly or
+    // through a delegate module, and keep their original bind order.
+    const reads = src('native_read_sql.rs');
+    const exported = src('native-people-payroll-read.ts');
+    for (const [file, call, absent, kind, delegate, shape] of migrated) {
+      const text = src(file);
+      const value = exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      expect(value, kind).toBeTruthy();
+      expect(text, file + ' builder call removed').not.toContain(call);
+      expect(text, file + ' inline copy removed').not.toContain(absent);
+      expect(reads).toContain(`"${value}"`);
+      const reached = delegate ? src(delegate) : text;
+      expect(reached, file + ' native read kind').toContain(kind);
+      if (delegate) {
+        expect(reached, delegate).toContain(shape.slice(0, shape.indexOf('<')) + '<');
+        expect(text, file + ' delegate call').toContain(shape);
+      } else {
+        expect(text, file + ' binds unchanged').toContain(shape);
+      }
+    }
+    expect(count('technology-provisioning-facts.ts', 'techAccessCutoff<')).toBe(1);
+    expect(count('technology-provisioning-facts.ts', 'techEffectiveCutoff<')).toBe(1);
+    expect(count('people-hr-settings.ts', 'hrActivePolicies<')).toBe(1);
   });
 
   test('locks, native kinds, cross-owner projections and r1-r42 builders stay untouched', () => {
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
     expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');

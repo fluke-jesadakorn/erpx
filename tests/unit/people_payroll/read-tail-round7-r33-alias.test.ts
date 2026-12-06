@@ -30,8 +30,24 @@ describe('People Payroll round-7 r33 id/company alias fold', () => {
     expect(s).toContain("from './pp-read-tail-round4-sources'");
     expect(s).toContain('ppRdRound4ByProjectionIdCompany(cols, table)');
     expect(s.includes('SELECT * FROM ${table} WHERE ${c1}=? AND ${c2}=?')).toBe(true);
-    for (const name of ['project-worker-startup-jobs.ts', 'people-payroll.ts', 'payroll-readiness.ts']) {
-      expect(src(name)).toContain('ppRd33FourColByIdCompany');
+    expect(src('project-worker-startup-jobs.ts')).toContain('ppRd33FourColByIdCompany');
+  });
+
+  test('the two migrated callers name native read-plan kinds for their id/company reads', () => {
+    // payroll-readiness.ts and people-payroll.ts stopped importing the r33 alias when their
+    // id/company reads moved onto native read-plan kinds; the Rust file owns the literal.
+    const reads = src('native_read_sql.rs');
+    const exported = src('native-people-payroll-read.ts');
+    for (const [name, kind, literal] of [
+      ['payroll-readiness.ts', 'PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN', 'SELECT id,status,version,input_digest FROM hr_payroll_runs WHERE id=? AND company_id=?'],
+      ['people-payroll.ts', 'PEOPLE_PAYROLL_RD_PAYMENT_BATCH_RETRY', 'SELECT source_type,source_id,status,version FROM hr_payment_batches WHERE id=? AND company_id=?'],
+    ] as Array<[string, string, string]>) {
+      const text = src(name);
+      const value = exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      expect(value, kind).toBeTruthy();
+      expect(text).not.toContain('ppRd33FourColByIdCompany');
+      expect(text).toContain(kind);
+      expect(reads).toContain(`sql: "${literal}"`);
     }
   });
 

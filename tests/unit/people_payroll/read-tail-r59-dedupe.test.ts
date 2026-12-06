@@ -98,11 +98,11 @@ describe('People Payroll read-tail r59 dedupe', () => {
     expect(src('pp-read-tail-r56-sources.ts')).toContain('export const ppRd56EngagementGuard');
     expect(src('pp-read-tail-r57-sources.ts')).toContain('export const ppRd57PeopleIdGuard');
     expect(src('pp-read-tail-r58-sources.ts')).toContain('export const ppRd58RosterShiftsByWeekSql');
-    expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
-    expect(src('people-evaluation.ts')).toContain('pg_advisory_xact_lock');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_evaluation_definitions WHERE id=? FOR SHARE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     // The unique-payment-slip cross-owner projection tail remains inline at its caller.
     expect(src('expense-payments.ts')).toContain("used.owner_type='expense_payment' AND used.revoked_at IS NULL");

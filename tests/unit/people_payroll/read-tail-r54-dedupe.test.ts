@@ -9,7 +9,6 @@ const readOnly = (literal: string) => {
   expect(literal).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 };
 const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbol + '\\(', 'g')) ?? []).length;
-const flat = (text: string) => text.replace(/\s+/g, ' ');
 
 // Byte oracles captured verbatim from the pre-r54 inline call sites at HEAD.
 // Each tail split is the exact argument pair the site now passes to the builder.
@@ -60,6 +59,15 @@ const oracles: Row[] = [
   },
 ];
 
+// The four former builder callers moved onto native guard kinds owned by
+// native_guard_sql.rs; each keeps its original bind order.
+const migrated: Array<[string, string, string, string, string]> = [
+  ['people-payroll.ts', 'ppRd54RunEvidenceGuard("status=\'approved\' AND version=? AND input_digest", " IS NOT NULL")', g147, 'pp_guard_run_evidence_approved', '[runId, companyId, expectedVersion]'],
+  ['people-payroll.ts', 'ppRd54RunEvidenceGuard("revision=? AND input_digest=? AND status IN (\'preview\',\'in_review\',\'approved\')", "")', g174, 'pp_guard_run_evidence_revision', '[runId, companyId, revision, input_digest]'],
+  ['payroll-adjustments.ts', 'ppRd54RunEvidenceGuard("version=? AND status IN (\'draft\',\'calculating\',\'failed\',\'preview\') AND submitted_by", " IS NULL")', g14, 'pp_guard_adjustment_edit_version', '[runId, companyId, expectedVersion]'],
+  ['payroll-adjustments.ts', 'ppRd54RunEvidenceGuard("version=? AND status IN (\'draft\',\'calculating\',\'preview\',\'failed\') AND (submitted_by IS NULL OR status=\'calculating\' AND approved_by IS NULL)", "")', g23, 'pp_guard_adjustment_run_version', '[id, companyId, version]'],
+];
+
 describe('People Payroll read-tail r54 dedupe', () => {
   test('the shared builder renders four byte-identical, read-only, EXISTS-only guards', () => {
     for (const o of oracles) {
@@ -82,15 +90,18 @@ describe('People Payroll read-tail r54 dedupe', () => {
     expect(helper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|pg_advisory|nativePpStatement/i);
   });
 
-  test('all four callers delegate to the builder and keep no inline copy or bind change', () => {
-    for (const o of oracles) {
-      expect(src(o.file), o.file + ' ' + o.guard + ' builder call').toContain(o.call);
-      expect(src(o.file), o.file + ' ' + o.guard + ' inline copy removed').not.toContain(o.literal);
-      expect(src(o.file), o.file + ' imports r54 builder').toContain("from './pp-read-tail-r54-sources'");
-      expect(flat(src(o.file)), o.guard + ' bind array').toContain(flat(o.bindCall));
+  test('all four callers name a native guard kind and keep no inline copy or bind change', () => {
+    const guards = src('native_guard_sql.rs');
+    for (const [file, call, literal, kind, binds] of migrated) {
+      const text = src(file);
+      expect(text, file + ' builder call removed').not.toContain(call);
+      expect(text, file + ' inline copy removed').not.toContain(literal);
+      expect(guards, kind + ' owned by native guard plan').toContain(`condition: "${literal}"`);
+      expect(text, file + ' names the guard kind').toContain(`nativePpGuard("${kind}"`);
+      expect(text, file + ' binds unchanged').toContain(binds);
     }
-    expect(uses('people-payroll.ts', 'ppRd54RunEvidenceGuard')).toBe(2);
-    expect(uses('payroll-adjustments.ts', 'ppRd54RunEvidenceGuard')).toBe(2);
+    expect(uses('people-payroll.ts', 'ppRd54RunEvidenceGuard')).toBe(0);
+    expect(uses('payroll-adjustments.ts', 'ppRd54RunEvidenceGuard')).toBe(0);
     for (const name of ['people-payroll.ts', 'payroll-adjustments.ts']) {
       expect(src(name), name + ' has no foreign r54 symbol').not.toMatch(/ppRd54(?!RunEvidenceGuard)/);
     }
@@ -102,10 +113,13 @@ describe('People Payroll read-tail r54 dedupe', () => {
     expect(src('pp-read-tail-r24-sources.ts')).toContain('EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status=\'approved\' AND version=? AND revision=? AND input_digest=?)');
     expect(src('pp-read-tail-r37-sources.ts')).toContain('`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND ${c2}=? AND status=\'${status}\' AND ${c4}=? AND ${c5}=?)`');
     expect(src('pp-read-tail-r37-sources.ts')).toContain('`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND version=? AND ${col} IN (${placeholders}))`');
-    expect(src('pp-read-tail-r37-sources.ts')).toContain('`EXISTS(SELECT 1 FROM hr_payroll_recoveries WHERE id=? AND company_id=? AND version=? AND status=\'${status}\' AND ${c5}=?)`');
-    expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
-    expect(src('payroll-adjustments.ts')).toContain('SELECT id FROM hr_payroll_runs WHERE id=? FOR UPDATE');
-    expect(src('payroll-adjustments.ts')).toContain('FOR SHARE');
+    // The r67 native cutover retired the r37 recovery-status family: r37 keeps no copy and
+    // native_guard_sql.rs owns the parameterized recovery review guard instead.
+    expect(src('pp-read-tail-r37-sources.ts')).not.toContain('hr_payroll_recoveries');
+    expect(src('native_guard_sql.rs')).toContain('EXISTS(SELECT 1 FROM hr_payroll_recoveries WHERE id=? AND company_id=? AND version=? AND status=?)');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_payroll_run_row"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
     expect(src('payroll-adjustments.ts')).toContain('nativePpStatement');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
   });

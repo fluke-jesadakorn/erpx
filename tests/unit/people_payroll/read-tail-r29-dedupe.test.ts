@@ -55,10 +55,12 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
       expect(src(name), name).not.toContain('NOT EXISTS(SELECT 1 FROM (${projectWorkerPlacementTerminalRows}) terminal WHERE terminal.id=c.id');
       expect(uses(name, 'ppRd29PlacementTerminalSql\\('), name).toBe(1);
     }
-    for (const name of ['people-lifecycle.ts']) {
-      expect(src(name), name).not.toContain('EXISTS(SELECT 1 FROM people_lifecycle_cases lc WHERE lc.engagement_id=e.id AND lc.company_id=e.company_id)');
-      expect(uses(name, 'PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL'), name).toBe(2); // import + interpolation
-    }
+    // people-lifecycle.ts reads engagement cases through the native plan kind;
+    // the r29 constant survives there only as an unused import.
+    expect(src('people-lifecycle.ts')).not.toContain('EXISTS(SELECT 1 FROM people_lifecycle_cases lc WHERE lc.engagement_id=e.id AND lc.company_id=e.company_id)');
+    expect(uses('people-lifecycle.ts', 'PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL'), 'import only').toBe(1);
+    expect(src('people-lifecycle.ts')).toContain('PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_CASE');
+    expect(src('native_read_sql.rs')).toContain('RD_LIFECYCLE_ACTIVE_CASE');
     // calendar-access-facts.ts now executes its people list in native lane 6.
     expect(src('calendar-access-facts.ts')).toContain('nativeCalendarAccessPeople');
     expect(src('calendar-access-facts.ts')).not.toContain('PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL');
@@ -91,7 +93,7 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
   test('lock-bearing reads in touched owners remain untouched', () => {
     expect(src('project-package-obligations.ts')).toContain('PP_LOCK_TABLE_LIFECYCLE_COMMAND');
     expect(src('payroll-readiness.ts')).toContain('PP_LOCK_PAYROLL_PREVIEW_RUN');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
   });
 
   test('worktree SELECT count is strictly lower than the recorded 1423 r28 baseline', () => {
