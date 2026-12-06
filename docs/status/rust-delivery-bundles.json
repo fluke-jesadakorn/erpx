@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28750,
+    "revision": 28755,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
       "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T22:49:05.615Z",
-      "expiresAt": "2026-12-06T23:19:05.615Z",
+      "heartbeatAt": "2026-12-06T23:25:31.429Z",
+      "expiresAt": "2026-12-06T23:55:31.429Z",
       "generation": 316,
       "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
@@ -315442,7 +315442,7 @@
         "owner": "platform",
         "title": "rust-effective-authority resolves the migration root two levels up, which only works for platform packages",
         "kind": "coordination",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -315454,13 +315454,80 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+        "lastPushedSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+        "checks": [
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/assets/rust-asset-http-postgres.test.rs",
+            "note": "Was 5/5 failed with MIGRATION_ROOT_UNAVAILABLE; now 5 passed, 0 failed, exit 0.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/shared.work/rust-work-navigation-postgres.test.rs",
+            "note": "Was 1/1 failed with MIGRATION_ROOT_UNAVAILABLE; now 1 passed, 0 failed, exit 0.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/shared.work/rust-work-snapshot-maintenance-postgres.test.rs",
+            "note": "Was 1/1 failed with MIGRATION_ROOT_UNAVAILABLE; now 1 passed, 0 failed, exit 0.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/identity_access/rust-effective-authority-postgres.test.rs",
+            "note": "Was 0 passed / 35 failed, every failure MIGRATION_ROOT_UNAVAILABLE; now 34 passed / 1 failed. The one remaining failure, sales_recipient_scoped_current_assignment_is_transaction_bound at line 332, is a different defect: the test's Bun oracle uses current_dir(CARGO_MANIFEST_DIR/../..), which for modules/identity-access/server resolves to modules/ instead of the repository root. Recorded as fix.tests.cargo-manifest-dir-root-depth.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "failed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/maintenance/rust-maintenance-read-postgres.test.rs",
+            "note": "Was 0 passed / 8 failed with MIGRATION_ROOT_UNAVAILABLE; now 7 passed / 1 failed. The remaining failure, retirement_work_matches_real_assets_typescript_guard at line 527, is the same wrong-depth defect: root.join(\"modules/assets/server/src/adapters/assets.ts\") resolves under modules/ rather than the repository root. Recorded as fix.tests.cargo-manifest-dir-root-depth.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "failed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/legal/rust-queued-authority-composition.test.rs",
+            "note": "Platform-owned regression control: the two-level join was already correct here, and the suite still passes 21/21 after the ancestor walk.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/maintenance/rust-issue-part-command-postgres.test.rs",
+            "note": "Second platform-owned regression control (erpx-platform-composition target issue_part_command): 5 passed, 0 failed.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-assets-server -p erpx-identity-access-server -p erpx-work-projection-server -p erpx-maintenance-server --test asset_http_postgres --test effective_authority_postgres --test work_navigation_postgres --test work_snapshot_maintenance_postgres --test maintenance_read_postgres --no-run",
+            "note": "All five previously unrunnable targets compile with the ancestor-walk helper.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "passed"
+          },
+          {
+            "command": "bun run typecheck",
+            "note": "Exit 0.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "passed"
+          },
+          {
+            "command": "bun run structure:check",
+            "note": "Exit 0: repository layout passed.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "note": "{\"valid\": true} at the pushed candidate.",
+            "sourceSha": "f636f6e080935e19073b977b05a4f654f8b54b3b",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Five registered integration suites cannot run. tests/support/rust-effective-authority.rs:91 computes the migration root as Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../migrations/postgres\"). The support file is #[path]-included into each test crate, so CARGO_MANIFEST_DIR is the owning package directory: that is the repository root for two-level packages such as platform/composition, but for three-level owner packages such as modules/assets/server it resolves to the nonexistent modules/migrations/postgres and load_migrations fails with PersistenceError MIGRATION_ROOT_UNAVAILABLE from platform/runtime/server/src/adapters/postgres/migrations.rs:89. Reproduced twice: bun scripts/testing/test.ts integration tests/integration/assets/rust-asset-http-postgres.test.rs fails 5/5 and tests/integration/identity_access/rust-effective-authority-postgres.test.rs fails 35/35, every failure MIGRATION_ROOT_UNAVAILABLE. The affected targets are asset_http_postgres (erpx-assets-server), effective_authority_postgres (erpx-identity-access-server), work_navigation_postgres and work_snapshot_maintenance_postgres (erpx-work-projection-server) and maintenance_read_postgres (erpx-maintenance-server); the five platform/composition targets are unaffected, which is why the defect survived. The path predates the workspace reorg d44d6e25e, when owner packages lived two levels down at packages/server-<owner>. Resolve the root by walking up from CARGO_MANIFEST_DIR until a directory containing migrations/postgres/control is found and assert exactly one ancestor matched, so the helper cannot silently pick the wrong track root again; keep load_migrations' absolute-root requirement satisfied and do not weaken any suite assertion. Verify with the five affected registered suites plus one platform/composition suite that already passes."
+        "nextAction": "Closed at f636f6e08. tests/support/rust-effective-authority.rs:91 computed the migration root as CARGO_MANIFEST_DIR/../../migrations/postgres. Because the support file is #[path]-included into each test crate, CARGO_MANIFEST_DIR is the owning package: two levels for platform/composition but three for modules/<owner>/server, so every owner package resolved to the nonexistent modules/migrations/postgres and load_migrations returned PersistenceError MIGRATION_ROOT_UNAVAILABLE before any assertion ran. The helper now walks up from CARGO_MANIFEST_DIR and asserts exactly one ancestor owns migrations/postgres. Four of five affected suites are green (asset_http_postgres 5/5, work_navigation_postgres 1/1, work_snapshot_maintenance_postgres 1/1) and two are now observable past the migration root: effective_authority_postgres 34/1 and maintenance_read_postgres 7/1, both remaining failures being the separate wrong-depth repository-root resolution recorded as fix.tests.cargo-manifest-dir-root-depth. Two platform/composition suites stayed green as regression controls (rust-queued-authority-composition 21/21, rust-issue-part-command-postgres 5/5)."
       },
       {
         "id": "fix.commercial.native-read-parity-stale-source-anchor",
@@ -315487,6 +315554,49 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "cargo test --workspace --no-run is red on erpx-commercial-server test native_read_parity_postgres: line 23 include_str!(\"../../../modules/commercial/server/src/adapters/commercial-read-tail-r1-sources.ts\") names a file that has never existed at that path. git log --all for the path is empty; the file lived at packages/server-commercial/src/adapters/commercial-read-tail-r1-sources.ts at 1635e38db, when the suite was written, and the workspace reorg d44d6e25e rewrote the include path without the file surviving. TS_TAIL is used once, at line 46, as the source authority for plans::RD_CHANGE_SET_EXISTS, and no TypeScript file anywhere under modules/, products/ or platform/ contains company_package_change_sets, so that read tail is fully retired and has no TypeScript authority left. The registry caller string still reads commercial-read-tail-r5-sources.receiptProbe while the retained adapters are only r10, r11 and r27. Re-pin the suite the way the Assets parity suite was re-pinned at 9e18e1d8c: drop the bogus anchor, prove the retired commercial read-tail TypeScript is unresolvable, and keep the plan pinned byte-exactly against the registered registry, preserving the assert that every registered plan is source-bound and the whitespace-normalised comparison for the plans that do retain a TypeScript authority. Verify with bun scripts/testing/test.ts integration tests/integration/commercial/rust-native-read-parity-postgres.test.rs and cargo test --workspace --no-run."
+      },
+      {
+        "id": "fix.tests.cargo-manifest-dir-root-depth",
+        "goalId": "G4",
+        "owner": "runtime",
+        "title": "Eighteen owner-package test oracles resolve the repository root two levels up from CARGO_MANIFEST_DIR",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/assets/rust-asset-register-postgres.test.rs",
+          "tests/integration/commercial/rust-portal-purchase-postgres.test.rs",
+          "tests/integration/commercial/rust-purchase-postgres.test.rs",
+          "tests/integration/finance/rust-sales-order-credit-postgres.test.rs",
+          "tests/integration/identity_access/rust-effective-authority-postgres.test.rs",
+          "tests/integration/identity_access/rust-portal-private-session-lease-postgres.test.rs",
+          "tests/integration/identity_access/rust-release-reviewers-postgres.test.rs",
+          "tests/integration/inventory/rust-consumption-planning-postgres.test.rs",
+          "tests/integration/inventory/rust-stock-receipt-postgres.test.rs",
+          "tests/integration/learning/rust-learning-postgres.test.rs",
+          "tests/integration/maintenance/rust-maintenance-read-postgres.test.rs",
+          "tests/integration/organization/rust-journal-flow-department-postgres.test.rs",
+          "tests/integration/people_payroll/rust-identity-facts-postgres.test.rs",
+          "tests/integration/people_payroll/rust-workflow-projection-source-postgres.test.rs",
+          "tests/integration/procurement/rust-rfq-transition-stage.test.rs",
+          "tests/integration/procurement/rust-supplier-promise-command-postgres.test.rs",
+          "tests/integration/sales/rust-sales-price-lists-postgres.test.rs",
+          "tests/integration/workflow/rust-rfq-command-receipt-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:fix.tests.cargo-manifest-dir-root-depth"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Every owner package lives at modules/<owner>/server, three levels below the repository, while platform/composition lives two levels down. Eighteen test oracles in twelve owner crates still resolve the repository root as CARGO_MANIFEST_DIR joined with \"../..\", so their spawned Node/Bun oracles run with current_dir set to modules/ and then join repo-relative paths such as modules/assets/server/src/adapters/assets.ts, which resolve to the nonexistent modules/modules/... Two failures are already reproduced: tests/integration/identity_access/rust-effective-authority-postgres.test.rs:329-332 sales_recipient_scoped_current_assignment_is_transaction_bound fails on assert!(oracle.status.success()), and tests/integration/maintenance/rust-maintenance-read-postgres.test.rs:524-527 retirement_work_matches_real_assets_typescript_guard fails with 'actual Assets guard oracle unavailable'. Both suites only became observable after fix.support.effective-authority-migration-root-depth repaired the migration root at f636f6e08; before that they failed earlier for a different reason. The same wrong-depth join appears at the other sixteen listed sites. Confirm each site really is a repository-root resolution before changing it - some current_dir values may be intentional - then correct the depth to ../../.. and keep every oracle assertion strict. Crate-to-directory mapping was verified from the Cargo.toml name= fields: erpx-assets-server, erpx-commercial-server, erpx-finance-server, erpx-identity-access-server, erpx-inventory-server, erpx-learning-server, erpx-maintenance-server, erpx-organization-server, erpx-people-payroll-server, erpx-procurement-server, erpx-sales-server and erpx-workflow-server are all modules/<owner>/server; erpx-platform-composition is platform/composition and its ../.. joins are correct and must not be touched. Verify by running the registered suite for every changed file plus the workspace include_str! and depth scan."
       }
     ],
     "migrationProgress": {
@@ -315509,7 +315619,7 @@
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T23:02:06.392Z",
+    "updatedAt": "2026-12-06T23:25:44.588Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
