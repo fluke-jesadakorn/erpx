@@ -1041,9 +1041,12 @@ async fn initial_count_history_receipts_match_actual_legacy_marker_sources() {
             sqlx::query("INSERT INTO public.command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,authority_json,created_at) VALUES($1,'inventory.count.create','fixture','synthetic',$2,$3,'{\"companyId\":\"foreign\"}',0)").bind(format!("marker-{n}")).bind(&long_id).bind(result).execute(&mut *tx).await.unwrap();
         }
         sqlx::query("INSERT INTO public.command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,authority_json,created_at) VALUES('count-plain','inventory.count.create','fixture','synthetic',$1,'null','{\"companyId\":\"company\"}',0)").bind(&long_id).execute(&mut *tx).await.unwrap();
-        let node=std::env::var("ERPX_NODE_BIN").unwrap_or_else(|_|"node".into());let dir=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../server-inventory/src/adapters");
-        let script=r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const keys=['initialPhysicalStockMarkedRows','serviceInitialPhysicalStockMarkedRows','posInitialPhysicalStockMarkedRows','manufacturingInitialPhysicalStockMarkedRows'];const out=[];for(let i=0;i<keys.length;i++){const m=await import(process.argv[i+1]);out.push(m[keys[i]])}process.stdout.write(JSON.stringify(out));"#;
-        let output=std::process::Command::new(node).arg("--conditions=react-server").arg("--input-type=module").arg("-e").arg(script).arg(dir.join("initial-physical-stock-count-source-sql.ts")).arg(dir.join("service-initial-physical-stock-count-source-sql.ts")).arg(dir.join("pos-initial-physical-stock-count-source-sql.ts")).arg(dir.join("manufacturing-initial-physical-stock-count-source-sql.ts")).output().expect("pinned Node marker source");
+        // The Inventory owners import their shared `./read-tail-sql` fragment
+        // extensionless, so the pinned Bun runtime resolves this graph and the
+        // pinned Node runtime cannot. Same runtime as the Quality oracles below.
+        let dir=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../inventory/server/src/adapters");
+        let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const keys=['initialPhysicalStockMarkedRows','serviceInitialPhysicalStockMarkedRows','posInitialPhysicalStockMarkedRows','manufacturingInitialPhysicalStockMarkedRows'];const out=[];for(let i=0;i<keys.length;i++){const m=await import(process.argv[i+1]);out.push(m[keys[i]])}process.stdout.write(JSON.stringify(out));"#;
+        let output=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).arg("--conditions=react-server").arg("-e").arg(script).arg(dir.join("initial-physical-stock-count-source-sql.ts")).arg(dir.join("service-initial-physical-stock-count-source-sql.ts")).arg(dir.join("pos-initial-physical-stock-count-source-sql.ts")).arg(dir.join("manufacturing-initial-physical-stock-count-source-sql.ts")).output().expect("pinned Bun marker source");
         assert!(output.status.success(),"actual TS marker sources: {}",String::from_utf8_lossy(&output.stderr));let actual:serde_json::Value=serde_json::from_slice(&output.stdout).unwrap();
         let projected=format!("WITH {} SELECT count(*) FROM initial_count_history_receipts r WHERE r.record_id=$1 AND jsonb_exists(r.result_json::jsonb,$2)",source.cte_sql());
         for (n,marker) in names.iter().enumerate(){let legacy=format!("SELECT count(*) FROM ({}) marker WHERE marker.id=$1",actual[n].as_str().unwrap());let expected:i64=sqlx::query_scalar(sqlx::AssertSqlSafe(legacy.as_str())).bind(&long_id).fetch_one(&mut *tx).await.unwrap();let got:i64=sqlx::query_scalar(sqlx::AssertSqlSafe(projected.as_str())).bind(&long_id).bind(marker).fetch_one(&mut *tx).await.unwrap();assert_eq!((got,expected),(1,1),"marker {marker}");}
@@ -1072,7 +1075,7 @@ async fn initial_count_history_support_receipts_match_actual_setup_sql() {
         }
         sqlx::query("INSERT INTO public.command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,authority_json,created_at) VALUES('support-unrelated','other.operation','fixture','synthetic',$1,'null','{}',0)").bind(&long_id).execute(&mut *tx).await.unwrap();
         let all=format!("WITH {} SELECT count(*) FROM initial_count_history_support_receipts WHERE record_id=$1",source.cte_sql());assert_eq!(sqlx::query_scalar::<_,i64>(sqlx::AssertSqlSafe(all.as_str())).bind(&long_id).fetch_one(&mut *tx).await.unwrap(),7);
-        let dir=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../server-commerce/src/adapters/service-parts-posting-proof.ts");
+        let dir=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../commerce/server/src/adapters/service-parts-posting-proof.ts");
         let script=r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const m=await import(process.argv[1]);process.stdout.write(JSON.stringify(m.servicePartsPostingSourceRows));"#;
         let output=std::process::Command::new(std::env::var("ERPX_NODE_BIN").unwrap_or_else(|_|"node".into())).arg("--conditions=react-server").arg("--input-type=module").arg("-e").arg(script).arg(dir).output().unwrap();assert!(output.status.success(),"actual TS source: {}",String::from_utf8_lossy(&output.stderr));let actual:String=serde_json::from_slice(&output.stdout).unwrap();
         let replaced=actual.replace("FROM command_receipts receipt","FROM initial_count_history_support_receipts receipt");assert_ne!(actual,replaced);
@@ -1125,7 +1128,7 @@ const matches=[...commerceQualityOriginRows.matchAll(/JOIN command_receipts rece
 if(matches.length!==2||matches[0]!==matches[1])throw Error('QUALITY_RETURN_TS_JOIN_CHANGED');
 process.stdout.write(matches[0]);
 "#;
-        let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).arg("--conditions=react-server").arg("-e").arg(script).output().unwrap();assert!(out.status.success(),"actual Commerce Quality TS join unavailable");let predicate=String::from_utf8(out.stdout).unwrap();
+        let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")).arg("--conditions=react-server").arg("-e").arg(script).output().unwrap();assert!(out.status.success(),"actual Commerce Quality TS join unavailable");let predicate=String::from_utf8(out.stdout).unwrap();
         let company=CompanyId::new("company").unwrap();
         let return_id=RecordId::new("return").unwrap();
         let reviewer=UserId::new("reviewer").unwrap();
@@ -1184,7 +1187,7 @@ const {qualityDisposalCountRows}=await import('./modules/inventory/server/src/ad
 const match=qualityDisposalCountRows.match(/JOIN command_receipts receipt ON ([^\n]+)/);
 if(!match)throw Error('QUALITY_SCRAP_TS_JOIN_CHANGED');process.stdout.write(match[1]);
 "#;
-        let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).arg("--conditions=react-server").arg("-e").arg(script).output().unwrap();
+        let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")).arg("--conditions=react-server").arg("-e").arg(script).output().unwrap();
         assert!(out.status.success(),"actual Quality scrap TS join unavailable");let predicate=String::from_utf8(out.stdout).unwrap();
         sqlx::raw_sql("INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,authority_json,created_at) VALUES
           ('good','quality.hold.disposition.scrap','maker','hash','hold','{\"countId\":\"quality-scrap-good\"}','{\"companyId\":\"company\"}',1),
