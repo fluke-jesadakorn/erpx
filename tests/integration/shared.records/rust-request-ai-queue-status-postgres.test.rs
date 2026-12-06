@@ -479,6 +479,19 @@ impl RecordsRequestsBackend for RouteBackend {
         Box::pin(async { Err(BusinessError::invalid("REQUEST_INVALID", "not used")) })
     }
 
+    // This suite exercises the retained request-AI queue projection, not the
+    // employee-request preview route, so preview stays an unused stub that fails
+    // loudly rather than a second implementation of behaviour it does not claim.
+    fn preview<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+        _: Option<String>,
+        _: erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput,
+    ) -> RecordsRequestsFuture<'a> {
+        Box::pin(async { Err(BusinessError::invalid("REQUEST_INVALID", "not used")) })
+    }
+
     fn ai_status<'a>(
         &'a self,
         host: &'a str,
