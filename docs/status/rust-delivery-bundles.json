@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28745,
+    "revision": 28750,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
       "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T22:43:37.443Z",
-      "expiresAt": "2026-12-06T23:13:37.443Z",
+      "heartbeatAt": "2026-12-06T22:49:05.615Z",
+      "expiresAt": "2026-12-06T23:19:05.615Z",
       "generation": 316,
       "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
@@ -315360,7 +315360,7 @@
         "owner": "assets",
         "title": "rust-native-read-parity-postgres includes a deleted TypeScript adapter and assumes non-nullable binds",
         "kind": "coordination",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -315373,13 +315373,120 @@
         ],
         "claim": null,
         "baseSha": null,
+        "implementedCommit": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+        "lastPushedSha": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+        "checks": [
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/assets/rust-native-read-parity-postgres.test.rs",
+            "note": "Registered suite assets.native-read-parity-postgres.integration compiles and passes: 5 passed, 0 failed, exit 0. It previously failed to build, so none of its assertions ran.",
+            "sourceSha": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --test asset_native_read_parity_postgres -- --nocapture",
+            "note": "With ERPX_TEST_ADMIN_URL loaded from .env.local all five cases execute against PostgreSQL rather than skipping: native_plans_match_frozen_literals, cross_owner_fragments_match_typescript_authority, retired_statements_are_absent_from_typescript_authority, retired_field_service_typescript_authority_stays_unresolvable and field_service_and_package_reads_match_native_rows_on_one_transaction.",
+            "sourceSha": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "note": "Assets owner lib stays green: 37 passed, 0 failed.",
+            "sourceSha": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+            "result": "passed"
+          },
+          {
+            "command": "bun run typecheck",
+            "note": "Exit 0: tsc --noEmit and tsc --noEmit --project tests/config/tsconfig.json.",
+            "sourceSha": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+            "result": "passed"
+          },
+          {
+            "command": "bun run structure:check",
+            "note": "Exit 0: repository layout passed for test lanes/owners, providers and support categories.",
+            "sourceSha": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+            "result": "passed"
+          },
+          {
+            "command": "workspace include_str! target scan over tests/, modules/ and platform/",
+            "note": "5024 Rust files scanned for include_str! literals; exactly one target does not resolve workspace-wide: tests/integration/commercial/rust-native-read-parity-postgres.test.rs -> modules/commercial/server/src/adapters/commercial-read-tail-r1-sources.ts. The Assets suite had the only other such target and is now fixed.",
+            "sourceSha": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test --workspace --no-run",
+            "note": "asset_native_read_parity_postgres now compiles, which unmasked the next target in the same defect class: erpx-commercial-server native_read_parity_postgres, whose include_str! names commercial-read-tail-r1-sources.ts, a path that has never existed at modules/commercial/server (it lived at packages/server-commercial before d44d6e25e and no TypeScript file today holds company_package_change_sets). Outside this task's allowedPaths; recorded as fix.commercial.native-read-parity-stale-source-anchor.",
+            "sourceSha": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+            "result": "failed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/assets/rust-asset-http-postgres.test.rs",
+            "note": "Pre-existing and unrelated to this task: the suite fails 5/5 with PersistenceError MIGRATION_ROOT_UNAVAILABLE. tests/support/rust-effective-authority.rs:91 resolves env!(\"CARGO_MANIFEST_DIR\")/../../migrations/postgres, which is the repository root only for two-level packages such as platform/composition and resolves to the nonexistent modules/migrations/postgres for three-level owner packages such as modules/assets/server. Recorded as fix.support.effective-authority-migration-root-depth.",
+            "sourceSha": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+            "result": "failed"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "note": "{\"valid\": true} at the pushed candidate.",
+            "sourceSha": "9e18e1d8c633cff5d4870f9907f3968cfba60b6e",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Closed at 9e18e1d8c. asset_native_read_parity_postgres had three defects. (1) The include_str! at line 19 named modules/assets/server/src/adapters/field-service-references.ts, deleted as unreachable in 73c3dca33 together with its public barrel; the guard now proves both stay deleted, that the Assets package does not re-export the barrel, and that the two field-service read kinds are named only by native-assets-read.ts, so no owner adapter can re-import the retired delegation. (2) The package-obligation lease moved to a native lock plan, so the guard now forbids any LOCK TABLE literal in package-obligations.ts, requires the exact nativeAssetsLock(ASSETS_LK_PACKAGE_OBLIGATION call site and pins the retired statement byte-exactly against PLAN_PACKAGE_OBLIGATION_LOCK. (3) BoundPlan::binds is Vec<Option<String>> because an absent scope node binds SQL NULL, so rows() and parity() now carry options on both sides and the exact-SQL, bind-order and live-versus-native row assertions stay strict. The registered suite passes 5/5 with ERPX_TEST_ADMIN_URL loaded, so the database parity case really executes. A workspace-wide include_str! scan over 5024 Rust files found exactly one remaining unresolvable target, recorded as fix.commercial.native-read-parity-stale-source-anchor, and the workspace build is additionally blocked by fix.support.effective-authority-migration-root-depth."
+      },
+      {
+        "id": "fix.support.effective-authority-migration-root-depth",
+        "goalId": "G4",
+        "owner": "platform",
+        "title": "rust-effective-authority resolves the migration root two levels up, which only works for platform packages",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/support/rust-effective-authority.rs"
+        ],
+        "resources": [
+          "lane:fix.support.effective-authority-migration-root-depth"
+        ],
+        "claim": null,
+        "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "The erpx-assets-server test target asset_native_read_parity_postgres does not compile, so cargo test --workspace --no-run stays red on it. Four errors, all in tests/integration/assets/rust-native-read-parity-postgres.test.rs. (1) Line 19 include_str!(\"../../../modules/assets/server/src/adapters/field-service-references.ts\") names a file that exists nowhere in the repository: modules/assets/server/src/adapters/ holds field_service_reference.rs and no field-service-references.ts. It is the only missing include_str! target among the seven the file reads, so the other six still resolve. (2-4) Lines 232-234 assume erpx_assets_server::public::bind returns non-nullable binds: assert_eq!(bound.binds, expected) with expected: Vec<String> raises E0277 comparing Option<String> with String, and bound.binds.iter().map(String::as_str) raises E0599/E0631 because the iterator item is Option<String>. Read the current bind signature in the Assets owner public surface and re-pin the parity comparison to it, keeping the exact-SQL, bind-order and live-versus-native row assertions strict. For the deleted adapter, decide from the owner registry whether the retired TypeScript authority moved to a native plan or to a different adapter file, and re-pin the include_str! accordingly rather than deleting the cross-owner guard. Verify with bun scripts/testing/test.ts integration tests/integration/assets/rust-native-read-parity-postgres.test.rs and cargo test -p erpx-assets-server --no-run."
+        "nextAction": "Five registered integration suites cannot run. tests/support/rust-effective-authority.rs:91 computes the migration root as Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../migrations/postgres\"). The support file is #[path]-included into each test crate, so CARGO_MANIFEST_DIR is the owning package directory: that is the repository root for two-level packages such as platform/composition, but for three-level owner packages such as modules/assets/server it resolves to the nonexistent modules/migrations/postgres and load_migrations fails with PersistenceError MIGRATION_ROOT_UNAVAILABLE from platform/runtime/server/src/adapters/postgres/migrations.rs:89. Reproduced twice: bun scripts/testing/test.ts integration tests/integration/assets/rust-asset-http-postgres.test.rs fails 5/5 and tests/integration/identity_access/rust-effective-authority-postgres.test.rs fails 35/35, every failure MIGRATION_ROOT_UNAVAILABLE. The affected targets are asset_http_postgres (erpx-assets-server), effective_authority_postgres (erpx-identity-access-server), work_navigation_postgres and work_snapshot_maintenance_postgres (erpx-work-projection-server) and maintenance_read_postgres (erpx-maintenance-server); the five platform/composition targets are unaffected, which is why the defect survived. The path predates the workspace reorg d44d6e25e, when owner packages lived two levels down at packages/server-<owner>. Resolve the root by walking up from CARGO_MANIFEST_DIR until a directory containing migrations/postgres/control is found and assert exactly one ancestor matched, so the helper cannot silently pick the wrong track root again; keep load_migrations' absolute-root requirement satisfied and do not weaken any suite assertion. Verify with the five affected registered suites plus one platform/composition suite that already passes."
+      },
+      {
+        "id": "fix.commercial.native-read-parity-stale-source-anchor",
+        "goalId": "G4",
+        "owner": "commercial",
+        "title": "rust-native-read-parity-postgres includes a TypeScript anchor that has never existed at modules/commercial/server",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/commercial/rust-native-read-parity-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:fix.commercial.native-read-parity-stale-source-anchor"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "cargo test --workspace --no-run is red on erpx-commercial-server test native_read_parity_postgres: line 23 include_str!(\"../../../modules/commercial/server/src/adapters/commercial-read-tail-r1-sources.ts\") names a file that has never existed at that path. git log --all for the path is empty; the file lived at packages/server-commercial/src/adapters/commercial-read-tail-r1-sources.ts at 1635e38db, when the suite was written, and the workspace reorg d44d6e25e rewrote the include path without the file surviving. TS_TAIL is used once, at line 46, as the source authority for plans::RD_CHANGE_SET_EXISTS, and no TypeScript file anywhere under modules/, products/ or platform/ contains company_package_change_sets, so that read tail is fully retired and has no TypeScript authority left. The registry caller string still reads commercial-read-tail-r5-sources.receiptProbe while the retained adapters are only r10, r11 and r27. Re-pin the suite the way the Assets parity suite was re-pinned at 9e18e1d8c: drop the bogus anchor, prove the retired commercial read-tail TypeScript is unresolvable, and keep the plan pinned byte-exactly against the registered registry, preserving the assert that every registered plan is source-bound and the whitespace-normalised comparison for the plans that do retain a TypeScript authority. Verify with bun scripts/testing/test.ts integration tests/integration/commercial/rust-native-read-parity-postgres.test.rs and cargo test --workspace --no-run."
       }
     ],
     "migrationProgress": {
@@ -315402,7 +315509,7 @@
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T22:48:57.108Z",
+    "updatedAt": "2026-12-06T23:02:06.392Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
