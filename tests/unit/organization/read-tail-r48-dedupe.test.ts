@@ -65,15 +65,23 @@ describe('Organization read-tail r48 parameterized head', () => {
     expect(authority).not.toContain('EXISTS(SELECT 1 FROM authority_seats s JOIN (');
     expect((helper.match(/SELECT 1 FROM authority_seats s JOIN/g) ?? []).length).toBe(1);
     for (const [, call, tail] of SITES) {
-      expect(authority.split(call).length - 1).toBe(1);
-      expect(authority).toContain(tail);
+      // r70 moved the flow-publisher head into the People Payroll owner port:
+      // the call site plans the native guard instead of rendering the local
+      // r48 fragment, so neither the old call expression nor its tail remains.
+      expect(authority.split(call).length - 1).toBe(0);
+      expect(authority).not.toContain(tail);
     }
+    expect(authority).toContain('organizationFlowPublisherGuard(key,actor.companyId,authority,authority==="head"?input.departmentId:actor.companyId,actor.userId)');
+    expect(authority).toContain("from '@erpx/people-payroll-server/public/organization-authority-people'");
+    const owner = readFileSync(resolve(srcRoot, '../../../people-payroll/server/src/adapters/pp-read-tail-r71-org-native.ts'), 'utf8');
+    expect(owner).toContain('export function organizationFlowPublisherGuard(');
+    expect(owner).toContain('nativePpGuard(PP_GUARD_ORG_FLOW_PUBLISHER');
     // The appointment power guard is the published People Payroll holder guard
-    // on the caller's unit; the flow publisher keeps the local renderer. Binds
-    // and the separate version guard stay byte-identical.
+    // on the caller's unit; the flow publisher is the published People Payroll
+    // native guard too. Binds and the separate version guard stay byte-identical.
     expect(authority).toContain('organizationAuthorityHolderGuard(key,actor.companyId,actor.companyId,power,actor.userId)');
     expect(authority).toContain('.withContext({db,companyId:actor.companyId,now:Date.now()})');
-    expect(authority).toContain('[actor.companyId,authority,authority==="head"?input.departmentId:actor.companyId,actor.userId]');
+    expect(authority).toContain('.withContext({db,companyId:actor.companyId,now})');
     // The appointment and flow version guards are native caller-unit assertions.
     expect(authority).toContain("'dept_auth_guard_appointment_version'");
     expect(authority).toContain("'dept_auth_guard_flow_version'");

@@ -51,14 +51,24 @@ describe('Organization read-tail r30 active-level engagement guard family', () =
     }
   });
 
-  test('inline literals are gone and each guard calls activeLevelAbsent', () => {
+  test('inline literals are gone and each guard runs the native People Payroll owner kind', () => {
     const inline = 'SELECT 1 FROM (${people_payrollPlatformSources.hr_engagements}) e LEFT JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id WHERE e.';
     expect(payroll).not.toContain(inline);
     expect(directory).not.toContain(inline);
-    expect(payroll.split('activeLevelAbsent(').length - 1).toBe(1);
+    // r70 moved both guards into the People Payroll owner port: the call sites
+    // no longer render the local r30 fragment, they plan the native guard kind.
+    expect(payroll.split('activeLevelAbsent(').length - 1).toBe(0);
     expect(directory.split('activeLevelAbsent(').length - 1).toBe(0);
     expect(payroll).toContain('organizationActiveLevelEngagementGuard(key, engagementId)');
     expect(directory).toContain('organizationPersonActiveLevelGuard(commandId, personId)');
+    expect(payroll).toContain("from '@erpx/people-payroll-server/public/organization-authority-people'");
+    expect(directory).toContain("from '@erpx/people-payroll-server/public/organization-authority-people'");
+    // The guard SQL lives in the owner Rust registry behind the published kinds.
+    const owner = readFileSync(resolve(srcRoot, '../../../people-payroll/server/src/adapters/pp-read-tail-r70-org-native.ts'), 'utf8');
+    expect(owner).toContain("PP_GUARD_ORG_ACTIVE_LEVEL_ENGAGEMENT = 'pp_guard_org_active_level_engagement'");
+    expect(owner).toContain("PP_GUARD_ORG_PERSON_ACTIVE_LEVEL = 'pp_guard_org_person_active_level'");
+    expect(owner).toContain('nativePpGuard(PP_GUARD_ORG_ACTIVE_LEVEL_ENGAGEMENT');
+    expect(owner).toContain('nativePpGuard(PP_GUARD_ORG_PERSON_ACTIVE_LEVEL');
   });
 });
 

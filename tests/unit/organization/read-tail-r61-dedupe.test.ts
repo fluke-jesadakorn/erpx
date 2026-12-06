@@ -67,7 +67,7 @@ describe('Organization read-tail r61 dedupe', () => {
 
   test('both call sites delegate to the published People Payroll position-package reads', () => {
     const src = read('people-lifecycle-facts.ts');
-    expect(src).toContain("import { organizationLevelPolicy, organizationPositionPackagesByPackage, organizationPositionPackagesByPosition } from '@erpx/people-payroll-server/public/organization-authority-people';");
+    expect(src).toContain("import { organizationLevelPolicy, organizationPositionPackageByPosition, organizationPositionPackagesByPackage, organizationPositionPackagesByPosition } from '@erpx/people-payroll-server/public/organization-authority-people';");
     expect(count(src, 'positionPackageProjectionSql(')).toBe(0);
     for (const c of CASES) {
       expect(src).not.toContain(c.rendered);

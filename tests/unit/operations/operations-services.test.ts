@@ -165,24 +165,35 @@ describe('Beta management task owner native reads',()=>{
    delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
   }
  });
- test('the server-files consumer composes the planned fragment and keeps every bind',async()=>{
-  const first=vi.fn(async()=>({bytes:42}));
-  const bind=vi.fn(()=>({first}));
+ test('the server-files consumer delegates to the native Files owner plan and keeps every bind',async()=>{
+  const {createServer}=await import('node:http');
+  const ownerSql='SELECT storage_bytes FROM beta_management_storage WHERE company_id=$1 AND owner_scope=$2';
+  const seen:Array<{url:string;body:unknown}>=[];
+  const server=createServer(async(req,res)=>{
+   const chunks:Buffer[]=[];
+   for await(const chunk of req)chunks.push(Buffer.from(chunk));
+   seen.push({url:req.url??'',body:JSON.parse(Buffer.concat(chunks).toString('utf8'))});
+   res.writeHead(200,{'content-type':'application/json'});
+   res.end(JSON.stringify({data:{statements:[{sql:ownerSql,values:['c1','c2']}]}}));
+  });
+  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const address=server.address();
+  const port=typeof address==='object'&&address?address.port:0;
+  const bind=vi.fn(()=>({bind}));
   const prepare=vi.fn(()=>({bind}));
-  const db={prepare} as unknown as SqlDatabase;
-  process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=nativeConfig;
-  const fetchMock=vi.spyOn(globalThis,'fetch').mockResolvedValue(plan(fragment,[]));
+  const batch=vi.fn(async()=>[{results:[{bytes:42}],success:true,meta:{changes:0,duration:0}}]);
+  const db={prepare,batch} as unknown as SqlDatabase;
+  process.env.ERPX_NATIVE_FILES_CONFIG=JSON.stringify({privateBaseUrl:`http://127.0.0.1:${port}`,timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company'}]});
   try{
    const {betaManagementFacts}=await import('@erpx/files-server/adapters/beta-management-facts');
    await expect(betaManagementFacts(db).files('c1','c2','c3','c4','c5','c6')).resolves.toEqual({bytes:42});
-   expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toMatchObject({kind:'operations_rd_beta_management_task_file_owner',values:[]});
-   const sql=String((prepare.mock.calls[0] as unknown as [string])[0]);
-   expect(sql).toContain("a.owner_type='staff_task'");
-   expect(sql).toContain(fragment);
-   expect(bind).toHaveBeenCalledWith('c1','c2','c3','c4','c5','c6');
+   expect(seen[0]!.url).toContain('/api/v1/holdings/acme/files/command-plan');
+   expect(seen[0]!.body).toMatchObject({kind:'RD_FILES_BETA_MANAGEMENT_STORAGE',values:['c1','c2','c3','c4','c5','c6']});
+   expect(prepare).toHaveBeenCalledWith(ownerSql);
+   expect(bind).toHaveBeenCalledWith('c1','c2');
   }finally{
-   fetchMock.mockRestore();
-   delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+   delete process.env.ERPX_NATIVE_FILES_CONFIG;
+   await new Promise<void>(resolve=>server.close(()=>resolve()));
   }
  });
 });
