@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28742,
+    "revision": 28745,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
       "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T22:38:41.052Z",
-      "expiresAt": "2026-12-06T23:08:41.052Z",
+      "heartbeatAt": "2026-12-06T22:43:37.443Z",
+      "expiresAt": "2026-12-06T23:13:37.443Z",
       "generation": 316,
       "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
@@ -315246,7 +315246,7 @@
         "owner": "field_service",
         "title": "retained-cross-owner-tail unit guard still expects the retired server-field_service oracle anchor",
         "kind": "coordination",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -315258,13 +315258,50 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "8949dc7ed3c8f4410c3e004481eb22430c664e47",
+        "lastPushedSha": "8949dc7ed3c8f4410c3e004481eb22430c664e47",
+        "checks": [
+          {
+            "command": "ERPX_SELECTED_TEST_FILES=<field_service unit TS files> bun --env-file=.env.local ./node_modules/vitest/vitest.mjs run --config tests/config/vitest.unit.config.mts",
+            "note": "field_service unit lane green after the re-pin: 10 test files, 215 tests, 0 failed. The file selection is exactly the catalogue's framework!=cargo unit suites whose files include tests/unit/field_service/, which is how scripts/testing/test.ts routes the lane; every .rs-bearing suite in that directory is framework=cargo and never reaches vitest.",
+            "sourceSha": "8949dc7ed3c8f4410c3e004481eb22430c664e47",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-field-service-server --lib --test final_root_consumer --test executive_policy --test final_root_projection --test parts_policy --test reservation_part_postgres",
+            "note": "The five field_service cargo unit targets plus the owner lib stay green: lib 25 passed, final_root_consumer 3, executive_policy 3, final_root_projection 2, parts_policy 16, reservation_part_postgres 1, all 0 failed. The first attempt failed only because this ad-hoc shell had not loaded ERPX_TEST_ADMIN_URL from .env.local; with it loaded the target passes, so the failure was invocation, not code.",
+            "sourceSha": "8949dc7ed3c8f4410c3e004481eb22430c664e47",
+            "result": "passed"
+          },
+          {
+            "command": "bun run typecheck",
+            "note": "Exit 0: tsc --noEmit and tsc --noEmit --project tests/config/tsconfig.json.",
+            "sourceSha": "8949dc7ed3c8f4410c3e004481eb22430c664e47",
+            "result": "passed"
+          },
+          {
+            "command": "bun run structure:check",
+            "note": "Exit 0: repository layout passed for test lanes/owners, providers and support categories.",
+            "sourceSha": "8949dc7ed3c8f4410c3e004481eb22430c664e47",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test --workspace --no-run",
+            "note": "Still red on exactly one target, erpx-assets-server asset_native_read_parity_postgres, which this task may not edit. Every other test target in the workspace compiles, including the two composition feature-gate targets and records_request_ai_queue_status_postgres repaired at cfa3ca54f and 9598af19f. The remaining failure is recorded as fix.assets.native-read-parity-suite-compile.",
+            "sourceSha": "8949dc7ed3c8f4410c3e004481eb22430c664e47",
+            "result": "failed"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "note": "{\"valid\": true} at the pushed candidate.",
+            "sourceSha": "8949dc7ed3c8f4410c3e004481eb22430c664e47",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "tests/unit/field_service/retained-cross-owner-tail.test.ts fails at HEAD (reproduced with the current slice stashed): the 'finance still consumes the owner-fixed lineage contract and its aliases' case reads tests/integration/finance/rust-journal-source-postgres.test.rs and expects the retired anchor 'server-field_service/src/adapters/finance-record-sources.ts', which no longer appears in that oracle. The oracle now resolves the live Field owner adapter at tests/integration/finance/rust-journal-source-postgres.test.rs:887 as ../../field-service/server/src/adapters/finance-record-sources.ts relative to modules/finance/server, i.e. modules/field-service/server/src/adapters/finance-record-sources.ts, which exists and is imported through pinned Node with --conditions=react-server. Re-pin the expected anchor to the current field-service owner path and keep the companion assertion on m.fieldServiceFinanceRecordSources.invoice, which the oracle still emits at line 888. Do not weaken the guard to a substring that any file could satisfy. This is the same stale ../server-<owner> anchor defect class repaired by the integration sweep, but it lives under tests/unit/** so the sweep's tests/integration/** scope did not reach it."
+        "nextAction": "Closed at 8949dc7ed. tests/unit/field_service/retained-cross-owner-tail.test.ts:68 expected the Finance PG oracle to contain the retired packages/server-field_service anchor; the oracle now resolves modules/field-service/server/src/adapters/finance-record-sources.ts from its CARGO_MANIFEST_DIR. The guard extracts the anchor the oracle actually emits, requires it to resolve to a real file under modules/finance/server, forbids server-field_service/ from returning, and keeps the m.fieldServiceFinanceRecordSources.invoice assertion, so it is stricter than the substring it replaced. field_service unit lane green: 10 TS files / 215 tests and the five cargo unit targets plus owner lib all pass. cargo test --workspace --no-run is still red only on erpx-assets-server asset_native_read_parity_postgres, carried by fix.assets.native-read-parity-suite-compile."
       },
       {
         "id": "fix.records.request-ai-queue-status-preview-impl",
@@ -315365,7 +315402,7 @@
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T22:42:27.305Z",
+    "updatedAt": "2026-12-06T22:48:57.108Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
