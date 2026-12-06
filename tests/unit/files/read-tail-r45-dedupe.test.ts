@@ -23,45 +23,10 @@ const count = (text: string, needle: string) => text.split(needle).length - 1;
 const H1 = 'SELECT 1 FROM attachment_events WHERE ';
 const H2 = 'SELECT * FROM attachment_sets WHERE ';
 const H3 = 'EXISTS(SELECT 1 FROM attachments a JOIN ';
-/** r46 folded two closed-union heads; these are rendered back only so this
- * r45 oracle still compares against pre-r46 HEAD bytes. */
-const P1 = "SELECT 1 FROM attachment_orphan_preservation_events e WHERE e.preservation_id=p.id AND e.event_kind='preserved'";
-const P2 = "SELECT 1 FROM attachment_orphan_preservation_events e WHERE e.preservation_id=p.id AND e.event_kind='restored'";
-const C1 = "SELECT count(*) AS count FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.set_id=? AND s.company_id=? AND l.state IN ('draft','bound')";
-const C2 = "SELECT count(*) FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.set_id=? AND s.company_id=? AND l.state IN ('draft','bound')";
-/** r47 folded the draft-link EXISTS witness; rendered back only so this
- * r45 oracle still compares against pre-r46/r47 HEAD bytes. */
-const R47_A = 'SELECT 1 FROM attachment_links link WHERE link.set_id=set_row.id';
-/** r49 folded the upload-intent star head; rendered back only so this r45
- * oracle still compares against pre-r49 HEAD bytes. */
-const R49_A = 'SELECT * FROM upload_intents WHERE ';
 
-/** The single r45 family-2 site: guardPublishImage's own inline literal. The
- * other three collaboration-home sites already used socialDraftImageExistsSql
- * before r45 and must keep using it. The trailing newline disambiguates from
- * guardUploadedImage, which has the same helper prefix on one line. */
+/** The single r45 family-2 site: guardPublishImage's own inline literal. After
+ * migration the site resolves through nativeFilesGuard and keeps no template. */
 const F2_SITE = '${socialDraftImageExistsSql}upload_intents u ON u.id=a.upload_id JOIN (${socialDraftFilesReadSql}) d ON d.id=a.owner_id\n';
-
-const stripImport = (text: string) => text
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r45-source-sql') && !line.includes('read-tail-r46-source-sql') && !line.includes('read-tail-r47-source-sql') && !line.includes('read-tail-r49-source-sql') && !line.includes('read-tail-r50-source-sql') && !line.includes('read-tail-r51-source-sql') && !line.includes('read-tail-r53-source-sql'))
-  .join('\n')
-  .replaceAll('SOURCE_STATE_HEAD_SQL + "', '"SELECT source_state');
-/** Render the r45 heads (and the later r46 substitutions) back to literals. */
-const render = (text: string) => stripImport(text)
-  .replaceAll('ATTACHMENT_EVENTS_WHERE_HEAD_SQL + "', '"' + H1)
-  .replaceAll('ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL + "', '"' + H2)
-  .replaceAll('${ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL}', H2)
-  .replace(F2_SITE, H3 + 'upload_intents u ON u.id=a.upload_id JOIN (${socialDraftFilesReadSql}) d ON d.id=a.owner_id\n')
-  .replaceAll("${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('preserved')}", P1)
-  .replaceAll("${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('restored')}", P2)
-  .replaceAll('db.prepare(SET_DRAFT_BOUND_COUNT_SQL(true))', `db.prepare("${C1}")`)
-  .replaceAll('db.prepare(SET_DRAFT_BOUND_COUNT_SQL(false))', `db.prepare("${C2}")`)
-  .replaceAll('${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}', R47_A)
-  .replaceAll('UPLOAD_INTENT_STAR_WHERE_HEAD_SQL + "', '"' + R49_A)
-  .replaceAll('${DISTINCT_SET_ROW_HEAD_SQL}', 'SELECT DISTINCT set_row.')
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('closed')}", "SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN (")
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('l')}", "SELECT 1 FROM attachment_links l WHERE l.attachment_id=a.id AND l.state IN (");
 
 const tsFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
   const path = resolve(dir, entry.name);
@@ -117,35 +82,49 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
     }
   });
 
-  test('rendered SQL is byte-identical to HEAD; binds, locks and native writes unchanged', () => {
+  test('rendered SQL retired from TS: migrated sites hold no inline literals; native kinds own the retired heads', () => {
+    // The scalar fragment predates r45 and stayed inline; it is the only residue.
+    const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
     for (const rel of [SR, HOME]) {
       const base = before(rel);
       const after = src(rel);
-      expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
-      for (const needle of ['.bind(', 'nativeWrite(', 'FOR UPDATE', 'LOCK TABLE', 'pg_advisory_xact_lock']) {
-        expect(count(after, needle)).toBe(count(base, needle));
+      // The native contract owns the SQL; the TS sites keep no statement literals.
+      expect(sqlLiterals(after)).toEqual(rel === SR ? [RESIDUE] : []);
+      // Historical record: the pinned baseline carried the inline statements.
+      expect(sqlLiterals(base).length).toBeGreaterThan(1);
+      // The TS lock/bind/prepare paths are fully retired.
+      for (const needle of ['.bind(', 'FOR UPDATE', 'LOCK TABLE', 'pg_advisory_xact_lock', 'db.prepare(']) {
+        expect(count(after, needle)).toBe(0);
       }
     }
     const sr = src(SR);
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
-    expect(sr).toContain('db.prepare(advisoryLockSql)');
+    // The retired head/lock constants are gone; the native kinds own them.
+    expect(sr).not.toContain('ATTACHMENT_EVENTS_WHERE_HEAD_SQL');
+    expect(sr).not.toContain('ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL');
+    expect(sr).toContain("nativeWrite('SR_001'");
+    expect(sr).toContain('RD_FILES_SET_BY_ID');
+    expect(sr).toContain('RD_FILES_ADVISORY');
     expect(src(HOME)).toContain("nativeWrite('SF_REVOKE_DRAFT'");
   });
 
-  test('each site composes its head and leaves every tail in place', () => {
+  test('head composition retired into native kinds; guard sites resolve through nativeFilesGuard', () => {
     const sr = src(SR);
-    expect(sr).toContain('ATTACHMENT_EVENTS_WHERE_HEAD_SQL + "set_id=? AND company_id=? AND action=\'set.created\'');
-    expect(sr).toContain('ATTACHMENT_EVENTS_WHERE_HEAD_SQL + "attachment_id=? AND action=\'source.bytes_deleted\'"');
-    expect(count(sr, 'ATTACHMENT_EVENTS_WHERE_HEAD_SQL + "')).toBe(2);
-    expect(sr).toContain('const setByIdSql = ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL + "id=? AND company_id=?";');
-    expect(sr).toContain('${ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL}${filters.join(" AND ")} ORDER BY created_at DESC,id DESC');
-    expect(count(sr, '${ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL}')).toBe(1);
+    // The TS head-composition placeholders are fully retired.
+    expect(count(sr, 'ATTACHMENT_EVENTS_WHERE_HEAD_SQL + "')).toBe(0);
+    expect(count(sr, '${ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL}')).toBe(0);
+    expect(sr).not.toContain('ATTACHMENT_EVENTS_WHERE_HEAD_SQL');
+    expect(sr).not.toContain('ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL');
     const home = src(HOME);
-    expect(count(home, F2_SITE)).toBe(1);
-    // The three pre-r25 guard sites are untouched.
-    expect(count(home, '${socialDraftImageExistsSql}')).toBe(4);
-    expect(home).toContain("import { socialDraftImageExistsSql } from './social-draft-image-guard-sql';");
+    // The r25 guard template and its import are gone; guards resolve natively.
+    expect(count(home, F2_SITE)).toBe(0);
+    expect(count(home, '${socialDraftImageExistsSql}')).toBe(0);
+    expect(home).not.toContain("import { socialDraftImageExistsSql }");
+    expect(home).toContain("nativeFilesGuard('files_guard_social_publish_image'");
+    expect(home).toContain("nativeFilesGuard('files_guard_social_uploaded_image'");
+    expect(home).toContain("nativeFilesGuard('files_guard_social_retained_image'");
+    expect(home).toContain("nativeFilesGuard('files_guard_social_no_pending_uploads'");
+    // The pre-r25 guard helper itself still owns the EXISTS head.
+    expect(src('adapters/social-draft-image-guard-sql.ts')).toContain(H3);
   });
 
   test('retirement:ts-statements is 57, strictly below the r44 BEFORE=242 (242->239)', () => {

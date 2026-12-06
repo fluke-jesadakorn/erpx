@@ -34,14 +34,12 @@ describe('Files read-tail r37 parameterized family', () => {
     for (const h of PRIOR_HELPERS) expect(src(h)).not.toContain(ATTACHMENT_LINK_PROJECTION_HEAD_SQL);
   });
 
-  test('both attachment-link call sites compose the head and render byte-identically', () => {
+  test('both attachment-link call sites are native and no longer compose the head', () => {
     const sr = src('attachments/service-repository.ts');
-    // import + two call sites
-    expect((sr.match(/ATTACHMENT_LINK_PROJECTION_HEAD_SQL/g) ?? []).length).toBe(3);
-    const ownerTail = sr.match(/const attachmentLinkSql = `\$\{ATTACHMENT_LINK_PROJECTION_HEAD_SQL\}([^`]*)`/)![1];
-    const joinedTail = sr.match(/db\.prepare\(`\$\{ATTACHMENT_LINK_PROJECTION_HEAD_SQL\}([^`]*)`\)/)![1];
-    expect(ATTACHMENT_LINK_PROJECTION_HEAD_SQL + ownerTail).toBe(HEAD.owner);
-    expect(ATTACHMENT_LINK_PROJECTION_HEAD_SQL + joinedTail).toBe(HEAD.joined);
+    // The r37 link-projection head migrated to native link kinds.
+    expect(sr).toContain('nativeFilesRead');
+    expect(sr).toContain('RD_FILES_LINK_PROJECTION');
+    expect(sr).not.toContain(ATTACHMENT_LINK_PROJECTION_HEAD_SQL);
     expect(sr).not.toContain(HEAD.owner);
     expect(sr).not.toContain(HEAD.joined);
     const helper = src('read-tail-r37-source-sql.ts');
@@ -53,8 +51,8 @@ describe('Files read-tail r37 parameterized family', () => {
     const headSrc = git('show', `HEAD:${sr}`);
     const cur = readFileSync(sr, 'utf8');
     for (const needle of [
-      'const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"',
-      'const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"',
+      "nativeFilesRead('RD_FILES_ADVISORY'",
+      'RD_FILES_SET_BY_ID_FOR_UPDATE',
     ]) {
       expect(headSrc).toContain(needle);
       expect(cur).toContain(needle);

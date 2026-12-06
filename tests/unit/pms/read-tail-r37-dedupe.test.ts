@@ -121,16 +121,23 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
     expect(r29.split('PMS_BOOKING_PAYMENT_ID_HEAD_SQL').length - 1).toBe(2); // import + 1 use
     expect(r29.split(BOOKING).length - 1).toBe(0);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE'");
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE'");
-    expect(await src('adapters/pms-booking-refunds.ts')).toContain("'SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE'");
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(stripe).not.toContain('FOR UPDATE');
+    const refunds = await src('adapters/pms-booking-refunds.ts');
+    expect(refunds).toContain('nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
+    expect(refunds).not.toContain('FOR UPDATE');
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE');
+    expect(registry).toContain('SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE');
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_STRIPE_PAYMENT_BY_ID');
   });
 
-  it('leaves the r17-r36 shared fragments untouched', async () => {
+  it('leaves the r18-r36 shared fragments untouched', async () => {
     const shared = await src(SHARED);
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36]) {
+    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });

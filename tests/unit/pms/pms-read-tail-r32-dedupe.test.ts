@@ -41,11 +41,14 @@ describe('pms allocation-refund r32 family retirement', () => {
 
   it('leaves locks, prior fragments and the registry untouched', async () => {
     const booking = await src(adapter);
-    expect(booking).toContain("'SELECT * FROM pms_booking_changes WHERE id=? FOR UPDATE'");
-    expect(booking).toContain('from "./pms-read-tail-r17-sql"');
+    expect(booking).toContain('>(PMS_LOCK_BOOKING_CHANGE, [facts.proposal_id], db)');
+    expect(booking).not.toContain('FOR UPDATE');
+    expect(booking).toContain('PMS_RD_WRITE_CONTEXT');
+    expect(booking).toContain('from "./native-pms-read"');
     expect(booking).not.toContain('pms-read-tail-r31-sql');
     const rust = await src(registry);
-    for (const prior of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34]) {
+    expect(rust).toContain('const SQL_LOCK_BOOKING_CHANGE: &str = "SELECT * FROM pms_booking_changes WHERE id=? FOR UPDATE";');
+    for (const prior of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34]) {
       expect((await src(`adapters/pms-read-tail-r${prior}-sql.ts`)).length, `r${prior}`).toBeGreaterThan(0);
     }
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');

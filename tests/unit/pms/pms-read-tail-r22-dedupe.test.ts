@@ -30,13 +30,17 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
     }
   });
 
-  it('retires the counter refund list to the native read and keeps the other column readers shared', async () => {
-    for (const [name, uses] of [[STRIPE_CALL_SITES[0], 0], [STRIPE_CALL_SITES[1], 0], [STRIPE_CALL_SITES[2], 2]] as const) {
+  it('retires every stripe-refund column reader to the native read kinds', async () => {
+    for (const name of STRIPE_CALL_SITES) {
       const text = await src(name);
-      expect(text.split('PMS_STRIPE_REFUND_COLUMNS_SQL').length - 1).toBe(uses);
+      expect(text.split('PMS_STRIPE_REFUND_COLUMNS_SQL').length - 1).toBe(0);
       expect(text).not.toContain(STRIPE_REFUND);
     }
     expect(await src(STRIPE_CALL_SITES[0])).toContain('PMS_RD_STRIPE_REFUNDS');
+    const details = await src(STRIPE_CALL_SITES[2]);
+    expect(details).toContain('PMS_RD_REFUND_DETAIL_BOOKING');
+    expect(details).toContain('PMS_RD_REFUND_DETAIL_COUNTER');
+    expect((await src('adapters/native_read_sql.rs')).split(STRIPE_REFUND).length - 1).toBe(3);
   });
 
   it('routes every rollout reader through native kinds with no inline literal', async () => {
@@ -57,15 +61,19 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
     expect(text).not.toContain(RECIPIENT_FROM);
   });
 
-  it('keeps the fragments read-only, leaves locks inline and does not re-dedupe r17-r21', async () => {
+  it('keeps the fragments read-only, leaves locks in the Rust registry and does not re-dedupe r17-r21', async () => {
     for (const sql of [STRIPE_REFUND, ROLLOUT_ENABLED, ROLLOUT_ACTIVE, RECIPIENT_FROM]) {
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
-    expect(await src('adapters/pms-stripe.ts')).toContain('FOR UPDATE');
-    expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
+    const stripe = await src('adapters/pms-stripe.ts');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).not.toContain('FOR UPDATE');
+    const rollout = await src('adapters/feature-availability.ts');
+    expect(rollout).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT');
+    expect(rollout).not.toContain('FOR SHARE');
     const r21 = await src('adapters/pms-read-tail-r21-sql.ts');
     expect(r21.split('CROSS JOIN (SELECT ?::text user_id) recipient').length - 1).toBe(1);
-    expect(await src('adapters/collaboration-home-sources.ts')).toContain('pmsSourceRecipientProbeSql()');
+    expect(await src('adapters/collaboration-home-sources.ts')).toContain('nativePmsGuard(PMS_GUARD_COLLABORATION_SOURCE');
     expect(await src('adapters/pms-read-tail-r35-sql.ts')).toContain('PMS_RECIPIENT_CROSS_JOIN_SQL');
   });
 

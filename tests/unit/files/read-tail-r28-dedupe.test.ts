@@ -1,11 +1,18 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { historicalSource, sqlLiterals } from './historical-source';
 import { PRIVATE_IMAGE_COLUMNS_SQL } from '../../../modules/files/server/src/adapters/read-tail-r28-source-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
 const src = (name: string) => readFileSync(resolve(adapterDir, name), 'utf8');
+// Fixed pre-migration baseline: the three private-image reads still composed
+// the shared TypeScript prefix; it remains the historical record now.
+const BASE = '158371c264ed51e218a7591541881da759b25117';
+const before = (name: string) => historicalSource(BASE, `modules/files/server/src/adapters/${name}`);
+const count = (text: string, needle: string) => text.split(needle).length - 1;
+const rust = () => readFileSync(resolve(srcRoot, 'domain', 'files_wave1b.rs'), 'utf8');
 
 const literalSelectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const selectCount = (text: string) => (text.match(/SELECT\s/g) ?? []).length;
@@ -30,25 +37,35 @@ describe('Files read-tail r28 byte-identical private-image projection family', (
     );
   });
 
-  test('helper is defined once and all three call sites compose it', () => {
-    expect(src('read-tail-r28-source-sql.ts').split('PRIVATE_IMAGE_COLUMNS_SQL =').length - 1).toBe(1);
-    const agent = src('collaboration-agent-sources.ts');
-    const social = src('social-agent-image-sources.ts');
-    const portal = src('legal-portal-repository.ts');
-    expect(agent.match(/\$\{PRIVATE_IMAGE_COLUMNS_SQL\}/g) ?? []).toHaveLength(1);
-    expect(social.match(/\$\{PRIVATE_IMAGE_COLUMNS_SQL\}/g) ?? []).toHaveLength(1);
-    expect(portal.match(/\$\{PRIVATE_IMAGE_COLUMNS_SQL\}/g) ?? []).toHaveLength(1);
-    for (const text of [agent, social, portal]) expect(text).not.toContain(PREFIX);
+  test('the three retired private-image reads use exact native kinds', () => {
+    expect(count(src('read-tail-r28-source-sql.ts'), 'PRIVATE_IMAGE_COLUMNS_SQL =')).toBe(1);
+    expect(count(before('read-tail-r28-source-sql.ts'), 'PRIVATE_IMAGE_COLUMNS_SQL =')).toBe(1);
+    const sites = [
+      ['collaboration-agent-sources.ts', 'RD_FILES_AGENT_IMAGE_SOURCE', 0],
+      ['social-agent-image-sources.ts', 'RD_FILES_SOCIAL_AGENT_IMAGE', 1],
+      ['legal-portal-repository.ts', 'RD_FILES_LEGAL_PORTAL_STAGED', 1],
+    ] as const;
+    for (const [file, kind, baseLiterals] of sites) {
+      const current = src(file);
+      const base = before(file);
+      expect(count(base, '${PRIVATE_IMAGE_COLUMNS_SQL}')).toBe(1);
+      expect(count(current, '${PRIVATE_IMAGE_COLUMNS_SQL}')).toBe(0);
+      expect(count(current, `'${kind}'`)).toBe(1);
+      expect(count(rust(), `pub const ${kind}: &str = "${kind}";`)).toBe(1);
+      expect(sqlLiterals(current)).toEqual([]);
+      expect(sqlLiterals(base)).toHaveLength(baseLiterals);
+      expect(current).not.toContain(PREFIX);
+    }
   });
 
   test('all three rendered statements are byte-identical to their pre-dedupe literals', () => {
-    expect(rendered(src('collaboration-agent-sources.ts'))).toBe(
+    expect(rendered(before('collaboration-agent-sources.ts'))).toBe(
       `SELECT a.object_key,a.checksum_sha256,a.media_type,a.bytes FROM attachments a \${socialDraftAttachmentJoin}
           WHERE a.id=? AND d.company_id=? AND a.owner_type='social_draft'
             AND (d.published_post_id=? OR (d.edit_post_id=? AND d.edit_saved_version IS NOT NULL) OR (d.comment_parent_post_id=? AND d.published_comment_id=?))
             AND a.revoked_at IS NULL AND a.media_type IN ('image/jpeg','image/png','image/webp')`,
     );
-    expect(rendered(src('social-agent-image-sources.ts'))).toBe(
+    expect(rendered(before('social-agent-image-sources.ts'))).toBe(
       `SELECT a.object_key,a.checksum_sha256,a.media_type,a.bytes,
  jsonb_build_object('attachment',to_jsonb(a),'draft',to_jsonb(d),'intent',to_jsonb(u),
  \${SCANS_WITNESS_SQL}
@@ -57,7 +74,7 @@ describe('Files read-tail r28 byte-identical private-image projection family', (
  AND (d.published_post_id=? OR d.edit_post_id=? AND d.edit_saved_version IS NOT NULL OR d.comment_parent_post_id=? AND d.published_comment_id=?)
  AND a.revoked_at IS NULL AND a.media_type IN ('image/jpeg','image/png','image/webp')`,
     );
-    expect(rendered(src('legal-portal-repository.ts'))).toBe(
+    expect(rendered(before('legal-portal-repository.ts'))).toBe(
       `SELECT a.object_key,a.checksum_sha256,a.media_type,a.bytes,s.expected_target_version,
  CASE WHEN s.state='draft' AND l.state='draft' AND i.status='ready' AND a.source_state='available' AND a.revoked_at IS NULL THEN 1 ELSE 0 END recovery_draft,
  jsonb_build_object('source',to_jsonb(a),'upload',to_jsonb(i),'link',to_jsonb(l),'set',to_jsonb(s))::text image,
@@ -75,17 +92,47 @@ describe('Files read-tail r28 byte-identical private-image projection family', (
     );
   });
 
-  test('locks, advisory statements, native writes and r10-r27 helpers stay untouched', () => {
+  test('native locks and r10-r27 helpers stay pinned', () => {
     expect(src('social-agent-image-sources.ts'))
       .toContain('nativeFilesLock(FILES_LOCK_SOCIAL_AGENT_IMAGE_SOURCES,database)');
-    expect(src('files-lock-plans.json'))
-      .toContain('"files_lock_social_agent_image_sources": "LOCK TABLE attachments,upload_intents,attachment_scan_attempts IN SHARE ROW EXCLUSIVE MODE"');
-    expect(src('collaboration-home-sources.ts').match(/\$\{SELECT_ATTACHMENT_ID_SQL\}/g) ?? []).toHaveLength(0);
+    expect(count(src('files-lock-plans.json'), '"files_lock_social_agent_image_sources": "LOCK TABLE attachments,upload_intents,attachment_scan_attempts IN SHARE ROW EXCLUSIVE MODE"')).toBe(1);
+    expect(count(src('collaboration-home-sources.ts'), '${SELECT_ATTACHMENT_ID_SQL}')).toBe(0);
+
     const sr = src('attachments/service-repository.ts');
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
-    expect(sr).toContain('SELECT count(DISTINCT candidate.id)');
-    expect(sr).toContain('SELECT COALESCE(max(revision),0)+1 AS next_revision');
+    const base = before('attachments/service-repository.ts');
+    for (const needle of [
+      'const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"',
+      'const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"',
+      'SELECT count(DISTINCT candidate.id)',
+      'SELECT COALESCE(max(revision),0)+1 AS next_revision',
+    ]) {
+      expect(count(sr, needle)).toBe(0);
+      expect(count(base, needle)).toBe(1);
+    }
+    expect(sqlLiterals(sr)).toHaveLength(1);
+    expect(sqlLiterals(base)).toHaveLength(61);
+    expect(count(sr, "'RD_FILES_ADVISORY'")).toBe(1);
+    expect(count(sr, "'RD_FILES_LEGAL_ADVISORY'")).toBe(1);
+    expect(count(sr, "'RD_FILES_SET_LOCK'")).toBe(2);
+    expect(count(sr, "'RD_FILES_SET_BY_ID_FOR_UPDATE'")).toBe(1);
+    expect(count(sr, "'RD_FILES_DRAFT_SET_COUNT'")).toBe(1);
+    expect(count(sr, "'RD_FILES_PUBLICATION_NEXT_REVISION'")).toBe(1);
+    for (const kind of [
+      'RD_FILES_ADVISORY',
+      'RD_FILES_LEGAL_ADVISORY',
+      'RD_FILES_SET_LOCK',
+      'RD_FILES_SET_BY_ID_FOR_UPDATE',
+      'RD_FILES_DRAFT_SET_COUNT',
+      'RD_FILES_PUBLICATION_NEXT_REVISION',
+    ]) expect(count(rust(), `pub const ${kind}: &str = "${kind}";`)).toBe(1);
+
+    // Exact native lock literals replace the retired TypeScript lock SQL.
+    expect(rust()).toContain('const SQL_RD_FILES_ADVISORY: &str = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))";');
+    expect(rust()).toContain('const SQL_RD_FILES_LEGAL_ADVISORY: &str = "SELECT pg_advisory_xact_lock(hashtextextended(\'legal-files\',0))";');
+    expect(rust()).toContain('const SQL_RD_FILES_SET_LOCK: &str = "SELECT state FROM attachment_sets WHERE id=$1 AND company_id=$2 FOR UPDATE";');
+    expect(rust()).toContain('const SQL_RD_FILES_SET_BY_ID_FOR_UPDATE: &str = "SELECT * FROM attachment_sets WHERE id=$1 AND company_id=$2 FOR UPDATE";');
+    expect(count(rust(), 'SELECT count(DISTINCT candidate.id)')).toBe(1);
+
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
       'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',

@@ -58,12 +58,20 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
     }
   });
 
-  it('routes every remaining call site through the helper and removes the inline heads', async () => {
-    for (const site of SITES) {
-      const text = await src(site.file);
-      expect(text).toContain(`pmsRefundPaymentJoinHeadSql('${site.variant}')`);
-      expect(text).not.toContain(HEADS[site.variant]);
-    }
+  it('retires every refund join-head call site to native kinds except the requestId head', async () => {
+    const pos = await src('adapters/pos-stripe-facts.ts');
+    expect(pos).toContain("pmsRefundPaymentJoinHeadSql('requestId')");
+    expect(pos).not.toContain(HEADS.requestId);
+    const controls = await src('adapters/hospitality-day-controls.ts');
+    expect(controls).not.toContain("pmsRefundPaymentJoinHeadSql('count')");
+    expect(controls).toContain('PMS_RD_FAILED_BOOKING_REFUNDS');
+    expect(controls).toContain('PMS_RD_FAILED_COUNTER_REFUNDS');
+    expect(controls).not.toContain(HEADS.count);
+    const details = await src('adapters/pms/record-details.ts');
+    expect(details).not.toContain("pmsRefundPaymentJoinHeadSql('detail')");
+    expect(details).toContain('PMS_RD_REFUND_DETAIL_BOOKING');
+    expect(details).toContain('PMS_RD_REFUND_DETAIL_COUNTER');
+    expect(details).not.toContain(HEADS.detail);
     const pms = await src('adapters/pms.ts');
     expect(pms).not.toContain("pmsRefundPaymentJoinHeadSql('detailReceipt')");
     expect(pms).toContain('PMS_RD_REFUND_DETAIL_RECEIPTS');
@@ -78,13 +86,20 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
     expect(booking).toContain('PMS_RD_REFUND_BRIEF');
   });
 
-  it('leaves locks, r17-r33 fragments and the native read registry untouched', async () => {
+  it('leaves locks in the Rust registry, r18-r33 fragments and the native read registry untouched', async () => {
     const shared = await src(SHARED);
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    expect(await src('adapters/pms-stripe.ts')).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE'");
-    expect(await src('adapters/pms-booking-refunds.ts')).toContain("'SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE'");
+    const stripe = await src('adapters/pms-stripe.ts');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).not.toContain('FOR UPDATE');
+    const refunds = await src('adapters/pms-booking-refunds.ts');
+    expect(refunds).toContain('nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
+    expect(refunds).not.toContain('FOR UPDATE');
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(registry).toContain('SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE');
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33]) {
+    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });

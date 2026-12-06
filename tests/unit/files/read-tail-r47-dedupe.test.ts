@@ -32,30 +32,6 @@ const D = 'SELECT source.id source_id\n                          FROM ';
 /** The helper stores D with an escaped newline, so its source text is distinct. */
 const D_SRC = 'SELECT source.id source_id\\n                          FROM ';
 const HEADS = [A, D];
-/** r49 folded the upload-intent star head and the leave count head; rendered
- * back only so this r47 oracle still compares against pre-r49 HEAD bytes. */
-const R49_A = 'SELECT * FROM upload_intents WHERE ';
-const R49_D = 'SELECT count(*)\n';
-
-const stripImport = (text: string) => text
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r47-source-sql') && !line.includes('read-tail-r49-source-sql') && !line.includes('read-tail-r50-source-sql') && !line.includes('read-tail-r51-source-sql') && !line.includes('read-tail-r53-source-sql'))
-  .join('\n')
-  .replaceAll('SOURCE_STATE_HEAD_SQL + "', '"SELECT source_state');
-/** Render each site back to its exact pre-r47 inline literals. */
-const renderSR = (text: string) => stripImport(text)
-  .replaceAll('${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}', A)
-  .replaceAll('UPLOAD_INTENT_STAR_WHERE_HEAD_SQL + "', '"' + R49_A)
-  .replaceAll('${DISTINCT_SET_ROW_HEAD_SQL}', 'SELECT DISTINCT set_row.')
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('closed')}", "SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN (")
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('l')}", "SELECT 1 FROM attachment_links l WHERE l.attachment_id=a.id AND l.state IN (");
-const renderLeave = (text: string) => stripImport(text)
-  .replaceAll('${LEAVE_LEGACY_SOURCE_ID_HEAD_SQL}', D)
-  .replaceAll('${LEAVE_COUNT_HEAD_SQL}', R49_D)
-  .replaceAll('${DISTINCT_SET_ROW_HEAD_SQL}', 'SELECT DISTINCT set_row.')
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('closed')}", "SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN (")
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('l')}", "SELECT 1 FROM attachment_links l WHERE l.attachment_id=a.id AND l.state IN (");
-
 const tsFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
   const path = resolve(dir, entry.name);
   return entry.isDirectory() ? tsFiles(path) : entry.name.endsWith('.ts') ? [path] : [];
@@ -104,39 +80,48 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
     }
   });
 
-  test('rendered SQL is byte-identical to HEAD; binds, locks and ORDER tails unchanged', () => {
-    for (const [rel, render] of [
-      [SR, renderSR],
-      [LEAVE, renderLeave],
-    ] as const) {
-      const base = before(rel);
-      const after = src(rel);
-      expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
-      for (const needle of [
-        '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
-        'LOCK TABLE', 'pg_advisory_xact_lock', 'ORDER BY',
-      ]) {
-        expect(count(after, needle)).toBe(count(base, needle));
-      }
-    }
+  test('rendered SQL retired from TS: migrated sites hold no inline literals; native kinds own the r47 heads', () => {
+    // The scalar fragment predates r47 and stayed inline; it is the only residue.
+    const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
     const sr = src(SR);
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
-    expect(sr).toContain('db.prepare(advisoryLockSql)');
-    expect(sr).toContain('ORDER BY set_row.company_id,set_row.target_id');
+    const leave = src(LEAVE);
+    // The native contract owns the SQL; the TS sites keep no statement literals.
+    expect(sqlLiterals(sr)).toEqual([RESIDUE]);
+    expect(sqlLiterals(leave)).toEqual([]);
+    // Historical record: the pinned baseline carried the inline statements.
+    expect(sqlLiterals(before(SR)).length).toBe(46);
+    expect(sqlLiterals(before(LEAVE)).length).toBe(4);
+    // The TS lock/bind/prepare/order paths are fully retired.
+    for (const needle of ['.bind(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE', 'LOCK TABLE', 'pg_advisory_xact_lock', 'db.prepare(', 'ORDER BY']) {
+      expect(count(sr, needle)).toBe(0);
+      expect(count(leave, needle)).toBe(0);
+    }
+    // Historical record: the baseline take-locks were inline advisory SQL.
+    expect(count(before(SR), 'advisoryLockSql')).toBe(9);
+    expect(count(sr, "nativeWrite('SR_001'")).toBe(1);
   });
 
-  test('each site composes its head and keeps every bind and tail in place', () => {
+  test('head composition retired into native kinds; leave guards resolve through nativeFilesGuard', () => {
     const sr = src(SR);
-    expect(count(sr, '${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}')).toBe(2);
-    expect(sr).toContain("EXISTS(${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL} AND link.state='draft' AND link.expires_at<=?)");
-    expect(sr).toContain("OR (NOT EXISTS(${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}) AND set_row.created_at<=?)");
-    expect(count(sr, '.bind(facts.now, facts.arg2).all<')).toBe(1);
-
+    // The r47 draft-link EXISTS head is retired; the native kinds own it.
+    expect(count(sr, '${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}')).toBe(0);
+    expect(sr).not.toContain('SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL');
+    expect(sr).toContain('RD_FILES_DRAFT_LINK_ROWS');
+    expect(sr).toContain('RD_FILES_DRAFT_SET_TARGETS');
+    expect(count(sr, '.bind(facts.now, facts.arg2).all<')).toBe(0);
+    expect(count(sr, 'ORDER BY set_row.company_id,set_row.target_id')).toBe(0);
+    expect(count(before(SR), 'ORDER BY set_row.company_id,set_row.target_id')).toBe(1);
     const leave = src(LEAVE);
-    expect(count(leave, '${LEAVE_LEGACY_SOURCE_ID_HEAD_SQL}')).toBe(2);
-    expect(leave).toContain('${LEAVE_LEGACY_SOURCE_ID_HEAD_SQL}attachment_sets set_row');
-    expect(leave).toContain('${LEAVE_LEGACY_SOURCE_ID_HEAD_SQL}attachments source');
+    // The r47 legacy source-id head and its r42 predecessor are retired.
+    expect(count(leave, '${LEAVE_LEGACY_SOURCE_ID_HEAD_SQL}')).toBe(0);
+    expect(leave).not.toContain('LEAVE_LEGACY_SOURCE_ID_HEAD_SQL');
+    expect(leave).not.toContain('SET_ROW_JOIN_HEAD_SQL');
+    expect(count(leave, 'assertion(')).toBe(0);
+    expect(count(before(LEAVE), 'assertion(database,')).toBe(6);
+    expect(count(leave, 'nativeFilesGuard(')).toBe(6);
+    expect(leave).toContain("nativeFilesGuard('files_guard_leave_canonical_count'");
+    expect(leave).toContain("nativeFilesGuard('files_guard_leave_legacy_count'");
+    expect(leave).toContain("nativeFilesGuard('files_guard_leave_no_pending'");
   });
 
   test('retirement:ts-statements is 57, strictly below the r46 BEFORE=237 (237->233)', () => {

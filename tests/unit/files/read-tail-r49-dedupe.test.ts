@@ -29,19 +29,8 @@ const HEADS = [B, D, A];
 const INDENT_1 = '            '; // 12 spaces, canonical count
 const INDENT_2 = '                  '; // 18 spaces, legacy count
 
-const stripImport = (text: string) => text
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r49-source-sql') && !line.includes('read-tail-r50-source-sql') && !line.includes('read-tail-r51-source-sql') && !line.includes('read-tail-r53-source-sql'))
-  .join('\n')
-  .replaceAll('SOURCE_STATE_HEAD_SQL + "', '"SELECT source_state');
-/** Render each retained site back to its exact pre-r49 inline literal. */
-const render = (text: string) => stripImport(text)
-  .replaceAll('${SUM_BYTES_ATTACHMENT_HEAD_SQL}', B)
-  .replaceAll('${LEAVE_COUNT_HEAD_SQL}', D)
-  .replaceAll('UPLOAD_INTENT_STAR_WHERE_HEAD_SQL + "', '"' + A)
-  .replaceAll('${DISTINCT_SET_ROW_HEAD_SQL}', 'SELECT DISTINCT set_row.')
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('closed')}", "SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN (")
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('l')}", "SELECT 1 FROM attachment_links l WHERE l.attachment_id=a.id AND l.state IN (");
+/** SR's sole remaining SQL literal: the sanitization attestation residue. */
+const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
 
 const tsFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
   const path = resolve(dir, entry.name);
@@ -98,51 +87,80 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
     }
   });
 
-  test('rendered SQL is byte-identical to BASE; binds, locks and witness recheck unchanged', () => {
+  test('statement literals retired from TS; native kinds own the reads, guards and locks', () => {
+    // DOC and LEAVE are fully native now; SR keeps only the attestation residue.
+    expect(sqlLiterals(src(DOC))).toEqual([]);
+    expect(sqlLiterals(src(LEAVE))).toEqual([]);
+    expect(sqlLiterals(src(SR))).toEqual([RESIDUE]);
+    // Historical record: the pinned baselines carried the inline statements.
+    expect(sqlLiterals(before(DOC)).length).toBe(3);
+    expect(sqlLiterals(before(LEAVE)).length).toBe(4);
+    expect(sqlLiterals(before(SR)).length).toBe(46);
+    // The TS bind/prepare and lock/order paths are fully retired at all sites.
     for (const rel of [DOC, LEAVE, SR]) {
-      const base = before(rel);
-      const after = src(rel);
-      expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
-      for (const needle of [
-        '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
-        'LOCK TABLE', 'pg_advisory_xact_lock', 'ORDER BY',
-      ]) {
-        expect(count(after, needle)).toBe(count(base, needle));
+      for (const needle of ['.bind(', 'db.prepare(', 'pg_advisory_xact_lock', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE', 'LOCK TABLE', 'ORDER BY']) {
+        expect(count(src(rel), needle)).toBe(0);
       }
     }
-    const sr = src(SR);
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
-    expect(sr).toContain('db.prepare(advisoryLockSql)');
-    expect(sr).toContain('${uploadIntentForSetSql} FOR UPDATE');
-    // Strict newline + indentation byte oracles on the rendered leave statements.
-    const leave = render(src(LEAVE));
-    expect(leave).toContain(D + INDENT_1 + 'FROM attachment_sets set_row');
-    expect(leave).toContain(D + INDENT_2 + 'FROM attachments source');
+    // Native ownership: document reads/guards, leave guards, SR native reads/guards.
+    expect(src(DOC)).toContain("nativeFilesRead<DocumentPageSource>('RD_FILES_DOCUMENT_SOURCE'");
+    expect(src(DOC)).toContain("nativeFilesRead<{id:string;checksum_sha256:string}>('RD_FILES_DOCUMENT_DERIVATIVE'");
+    expect(src(DOC)).toContain("nativeFilesGuard('files_guard_document_page_count'");
+    expect(src(DOC)).toContain("nativeFilesGuard('files_guard_document_storage'");
+    expect(count(src(LEAVE), 'nativeFilesGuard(')).toBe(6);
+    expect(src(LEAVE)).toContain("nativeFilesGuard('files_guard_leave_canonical_count'");
+    expect(src(SR)).toContain('RD_FILES_ADVISORY');
+    expect(src(SR)).toContain('RD_FILES_SET_LOCK');
+    expect(src(SR)).toContain('RD_FILES_UPLOAD_INTENT_FOR_SET_LOCK');
+    // Historical record: the baselines took the advisory/set locks and the
+    // upload-intent read with inline row-locks and binds; the leave-count head
+    // carried the strict newline + indentation byte oracle.
+    expect(count(before(SR), 'pg_advisory_xact_lock')).toBe(2);
+    expect(count(before(SR), 'FOR UPDATE')).toBe(10);
+    expect(count(before(SR), 'ORDER BY')).toBe(10);
+    const leaveBase = before(LEAVE);
+    expect(leaveBase).toContain(D + INDENT_1 + 'FROM attachment_sets set_row');
+    expect(leaveBase).toContain(D + INDENT_2 + 'FROM attachments source');
   });
 
-  test('each site composes its head and keeps every bind and divergent tail', () => {
+  test('head composition retired into native kinds; guards bind their values', () => {
     const beta = src(BETA);
     expect(beta).toContain("nativeFilesRead<{bytes:number}>('RD_FILES_BETA_MANAGEMENT_STORAGE'");
     expect(beta).not.toMatch(/prepare\(|\.bind\(|SELECT /);
 
     const doc = src(DOC);
-    expect(count(doc, '${SUM_BYTES_ATTACHMENT_HEAD_SQL}')).toBe(1);
-    expect(doc).toContain('${SUM_BYTES_ATTACHMENT_HEAD_SQL}storage_ledger WHERE company_id=?');
-    expect(doc).toContain('.bind(id,page,checksum)');
+    // The sum-bytes head is retired; native statements own the document reads.
+    expect(count(doc, '${SUM_BYTES_ATTACHMENT_HEAD_SQL}')).toBe(0);
+    expect(doc).not.toContain('SUM_BYTES_ATTACHMENT_HEAD_SQL');
+    expect(doc).toContain('RD_FILES_DOCUMENT_SOURCE');
+    expect(doc).toContain('RD_FILES_DOCUMENT_DERIVATIVE');
+    expect(count(doc, '.bind(id,page,checksum)')).toBe(0);
+    // Historical record: the baseline composed the sum-bytes head inline once
+    // and bound the derivative row with three values.
+    expect(count(before(DOC), B)).toBe(1);
+    expect(count(before(DOC), '.bind(id,page,checksum)')).toBe(1);
 
     const leave = src(LEAVE);
-    expect(count(leave, '${LEAVE_COUNT_HEAD_SQL}')).toBe(2);
-    expect(leave).toContain('${LEAVE_COUNT_HEAD_SQL}' + INDENT_1 + 'FROM attachment_sets set_row');
-    expect(leave).toContain('${LEAVE_COUNT_HEAD_SQL}' + INDENT_2 + 'FROM attachments source');
-    // Each guarded assertion still binds exactly three values.
-    expect(count(leave, '[id, company_id, length],')).toBe(2);
+    // The leave-count head is retired; native guards own the evidence reads.
+    expect(count(leave, '${LEAVE_COUNT_HEAD_SQL}')).toBe(0);
+    expect(leave).not.toContain('LEAVE_COUNT_HEAD_SQL');
+    expect(count(leave, 'nativeFilesGuard(')).toBe(6);
+    expect(count(leave, '[id, company_id, length]')).toBe(2);
+    // Historical record: the baseline carried the leave-count head inline twice,
+    // each guarded assertion binding exactly three values.
+    expect(count(before(LEAVE), D)).toBe(2);
+    expect(count(before(LEAVE), '[id, company_id, length],')).toBe(2);
 
     const sr = src(SR);
-    expect(sr).toContain('UPLOAD_INTENT_STAR_WHERE_HEAD_SQL + "id=? AND attachment_set_id IS NOT NULL AND created_by=? AND company_id=?"');
-    expect(sr).toContain('${uploadIntentForSetSql} FOR UPDATE');
-    expect(sr).toContain('.bind(facts.uploadIntentId, facts.userId, facts.companyId)');
-
+    // The upload-intent star-where head is retired; a native kind owns it and
+    // still binds the same three facts.
+    expect(count(sr, 'UPLOAD_INTENT_STAR_WHERE_HEAD_SQL')).toBe(0);
+    expect(sr).toContain('RD_FILES_UPLOAD_INTENT_FOR_SET_LOCK');
+    expect(count(sr, '.bind(facts.uploadIntentId, facts.userId, facts.companyId)')).toBe(0);
+    // Historical record: the baseline carried the upload-intent head inline and
+    // bound the three facts with a TS bind.
+    expect(count(before(SR), A)).toBe(1);
+    expect(count(before(SR), '.bind(facts.uploadIntentId, facts.userId, facts.companyId)')).toBe(1);
   });
 
   test('retirement:ts-statements is 57, strictly below the r48 BEFORE=229 (229->225)', () => {

@@ -9291,51 +9291,67 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28401,
+    "revision": 28442,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261205-g5-lead-r5",
+      "runId": "run-20261205-g5-lead-r11",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-05T12:44:05.163Z",
-      "heartbeatAt": "2026-12-05T13:26:04.694Z",
-      "expiresAt": "2026-12-05T13:56:04.694Z",
-      "generation": 300,
-      "tokenHash": "ac11d7f5f8fd640553211d5b00e42f8b10e2f59fdf8d3e45e8b66a51395345f5"
+      "startedAt": "2026-12-06T02:14:38.420Z",
+      "heartbeatAt": "2026-12-06T03:14:52.361Z",
+      "expiresAt": "2026-12-06T03:44:52.361Z",
+      "generation": 306,
+      "tokenHash": "27185343794724560b593c5658399ed4045f01957a5b95eabf98adfee8d8e9de"
     },
     "coordinationPolicy": {
-      "updatedAt": "2026-12-05T04:20:00Z",
-      "targetWorkers": {
-        "min": 8,
-        "max": 9
+      "updatedAt": "2026-12-06T03:10:00Z",
+      "model": "single-lead",
+      "lead": {
+        "agentId": "g5-lead",
+        "ownership": "One lead in the central checkout owns coordination, implementation, verification, tracked task updates, shared integration and Git.",
+        "leadModel": "omlx/Qwen4-35B-A3B-oQ4e-mtp",
+        "dispatch": "none",
+        "note": "Goal G5 runs with a single lead. Do not create or dispatch subagents, refill workers, or open a parallel lead or run."
       },
-      "modelGroups": {
-        "qwenLocal": {
-          "model": "omlx/Qwen4-35B-A3B-oQ4e-mtp#medium",
-          "minActive": 3,
-          "maxActive": 4
+      "claims": "The lead claims every task for its own lead agent ID before editing, works one slice at a time and edits only the claimed paths and resources.",
+      "heartbeat": "The lead heartbeats at least every 10 minutes; the lease lasts 30 minutes.",
+      "recovery": "An expired lease needs reviewed recovery with a new run ID, --wip-reviewed and --previous-run-stopped; it is never an automatic reassignment.",
+      "git": "The lead alone commits and pushes coherent milestones to origin/codex/rust-backend-migration and verifies the remote SHA.",
+      "preservedHistory": "Target worker counts, model groups, capacity notes and the replacement policy are retired as active policy. The pre-2026-12-06 dated entries stay in the dated evidence below as history.",
+      "retiredPolicy": {
+        "retiredAt": "2026-12-06T03:10:00Z",
+        "targetWorkers": {
+          "min": 8,
+          "max": 9
         },
-        "deepseek": {
-          "model": "deepseek-v4.1-flash",
-          "minActive": 5,
-          "maxActive": 8
+        "modelGroups": {
+          "qwenLocal": {
+            "model": "omlx/Qwen4-35B-A3B-oQ4e-mtp#medium",
+            "minActive": 3,
+            "maxActive": 4
+          },
+          "deepseek": {
+            "model": "deepseek-v4.1-flash",
+            "minActive": 5,
+            "maxActive": 8
+          }
+        },
+        "nativeCodexSlots": 4,
+        "replacementRule": "Replace a finished, failed or stopped worker immediately with the same model group when a claimed, non-overlapping task is ready.",
+        "capacityNote": "oMLX Qwen prefill memory guard aborts at ~41.5 GB process usage; DeepSeek was billing-blocked. Both are historical runtime facts, not an active scheduling policy.",
+        "shortfall20261205": {
+          "recordedAt": "2026-12-05T04:20:00Z",
+          "deepseekBlocked": {
+            "slots": 5,
+            "cause": "GCP project level-mark-514506-p9 billing disabled (HTTP 403 BILLING_DISABLED)",
+            "effect": "DeepSeek model group operates at 0 active workers"
+          },
+          "qwenActive": {
+            "slots": 4,
+            "note": "Qwen4 local confirmed responding; only runnable model group while DeepSeek is billing-blocked"
+          },
+          "leadCapacity": "g5-lead continues coordinator duties plus lead-slot work; single-Qwen-session prefill guard respected"
         }
-      },
-      "nativeCodexSlots": 4,
-      "replacementRule": "Replace a finished, failed or stopped worker immediately with the same model group when a claimed, non-overlapping task is ready.",
-      "capacityNote": "oMLX Qwen prefill memory guard now aborts at ~41.5 GB process usage (hard watermark 36.9 GB) when three Qwen sessions run concurrently; Legal/Billing/Quality all failed. Qwen is retried one session at a time, and free slots are backfilled with DeepSeek workers to keep 8-9 active. Native Codex dispatch stays capped at 4 slots.",
-      "shortfall20261205": {
-        "recordedAt": "2026-12-05T04:20:00Z",
-        "deepseekBlocked": {
-          "slots": 5,
-          "cause": "GCP project level-mark-514506-p9 billing disabled (HTTP 403 BILLING_DISABLED); user-side console fix only",
-          "effect": "DeepSeek model group operates at 0 active workers"
-        },
-        "qwenActive": {
-          "slots": 4,
-          "note": "Qwen4 local confirmed responding; only runnable model group while DeepSeek is billing-blocked"
-        },
-        "leadCapacity": "g5-lead continues coordinator duties plus lead-slot work; single-Qwen-session prefill guard respected"
       }
     },
     "migrationGate": {
@@ -9369,11 +9385,13 @@
     },
     "agentGoalTemplate": {
       "planRef": "docs/production-plan.md#rust-migration-current",
-      "text": "Follow docs/production-plan.md#rust-migration-current, goal <goalId>, task <taskId>. Read status, validation and handoff. Request a central coordinator claim before editing only allowedPaths. Complete the slice procedure, report source-bound checks/retained legacy/blockers and an executable nextAction. Lead integrates, verifies push and closes the task. Keep acceptance deferred.",
+      "text": "Follow docs/production-plan.md#rust-migration-current, goal <goalId>, task <taskId>. Read status, validation and handoff. The lead claims the exact write paths/resources for its own lead agent ID before editing only allowedPaths. Complete the slice procedure, record source-bound checks/retained legacy/blockers and an executable nextAction, then integrate, verify the push and close the task. Keep acceptance deferred.",
       "startupCommands": [
         "bun scripts/testing/rust-migration-work.ts status --json",
         "bun scripts/testing/rust-migration-work.ts validate"
-      ]
+      ],
+      "leadAgentId": "g5-lead",
+      "dispatch": "none"
     },
     "goals": [
       {
@@ -9447,7 +9465,7 @@
       },
       {
         "step": 2,
-        "action": "Lead claims exact write paths/resources before worker editing."
+        "action": "The lead claims the exact write paths/resources for its own lead agent ID before editing."
       },
       {
         "step": 3,
@@ -9467,7 +9485,7 @@
       },
       {
         "step": 7,
-        "action": "Lead mounts one native writer, switches scoped consumers and retires replaced legacy/runtime edges."
+        "action": "The lead mounts one native writer, switches scoped consumers and retires replaced legacy/runtime edges."
       },
       {
         "step": 8,
@@ -9475,7 +9493,7 @@
       },
       {
         "step": 9,
-        "action": "Lead commits/pushes, verifies remote SHA, records nextAction and releases or hands off the claim."
+        "action": "The lead commits/pushes, verifies remote SHA, records nextAction and releases or hands off the claim."
       }
     ],
     "externalReservations": [
@@ -17705,15 +17723,8 @@
           "owner:runtime",
           "resource:composition"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:50.589Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -17780,14 +17791,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "nextAction": "Native jobs entrypoint landed; port customer-notification/request-AI receipts and the remaining scheduled drains next.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.162Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Native jobs entrypoint landed; port customer-notification/request-AI receipts and the remaining scheduled drains next."
         },
         "procedureRef": "executionPlan.sliceProcedure",
@@ -18389,28 +18400,21 @@
         "resources": [
           "surface:legal-portal"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:51.262Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "nextAction": "Bind legal-portal surface to native Legal + Files ports at ad3e5d014a9c0cc9ccff0ff555eb663a40c510be.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.162Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Bind legal-portal surface to native Legal + Files ports at ad3e5d014a9c0cc9ccff0ff555eb663a40c510be."
         },
         "procedureRef": "executionPlan.sliceProcedure",
@@ -19100,8 +19104,15 @@
         "resources": [
           "shared-integration"
         ],
-        "status": "blocked",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261205-g5-lead-r11",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-06T03:14:52.930Z",
+          "heartbeatAt": "2026-12-06T03:14:52.930Z",
+          "expiresAt": "2026-12-06T03:44:52.930Z",
+          "generation": 306
+        },
         "baseSha": "411ce3afa34dc95adf8ded0485b7f14a84e5c9d1",
         "implementedCommit": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
         "lastPushedSha": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
@@ -19683,7 +19694,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Coordinator lease expired during continuous worker integration; pushed tree and WIP reviewed.",
+        "blocker": null,
         "nextAction": "Pushed audit 3186 at 180e2c192; 20+ native integration tests green across Finance/Workflow/IA/PP/Benefits/Agent/Projects/Collab/Manufacturing/Procurement. Continue owner retirement to zero.",
         "handoff": {
           "runId": "run-20261205-g5-lead-j",
@@ -112527,12 +112538,12 @@
         ],
         "status": "in_progress",
         "claim": {
-          "runId": "run-20261205-g5-lead-r5",
+          "runId": "run-20261205-g5-lead-r11",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:52.059Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
+          "claimedAt": "2026-12-06T02:14:49.759Z",
+          "heartbeatAt": "2026-12-06T03:14:52.361Z",
+          "expiresAt": "2026-12-06T03:44:52.361Z",
+          "generation": 306
         },
         "baseSha": "68e425ea4f9a885738294568c701ed402e0a16c4",
         "implementedCommit": "5377661df090bc347812165210baf1bc2a29d303",
@@ -113825,11 +113836,11 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r10",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.162Z",
+          "at": "2026-12-06T02:14:38.419Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Coordinator session continuation after worker pool cancellation; WIP reviewed against git status (93 files: lead+worker A/B/D repair re-pins, SR dead-import removal, derived globals.css); no foreign edits; cancelled workers made no changes",
           "nextAction": "Files owner complete; 98 stale lane pins remain as test debt."
         },
         "nextAction": "Files owner complete; 98 stale lane pins remain as test debt.",
@@ -114206,8 +114217,15 @@
         "resources": [
           "owner:pms"
         ],
-        "status": "blocked",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261205-g5-lead-r11",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-06T02:14:50.614Z",
+          "heartbeatAt": "2026-12-06T03:14:52.361Z",
+          "expiresAt": "2026-12-06T03:44:52.361Z",
+          "generation": 306
+        },
         "baseSha": "bf7891048d6a36fc7af1b366fc5166045ff1c98c",
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -114281,14 +114299,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-pms",
-          "at": "2026-11-25T17:51:47.939Z",
+          "runId": "run-20261205-g5-lead-r10",
+          "agentId": "g5-lead",
+          "at": "2026-12-06T02:14:38.419Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Reported round committed/verified; next family recorded"
+          "reason": "Recovery: Coordinator session continuation after worker pool cancellation; WIP reviewed against git status (93 files: lead+worker A/B/D repair re-pins, SR dead-import removal, derived globals.css); no foreign edits; cancelled workers made no changes",
+          "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported round committed/verified; next family recorded"
         },
         "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported round committed/verified; next family recorded",
         "procedureRef": "executionPlan.sliceProcedure",
@@ -120183,7 +120201,7 @@
         "owner": "billing",
         "title": "Billing TS read tail native cutover",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120195,14 +120213,7 @@
         "resources": [
           "owner:billing"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:52.679Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "claim": null,
         "baseSha": "d33a1145ae2509ea06b8a6909aef41f8b116793a",
         "implementedCommit": "a7f6210b2bd679759ad3dd8c4acb55f5a3d6889b",
         "lastPushedSha": "a7f6210b2bd679759ad3dd8c4acb55f5a3d6889b",
@@ -120266,14 +120277,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "nextAction": "Billing residual 9: Commercial usage/seat projections and executive metric builder.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.162Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Billing residual 9: Commercial usage/seat projections and executive metric builder."
         },
         "scopeRefinementRequired": false
@@ -120353,7 +120364,7 @@
         "owner": "records",
         "title": "Records TS read tail native cutover",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120367,7 +120378,14 @@
         "resources": [
           "owner:records"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-r11",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-06T02:14:51.534Z",
+          "heartbeatAt": "2026-12-06T03:14:52.361Z",
+          "expiresAt": "2026-12-06T03:44:52.361Z",
+          "generation": 306
+        },
         "baseSha": "68e425ea4f9a885738294568c701ed402e0a16c4",
         "implementedCommit": "9858dbfdd60d235ef39be90ebebc9d94a2fda777",
         "lastPushedSha": "9858dbfdd60d235ef39be90ebebc9d94a2fda777",
@@ -120407,14 +120425,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Records residual 3: dynamic list/search and PMS-owned record guard.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-p",
+          "runId": "run-20261205-g5-lead-r10",
           "agentId": "g5-lead",
-          "at": "2026-12-05T05:57:59.487Z",
-          "previousStatus": "ready_for_integration",
-          "reason": "handoff",
+          "at": "2026-12-06T02:14:38.419Z",
+          "previousStatus": "integrating",
+          "reason": "Recovery: Coordinator session continuation after worker pool cancellation; WIP reviewed against git status (93 files: lead+worker A/B/D repair re-pins, SR dead-import removal, derived globals.css); no foreign edits; cancelled workers made no changes",
           "nextAction": "Records residual 3: dynamic list/search and PMS-owned record guard."
         },
         "scopeRefinementRequired": false
@@ -120537,7 +120555,7 @@
         "owner": "marketing",
         "title": "Marketing TS read tail native cutover",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120549,14 +120567,7 @@
         "resources": [
           "owner:marketing"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:53.331Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "claim": null,
         "baseSha": "bd93fefcca0d352e2e86a46d275970a1737d8c04",
         "implementedCommit": "4b9ea87b8f2fad9074a0fec7129f12b6fbca734c",
         "lastPushedSha": "4b9ea87b8f2fad9074a0fec7129f12b6fbca734c",
@@ -120610,14 +120621,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "nextAction": "Marketing dynamic candidates/evidence wave at c1343a59a.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.162Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Marketing dynamic candidates/evidence wave at c1343a59a."
         },
         "scopeRefinementRequired": false
@@ -120628,7 +120639,7 @@
         "owner": "support",
         "title": "Support TS read tail native cutover",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120640,14 +120651,7 @@
         "resources": [
           "owner:support"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:54.056Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "claim": null,
         "baseSha": "afab7c07a5776be90eae6dd1e667a9bafc6dfabc",
         "implementedCommit": "ad061757c2806f2cfc088b822bf7ac3ebf499e83",
         "lastPushedSha": "ad061757c2806f2cfc088b822bf7ac3ebf499e83",
@@ -120699,14 +120703,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "nextAction": "Support residual 6: Files async version guard, PMS/identity fragments, portal preview lock.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.162Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Support residual 6: Files async version guard, PMS/identity fragments, portal preview lock."
         },
         "scopeRefinementRequired": false
@@ -120717,7 +120721,7 @@
         "owner": "commerce",
         "title": "Commerce TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120729,7 +120733,14 @@
         "resources": [
           "owner:commerce"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-r11",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-06T02:14:52.302Z",
+          "heartbeatAt": "2026-12-06T03:14:52.361Z",
+          "expiresAt": "2026-12-06T03:44:52.361Z",
+          "generation": 306
+        },
         "baseSha": "ad3e5d014a9c0cc9ccff0ff555eb663a40c510be",
         "implementedCommit": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
         "lastPushedSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
@@ -120825,14 +120836,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Commerce residual 22: purchase boundary, cross-owner order reads, posting CTEs.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-p",
+          "runId": "run-20261205-g5-lead-r10",
           "agentId": "g5-lead",
-          "at": "2026-12-05T06:35:13.078Z",
-          "previousStatus": "ready_for_integration",
-          "reason": "handoff",
+          "at": "2026-12-06T02:14:38.419Z",
+          "previousStatus": "integrating",
+          "reason": "Recovery: Coordinator session continuation after worker pool cancellation; WIP reviewed against git status (93 files: lead+worker A/B/D repair re-pins, SR dead-import removal, derived globals.css); no foreign edits; cancelled workers made no changes",
           "nextAction": "Commerce residual 22: purchase boundary, cross-owner order reads, posting CTEs."
         },
         "scopeRefinementRequired": false
@@ -121367,7 +121378,7 @@
         "owner": "talent",
         "title": "Talent TS read tail native cutover",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121379,14 +121390,7 @@
         "resources": [
           "owner:talent"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:54.657Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "claim": null,
         "baseSha": "9c73c9d80e626d4e5ea86ac201a06a9970a2673b",
         "implementedCommit": "a9a0303509b8174a00d42bbff32621a89ba03bb6",
         "lastPushedSha": "a9a0303509b8174a00d42bbff32621a89ba03bb6",
@@ -121456,14 +121460,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "nextAction": "Subagent STOP-and-report: 8 residuals before=8 after (audit delta empty). 3 blocked on runtime rollout predicates (product-entry/executive-evidence-sources/executive-metric-projections via scheduledFeaturePredicate+purchasedCapabilityPredicate+talentPackageEnforcementMode), 1 blocked on missing native write port (attachments-sensitive-facts version-bump UPDATE; plan_read SELECT-only), 1 retained-by-design sync lease (purchases.ts:55 pinned by guard test), 3 deliberately retained attachment-read-sources (composite cross-owner SQL, freezing high-risk). Report: .scratch/dev/retire.talent.read-tail-followup/report.md. Baseline green: cargo 33 passed, unit 23 files/118 tests, typecheck 0. Lead decision needed: attachment-read-sources freeze path (2 kinds, STATEMENTS 55->57) vs record as accepted residual.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.162Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Subagent STOP-and-report: 8 residuals before=8 after (audit delta empty). 3 blocked on runtime rollout predicates (product-entry/executive-evidence-sources/executive-metric-projections via scheduledFeaturePredicate+purchasedCapabilityPredicate+talentPackageEnforcementMode), 1 blocked on missing native write port (attachments-sensitive-facts version-bump UPDATE; plan_read SELECT-only), 1 retained-by-design sync lease (purchases.ts:55 pinned by guard test), 3 deliberately retained attachment-read-sources (composite cross-owner SQL, freezing high-risk). Report: .scratch/dev/retire.talent.read-tail-followup/report.md. Baseline green: cargo 33 passed, unit 23 files/118 tests, typecheck 0. Lead decision needed: attachment-read-sources freeze path (2 kinds, STATEMENTS 55->57) vs record as accepted residual."
         },
         "scopeRefinementRequired": false
@@ -138126,7 +138130,7 @@
         "owner": "customer_360",
         "title": "customer_360 TS read tail native cutover (r1)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -138138,14 +138142,7 @@
         "resources": [
           "owner:customer_360"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:55.446Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "claim": null,
         "baseSha": "6346a742155c4e86ba599f8161891cb0803a1bc1",
         "implementedCommit": "37585b1d7916b8c3569fadc048ab3a582c163538",
         "lastPushedSha": "37585b1d7916b8c3569fadc048ab3a582c163538",
@@ -138227,14 +138224,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "nextAction": "Consumer rewire wave at 48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.162Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Consumer rewire wave at 48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34."
         },
         "scopeRefinementRequired": false
@@ -205990,7 +205987,7 @@
         "owner": "pos",
         "title": "pos TS read tail (next round)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -206002,14 +205999,7 @@
         "resources": [
           "owner:pos"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:56.079Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "claim": null,
         "baseSha": "4b9ea87b8f2fad9074a0fec7129f12b6fbca734c",
         "implementedCommit": "136cebd4c20149d56192d281fe2fc1d967715a31",
         "lastPushedSha": "136cebd4c20149d56192d281fe2fc1d967715a31",
@@ -206054,14 +206044,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "nextAction": "POS IA scope and cross-owner wave at c1343a59ae178e70e0c11991df134f1179ae4dd9.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.162Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "POS IA scope and cross-owner wave at c1343a59ae178e70e0c11991df134f1179ae4dd9."
         },
         "scopeRefinementRequired": false
@@ -233961,18 +233951,11 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:56.686Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "claim": null,
         "baseSha": "bd93fefcca0d352e2e86a46d275970a1737d8c04",
         "implementedCommit": "20c3c4aab111b5af9319be8c29303d44180688bb",
         "lastPushedSha": "20c3c4aab111b5af9319be8c29303d44180688bb",
@@ -234033,13 +234016,13 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.163Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Producer and dynamic wave at 00abc60d5."
         },
         "scopeRefinementRequired": false,
@@ -235960,18 +235943,11 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:57.385Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "claim": null,
         "baseSha": "9e1704330e39338427822dc5777f344896331205",
         "implementedCommit": "e36dd02482e306964e147f8574b6de40b5047994",
         "lastPushedSha": "e36dd02482e306964e147f8574b6de40b5047994",
@@ -236016,13 +235992,13 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.163Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Producer and dynamic wave at 00abc60d5."
         },
         "scopeRefinementRequired": false,
@@ -240217,18 +240193,11 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:58.035Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "claim": null,
         "baseSha": "9c73c9d80e626d4e5ea86ac201a06a9970a2673b",
         "implementedCommit": "00abc60d5ac4d0596fafe88f44f0546c86434c6e",
         "lastPushedSha": "00abc60d5ac4d0596fafe88f44f0546c86434c6e",
@@ -240347,13 +240316,13 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.163Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Consumer rewire wave at 48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34."
         },
         "scopeRefinementRequired": false,
@@ -293387,19 +293356,12 @@
         "resources": [
           "owner:identity_access"
         ],
-        "status": "in_progress",
+        "status": "blocked",
         "nextAction": "Consumer rewire wave at 48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell.",
-        "claim": {
-          "runId": "run-20261205-g5-lead-r5",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T12:44:58.916Z",
-          "heartbeatAt": "2026-12-05T13:26:04.694Z",
-          "expiresAt": "2026-12-05T13:56:04.694Z",
-          "generation": 300
-        },
+        "claim": null,
         "baseSha": "68e425ea4f9a885738294568c701ed402e0a16c4",
         "implementedCommit": "3aa82c3c1e1d3e5bc790e2ce367c508ae2ffd3e8",
         "lastPushedSha": "3aa82c3c1e1d3e5bc790e2ce367c508ae2ffd3e8",
@@ -293426,13 +293388,13 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r4",
+          "runId": "run-20261205-g5-lead-r5",
           "agentId": "g5-lead",
-          "at": "2026-12-05T12:44:05.163Z",
+          "at": "2026-12-05T15:31:52.065Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+          "reason": "Recovery: Expired lease after heartbeat gap; WIP reviewed: re-pin wave r33-r42 test repairs verified passing + ledger heartbeat rewrite",
           "nextAction": "Consumer rewire wave at 48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34."
         },
         "aggregate": false
@@ -293448,17 +293410,17 @@
       "migratedPackets": 1969,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 13,
-        "ready_for_integration": 98,
+        "in_progress": 4,
+        "ready_for_integration": 96,
         "integrating": 0,
         "migrated": 1969,
-        "blocked": 539,
+        "blocked": 550,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 300,
-    "updatedAt": "2026-12-05T13:26:04.701Z",
+    "lastCoordinatorGeneration": 306,
+    "updatedAt": "2026-12-06T03:14:52.939Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -293466,10 +293428,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261205-g5-lead-r4",
-      "runId": "run-20261205-g5-lead-r5",
-      "at": "2026-12-05T12:44:05.166Z",
-      "reason": "model-switch-handoff;wip-reviewed-on-3e6988973-tree;lead-r4-paused-by-user",
+      "previousRunId": "run-20261205-g5-lead-r10",
+      "runId": "run-20261205-g5-lead-r11",
+      "at": "2026-12-06T02:14:38.422Z",
+      "reason": "Coordinator session continuation after worker pool cancellation; WIP reviewed against git status (93 files: lead+worker A/B/D repair re-pins, SR dead-import removal, derived globals.css); no foreign edits; cancelled workers made no changes",
       "wipReviewed": true,
       "previousRunStopped": true
     },

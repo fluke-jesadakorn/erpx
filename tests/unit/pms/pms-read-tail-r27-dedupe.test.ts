@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
@@ -24,20 +25,30 @@ describe('pms read-tail r27 purchase-clock CTE dedupe', () => {
     expect((await src(SHARED)).split(CTE).length - 1).toBe(1);
   });
 
-  it('routes both call sites through the shared CTE with no inline literal', async () => {
-    for (const file of [BOOKING, SOURCE]) {
-      const text = await src(file);
-      expect(text.split('PMS_PURCHASE_CLOCK_CTE_SQL').length - 1).toBe(2); // import + use
-      expect(text).not.toContain('WITH purchase_clock AS MATERIALIZED (SELECT');
-    }
+  it('routes the remaining call site through the shared CTE with no inline literal', async () => {
+    // The booking call site moved into the native owner: the enforced
+    // purchase-clock now runs as PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED.
+    const booking = await src(BOOKING);
+    expect(booking.split('PMS_PURCHASE_CLOCK_CTE_SQL').length - 1).toBe(0);
+    expect(booking).not.toContain('WITH purchase_clock AS MATERIALIZED (SELECT');
+    expect(booking).toContain('nativePmsReadFirst');
+    expect(booking).toContain('PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED');
+    const source = await src(SOURCE);
+    expect(source.split('PMS_PURCHASE_CLOCK_CTE_SQL').length - 1).toBe(2); // import + use
+    expect(source).not.toContain('WITH purchase_clock AS MATERIALIZED (SELECT');
   });
 
-  it('keeps the fragment read-only, leaves locks inline and does not re-dedupe surviving r17-r22 and r24-r25 helpers', async () => {
+  it('keeps the fragment read-only, moves the locks to the native owner and does not re-dedupe surviving r18-r22 and r24-r25 helpers', async () => {
     expect(CTE).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    expect(await src('adapters/pms-stripe.ts')).toContain('FOR UPDATE');
-    expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
+    // The inline locks left the TypeScript call sites: every lock now runs in
+    // the native PMS owner through an allow-listed lock kind.
+    expect(await src('adapters/pms-stripe.ts')).not.toContain('FOR UPDATE');
+    expect(await src('adapters/pms-stripe.ts')).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(await src('adapters/feature-availability.ts')).not.toContain('FOR SHARE');
+    expect(await src('adapters/feature-availability.ts')).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    // The r17 write-context fragment itself was retired into the native owner.
+    expect(existsSync(new URL('adapters/pms-read-tail-r17-sql.ts', dir).pathname)).toBe(false);
     const prior = [
-      ['adapters/pms-read-tail-r17-sql.ts', 'PMS_WRITE_CONTEXT_SQL'],
       ['adapters/pms-read-tail-r18-sql.ts', 'PMS_BOOKING_PAYMENT_BY_ID_SQL'],
       ['adapters/pms-read-tail-r19-sql.ts', 'PMS_IMPORT_BATCHES_FROM_SQL'],
       ['adapters/pms-read-tail-r20-sql.ts', 'PMS_PROPERTIES_PROJECTION_SQL'],
@@ -49,6 +60,7 @@ describe('pms read-tail r27 purchase-clock CTE dedupe', () => {
     for (const [file, constant] of prior) {
       expect((await src(file)).split(constant).length - 1).toBe(1);
     }
+    expect(await src('adapters/native-pms-read.ts')).toContain('export const PMS_RD_WRITE_CONTEXT');
   });
 
   it('lowers the pms owner SELECT KPI strictly below the r26 after=405 baseline', async () => {

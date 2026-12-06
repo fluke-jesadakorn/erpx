@@ -29,34 +29,6 @@ const COUNT_TAIL = "FROM attachment_links l JOIN attachment_sets s ON s.id=l.set
 const H1 = 'SELECT count(*) AS count ' + COUNT_TAIL;
 const H2 = 'SELECT count(*) ' + COUNT_TAIL;
 const HEADS = [P1, P2, H1, H2];
-/** r47 folded the draft-link EXISTS witness; rendered back only so this
- * r46 oracle still compares against pre-r47 BASE bytes. */
-const R47_A = 'SELECT 1 FROM attachment_links link WHERE link.set_id=set_row.id';
-/** r49 folded the upload-intent star head; rendered back only so this r46
- * oracle still compares against pre-r49 BASE bytes. */
-const R49_A = 'SELECT * FROM upload_intents WHERE ';
-
-const stripImport = (text: string) => text
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r46-source-sql') && !line.includes('read-tail-r47-source-sql') && !line.includes('read-tail-r49-source-sql') && !line.includes('read-tail-r50-source-sql') && !line.includes('read-tail-r51-source-sql') && !line.includes('read-tail-r53-source-sql') && !line.includes('read-tail-r54-source-sql'))
-  .join('\n')
-  .replaceAll('SOURCE_STATE_HEAD_SQL + "', '"SELECT source_state');
-/** Render the two closed-union helpers back to their original inline literals. */
-const renderMigration = (text: string) => stripImport(text)
-  .replaceAll('${PUBLICATION_ID_HEAD_SQL}', 'SELECT publication.id')
-  .replaceAll("${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('preserved')}", P1)
-  .replaceAll("${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('restored')}", P2)
-  .replaceAll('${DISTINCT_SET_ROW_HEAD_SQL}', 'SELECT DISTINCT set_row.')
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('closed')}", "SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN (")
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('l')}", "SELECT 1 FROM attachment_links l WHERE l.attachment_id=a.id AND l.state IN (");
-const renderRepository = (text: string) => stripImport(text)
-  .replaceAll('db.prepare(SET_DRAFT_BOUND_COUNT_SQL(true))', `db.prepare("${H1}")`)
-  .replaceAll('db.prepare(SET_DRAFT_BOUND_COUNT_SQL(false))', `db.prepare("${H2}")`)
-  .replaceAll('${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}', R47_A)
-  .replaceAll('UPLOAD_INTENT_STAR_WHERE_HEAD_SQL + "', '"' + R49_A)
-  .replaceAll('${DISTINCT_SET_ROW_HEAD_SQL}', 'SELECT DISTINCT set_row.')
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('closed')}", "SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN (")
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('l')}", "SELECT 1 FROM attachment_links l WHERE l.attachment_id=a.id AND l.state IN (");
 
 const tsFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
   const path = resolve(dir, entry.name);
@@ -109,37 +81,48 @@ describe('Files read-tail r46 byte-oracle dedupe', () => {
     }
   });
 
-  test('rendered SQL is byte-identical to BASE; binds, locks and native writes unchanged', () => {
-    for (const [rel, render] of [
-      [MIG, renderMigration],
-      [SR, renderRepository],
-    ] as const) {
+  test('rendered SQL retired from TS: migrated sites hold no inline literals; native kinds own the closed-union heads', () => {
+    // The scalar fragment predates r46 and stayed inline; it is the only residue.
+    const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
+    for (const rel of [MIG, SR]) {
       const base = before(rel);
       const after = src(rel);
-      expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
-      for (const needle of ['.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE', 'LOCK TABLE', 'pg_advisory_xact_lock']) {
-        expect(count(after, needle)).toBe(count(base, needle));
+      // The native contract owns the SQL; the TS sites keep no statement literals.
+      expect(sqlLiterals(after)).toEqual(rel === SR ? [RESIDUE] : []);
+      // Historical record: the pinned baseline carried the inline statements.
+      expect(sqlLiterals(base).length).toBeGreaterThan(1);
+      // The TS lock/bind/prepare paths are fully retired.
+      for (const needle of ['.bind(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE', 'LOCK TABLE', 'pg_advisory_xact_lock', 'db.prepare(']) {
+        expect(count(after, needle)).toBe(0);
       }
     }
     const sr = src(SR);
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
-    expect(sr).toContain('db.prepare(advisoryLockSql)');
-    expect(src(MIG)).toContain("nativeWrite('MIG_001'");
+    // The retired TS head/lock constants are gone; the native kinds own them.
+    expect(sr).not.toContain('advisoryLockSql');
+    expect(sr).not.toContain('setLockSql');
+    expect(sr).not.toContain('SET_DRAFT_BOUND_COUNT_SQL');
+    expect(sr).toContain('RD_FILES_DRAFT_SET_COUNT');
+    expect(sr).toContain('RD_FILES_ADVISORY');
+    const mig = src(MIG);
+    expect(mig).not.toContain('ORPHAN_PRESERVATION_EVENT_HEAD_SQL');
+    expect(mig).toContain("nativeWrite('MIG_001'");
+    expect(mig).toContain('RD_FILES_ORPHAN_PRESERVED');
   });
 
-  test('each site composes its closed-union head and keeps every bind', () => {
+  test('closed-union composition retired into native kinds', () => {
     const mig = src(MIG);
-    expect(count(mig, "${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('preserved')}")).toBe(1);
-    expect(count(mig, "${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('restored')}")).toBe(1);
-    expect(mig).toContain("WHERE EXISTS(${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('preserved')})");
-    expect(mig).toContain("AND NOT EXISTS(${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('restored')})");
+    // The TS head-composition placeholders are fully retired.
+    expect(count(mig, "${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('preserved')}")).toBe(0);
+    expect(count(mig, "${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('restored')}")).toBe(0);
+    expect(mig).not.toContain('ORPHAN_PRESERVATION_EVENT_HEAD_SQL');
+    // The native kinds own the orphan-preservation witness.
+    expect(mig).toContain('RD_FILES_ORPHAN_PRESERVED');
+    expect(mig).toContain('RD_FILES_ORPHAN_PRESENT');
     const sr = src(SR);
-    expect(count(sr, 'db.prepare(SET_DRAFT_BOUND_COUNT_SQL(true))')).toBe(1);
-    expect(count(sr, 'db.prepare(SET_DRAFT_BOUND_COUNT_SQL(false))')).toBe(1);
-    expect(count(sr, 'SET_DRAFT_BOUND_COUNT_SQL(true)).bind(facts.setId, facts.companyId).first("count")')).toBe(1);
-    expect(count(sr, 'SET_DRAFT_BOUND_COUNT_SQL(false)).bind(facts.setId, facts.companyId).first("count")')).toBe(1);
-    expect(sr).toContain("import {SET_DRAFT_BOUND_COUNT_SQL} from \"../read-tail-r46-source-sql\";");
+    expect(count(sr, 'db.prepare(SET_DRAFT_BOUND_COUNT_SQL(true))')).toBe(0);
+    expect(count(sr, 'db.prepare(SET_DRAFT_BOUND_COUNT_SQL(false))')).toBe(0);
+    expect(sr).not.toContain('SET_DRAFT_BOUND_COUNT_SQL');
+    expect(sr).toContain('RD_FILES_DRAFT_SET_COUNT');
   });
 
   test('retirement:ts-statements is 57, strictly below the r45 BEFORE=239 (239->237)', () => {

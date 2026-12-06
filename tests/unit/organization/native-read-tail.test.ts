@@ -552,9 +552,10 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
     walk(srcRoot);
     expect(total).toBe(116);
     expect(total).toBeLessThan(189);
-    // The worker-position cut deleted the shared r38 helper literal after both
-    // former consumers moved to the native owner, so the KPI falls by one.
-    expect(read('people-lifecycle-facts.ts').split('SELECT ').length - 1).toBe(1);
+    // The shared read literal was fully deleted from people-lifecycle-facts.ts
+    // after both former consumers moved to the native owner, so the file KPI
+    // reaches zero.
+    expect(read('people-lifecycle-facts.ts').split('SELECT ').length - 1).toBe(0);
   });
 });
 

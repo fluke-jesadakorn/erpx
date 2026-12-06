@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { historicalSource } from './historical-source';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -9,7 +10,13 @@ import {
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
+// Fixed pre-migration baseline: all three preservation consumers still
+// imported the presence/pending helper; the import lines serve as the
+// historical record after the consumers migrated to native orphan kinds.
+const BASE = '19aed521501e0ea01be2718afdec5a252d08ecfa';
 const src = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
+const before = (rel: string) => historicalSource(BASE, `modules/files/server/src/${rel}`);
+const count = (text: string, needle: string) => text.split(needle).length - 1;
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 const tsFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
@@ -59,14 +66,26 @@ describe('Files orphan-preservation witnesses are native-owned', () => {
     expect(src('public/mod.rs')).toContain('pub mod orphan_preservation_head;');
   });
 
-  test('the preservation consumers still read the same two exports', () => {
+  test('the preservation consumers read the native orphan kinds instead of the helper', () => {
+    // The helper imports retired; the native orphan kinds own the reads now.
+    // The historical record keeps the retired import lines.
     for (const rel of [
       'adapters/runtime-preservation-sources.ts',
       'adapters/runtime-minio-preservation-sources.ts',
       'adapters/attachments/migration.ts',
-    ]) {
-      expect(src(rel)).toContain('preservation-presence-dedupe-sql');
-    }
+    ]) expect(count(src(rel), 'preservation-presence-dedupe-sql')).toBe(0);
+    const rps = src('adapters/runtime-preservation-sources.ts');
+    expect(rps).toContain('nativeFilesRead<{present:unknown}>("RD_FILES_ORPHAN_PRESENT",[],db)');
+    expect(rps).toContain('nativeFilesRead("RD_FILES_ORPHAN_PENDING",[key],db)');
+    expect(before('adapters/runtime-preservation-sources.ts')).toContain('import { ORPHAN_PRESERVATION_PENDING_SQL, ORPHAN_PRESERVATION_PRESENT_SQL } from "./preservation-presence-dedupe-sql";');
+    const minio = src('adapters/runtime-minio-preservation-sources.ts');
+    expect(minio).toContain('ready:()=>nativeFilesRead<{present:unknown}>("RD_FILES_ORPHAN_PRESENT",[],db).then(row=>row?.present??null),');
+    expect(minio).toContain('pendingOwner:(key:string)=>nativeFilesRead("RD_FILES_ORPHAN_PENDING",[key],db),');
+    expect(before('adapters/runtime-minio-preservation-sources.ts')).toContain('import {ORPHAN_PRESERVATION_PENDING_SQL,ORPHAN_PRESERVATION_PRESENT_SQL} from "./preservation-presence-dedupe-sql";');
+    const mig = src('adapters/attachments/migration.ts');
+    expect(mig).toContain("readReconcileAttachmentStorageEffect6() { return native('RD_FILES_ORPHAN_PRESENT').first(\"present\"); }");
+    expect(mig).toContain("return native('RD_FILES_ORPHAN_PRESERVED').all<{");
+    expect(before('adapters/attachments/migration.ts')).toContain("import { ORPHAN_PRESERVATION_PRESENT_SQL } from '../preservation-presence-dedupe-sql';");
   });
 
   test('retirement:ts-statements is 57, strictly below the owner-projection BEFORE=207 baseline', () => {

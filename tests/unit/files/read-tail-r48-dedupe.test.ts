@@ -34,18 +34,6 @@ const B = 'SELECT l.id link_id,s.id set_id,';
 const C = "SELECT 'file-link' kind,l.id,s.target_";
 const HEADS = [A, B, C];
 
-const stripImport = (text: string) => text
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r48-source-sql'))
-  .join('\n');
-/** Render each site back to its exact pre-r48 inline literals. */
-const renderField = (text: string) => stripImport(text)
-  .replaceAll('${ATTACHMENT_EXISTS_HEAD_SQL}', A);
-const renderMsg = (text: string) => stripImport(text)
-  .replaceAll('${MESSAGING_SETTLEMENT_HEAD_SQL}', B);
-const renderPackage = (text: string) => stripImport(text)
-  .replaceAll('${PACKAGE_FILE_LINK_TARGET_HEAD_SQL}', C);
-
 const tsFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
   const path = resolve(dir, entry.name);
   return entry.isDirectory() ? tsFiles(path) : entry.name.endsWith('.ts') ? [path] : [];
@@ -101,48 +89,66 @@ describe('Files read-tail r48 byte-oracle dedupe', () => {
     expect(count(src(MKT), C)).toBe(0);
   });
 
-  test('rendered SQL is byte-identical to BASE; binds, locks and ORDER tails unchanged', () => {
-    for (const [rel, render] of [
-      [FIELD, renderField], [MSG, renderMsg], [ECOM, renderPackage], [MKT, renderPackage],
-    ] as const) {
-      const base = before(rel);
-      const after = src(rel);
-      expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
-      for (const needle of [
-        '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
-        'LOCK TABLE', 'pg_advisory_xact_lock', 'ORDER BY',
-      ]) {
-        // The settlement table lock moved to the closed Files lock registry;
-        // every other bind, row-lock, advisory and ORDER tail stays in place.
-        if (rel === MSG && needle === 'LOCK TABLE') continue;
-        expect(count(after, needle)).toBe(count(base, needle));
+  test('statement literals retired from TS; the settlement lock is a native Files lock kind', () => {
+    for (const rel of [FIELD, MSG, ECOM, MKT]) {
+      expect(sqlLiterals(src(rel))).toEqual([]);
+    }
+    // Historical record: the pinned baselines carried the inline statements.
+    expect(sqlLiterals(before(FIELD)).length).toBe(5);
+    expect(sqlLiterals(before(MSG)).length).toBe(3);
+    expect(sqlLiterals(before(ECOM)).length).toBe(2);
+    expect(sqlLiterals(before(MKT)).length).toBe(2);
+    // The TS bind/prepare and lock/order paths are fully retired at all sites.
+    for (const rel of [FIELD, MSG, ECOM, MKT]) {
+      for (const needle of ['.bind(', 'db.prepare(', 'pg_advisory_xact_lock', 'FOR UPDATE', 'FOR SHARE', 'LOCK TABLE', 'ORDER BY']) {
+        expect(count(src(rel), needle)).toBe(0);
       }
     }
+    // The settlement table lock moved to the closed Files lock registry.
     expect(src(MSG)).toContain('nativeFilesLock(FILES_LOCK_MESSAGING_SETTLEMENT_SOURCES,database)');
     expect(src('adapters/files-lock-plans.json')).toContain('"files_lock_messaging_settlement_sources": "LOCK TABLE attachment_links,attachment_sets,attachments,attachment_events,upload_intents,attachment_scan_attempts IN SHARE MODE"');
-    for (const rel of [ECOM, MKT]) {
-      expect(src(rel)).toContain('LOCK TABLE attachment_sets,attachment_links,attachments,upload_intents,attachment_scan_attempts,attachment_publications,attachment_events IN SHARE MODE');
-      expect(count(src(rel), '.bind(companyId)')).toBe(1);
-    }
+    // Historical record: the baselines took the settlement locks with inline
+    // LOCK TABLE and the package facts with inline ORDER tails.
+    expect(count(before(MSG), 'LOCK TABLE')).toBe(1);
+    expect(count(before(ECOM), 'LOCK TABLE')).toBe(1);
+    expect(count(before(MKT), 'LOCK TABLE')).toBe(1);
+    expect(count(before(ECOM), 'ORDER BY')).toBe(1);
+    expect(count(before(MKT), 'ORDER BY')).toBe(1);
+    // The package obligation locks and facts are native read kinds now.
+    expect(src(ECOM)).toContain("nativeFilesReadAll('RD_FILES_ECOMMERCE_OBLIGATION_LOCK'");
+    expect(src(ECOM)).toContain("nativeFilesReadAll<{kind:string;id:string;target_id:string;fact:unknown;pending:boolean}>('RD_FILES_ECOMMERCE_OBLIGATION_FACTS'");
+    expect(src(MKT)).toContain("nativeFilesReadAll('RD_FILES_MARKETING_OBLIGATION_LOCK'");
+    expect(src(MKT)).toContain("nativeFilesReadAll<{kind:string;id:string;target_type:string;target_id:string;fact:unknown;pending:boolean}>('RD_FILES_MARKETING_OBLIGATION_FACTS'");
   });
 
-  test('each site composes its head and keeps every bind and divergent tail', () => {
+  test('head composition retired into native kinds; the messaging reads keep the shared head', () => {
     const field = src(FIELD);
-    expect(count(field, '${ATTACHMENT_EXISTS_HEAD_SQL}')).toBe(2);
-    expect(field).toContain('${ATTACHMENT_EXISTS_HEAD_SQL}s a WHERE a.id=?');
-    expect(field).toContain('${ATTACHMENT_EXISTS_HEAD_SQL}_sets s WHERE s.company_id=?');
-    expect(count(field, ".bind(...values).first<{marker:boolean;scoped:boolean}>()")).toBe(2);
-    expect(count(field, '.bind(actor.companyId,target.targetType,target.targetId)')).toBe(1);
+    // The scoped-existence head is retired at the field writer; native kinds
+    // own the marker and writer reads.
+    expect(count(field, '${ATTACHMENT_EXISTS_HEAD_SQL}')).toBe(0);
+    expect(field).not.toContain('ATTACHMENT_EXISTS_HEAD_SQL');
+    expect(field).toContain('RD_FILES_FIELD_TARGET_MARKER');
+    expect(field).toContain('RD_FILES_FIELD_WRITER_ATTACHMENT');
+    expect(count(field, '.bind(...values).first<{marker:boolean;scoped:boolean}>()')).toBe(0);
+    expect(count(field, '.bind(actor.companyId,target.targetType,target.targetId)')).toBe(0);
+    // Historical record: the baseline carried the scoped-existence head inline twice.
+    expect(count(before(FIELD), A)).toBe(2);
+    expect(count(field, A)).toBe(0);
 
     const msg = src(MSG);
+    // The messaging settlement reads still compose the shared head (r48 design).
     expect(count(msg, '${MESSAGING_SETTLEMENT_HEAD_SQL}')).toBe(2);
     expect(msg).toContain('${MESSAGING_SETTLEMENT_HEAD_SQL}l.attachment_id source_id');
     expect(msg).toContain('${MESSAGING_SETTLEMENT_HEAD_SQL}s.company_id,s.target_id room_id');
+    // Historical record: the baseline carried the settlement head inline twice.
+    expect(count(before(MSG), B)).toBe(2);
 
-    expect(count(src(ECOM), '${PACKAGE_FILE_LINK_TARGET_HEAD_SQL}')).toBe(1);
-    expect(src(ECOM)).toContain('${PACKAGE_FILE_LINK_TARGET_HEAD_SQL}id,to_jsonb(l)||');
-    expect(count(src(MKT), '${PACKAGE_FILE_LINK_TARGET_HEAD_SQL}')).toBe(1);
-    expect(src(MKT)).toContain('${PACKAGE_FILE_LINK_TARGET_HEAD_SQL}type,s.target_id,to_jsonb(l)||');
+    for (const [rel, head] of [[ECOM, C], [MKT, C]] as const) {
+      // The file-link target_ head is retired; native kinds own the facts.
+      expect(count(src(rel), '${PACKAGE_FILE_LINK_TARGET_HEAD_SQL}')).toBe(0);
+      expect(count(before(rel), head)).toBe(1);
+      expect(count(src(rel), head)).toBe(0);
+    }
   });
 
   test('retirement:ts-statements is 57, strictly below the r47 BEFORE=233 (233->225)', () => {

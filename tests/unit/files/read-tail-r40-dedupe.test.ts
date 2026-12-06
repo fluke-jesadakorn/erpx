@@ -36,20 +36,12 @@ describe('Files read-tail r40 parameterized family', () => {
     for (const h of PRIOR_HELPERS) expect(src(h)).not.toContain(HEAD);
   });
 
-  test('both call sites compose the head and render byte-identically', () => {
-    const before = historicalSource('2737e31c318d7bf883edb9c057710a916ae9d8e9', rel(SR));
+  test('both call sites are native and no longer compose the head', () => {
     const after = src(SR);
-    let bi = -1, ai = -1, checked = 0;
-    while ((bi = before.indexOf(HEAD, bi + 1)) !== -1) {
-      ai = after.indexOf(PH, ai + 1);
-      expect(ai).toBeGreaterThan(-1);
-      const original = before.slice(bi, before.indexOf('`', bi));
-      const rendered = HEAD + after.slice(ai + PH.length, after.indexOf('`', ai));
-      expect(rendered).toBe(original);
-      checked++;
-    }
-    expect(checked).toBe(2);
-    expect(after.split(PH).length - 1).toBe(2);
+    // Both sanitization-attested reads migrated to the native kind.
+    expect((after.match(/'RD_FILES_SANITIZATION_ATTESTED'/g) ?? []).length).toBe(2);
+    expect(after).not.toContain(HEAD);
+    expect(after).not.toContain(PH);
     let residual = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -67,14 +59,14 @@ describe('Files read-tail r40 parameterized family', () => {
   test('advisory locks, row locks, native writes and r1-r39 helpers stay untouched', () => {
     const before = historicalSource('2737e31c318d7bf883edb9c057710a916ae9d8e9', rel(SR));
     const after = src(SR);
-    for (const needle of [
-      'const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"',
-      'const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"',
-    ]) {
-      expect(before).toContain(needle);
-      expect(after).toContain(needle);
-    }
-    expect((before.match(/nativeWrite\(/g) ?? []).length).toBe((after.match(/nativeWrite\(/g) ?? []).length);
+    // Historical record: the TS lock literals were replaced by native kinds.
+    expect(before).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
+    expect(before).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
+    expect(after).not.toContain('const advisoryLockSql');
+    // The repository now holds the locks through native kinds.
+    expect(after).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
+    expect(after).toContain('RD_FILES_SET_BY_ID_FOR_UPDATE');
+    expect((after.match(/nativeWrite\(/g) ?? []).length).toBe(54);
     for (const h of PRIOR_HELPERS) {
       const p = rel(h);
       expect(git('rev-parse', `HEAD:${p}`).trim()).toBe(git('hash-object', p).trim());

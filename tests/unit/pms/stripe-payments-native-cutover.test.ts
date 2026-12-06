@@ -1,10 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { nativeApiPath } from '../../../scripts/local/native-api-proxy';
 
 const read = (file: string) =>
   readFileSync(fileURLToPath(new URL(`../../../${file}`, import.meta.url)), 'utf8');
+const exists = (file: string) =>
+  existsSync(fileURLToPath(new URL(`../../../${file}`, import.meta.url)));
 
 const route = 'modules/pms/ui/src/routes/api/v1/holdings/[holdingSlug]/pms/stripe-payments/route.ts';
 const compat = 'apps/compat/src/app/api/v1/holdings/[holdingSlug]/pms/stripe-payments/route.ts';
@@ -17,11 +19,10 @@ describe('PromptPay payment-status Next route retirement', () => {
     expect(source).not.toContain('nativePaymentStatus');
     expect(source).toContain('export async function POST');
     expect(source).toContain('createPmsStripePayment');
-    for (const file of [compat, pms]) {
-      const reexport = read(file);
-      expect(reexport).toContain('export { POST }');
-      expect(reexport).not.toContain('GET');
-    }
+    expect(exists(compat), compat).toBe(false);
+    const reexport = read(pms);
+    expect(reexport).toContain('export { POST }');
+    expect(reexport).not.toContain('GET');
   });
 
   it('executes PMS SQL in the native owner and owns the exact camelCase payload', () => {

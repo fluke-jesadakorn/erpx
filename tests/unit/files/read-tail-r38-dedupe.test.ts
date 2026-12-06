@@ -44,21 +44,28 @@ describe('Files read-tail r38 parameterized family', () => {
     for (const h of PRIOR_HELPERS) expect(src(h)).not.toContain(HEAD);
   });
 
-  test('all three call sites compose the head and render byte-identically', () => {
-    for (const site of SITES) {
-      const before = historicalSource('368b84963a94cff5a0d5c729b026bc96acd88b83', rel(site));
+  test('two call sites are native; the settlements site still composes the head', () => {
+    // app-attachment-sources and service-repository migrated to native kinds.
+    for (const site of ['app-attachment-sources.ts', 'attachments/service-repository.ts'] as const) {
       const after = readFileSync(resolve(rootDir, rel(site)), 'utf8');
-      const oi = before.indexOf(HEAD);
-      const ci = after.indexOf(PH);
-      expect(oi).toBeGreaterThan(-1);
-      expect(ci).toBeGreaterThan(-1);
-      // from the head to the closing backtick: the exact rendered statement text
-      const original = before.slice(oi, before.indexOf('`', oi));
-      const rendered = HEAD + after.slice(ci + PH.length, after.indexOf('`', ci));
-      expect(rendered).toBe(original);
-      // exactly one interpolation site per file (the import is not the placeholder)
-      expect(after.split(PH).length - 1).toBe(1);
+      expect(after).not.toContain(PH);
+      expect(after).not.toContain(HEAD);
+      expect(after).toContain('nativeFiles');
     }
+    // The settlements site still composes the shared head byte-identically.
+    const site = 'messaging-file-settlements.ts';
+    const before = historicalSource('368b84963a94cff5a0d5c729b026bc96acd88b83', rel(site));
+    const after = readFileSync(resolve(rootDir, rel(site)), 'utf8');
+    const oi = before.indexOf(HEAD);
+    const ci = after.indexOf(PH);
+    expect(oi).toBeGreaterThan(-1);
+    expect(ci).toBeGreaterThan(-1);
+    // from the head to the closing backtick: the exact rendered statement text
+    const original = before.slice(oi, before.indexOf('`', oi));
+    const rendered = HEAD + after.slice(ci + PH.length, after.indexOf('`', ci));
+    expect(rendered).toBe(original);
+    // exactly one interpolation site per file (the import is not the placeholder)
+    expect(after.split(PH).length - 1).toBe(1);
     // no residual literal outside the single new helper
     let residual = 0;
     const walk = (dir: string) => {
@@ -77,14 +84,14 @@ describe('Files read-tail r38 parameterized family', () => {
   test('advisory locks, row locks, native writes and r1-r37 helpers stay untouched', () => {
     const before = historicalSource('368b84963a94cff5a0d5c729b026bc96acd88b83', rel('attachments/service-repository.ts'));
     const after = src('attachments/service-repository.ts');
-    for (const needle of [
-      'const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"',
-      'const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"',
-    ]) {
-      expect(before).toContain(needle);
-      expect(after).toContain(needle);
-    }
-    expect((before.match(/nativeWrite\(/g) ?? []).length).toBe((after.match(/nativeWrite\(/g) ?? []).length);
+    // Historical record: the TS lock literals were replaced by native kinds.
+    expect(before).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
+    expect(before).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
+    expect(after).not.toContain('const advisoryLockSql');
+    // The repository now holds the locks through native kinds.
+    expect(after).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
+    expect(after).toContain('RD_FILES_SET_BY_ID_FOR_UPDATE');
+    expect((after.match(/nativeWrite\(/g) ?? []).length).toBe(54);
     for (const h of PRIOR_HELPERS) {
       const p = rel(h);
       expect(git('rev-parse', `HEAD:${p}`).trim()).toBe(git('hash-object', p).trim());

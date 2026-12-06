@@ -72,11 +72,12 @@ describe('pms read-tail r52 dead-export retirement', () => {
     }
   });
 
-  it('retains every other r17-r51 SQL helper module', async () => {
+  it('retains every other r18-r51 SQL helper module', async () => {
     const rounds = [
-      17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40,
+      18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40,
       41, 42, 43, 44, 45, 49, 50, 51,
     ];
+    expect(rounds).not.toContain(17);
     expect(rounds).not.toContain(23);
     for (const round of rounds) {
       expect((await src(`adapters/pms-read-tail-r${round}-sql.ts`)).length, `r${round}`).toBeGreaterThan(0);
@@ -84,11 +85,24 @@ describe('pms read-tail r52 dead-export retirement', () => {
   });
 
   it('leaves row locks, advisory locks and the native read registry untouched', async () => {
-    expect(await src('adapters/pms.ts')).toContain('FOR UPDATE OF p');
-    expect(await src('adapters/pms-stripe.ts')).toContain('FOR UPDATE');
-    expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
-    expect(await src('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE');
+    const pms = await src('adapters/pms.ts');
+    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)');
+    expect(pms).not.toContain('FOR UPDATE OF p');
+    const stripe = await src('adapters/pms-stripe.ts');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(stripe).not.toContain('FOR UPDATE');
+    const fa = await src('adapters/feature-availability.ts');
+    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).not.toContain('FOR SHARE');
+    const ars = await src('adapters/attachment-read-sources.ts');
+    expect(ars).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES,[],database)');
+    expect(ars).not.toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
+    // Lock literals stay byte-identical in the Rust registry; only the TS call sites moved.
+    expect(rust).toContain('WHERE p.id=? AND p.company_id=? FOR UPDATE OF p');
+    expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(rust).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
+    expect(rust).toContain('LOCK TABLE pms_properties,pms_records IN SHARE ROW EXCLUSIVE MODE');
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
     expect(rust).toContain('pub const PMS_RD_STAY_COMMAND: &str = "pms_rd_stay_command";');
   });

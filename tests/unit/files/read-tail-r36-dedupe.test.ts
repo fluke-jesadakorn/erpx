@@ -33,14 +33,12 @@ describe('Files read-tail r36 parameterized family', () => {
     for (const h of PRIOR_HELPERS) expect(src(h)).not.toContain(FIELD_SET_OWNER_HEAD_SQL);
   });
 
-  test('both Field set call sites compose the head and render byte-identically', () => {
+  test('both Field set call sites are native and no longer compose the head', () => {
     const f = src('field-file-writer-owner.ts');
-    // import + two call sites
-    expect((f.match(/FIELD_SET_OWNER_HEAD_SQL/g) ?? []).length).toBe(3);
-    const tails = [...f.matchAll(/set:`\$\{FIELD_SET_OWNER_HEAD_SQL\}([^`]*)`/g)].map(m => m[1]);
-    expect(tails.length).toBe(2);
-    expect(HEAD.finance).toBe(FIELD_SET_OWNER_HEAD_SQL + tails[0]);
-    expect(HEAD.field).toBe(FIELD_SET_OWNER_HEAD_SQL + tails[1]);
+    // The r36 set-owner head migrated to the native field-writer set kind.
+    expect(f).toContain('nativeFilesRead');
+    expect(f).toContain("'RD_FILES_FIELD_WRITER_SET'");
+    expect(f).not.toContain(FIELD_SET_OWNER_HEAD_SQL);
     expect(f).not.toContain(HEAD.finance);
     expect(f).not.toContain(HEAD.field);
     const helper = src('read-tail-r36-source-sql.ts');
@@ -50,8 +48,8 @@ describe('Files read-tail r36 parameterized family', () => {
   test('advisory locks, native writes and r1-r35 helpers stay untouched', () => {
     const sr = 'modules/files/server/src/adapters/attachments/service-repository.ts';
     for (const needle of [
-      'const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"',
-      'const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"',
+      "nativeFilesRead('RD_FILES_ADVISORY'",
+      'RD_FILES_SET_BY_ID_FOR_UPDATE',
     ]) {
       expect(git('show', `HEAD:${sr}`)).toContain(needle);
       expect(readFileSync(sr, 'utf8')).toContain(needle);

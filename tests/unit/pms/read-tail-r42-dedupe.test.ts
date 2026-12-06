@@ -87,24 +87,29 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
     expect(rr).toContain('facts.fact24, facts.nightView3, facts.nightView4, facts.propertyId6], db');
 
     const addon = await src('adapters/addon-package-obligations.ts');
-    expect(addon.split('${PMS_CORRECTION_FACT_HEAD_SQL}').length - 1).toBe(1);
+    expect(addon).toContain('PMS_RD_ADDON_PACKAGE_FACTS_POS');
+    expect(addon).toContain('PMS_RD_ADDON_PACKAGE_FACTS_LINEN');
+    expect(addon).not.toContain('PMS_CORRECTION_FACT_HEAD_SQL');
     expect(addon.split(HEAD.correctionFact).length - 1).toBe(0);
-    expect(addon).toContain('${PMS_CORRECTION_FACT_HEAD_SQL},scope WHERE c.company_id=scope.company_id');
-    expect(addon).toContain('.bind(input.companyId,input.packageId).all()');
+    expect(addon).toContain('[input.companyId,input.packageId],database');
 
     const pkg = await src('adapters/package-obligations.ts');
-    expect(pkg.split('${PMS_CORRECTION_FACT_HEAD_SQL}').length - 1).toBe(1);
+    expect(pkg).toContain('PMS_RD_PACKAGE_OBLIGATION_FACTS, [input.companyId], database');
+    expect(pkg).not.toContain('${PMS_CORRECTION_FACT_HEAD_SQL}');
     expect(pkg.split(HEAD.correctionFact).length - 1).toBe(0);
-    expect(pkg).toContain("${PMS_CORRECTION_FACT_HEAD_SQL} JOIN properties p ON p.id=c.property_id WHERE c.status='pending'");
-    expect(pkg).toContain('.bind(input.companyId).all()');
   });
 
-  it('leaves locks, feature availability, native room board and r17-r41 fragments untouched', async () => {
+  it('leaves locks, feature availability, native room board and r18-r41 fragments untouched', async () => {
     expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE'");
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE'");
-    expect((await src('adapters/pms-booking-refunds.ts')).split("'SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE'").length - 1).toBe(2);
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(stripe).not.toContain('FOR UPDATE');
+    expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(2);
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE');
+    expect(registry).toContain('SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE');
 
     const fa = await src('adapters/feature-availability.ts');
     expect(fa.split('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=').length - 1).toBe(2);
@@ -119,7 +124,7 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
     const board = await src('adapters/room_board.rs');
     expect(board).toContain("EXISTS (SELECT 1 FROM pms_records st WHERE st.property_id=r.property_id AND st.kind='stay' AND st.data_json::jsonb->>'roomId'=r.id AND st.data_json::jsonb->>'state'='in_house'))::bigint occupied");
     expect(board.split("EXISTS(SELECT 1 FROM pms_records st WHERE st.property_id=r.property_id").length - 1).toBe(0);
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41]) {
+    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });

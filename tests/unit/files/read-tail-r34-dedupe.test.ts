@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ATTACHMENT_REFERENCE_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r34-source-sql';
 import { STORAGE_LEDGER_OBJECT_KEY_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r41-source-sql';
+import { historicalSource } from './historical-source';
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -32,20 +33,14 @@ describe('Files read-tail r34 parameterized family', () => {
     ]) expect(src(h)).not.toContain(ATTACHMENT_REFERENCE_HEAD_SQL);
   });
 
-  test('both call sites compose the head and render byte-identically', () => {
-    // Render the r44 upload_intents splice back to its pre-r44 literal bytes.
-    const head44 = 'EXISTS(SELECT 1 FROM upload_intents WHERE ';
-    const renderR44 = (t: string) => t
-      .replaceAll('" + UPLOAD_INTENTS_EXISTS_HEAD_SQL + "', head44)
-      .replaceAll('${UPLOAD_INTENTS_EXISTS_HEAD_SQL}', head44);
-    const svc = renderR44(src('attachments/service.ts'));
-    const msg = renderR44(src('messaging-upload-rollback.ts'));
-    expect((svc.match(/ATTACHMENT_REFERENCE_HEAD_SQL/g) ?? []).length).toBe(2); // import + call site
-    expect((msg.match(/ATTACHMENT_REFERENCE_HEAD_SQL/g) ?? []).length).toBe(2); // import + call site
-    const svcTail = svc.match(/ATTACHMENT_REFERENCE_HEAD_SQL \+ "(company_id=\?[^"]*)"/)![1];
-    const msgTail = msg.match(/\$\{ATTACHMENT_REFERENCE_HEAD_SQL\}(object_key=\?[^`]*)`/)![1];
-    expect(ATTACHMENT_REFERENCE_HEAD_SQL + svcTail).toBe(HEAD.service);
-    expect((ATTACHMENT_REFERENCE_HEAD_SQL + msgTail).replaceAll('${STORAGE_LEDGER_OBJECT_KEY_HEAD_SQL}', STORAGE_LEDGER_OBJECT_KEY_HEAD_SQL)).toBe(HEAD.messaging);
+  test('both call sites are native and no longer compose the head', () => {
+    const svc = src('attachments/service.ts');
+    const msg = src('messaging-upload-rollback.ts');
+    // The r34 reference head migrated to native kinds on both call sites.
+    expect(svc).toContain('RD_FILES_UPLOAD_OBJECT_REFERENCED');
+    expect(msg).toContain('RD_FILES_OBJECT_REFERENCED');
+    expect(svc).not.toContain(ATTACHMENT_REFERENCE_HEAD_SQL);
+    expect(msg).not.toContain(ATTACHMENT_REFERENCE_HEAD_SQL);
     expect(svc).not.toContain(HEAD.service);
     expect(msg).not.toContain(HEAD.messaging);
     const helper = src('read-tail-r34-source-sql.ts');
@@ -53,23 +48,22 @@ describe('Files read-tail r34 parameterized family', () => {
   });
 
   test('advisory locks, native writes and r1-r33 helpers stay untouched', () => {
-    const svcHeadSrc = git('show', 'HEAD:modules/files/server/src/adapters/attachments/service.ts');
-    const msgHeadSrc = git('show', 'HEAD:modules/files/server/src/adapters/messaging-upload-rollback.ts');
+    const base = '368b84963a94cff5a0d5c729b026bc96acd88b83';
+    const svcBaseSrc = historicalSource(base, 'modules/files/server/src/adapters/attachments/service.ts');
+    const msgBaseSrc = historicalSource(base, 'modules/files/server/src/adapters/messaging-upload-rollback.ts');
     const svc = src('attachments/service.ts');
     const msg = src('messaging-upload-rollback.ts');
-    for (const [before, after, needle] of [
-      [svcHeadSrc, svc, 'db.prepare(advisoryLockSql).bind(key).run()'],
-      [svcHeadSrc, svc, 'legacyWriterAssertSql'],
-      [msgHeadSrc, msg, 'LOCK TABLE attachments,upload_intents'],
-      [msgHeadSrc, msg, 'SELECT pg_advisory_xact_lock(hashtextextended(?,0))'],
-      [msgHeadSrc, msg, 'store.delete(key,store.supportsTransactionDeletion'],
-    ] as const) {
-      expect(before).toContain(needle);
-      expect(after).toContain(needle);
-    }
+    // Historical record: the replaced TS lock/write literals existed pre-migration.
+    expect(svcBaseSrc).toContain('db.prepare(advisoryLockSql).bind(key).run()');
+    expect(msgBaseSrc).toContain('LOCK TABLE attachments,upload_intents');
+    expect(msgBaseSrc).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    // The call sites now hold the advisory lock and the write through native kinds.
+    expect(svc).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
+    expect(svc).toContain('nativeWrite(');
+    expect(msg).toContain('RD_FILES_MESSAGING_UPLOAD_ROLLBACK_LOCK');
     const sr = src('attachments/service-repository.ts');
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
+    expect(sr).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
+    expect(sr).toContain('RD_FILES_SET_BY_ID_FOR_UPDATE');
     for (const h of [
       'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 'read-tail-r27-source-sql.ts',
       'read-tail-r28-source-sql.ts', 'read-tail-r29-source-sql.ts', 'read-tail-r30-source-sql.ts',

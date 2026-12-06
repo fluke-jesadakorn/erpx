@@ -59,17 +59,24 @@ describe('Files upload/bind witness heads are native-owned', () => {
     expect(src('public/mod.rs')).toContain('pub mod witness_head;');
   });
 
-  test('the witness call sites still read the same three exports', () => {
+  test('the witness call sites read the preserved exports or native kinds', () => {
     for (const rel of [
-      'adapters/attachments/service-repository.ts',
-      'adapters/attachments/service.ts',
-      'adapters/collaboration-home-sources.ts',
-      'adapters/document-derivatives.ts',
       'adapters/messaging-file-settlements.ts',
       'adapters/messaging-upload-rollback.ts',
       'adapters/portal-package-obligation-sources.ts',
     ]) {
       expect(src(rel)).toContain('read-tail-r44-source-sql');
+    }
+    for (const [rel, fn, kind] of [
+      ['adapters/attachments/service-repository.ts', 'nativeFilesRead', 'RD_FILES_ATTACHMENT_STAR'],
+      ['adapters/attachments/service.ts', 'nativeFilesRead', 'RD_FILES_FIELD_ATTACHMENT_OWNED'],
+      ['adapters/collaboration-home-sources.ts', 'nativeFilesReadAll', 'RD_FILES_SOCIAL_PUBLISH_IMAGES'],
+      ['adapters/document-derivatives.ts', 'nativeFilesRead', 'RD_FILES_DOCUMENT_DERIVATIVE'],
+    ] as const) {
+      const text = src(rel);
+      expect(text).toContain(fn);
+      expect(text).toContain(`'${kind}'`);
+      expect(text).not.toContain('read-tail-r44-source-sql');
     }
   });
 

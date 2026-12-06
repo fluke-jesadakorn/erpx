@@ -111,8 +111,10 @@ describe('pms read-tail r40 receipt/change, branch-label and refund dedupe', () 
 
   it('routes all six call sites through the shared heads and removes inline heads', async () => {
     const pp = await src('adapters/property-purchase-boundary.ts');
-    expect(pp.split('pmsBookingReplaySql("receipt")').length - 1).toBe(1);
-    expect(pp.split('pmsBookingReplaySql("change")').length - 1).toBe(1);
+    expect(pp).toContain('PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION');
+    expect(pp).toContain('PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE');
+    expect(pp).toContain('[input.receipt.id, input.propertyId], transaction');
+    expect(pp).not.toContain('pmsBookingReplaySql');
     expect(pp.split(HEAD.receipts).length - 1).toBe(0);
     expect(pp.split(HEAD.changes).length - 1).toBe(0);
 
@@ -132,16 +134,23 @@ describe('pms read-tail r40 receipt/change, branch-label and refund dedupe', () 
     expect(rf.split(HEAD.refundByState).length - 1).toBe(0);
   });
 
-  it('keeps locks, the native read registry and the r17-r39 fragments untouched', async () => {
+  it('keeps locks, the native read registry and the r18-r39 fragments untouched', async () => {
     expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE'");
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE'");
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(stripe).not.toContain('FOR UPDATE');
     const refunds = await src('adapters/pms-booking-refunds.ts');
-    expect(refunds.split("'SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE'").length - 1).toBe(2);
-    expect(refunds).toContain("'SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE'");
+    expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(2);
+    expect(refunds).toContain('nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
+    expect(refunds).not.toContain('FOR UPDATE');
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE');
+    expect(registry).toContain('SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE');
+    expect(registry).toContain('SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE');
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39]) {
+    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });

@@ -61,18 +61,22 @@ describe('pms read-tail r48 native read retirement', () => {
     expect(KIND.sectionRelatedRecords).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE|LOCK TABLE/);
   });
 
-  it('carries the byte-identical retired SQL in the Rust registry and pins 34 kinds', async () => {
+  it('carries the byte-identical retired SQL in the Rust registry and pins 125 kinds', async () => {
     const rust = await src('adapters/native_read_sql.rs');
     expect(rust).toContain('pub const PMS_RD_SECTION_RELATED_RECORDS: &str = "pms_rd_section_related_records";');
     expect(rust).toContain('const SQL_SECTION_RELATED_RECORDS: &str = ' + JSON.stringify(HEAD.sectionRelatedRecords) + ';');
     expect(rust).toContain('bind_count: 29,');
-    expect(rust).toContain('READ_HOUSEKEEPING_COMMAND, READ_SECTION_RELATED_RECORDS, READ_GUEST_BOOKING_DOCUMENT, READ_HOTEL_METRICS, READ_BOOKING_RECEIPT_BY_KEY, READ_BOOKING_RECEIPT_BY_ATTEMPT, READ_BOOKING_DOCUMENTS, READ_CHANGE_PAYMENT_PENDING, READ_BOOKING_ALLOCATIONS, READ_REFUND_REQUEST_ALLOCATIONS, READ_TRANSFER_REQUESTS, READ_GUEST_DOCUMENTS, READ_BOOKING_ALLOCATION_EXISTS, READ_PENDING_JOBS, READ_BOOKING_PROPERTY_SCOPE, READ_BOOKING_PROPERTY_SCOPE_BRANCH, READ_BOOKING_RECORDS, READ_BOOKING_RECORDS_SEARCH, READ_GUEST_ACCOUNT_SUMS, READ_CHARGE_CORRECTIONS, READ_CHARGE_CORRECTIONS_FRONT, READ_BOOKING_TOKEN, READ_STRIPE_PAYMENT_KEY, READ_PROPERTY_SCOPE, READ_FAILED_COUNTER_REFUNDS, READ_RESERVATION_PROPERTY, READ_ROLLOUT_SETUP_READY, READ_ATTACHMENT_OWNER_FACT, READ_ATTACHMENT_PROPERTY_OWNER, READ_DASHBOARD_RECORDS, READ_RECORD_DETAIL, READ_PMS_CHOICES, READ_PMS_CHOICES_BLOCK, READ_OPERATION_RELATED_RECORDS, READ_OPERATIONS_PAGE, READ_SECTION_PAGE, READ_IMPORT_BALANCES, READ_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, READ_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, READ_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, READ_RESERVATION_COMMAND_RECORDS, READ_REFUND_BY_ID, READ_REFUND_PROPERTY, READ_REFUND_RECEIPTS, READ_REFUND_PAYMENT, READ_REFUND_PENDING, READ_BOOKING_PAYMENT_BY_ID, READ_STRIPE_PENDING, READ_STRIPE_REFUNDS, READ_BOOKING_GUEST_EMAIL, READ_REFUND_BRIEF, READ_ROLLOUT_LIST, READ_PROPERTY_LIST, READ_PROPERTY_LIST_BRANCH, READ_DOCUMENTS, READ_RECEIPT_ALLOCATION_CREDITS, READ_BOOKING_EMAILS, READ_STRIPE_REFUNDS_PROPERTY, READ_STRIPE_PAYMENTS_PROPERTY, READ_REFUND_DETAIL_RECEIPTS, READ_BOOKING_PAYMENT_PENDING, READ_BOOKING_PAYMENT_REFUNDS, READ_BOOKING_RECORD_MATCH, READ_BOOKING_ALLOCATION_REFUND, READ_BOOKING_ALLOCATION_REFUND_ORDERED, READ_STRIPE_REFUND_QUEUE];');
-    const reads = rust.split('\n').find(line => line.startsWith('const READS:'))!;
-    expect(reads.split('READ_').length - 1).toBe(97);
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(97);
+    const lines = rust.split('\n');
+    const start = lines.findIndex((line) => line.startsWith('const READS:'));
+    const end = lines.findIndex((line, i) => i > start && line === '];');
+    const block = lines.slice(start + 1, end);
+    expect(block.map((l) => l.trim())).toContain('READ_SECTION_RELATED_RECORDS,');
+    expect(block.length).toBe(125);
+    expect(block[block.length - 1].trim()).toBe('READ_EXECUTIVE_NIGHT_ROOM_REVENUE,');
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(125);
     const bridge = await src('adapters/native-pms-read.ts');
     expect(bridge).toContain("export const PMS_RD_SECTION_RELATED_RECORDS = 'pms_rd_section_related_records';");
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(95);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(140);
   });
 
   it('routes sectionRelatedRecords through the native transport and removes the inline SQL', async () => {
@@ -98,12 +102,25 @@ describe('pms read-tail r48 native read retirement', () => {
     expect(app).toContain("readPmsProperties({id,companyId:actor.companyId,lock:true})");
     expect(app).toContain('readPmsHousekeepingCommand(id,targetId,operation.startsWith');
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('FOR UPDATE OF p');
-    expect(await src('adapters/pms-stripe.ts')).toContain('FOR UPDATE');
-    expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
-    expect(await src('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE');
+    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)');
+    expect(pms).not.toContain('FOR UPDATE OF p');
+    const stripe = await src('adapters/pms-stripe.ts');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(stripe).not.toContain('FOR UPDATE');
+    const fa = await src('adapters/feature-availability.ts');
+    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).not.toContain('FOR SHARE');
+    const ars = await src('adapters/attachment-read-sources.ts');
+    expect(ars).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES,[],database)');
+    expect(ars).not.toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
-    for (const line of rust.split('\n').filter(line => line.trimStart().startsWith('const SQL_'))) {
+    // Lock literals stay byte-identical in the Rust registry; the planned read
+    // SQL itself must still carry no lock clauses.
+    expect(rust).toContain('WHERE p.id=? AND p.company_id=? FOR UPDATE OF p');
+    expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(rust).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
+    expect(rust).toContain('LOCK TABLE pms_properties,pms_records IN SHARE ROW EXCLUSIVE MODE');
+    for (const line of rust.split('\n').filter(line => line.trimStart().startsWith('const SQL_') && !line.trimStart().startsWith('const SQL_LOCK_'))) {
       expect(line).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });

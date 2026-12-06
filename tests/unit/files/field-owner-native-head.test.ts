@@ -59,10 +59,18 @@ describe('Files Field-owner heads are native-owned', () => {
     expect(src('public/mod.rs')).toContain('pub mod field_owner_head;');
   });
 
-  test('the Field and commerce call sites still read the same three exports', () => {
-    for (const rel of ['adapters/field-file-writer-owner.ts', 'adapters/commerce-facts.ts']) {
-      expect(src(rel)).toContain('read-tail-r43-source-sql');
-    }
+  test('the Field and commerce call sites read native kinds instead of the exports', () => {
+    const field = src('adapters/field-file-writer-owner.ts');
+    expect(field).toContain('nativeFilesRead');
+    expect(field).toContain("'RD_FILES_FIELD_PAYMENT'");
+    expect(field).toContain("'RD_FILES_FIELD_JOURNAL'");
+    expect(field).toContain("'RD_FILES_FIELD_WRITER_SET'");
+    expect(field).not.toContain('read-tail-r43-source-sql');
+    const commerce = src('adapters/commerce-facts.ts');
+    expect(commerce).toContain('nativeFilesReadAll');
+    expect(commerce).toContain("'RD_FILES_COMMERCE_DELIVERY_ROWS'");
+    expect(commerce).toContain("'RD_FILES_COMMERCE_DRAFT_SET'");
+    expect(commerce).not.toContain('read-tail-r43-source-sql');
   });
 
   test('retirement:ts-statements is 57, strictly below the settlement BEFORE=194 baseline', () => {

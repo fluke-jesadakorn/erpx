@@ -168,14 +168,19 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
 
     for (const [name, kind] of [
       ['adapters/pms/source-query.ts', 'sourceIdentity'],
-      ['adapters/pms/finance.ts', 'transferList'],
-      ['adapters/crm-attachment-sources.ts', 'crmAttachmentImage'],
       ['adapters/crm-purchase-sources.ts', 'crmGuestSource'],
     ] as const) {
       const text = await src(name);
       expect(calls(text, 'pmsRecordPropertyJoinSql'), name).toBe(1);
       expect(text).toContain(`pmsRecordPropertyJoinSql('${kind}')`);
     }
+    // transferList and the CRM attachment image moved to native reads.
+    const fin = await src('adapters/pms/finance.ts');
+    expect(calls(fin, 'pmsRecordPropertyJoinSql')).toBe(0);
+    expect(fin).toContain('PMS_RD_FINANCE_TRANSFERS, [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db');
+    const cas = await src('adapters/crm-attachment-sources.ts');
+    expect(calls(cas, 'pmsRecordPropertyJoinSql')).toBe(0);
+    expect(cas).toContain('nativePmsReadFirst<{image:string}>(PMS_RD_CRM_ATTACHMENT_IMAGE,[id,companyId],database)');
   });
 
   it('pins the per-family call-site totals after r48', async () => {
@@ -194,18 +199,24 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
       p += calls(text, 'pmsChosenKindPointSql');
       j += calls(text, 'pmsRecordPropertyJoinSql');
     }
-    expect([a, p, j]).toEqual([0, 0, 6]);
+    expect([a, p, j]).toEqual([0, 0, 4]);
   });
 
-  it('leaves locks, feature availability, native reads and r17-r44 helpers untouched', async () => {
+  it('leaves locks, feature availability, native reads and r18-r44 helpers untouched', async () => {
     expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE'");
-    expect((await src('adapters/pms-booking-refunds.ts')).split("'SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE'").length - 1).toBe(2);
+    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)').length - 1).toBe(3);
+    expect(stripe).not.toContain('FOR UPDATE');
+    const refunds = await src('adapters/pms-booking-refunds.ts');
+    expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST, [facts.id], db)').length - 1).toBe(2);
+    expect(refunds).not.toContain("'SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE'");
+    const rust = await src('adapters/native_read_sql.rs');
+    expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(rust).toContain('SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
     expect(fa.split('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=').length - 1).toBe(2);
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]) {
+    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });

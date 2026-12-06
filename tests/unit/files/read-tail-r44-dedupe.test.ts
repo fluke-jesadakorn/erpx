@@ -126,38 +126,57 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
     expect(src('adapters/read-tail-r43-source-sql.ts')).not.toContain(H1);
   });
 
-  test('rendered SQL is byte-identical to the pinned baseline; binds unchanged', () => {
-    for (const rel of TARGETS) {
-      expect(sqlLiterals(render(stripR44Import(src(rel))))).toEqual(sqlLiterals(before(rel)));
-      expect(norm(sqlLiterals(render(stripR44Import(src(rel)))).join('\n'))).toBe(norm(sqlLiterals(before(rel)).join('\n')));
-      expect(count(src(rel), '.bind(')).toBe(count(before(rel), '.bind('));
-      expect(count(src(rel), '.bind(...values)')).toBe(count(before(rel), '.bind(...values)'));
+  test('rendered SQL retired from TS: migrated sites hold no inline literals; the settlements site still renders byte-identically', () => {
+    const settlements = 'adapters/messaging-file-settlements.ts';
+    const repository = 'adapters/attachments/service-repository.ts';
+    // The scalar fragment predates r44 and stayed inline; it is the only residue.
+    const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
+    for (const rel of TARGETS.filter(target => target !== settlements && target !== repository)) {
+      // The native contract owns the SQL; the TS site keeps no statement literals.
+      expect(sqlLiterals(src(rel))).toEqual([]);
+      // Historical record: the pinned baseline carried the inline statements.
+      expect(sqlLiterals(before(rel)).length).toBeGreaterThan(0);
+      expect(src(rel)).toContain('nativeFiles');
     }
+    // service-repository retired its heads into native kinds; only the scalar fragment remains.
+    expect(sqlLiterals(src(repository))).toEqual([RESIDUE]);
+    expect(sqlLiterals(before(repository)).length).toBeGreaterThan(50);
+    expect(src(repository)).toContain('nativeWrite(\'SR_001\'');
+    // The settlements site still composes the pinned heads byte-identically;
+    // only the retired LOCK TABLE literal moved into the native lock kind.
+    const renderedSettlements = sqlLiterals(render(stripR44Import(src(settlements))));
+    const baselineSettlements = sqlLiterals(before(settlements));
+    expect(renderedSettlements).toEqual(baselineSettlements.filter(literal => !literal.startsWith("'LOCK TABLE")));
+    expect(baselineSettlements.some(literal => literal.startsWith("'LOCK TABLE"))).toBe(true);
   });
 
-  test('NOT / OR prefixes, quoted STORAGE_LEDGER splice, advisory locks and LOCK TABLE stay put', () => {
-    const service = src('adapters/attachments/service.ts');
-    const home = src('adapters/collaboration-home-sources.ts');
-    const rollback = src('adapters/messaging-upload-rollback.ts');
-    expect(service).toContain('OR " + UPLOAD_INTENTS_EXISTS_HEAD_SQL + "company_id=?');
-    expect(home).toContain('"NOT " + UPLOAD_INTENTS_EXISTS_HEAD_SQL + "owner_type=');
-    expect(rollback).toContain('OR ${UPLOAD_INTENTS_EXISTS_HEAD_SQL}quarantine_key=?');
-    // The single-quoted TS string keeps the literal placeholder and the ledger.
-    expect(service).toContain('OR EXISTS(${STORAGE_LEDGER_PRESENCE_SQL} AND object_key=?)');
-    expect(service).toContain('uploadCleanupLock: key => db.prepare(advisoryLockSql).bind(key).run()');
-    expect(count(service, 'pg_advisory_xact_lock')).toBe(count(before('adapters/attachments/service.ts'), 'pg_advisory_xact_lock'));
-    expect(count(rollback, 'pg_advisory_xact_lock')).toBe(count(before('adapters/messaging-upload-rollback.ts'), 'pg_advisory_xact_lock'));
+  test('head composition retired into native kinds; TS lock literals fully moved out', () => {
+    // The TS head-composition placeholders are retired at every target.
+    for (const rel of TARGETS) {
+      expect(count(src(rel), '${UPLOAD_INTENTS_EXISTS_HEAD_SQL}')).toBe(0);
+      expect(count(src(rel), '" + UPLOAD_INTENTS_EXISTS_HEAD_SQL + "')).toBe(0);
+    }
+    // LOCK TABLE and advisory locks moved to native kinds; none remain inline.
     for (const rel of [
       'adapters/messaging-upload-rollback.ts',
       'adapters/messaging-file-settlements.ts',
       'adapters/portal-package-obligation-sources.ts',
     ]) {
-      expect(count(src(rel), 'LOCK TABLE')).toBe(count(before(rel), 'LOCK TABLE'));
-      expect(src(rel)).toContain('LOCK TABLE');
+      expect(count(src(rel), 'LOCK TABLE')).toBe(0);
+      expect(count(src(rel), 'pg_advisory_xact_lock')).toBe(0);
+      // Historical record: the baseline held the raw TS locks.
+      expect(count(before(rel), 'LOCK TABLE')).toBe(1);
     }
-    // The two scan witnesses keep their own aliases and state tails.
+    expect(count(src('adapters/attachments/service.ts'), 'pg_advisory_xact_lock')).toBe(0);
+    expect(count(before('adapters/attachments/service.ts'), 'pg_advisory_xact_lock')).toBe(1);
+    expect(count(src('adapters/messaging-upload-rollback.ts'), 'pg_advisory_xact_lock')).toBe(0);
+    expect(count(before('adapters/messaging-upload-rollback.ts'), 'pg_advisory_xact_lock')).toBe(1);
+    // The native kinds own the retired statements.
+    expect(src('adapters/messaging-upload-rollback.ts')).toContain("nativeFilesReadAll('RD_FILES_MESSAGING_UPLOAD_ROLLBACK_LOCK'");
+    expect(src('adapters/portal-package-obligation-sources.ts')).toContain('RD_FILES_PORTAL_OBLIGATION_FACTS');
+    expect(src('adapters/messaging-file-settlements.ts')).toContain('nativeFilesLock(FILES_LOCK_MESSAGING_SETTLEMENT_SOURCES');
+    // The scan witness keeps its own alias and state tail at the settlements site.
     expect(src('adapters/messaging-file-settlements.ts')).toContain('${SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL}scan WHERE scan.attachment_id=source.id AND scan.state IN (\'pending\',\'running\'))');
-    expect(src('adapters/portal-package-obligation-sources.ts')).toContain('${SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL}attempt WHERE attempt.attachment_id=attachment.id AND attempt.state IN (\'pending\',\'running\',\'error\'))');
   });
 
   test('retirement:ts-statements is 57, strictly below the r43 BEFORE=246 (246->242)', () => {

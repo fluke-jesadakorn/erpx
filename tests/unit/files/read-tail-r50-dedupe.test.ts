@@ -22,16 +22,8 @@ const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const HEAD = 'SELECT DISTINCT set_row.';
 const HEAD_SHA = 'e34ef9843e0667106b7a9500ecf72e08ba0173b1449bb1b72ae61ef936fa04ff';
 
-/** Render each of the two sites back to its exact pre-r50 inline literal. */
-const stripImport = (text: string) => text
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r50-source-sql') && !line.includes('read-tail-r51-source-sql') && !line.includes('read-tail-r53-source-sql'))
-  .join('\n')
-  .replaceAll('SOURCE_STATE_HEAD_SQL + "', '"SELECT source_state');
-const render = (text: string) => stripImport(text)
-  .replaceAll('${DISTINCT_SET_ROW_HEAD_SQL}', HEAD)
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('closed')}", "SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN (")
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('l')}", "SELECT 1 FROM attachment_links l WHERE l.attachment_id=a.id AND l.state IN (");
+/** SR's sole remaining SQL literal: the sanitization attestation residue. */
+const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
 
 const tsFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
   const path = resolve(dir, entry.name);
@@ -55,47 +47,77 @@ describe('Files read-tail r50 byte-oracle dedupe', () => {
     expect(helper).not.toMatch(/prepare\(|\.bind\(|nativeWrite\(/);
   });
 
-  test('no residual inline literal: the head lives only in its helper', () => {
+  test('no residual inline literal: the head lives only in the JSON contract', () => {
     let residual = 0;
     for (const path of tsFiles(srcRoot)) residual += count(readFileSync(path, 'utf8'), HEAD);
     expect(residual).toBe(0);
     for (const rel of [LEAVE, SR]) {
       const text = src(rel);
       expect(count(text, HEAD)).toBe(0);
-      expect(count(text, '${DISTINCT_SET_ROW_HEAD_SQL}')).toBe(1);
+      expect(count(text, '${DISTINCT_SET_ROW_HEAD_SQL}')).toBe(0);
+      expect(text).not.toContain('DISTINCT_SET_ROW_HEAD_SQL');
     }
   });
 
-  test('rendered SQL is byte-identical to BASE; binds, locks and witness recheck unchanged', () => {
+  test('statement literals retired from TS; native kinds own the reads and witnesses', () => {
+    // LEAVE is fully native now; SR keeps only the attestation residue.
+    expect(sqlLiterals(src(LEAVE))).toEqual([]);
+    expect(sqlLiterals(src(SR))).toEqual([RESIDUE]);
+    // Historical record: the pinned baselines carried the inline statements.
+    expect(sqlLiterals(before(LEAVE)).length).toBe(5);
+    expect(sqlLiterals(before(SR)).length).toBe(45);
+    // The TS bind/prepare and lock/order paths are fully retired at both sites.
     for (const rel of [LEAVE, SR]) {
-      const base = before(rel);
-      const after = src(rel);
-      expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
-      for (const needle of [
-        '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
-        'LOCK TABLE', 'pg_advisory_xact_lock', 'ORDER BY',
-      ]) {
-        expect(count(after, needle)).toBe(count(base, needle));
+      for (const needle of ['.bind(', 'db.prepare(', 'pg_advisory_xact_lock', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE', 'LOCK TABLE', 'ORDER BY']) {
+        expect(count(src(rel), needle)).toBe(0);
       }
     }
-    const sr = src(SR);
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
-    expect(sr).toContain('db.prepare(advisoryLockSql)');
-    expect(sr).toContain('${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL} AND link.state=\'draft\'');
-    expect(sr).toContain('${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}) AND set_row.created_at<=?)');
+    // Native ownership: the leave-evidence reads and SR's draft witnesses.
+    expect(src(LEAVE)).toContain("nativeFilesReadAll<{id:string;source_id:string}>('RD_FILES_LEAVE_AVAILABLE_CANONICAL'");
+    expect(src(LEAVE)).toContain("nativeFilesRead<{count:number}>('RD_FILES_LEAVE_PENDING'");
+    expect(src(SR)).toContain('RD_FILES_DRAFT_SET_TARGETS');
+    // Historical record: SR took the advisory/set locks with inline row-locks
+    // and the generic set-row draft witness used the draft-link head.
+    expect(count(before(SR), 'pg_advisory_xact_lock')).toBe(2);
+    expect(count(before(SR), 'FOR UPDATE')).toBe(10);
+    expect(count(before(SR), 'ORDER BY')).toBe(10);
+    expect(count(before(SR), 'SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL')).toBe(3);
+    expect(before(SR)).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
+    expect(before(SR)).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
+    // LEAVE's canonical projection carried the distinct head inline with its
+    // own ORDER BY tails.
+    expect(count(before(LEAVE), HEAD)).toBe(1);
+    expect(count(before(LEAVE), 'ORDER BY')).toBe(3);
   });
 
-  test('each site composes the head and keeps its own divergent tail and binds', () => {
+  test('head composition retired into native kinds; each site keeps its own tail', () => {
     const leave = src(LEAVE);
-    expect(leave).toContain('${DISTINCT_SET_ROW_HEAD_SQL}id,source.id source_id');
-    expect(leave).toContain('.bind(leaveRequestId, purposeKey)');
-    expect(leave).toContain('ORDER BY set_row.id,source.id');
+    // The distinct set-row head is retired; native leave-evidence reads own it.
+    expect(count(leave, '${DISTINCT_SET_ROW_HEAD_SQL}')).toBe(0);
+    expect(leave).not.toContain('DISTINCT_SET_ROW_HEAD_SQL');
+    expect(count(leave, '.bind(leaveRequestId, purposeKey)')).toBe(0);
+    expect(count(leave, 'ORDER BY set_row.id,source.id')).toBe(0);
+    // Historical record: the baseline composed the head inline once, ordered
+    // by set_row.id,source.id and bound leaveRequestId/purposeKey twice.
+    expect(count(before(LEAVE), HEAD)).toBe(1);
+    expect(count(before(LEAVE), 'ORDER BY set_row.id,source.id')).toBe(1);
+    expect(count(before(LEAVE), '.bind(leaveRequestId, purposeKey)')).toBe(2);
 
     const sr = src(SR);
-    expect(sr).toContain('${DISTINCT_SET_ROW_HEAD_SQL}company_id,set_row.target_id');
-    expect(sr).toContain('.bind(facts.now, facts.arg2)');
-    expect(sr).toContain('ORDER BY set_row.company_id,set_row.target_id');
+    // The generic set-row draft witness is a native kind binding the same facts.
+    expect(count(sr, '${DISTINCT_SET_ROW_HEAD_SQL}')).toBe(0);
+    expect(sr).not.toContain('DISTINCT_SET_ROW_HEAD_SQL');
+    expect(sr).toContain("native('RD_FILES_DRAFT_SET_TARGETS', [facts.now, facts.arg2]");
+    expect(count(sr, '.bind(facts.now, facts.arg2)')).toBe(0);
+    expect(count(sr, 'ORDER BY set_row.company_id,set_row.target_id')).toBe(0);
+    expect(count(sr, 'SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL')).toBe(0);
+    // Historical record: the baseline composed the head inline with the
+    // draft-link witness head, ordered the set-row pair and bound now/arg2.
+    expect(count(before(SR), HEAD)).toBe(1);
+    expect(count(before(SR), 'ORDER BY set_row.company_id,set_row.target_id')).toBe(1);
+    expect(count(before(SR), '.bind(facts.now, facts.arg2)')).toBe(1);
+    expect(count(before(SR), "${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL} AND link.state='draft'")).toBe(1);
+    expect(count(before(SR), '${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}) AND set_row.created_at<=?)')).toBe(1);
   });
 
   test('retirement:ts-statements is 57, strictly below the r49 BEFORE=226 (226->225)', () => {

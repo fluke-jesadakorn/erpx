@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
 const SHARED = 'adapters/pms-read-tail-r20-sql.ts';
+const REGISTRY = 'adapters/native_read_sql.rs';
 const CALL_SITES = [
   'adapters/platform-owner-projection-sources.ts',
   'adapters/hospitality-owner-projection-sources.ts',
@@ -47,7 +48,10 @@ describe('pms read-tail r20 byte-identical owner-projection dedupe', () => {
     const hospitality = await src(CALL_SITES[1]);
     expect(hospitality).toContain('pms_postings: PMS_POSTINGS_PROJECTION_SQL');
     expect(hospitality).toContain('pms_sources: "SELECT \\"property_id\\",\\"source_key\\",\\"record_id\\" FROM pms_sources"');
-    expect(await src('adapters/pms-stripe.ts')).toContain('FOR UPDATE');
+    const stripe = await src('adapters/pms-stripe.ts');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).not.toContain('FOR UPDATE');
+    expect(await src(REGISTRY)).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
   });
 
   it('lowers the pms owner SELECT KPI strictly below the r19 after=481 baseline', async () => {

@@ -63,15 +63,17 @@ describe('Files scalar projection heads are native-owned', () => {
     expect(src('public/mod.rs')).toContain('pub mod projection_head;');
   });
 
-  test('the four call sites still read the same three exports', () => {
-    for (const rel of [
-      'adapters/leave-evidence-sources.ts',
-      'adapters/attachment-denied-read-audits.ts',
-      'adapters/customer-portal-files.ts',
-      'adapters/attachments/service-repository.ts',
-    ]) {
+  test('the four call sites read native projection kinds instead of the exports', () => {
+    for (const [rel, fn, kind] of [
+      ['adapters/leave-evidence-sources.ts', 'nativeFilesReadAll', 'RD_FILES_LEAVE_AVAILABLE_CANONICAL'],
+      ['adapters/attachment-denied-read-audits.ts', 'nativeFilesReadAll', 'RD_FILES_PORTAL_DENIED_READ_AUDITS'],
+      ['adapters/customer-portal-files.ts', 'nativeFilesReadAll', 'RD_FILES_PORTAL_SHARED_FILE_ROWS'],
+      ['adapters/attachments/service-repository.ts', 'nativeFilesRead', 'RD_FILES_ATTACHMENT_CHECKSUM'],
+    ] as const) {
       const text = src(rel);
-      expect(/DISTINCT_SET_ROW_HEAD_SQL|EVENT_ID_PROJECTION_HEAD_SQL|SOURCE_STATE_HEAD_SQL/.test(text)).toBe(true);
+      expect(text).toContain(fn);
+      expect(text).toContain(`'${kind}'`);
+      expect(text).not.toMatch(/DISTINCT_SET_ROW_HEAD_SQL|EVENT_ID_PROJECTION_HEAD_SQL|SOURCE_STATE_HEAD_SQL/);
     }
   });
 

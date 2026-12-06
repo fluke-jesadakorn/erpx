@@ -89,19 +89,32 @@ describe('pms read-tail r54 owner-local booking-payment head dedupe', () => {
   });
 
   it('leaves locks, native registry, cross-owner families and prior helpers untouched', async () => {
-    expect(await src('adapters/pms.ts')).toContain('FOR UPDATE OF p');
-    expect(await src('adapters/pms-stripe.ts')).toContain('FOR UPDATE');
-    expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
-    expect(await src('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE');
+    const pms = await src('adapters/pms.ts');
+    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)');
+    expect(pms).not.toContain('FOR UPDATE OF p');
+    const stripe = await src('adapters/pms-stripe.ts');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(stripe).not.toContain('FOR UPDATE');
+    const fa = await src('adapters/feature-availability.ts');
+    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).not.toContain('FOR SHARE');
+    const ars = await src('adapters/attachment-read-sources.ts');
+    expect(ars).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES,[],database)');
+    expect(ars).not.toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(97);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(125);
+    // Lock literals stay byte-identical in the Rust registry; only the TS call sites moved.
+    expect(rust).toContain('WHERE p.id=? AND p.company_id=? FOR UPDATE OF p');
+    expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(rust).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
+    expect(rust).toContain('LOCK TABLE pms_properties,pms_records IN SHARE ROW EXCLUSIVE MODE');
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
     const bridge = await src('adapters/native-pms-read.ts');
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(95);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(140);
     // The pms_properties family has cross-owner consumers and stays inline (r53 deferred it).
     expect(await src('adapters/pms-read-tail-r20-sql.ts')).toContain('export const PMS_PROPERTIES_PROJECTION_SQL = "SELECT');
     expect(await src(R29)).toContain('export const PMS_PROPERTIES_TEN_COL_JOIN_SQL = "JOIN (SELECT');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 49, 50, 51, 53]) {
+    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 49, 50, 51, 53]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });

@@ -7,9 +7,9 @@ import { EVENT_ID_PROJECTION_HEAD_SQL } from '../../../modules/files/server/src/
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
-// Fixed pre-r52 baseline: both inline audit-event id heads are still literal in
-// this commit, so the rendered-SQL oracles stay valid after the slice is
-// integrated and HEAD advances.
+// Fixed pre-r52 baseline: both inline audit-event id heads were still literal
+// here; they serve as the historical record after the slice migrated to
+// native kinds.
 const BASE = 'a348ca7b11d99e3c7fe902d2d2a2a7e29167a7dc';
 const HELPER = 'adapters/read-tail-r52-source-sql.ts';
 const DENIED = 'adapters/attachment-denied-read-audits.ts';
@@ -55,13 +55,6 @@ const SITES: Site[] = [
 
 const lockRe = /INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
 const renderSql = (site: Site) => EVENT_ID_PROJECTION_HEAD_SQL + site.tail;
-/** Render both files back to BASE: substitute each composition form, drop the import. */
-const render = (text: string) => text
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r52-source-sql'))
-  .join('\n')
-  .replaceAll('${EVENT_ID_PROJECTION_HEAD_SQL}', HEAD)
-  .replaceAll('EVENT_ID_PROJECTION_HEAD_SQL + "', '"' + HEAD);
 
 describe('Files read-tail r52 per-site byte oracles', () => {
   test('the shared head is a 16-byte read-only projection', () => {
@@ -115,35 +108,39 @@ describe('Files read-tail r52 audit-head fold', () => {
 
   test('each site keeps its own tail, binds and ORDER BY', () => {
     const denied = src(DENIED);
-    expect(count(denied, '${EVENT_ID_PROJECTION_HEAD_SQL}')).toBe(1);
-    expect(denied).toContain('${EVENT_ID_PROJECTION_HEAD_SQL}event.reason,to_jsonb(event)::text witness FROM attachment_access_events event');
-    expect(denied).toContain('.bind(actor.companyId,actor.userId,linkId)');
+    // The witness tail retired into the native denied-audits kind with the
+    // same [companyId, userId, linkId] binds; the historical record keeps
+    // the head, tail and binds byte-exact.
+    expect(denied).toContain("nativeFilesReadAll<{id:string;reason:string|null;witness:string}>('RD_FILES_PORTAL_DENIED_READ_AUDITS',[actor.companyId,actor.userId,linkId],database,actor.companyId)");
+    expect(count(denied, '.bind(actor.companyId,actor.userId,linkId)')).toBe(0);
 
     const preview = src(PREVIEW);
-    expect(count(preview, 'EVENT_ID_PROJECTION_HEAD_SQL + "')).toBe(1);
-    expect(preview).toContain('EVENT_ID_PROJECTION_HEAD_SQL + "to_jsonb(event)::text image FROM attachment_access_events event');
-    expect(preview).toContain('.bind(linkId,actor.userId)');
+    expect(preview).toContain("nativeFilesReadAll<{id:string;image:string}>('RD_FILES_PORTAL_PREVIEW_AUDITS',[linkId,actor.userId],db)");
+    expect(count(preview, '.bind(linkId,actor.userId)')).toBe(0);
   });
 
   test('rendered SQL is byte-identical to BASE; binds, locks, native and ORDER BY unchanged', () => {
-    for (const rel of [DENIED, PREVIEW]) {
-      const base = before(rel);
-      const after = src(rel);
-      expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
-      for (const needle of [
-        '.bind(', 'nativeWrite(', 'nativeRecordCustomerPortalFileAccess', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
-        'LOCK TABLE', 'IN SHARE MODE', 'pg_advisory_xact_lock', 'ORDER BY',
-      ]) {
-        expect(count(after, needle)).toBe(count(base, needle));
-      }
+    const deniedBase = before(DENIED);
+    const previewBase = before(PREVIEW);
+    // Both audit witnesses retired into native kinds; their statement
+    // literals, binds, locks and ORDER BY left TypeScript. The native
+    // portal-record call stays; the historical record keeps the retired
+    // literals byte-exact.
+    expect(sqlLiterals(src(DENIED))).toEqual([]);
+    expect(sqlLiterals(src(PREVIEW))).toEqual([]);
+    expect(sqlLiterals(deniedBase)).toHaveLength(1);
+    expect(sqlLiterals(previewBase)).toHaveLength(6);
+    expect(count(src(PREVIEW), 'nativeRecordCustomerPortalFileAccess(db, event)')).toBe(1);
+    expect(count(deniedBase, '.bind(actor.companyId,actor.userId,linkId)')).toBe(1);
+    expect(count(previewBase, '.bind(linkId,actor.userId)')).toBe(1);
+    expect(count(previewBase, 'LOCK TABLE attachment_sets,attachment_links,attachments IN SHARE MODE')).toBe(1);
+    for (const needle of [
+      '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
+      'LOCK TABLE', 'IN SHARE MODE', 'pg_advisory_xact_lock', 'ORDER BY',
+    ]) {
+      expect(count(src(DENIED), needle)).toBe(0);
+      expect(count(src(PREVIEW), needle)).toBe(0);
     }
-
-    // Excluded native-registry and table-lock statements stay untouched.
-    const preview = src(PREVIEW);
-    expect(preview).toContain('LOCK TABLE attachment_sets,attachment_links,attachments IN SHARE MODE');
-    expect(preview).toContain('nativeRecordCustomerPortalFileAccess(db, event)');
-    const denied = src(DENIED);
-    expect(denied).toContain('JOIN attachment_sets native_set ON native_set.id=link.set_id');
   });
 });
 

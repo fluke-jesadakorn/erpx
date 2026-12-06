@@ -59,15 +59,19 @@ describe('Files settlement heads are native-owned', () => {
     expect(src('public/mod.rs')).toContain('pub mod settlement_head;');
   });
 
-  test('the five call sites still read the same three exports', () => {
+  test('the settlement call sites read the preserved exports or native kinds', () => {
     for (const rel of [
-      'adapters/field-file-writer-owner.ts',
       'adapters/messaging-file-settlements.ts',
       'adapters/ecommerce-package-obligation-sources.ts',
       'adapters/marketing-package-obligation-sources.ts',
     ]) {
       expect(src(rel)).toContain('read-tail-r48-source-sql');
     }
+    const field = src('adapters/field-file-writer-owner.ts');
+    expect(field).toContain('nativeFilesRead');
+    expect(field).toContain("'RD_FILES_FIELD_PAYMENT'");
+    expect(field).toContain("'RD_FILES_FIELD_JOURNAL'");
+    expect(field).not.toContain('read-tail-r48-source-sql');
   });
 
   test('retirement:ts-statements is 57, strictly below the witness BEFORE=198 baseline', () => {

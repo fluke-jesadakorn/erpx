@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
 const GUARD = "SELECT set_config('erpx.pms_write','on',true)";
-const SHARED = 'adapters/pms-read-tail-r17-sql.ts';
+const BRIDGE = 'adapters/native-pms-read.ts';
+const REGISTRY = 'adapters/native_read_sql.rs';
 const CALL_SITES = [
   'adapters/pms-stripe.ts',
   'adapters/pms-booking.ts',
@@ -24,26 +25,29 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('pms read-tail r17 byte-identical guard dedupe', () => {
-  it('declares the shared SQL text exactly once', async () => {
-    expect((await src(SHARED)).split(GUARD).length - 1).toBe(1);
+  it('declares the shared write-context kind exactly once with the literal preserved in the Rust registry', async () => {
+    expect((await src(BRIDGE)).split('PMS_RD_WRITE_CONTEXT').length - 1).toBe(1);
+    expect(await src(REGISTRY)).toContain(GUARD);
   });
 
   it('routes every call site through the shared fragment with byte-identical SQL', async () => {
     let usages = 0;
     for (const name of CALL_SITES) {
       const text = await src(name);
-      usages += text.split('PMS_WRITE_CONTEXT_SQL').length - 1;
-      expect(text).not.toContain(`"${GUARD}"`);
+      usages += text.split('PMS_RD_WRITE_CONTEXT').length - 1;
+      expect(text).not.toContain(GUARD);
     }
-    // one import + 12 call sites per the owners; the constant declaration lives in SHARED
+    // 6 bridge imports + 12 call sites per the owners; the kind lives in BRIDGE and the literal in REGISTRY
     expect(usages).toBe(18);
   });
 
-  it('keeps the fragment read-only and leaves advisory/FOR UPDATE reads untouched', async () => {
+  it('keeps the fragment read-only and leaves advisory/FOR UPDATE reads in the Rust lock registry', async () => {
     expect(GUARD).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain("WITH command_context AS MATERIALIZED (SELECT set_config('erpx.pms_write','on',true),set_config('erpx.pms_property',?::text,true))");
-    expect(pms).toContain('FOR UPDATE OF p');
+    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND');
+    expect(pms).not.toContain('command_context');
+    expect(pms).not.toContain('FOR UPDATE OF p');
+    expect(await src(REGISTRY)).toContain('FOR UPDATE OF p');
   });
 
   it('lowers the pms owner SELECT KPI strictly below the r16 after=501 baseline', async () => {

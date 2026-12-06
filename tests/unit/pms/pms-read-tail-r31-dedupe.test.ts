@@ -92,13 +92,23 @@ describe('pms read-tail r31 closed-family dedupe', () => {
     }
   });
 
-  it('keeps the fragment read-only, leaves locks inline and does not re-dedupe surviving r17-r22 and r24-r30 helpers', async () => {
+  it('keeps the fragment read-only, leaves locks in the Rust registry and does not re-dedupe surviving r18-r22 and r24-r30 helpers', async () => {
     expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    expect(await src('adapters/pms-stripe.ts')).toContain('FOR UPDATE');
-    expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
-    expect(await src('adapters/property-purchase-boundary.ts')).toContain('FOR KEY SHARE');
+    const stripe = await src('adapters/pms-stripe.ts');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).not.toContain('FOR UPDATE');
+    const rollout = await src('adapters/feature-availability.ts');
+    expect(rollout).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT');
+    expect(rollout).not.toContain('FOR SHARE');
+    const boundary = await src('adapters/property-purchase-boundary.ts');
+    expect(boundary).toContain('nativePmsLockFirst<{ company_id: string; branch_id: string }>(PMS_LOCK_PROPERTY_KEY_SHARE');
+    expect(boundary).not.toContain('FOR KEY SHARE');
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(registry).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
+    expect(registry).toContain('SELECT company_id,branch_id FROM pms_properties WHERE id=? FOR KEY SHARE');
     const prior = [
-      ['adapters/pms-read-tail-r17-sql.ts', 'PMS_WRITE_CONTEXT_SQL'],
+      ['adapters/native-pms-read.ts', 'PMS_RD_WRITE_CONTEXT'],
       ['adapters/pms-read-tail-r18-sql.ts', 'PMS_BOOKING_PAYMENT_BY_ID_SQL'],
       ['adapters/pms-read-tail-r19-sql.ts', 'PMS_IMPORT_BATCHES_FROM_SQL'],
       ['adapters/pms-read-tail-r20-sql.ts', 'PMS_PROPERTIES_PROJECTION_SQL'],
@@ -111,6 +121,9 @@ describe('pms read-tail r31 closed-family dedupe', () => {
       ['adapters/pms-read-tail-r29-sql.ts', 'PMS_POSTINGS_PROJECTION_SQL'],
     ];
     for (const [file, constant] of prior) expect((await src(file)).split(constant).length - 1).toBe(1);
+    const finance = await src('adapters/finance-record-sources.ts');
+    expect(finance).toContain('nativePmsLockStatement(PMS_LOCK_FINANCE_RECORD_SOURCES,[],database)');
+    expect(finance).not.toContain('LOCK TABLE');
     expect((await src('adapters/finance-record-sources.ts')).split('pmsPaymentIdentityUnionSql').length - 1).toBe(2); // decl + 1 use
   });
 

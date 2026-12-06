@@ -112,7 +112,9 @@ describe('native Files document commit ledger', () => {
     expect(registry).toMatch(/SELECT \$1::text AS operation,\$2::text AS record_id,\$3::text AS request_hash,\$4::text AS result,\$5::text AS authority,\$6::text AS version,\$7::text AS actor,\$8::text AS key/);
     expect(index(registry, /COMMAND_RECEIPT_KIND,\n\];/)).toBeGreaterThan(0);
     expect(registry).toMatch(/COMMAND_RECEIPT_KIND => SQL_COMMAND_RECEIPT/);
-    expect(registry).toMatch(/pub fn supported\(kind: &str\) -> bool \{ KINDS\.contains\(&kind\) \}/);
+    // The kind gate now admits read and guard kinds in addition to the
+    // registry kinds; this pins the exact current signature.
+    expect(registry).toMatch(/pub fn supported\(kind: &str\) -> bool \{ is_read\(kind\) \|\| is_guard\(kind\) \|\| KINDS\.contains\(&kind\) \}/);
   });
 
   it('writes the caller receipt, audit and outbox in the native unit', () => {

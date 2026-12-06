@@ -97,49 +97,50 @@ describe('pms read-tail r36 point-read head dedupe', () => {
     }
   });
 
-  it('routes all remaining call sites through the shared exports and removes inline heads', async () => {
+  it('retires every point-read call site to native read kinds', async () => {
     for (const oracle of ORIGINALS) {
-      // The guest-account evidence call site was cut over to native lane 19;
-      // its byte oracle above is retained, but it no longer routes in TS.
-      if (oracle.file === 'adapters/guest-account-finance-evidence.ts') continue;
-      // The attachment owner-fact call site moved to the native plan; its
-      // byte oracle is retained but no longer routes in TS.
-      if (oracle.routed.includes('ownerFact')) continue;
-      // The property-list branch read moved to the native plan; its byte oracle
-      // is retained but no longer routes in TS.
-      if (oracle.full.includes('facts.actor.branchId')) continue;
       const text = await src(oracle.file);
-      expect(text).toContain(oracle.routed);
+      expect(text).not.toContain(oracle.full);
     }
     const facts = await src('adapters/attachments-finance-facts.ts');
-    expect(facts.split('pmsRecordPropertyPointHeadSql(').length - 1).toBe(1);
+    expect(facts.split('pmsRecordPropertyPointHeadSql(').length - 1).toBe(0);
     expect(facts).toContain('PMS_RD_ATTACHMENT_OWNER_FACT');
     expect(facts).toContain('PMS_RD_ATTACHMENT_PROPERTY_OWNER');
-    expect(facts).not.toContain(REC.exists);
-    expect(facts).not.toContain(REC.ownerFact);
+    expect(facts).toContain('PMS_GUARD_ATTACHMENT_RECORD_VERSION');
+    expect(facts).toContain('PMS_GUARD_ATTACHMENT_PROPERTY_VERSION');
     const guest = await src('adapters/guest-account-finance-evidence.ts');
     expect(guest).not.toContain(REC.guestEvidence);
     expect(guest).toContain('nativeLane19GuestAccountEvidence');
     const pms = await src('adapters/pms.ts');
     expect(pms.split(PROP).length - 1).toBe(0);
+    expect(pms).toContain('PMS_RD_PROPERTY_LIST_BRANCH');
     const booking = await src('adapters/pms-booking.ts');
     expect(booking.split(PROP).length - 1).toBe(0);
+    expect(booking).toContain('PMS_RD_BOOKING_PROPERTY_POINT');
   });
 
-  it('keeps every conditional lock literal in its caller', async () => {
-    expect(await src('adapters/pms-booking.ts')).toContain('${facts.lock ? " FOR UPDATE" : ""}');
+  it('keeps every lock in the Rust registry and the conditional reads in callers', async () => {
+    const booking = await src('adapters/pms-booking.ts');
+    expect(booking).toContain('>(PMS_LOCK_PROPERTY_POINT, [facts.propertyId], db)');
+    expect(booking).not.toContain('${facts.lock ? " FOR UPDATE" : ""}');
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('FOR UPDATE OF p');
+    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND');
+    expect(pms).not.toContain('FOR UPDATE OF p');
     expect(pms).not.toContain('${facts.actor.branchId ? " AND branch_id=?" : ""}');
     expect(pms).toContain('PMS_RD_PROPERTY_LIST_BRANCH');
-    expect(await src('adapters/pms-stripe.ts')).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE'");
+    const stripe = await src('adapters/pms-stripe.ts');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(stripe).not.toContain('FOR UPDATE');
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE');
+    expect(registry).toContain('FOR UPDATE OF p');
   });
 
-  it('leaves locks, r17-r35 fragments and the native read registry untouched', async () => {
+  it('leaves locks in the Rust registry, r18-r35 fragments and the native read registry untouched', async () => {
     const shared = await src(SHARED);
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35]) {
+    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });

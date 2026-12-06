@@ -64,15 +64,24 @@ describe('pms read-tail r46 retirement after the native point-read cut', () => {
     for (const [file, kind] of consumers) expect(await src(file)).toContain(kind);
   });
 
-  it('leaves lock reads, feature/native reads and r17-r45 helpers untouched', async () => {
+  it('leaves lock reads, feature/native reads and r18-r45 helpers untouched', async () => {
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE'");
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE'");
-    expect(await src('adapters/property-purchase-boundary.ts')).toContain('"SELECT company_id,branch_id FROM pms_properties WHERE id=? FOR KEY SHARE"');
-    expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
+    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)').length - 1).toBe(3);
+    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY, [facts.paymentId, facts.companyId], db)').length - 1).toBe(2);
+    expect(stripe).not.toContain('FOR UPDATE');
+    const pp = await src('adapters/property-purchase-boundary.ts');
+    expect(pp).toContain('nativePmsLockFirst<{ company_id: string; branch_id: string }>(PMS_LOCK_PROPERTY_KEY_SHARE, [input.propertyId], transaction)');
+    expect(pp).not.toContain('FOR KEY SHARE');
+    const fa = await src('adapters/feature-availability.ts');
+    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).not.toContain('FOR SHARE');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(97);
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]) {
+    expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE');
+    expect(rust).toContain('SELECT company_id,branch_id FROM pms_properties WHERE id=? FOR KEY SHARE');
+    expect(rust).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(125);
+    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });

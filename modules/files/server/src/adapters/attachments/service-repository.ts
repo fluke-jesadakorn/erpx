@@ -1,4 +1,3 @@
-import {LINK_SET_ATTACHMENT_EXISTS_SQL, LINK_SET_WHERE_EXISTS_SQL} from "../read-tail-dedupe-sql";
 import { nativeFilesGuard, nativeFilesRead, nativeFilesReadAll, nativeWrite } from '../native-files-command';
 import { hospitalityOwnerProjectionSources as legalProjectionSources } from "@erpx/legal-server/public/hospitality-owner-projection-sources";
 import "server-only";
@@ -6,9 +5,6 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { AttachmentSourceState, AttachmentComponentKind } from "@erpx/files-server/domain/attachments/types";
 import type { SetRow, LinkRow } from "@erpx/files-server/domain/attachments/service-models";
-import {attachmentPublicationByIdSql} from "../read-tail-r31-source-sql";
-import {SANITIZATION_ATTESTED_HEAD_SQL} from "../read-tail-r40-source-sql";
-import {LINK_STATE_EXISTS_HEAD_SQL} from "../read-tail-r51-source-sql";
 const changedCreatedAtSql = "(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN ('file.reserved','link.reused','link.withdrawn'))";
 export function repository(db: SqlDatabase) {
     const advisory = (key: string) => nativeFilesRead('RD_FILES_ADVISORY', [key], db).then(() => ({ results: [] as Record<string, unknown>[] }));

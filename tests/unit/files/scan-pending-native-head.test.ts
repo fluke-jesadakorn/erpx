@@ -46,15 +46,16 @@ describe('Files scan-pending bind witness is native-owned', () => {
     expect(src('public/mod.rs')).toContain('pub mod scan_pending_head;');
   });
 
-  test('upload scan bind primary witness stays reachable from the three package-obligation readers', () => {
-    for (const rel of [
-      'adapters/ecommerce-package-obligation-sources.ts',
-      'adapters/marketing-package-obligation-sources.ts',
-      'adapters/performance-package-obligation-sources.ts',
-    ]) {
+  test('upload scan bind witness is reached through the three native obligation-lock kinds', () => {
+    for (const [rel, kind] of [
+      ['adapters/ecommerce-package-obligation-sources.ts', 'RD_FILES_ECOMMERCE_OBLIGATION_LOCK'],
+      ['adapters/marketing-package-obligation-sources.ts', 'RD_FILES_MARKETING_OBLIGATION_LOCK'],
+      ['adapters/performance-package-obligation-sources.ts', 'RD_FILES_PERFORMANCE_OBLIGATION_LOCK'],
+    ] as const) {
       const text = src(rel);
       expect(text).toContain("from './scan-pending-dedupe-sql'");
-      expect(text).toContain('${scanPendingSql(');
+      expect(text).toContain(`nativeFilesReadAll('${kind}'`);
+      expect(text).not.toContain('${scanPendingSql(');
     }
   });
 

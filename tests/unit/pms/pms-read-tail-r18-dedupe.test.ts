@@ -5,6 +5,7 @@ const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
 const SQL = 'SELECT * FROM pms_booking_payments WHERE id=?';
 const SHARED = 'adapters/pms-read-tail-r18-sql.ts';
+const REGISTRY = 'adapters/native_read_sql.rs';
 const CONST = 'PMS_BOOKING_PAYMENT_BY_ID_SQL';
 const CALL_SITES = [
   'adapters/pms-booking.ts',
@@ -34,12 +35,17 @@ describe('pms read-tail r18 byte-identical point-read dedupe', () => {
     }
   });
 
-  it('keeps the fragment read-only and leaves FOR UPDATE locks untouched', async () => {
+  it('keeps the fragment read-only and leaves FOR UPDATE locks in the Rust lock registry', async () => {
     expect(SQL).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const booking = await src('adapters/pms-booking.ts');
-    expect(booking).toContain("'SELECT * FROM pms_booking_payments WHERE id=? FOR UPDATE'");
+    expect(booking).toContain('nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_BY_ID');
+    expect(booking).not.toContain('FOR UPDATE');
     const refunds = await src('adapters/pms-booking-refunds.ts');
-    expect(refunds).toContain('"SELECT status FROM pms_booking_payments WHERE id=? FOR UPDATE"');
+    expect(refunds).toContain('PMS_LOCK_BOOKING_PAYMENT_STATUS');
+    expect(refunds).not.toContain('FOR UPDATE');
+    const registry = await src(REGISTRY);
+    expect(registry).toContain('SELECT * FROM pms_booking_payments WHERE id=? FOR UPDATE');
+    expect(registry).toContain('SELECT status FROM pms_booking_payments WHERE id=? FOR UPDATE');
   });
 
   it('lowers the pms owner SELECT KPI strictly below the r17 after=490 baseline', async () => {

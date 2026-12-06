@@ -8,8 +8,8 @@ import { LINK_STATE_EXISTS_HEAD_SQL } from '../../../modules/files/server/src/ad
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
 // Fixed pre-r51 baseline: the two inline attachment-link state witnesses are
-// still literal in this commit, so the rendered-SQL oracles stay valid after
-// the slice is integrated and HEAD advances.
+// still literal in this commit; they serve as the historical record after the
+// slice migrated to native kinds.
 const BASE = '68d61c5f76caeb940f54f730e11b7c2ca0a3d903';
 const HELPER = 'adapters/read-tail-r51-source-sql.ts';
 const SR = 'adapters/attachments/service-repository.ts';
@@ -47,18 +47,11 @@ const SITES: Site[] = [
 
 const HEAD_CLOSED = 'SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN (';
 const HEAD_L = 'SELECT 1 FROM attachment_links l WHERE l.attachment_id=a.id AND l.state IN (';
+const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
 const lockRe = /INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
 
 /** Render a site back to its exact pre-r51 inline literal. */
 const renderSql = (site: Site) => LINK_STATE_EXISTS_HEAD_SQL(site.alias) + site.tail;
-/** Render the whole file back to BASE: substitute the two head calls, drop the import. */
-const render = (text: string) => text
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('closed')}", HEAD_CLOSED)
-  .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('l')}", HEAD_L)
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r51-source-sql') && !line.includes('read-tail-r53-source-sql'))
-  .join('\n')
-  .replaceAll('SOURCE_STATE_HEAD_SQL + "', '"SELECT source_state');
 
 describe('Files read-tail r51 per-site byte oracles', () => {
   for (const site of SITES) {
@@ -110,42 +103,60 @@ describe('Files read-tail r51 state-witness fold', () => {
     expect(residualL).toBe(0);
 
     const sr = src(SR);
-    expect(count(sr, "${LINK_STATE_EXISTS_HEAD_SQL('closed')}")).toBe(1);
-    expect(count(sr, "${LINK_STATE_EXISTS_HEAD_SQL('l')}")).toBe(1);
+    // Both inline heads are retired: the native orphan-cleanup kind owns the
+    // two state witnesses with the same [now, now] binds.
+    expect(count(sr, "${LINK_STATE_EXISTS_HEAD_SQL('closed')}")).toBe(0);
+    expect(count(sr, "${LINK_STATE_EXISTS_HEAD_SQL('l')}")).toBe(0);
+    expect(sr).toContain("nativeFilesReadAll<{id:string}>('RD_FILES_ORPHAN_CLEANUP_CANDIDATES',[facts.now, facts.now]");
   });
 
   test('each site keeps its own tail, statement prefix and binds', () => {
     const sr = src(SR);
-    expect(sr).toContain("AND EXISTS(${LINK_STATE_EXISTS_HEAD_SQL('closed')}'expired','withdrawn') AND closed.expires_at<=?)");
-    expect(sr).toContain("AND NOT EXISTS(${LINK_STATE_EXISTS_HEAD_SQL('l')}'draft','bound'))");
-    expect(sr).toContain('.bind(facts.now, facts.now)');
+    const base = before(SR);
+    // The tails and binds retired with the inline heads; the historical
+    // record keeps the retired witness literals.
+    expect(count(base, "SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN ('expired','withdrawn') AND closed.expires_at<=?")).toBe(1);
+    expect(count(base, "SELECT 1 FROM attachment_links l WHERE l.attachment_id=a.id AND l.state IN ('draft','bound')")).toBe(1);
+    expect(count(base, '.bind(facts.now, facts.now)')).toBe(1);
+    expect(sr).toContain("nativeFilesReadAll<{id:string}>('RD_FILES_ORPHAN_CLEANUP_CANDIDATES',[facts.now, facts.now]");
+    expect(count(sr, '.bind(facts.now, facts.now)')).toBe(0);
   });
 
   test('rendered readAttachments138 SQL is byte-identical to BASE; locks and binds unchanged', () => {
     const base = before(SR);
-    const after = src(SR);
-    expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
+    const sr = src(SR);
+    // The only surviving statement literal is the attested-changedCreatedAt
+    // subquery; every other literal retired into native kinds.
+    expect(sqlLiterals(sr)).toEqual([RESIDUE]);
+    expect(sqlLiterals(base).length).toBe(44);
     for (const needle of [
-      '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
+      '.bind(', 'db.prepare(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
       'LOCK TABLE', 'pg_advisory_xact_lock', 'ORDER BY',
     ]) {
-      expect(count(after, needle)).toBe(count(base, needle));
+      expect(count(sr, needle)).toBe(0);
     }
+    expect(sr).toContain('RD_FILES_ORPHAN_CLEANUP_CANDIDATES');
+    expect(sr).toContain('RD_FILES_ADVISORY');
+    expect(sr).toContain('RD_FILES_LEGAL_ADVISORY');
   });
 
   test('excluded advisory and row-lock SQL stays untouched', () => {
     const sr = src(SR);
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
-    expect(sr).toContain('db.prepare(advisoryLockSql)');
     const base = before(SR);
+    // Advisory and row-lock SQL retired from TypeScript; the native lock
+    // kinds own them now. The historical record keeps the retired literals.
     for (const needle of [
       'const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"',
       'const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"',
       'SELECT pg_advisory_xact_lock(hashtextextended(\'legal-files\',0))',
     ]) {
-      expect(count(sr, needle)).toBe(count(base, needle));
+      expect(count(sr, needle)).toBe(0);
+      expect(count(base, needle)).toBe(1);
     }
+    expect(sr).toContain("nativeFilesRead('RD_FILES_ADVISORY', [key], db)");
+    expect(sr).toContain("nativeFilesRead('RD_FILES_LEGAL_ADVISORY', [], db)");
+    expect(sr).toContain('RD_FILES_SET_LOCK');
+    expect(sr).toContain('RD_FILES_UPLOAD_INTENT_FOR_SET_LOCK');
   });
 });
 

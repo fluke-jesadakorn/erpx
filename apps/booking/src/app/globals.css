@@ -354,12 +354,8 @@
 @source "../../../../modules/files/server/src/adapters/pms-command-facts.ts";
 @source "../../../../modules/files/server/src/adapters/private-attachment-reads.ts";
 @source "../../../../modules/files/server/src/adapters/publication-content-read.ts";
-@source "../../../../modules/files/server/src/adapters/read-tail-dedupe-sql.ts";
 @source "../../../../modules/files/server/src/adapters/read-tail-r26-source-sql.ts";
 @source "../../../../modules/files/server/src/adapters/read-tail-r29-source-sql.ts";
-@source "../../../../modules/files/server/src/adapters/read-tail-r31-source-sql.ts";
-@source "../../../../modules/files/server/src/adapters/read-tail-r40-source-sql.ts";
-@source "../../../../modules/files/server/src/adapters/read-tail-r51-source-sql.ts";
 @source "../../../../modules/files/server/src/adapters/record-version-receipts.ts";
 @source "../../../../modules/files/server/src/adapters/runtime-minio-preservation-sources.ts";
 @source "../../../../modules/files/server/src/adapters/runtime-preservation-sources.ts";

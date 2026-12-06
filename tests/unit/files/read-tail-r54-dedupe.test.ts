@@ -7,9 +7,9 @@ import { PUBLICATION_ID_HEAD_SQL } from '../../../modules/files/server/src/adapt
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
-// Fixed pre-r54 baseline: both inline publication-id heads are still literal in
-// this commit, so the rendered-SQL oracles stay valid after the slice is
-// integrated and HEAD advances.
+// Fixed pre-r54 baseline: both inline publication-id heads were still literal
+// here; they serve as the historical record after the slice migrated to
+// native kinds.
 const BASE = 'd107e637ea1c3b0173d308fcfa1d38a0701aa54a';
 const HELPER = 'adapters/read-tail-r54-source-sql.ts';
 const MIG = 'adapters/attachments/migration.ts';
@@ -57,12 +57,6 @@ const SITES: Site[] = [
 
 const lockRe = /INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
 const renderSql = (site: Site) => PUBLICATION_ID_HEAD_SQL + site.tail;
-/** Render the owner file back to BASE: substitute the composition form, drop the import. */
-const render = (text: string) => text
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r54-source-sql'))
-  .join('\n')
-  .replaceAll('${PUBLICATION_ID_HEAD_SQL}', HEAD);
 
 describe('Files read-tail r54 per-site byte oracles', () => {
   test('the shared head is a 21-byte read-only publication-id projection', () => {
@@ -115,31 +109,41 @@ describe('Files read-tail r54 publication-id head fold', () => {
 
   test('each site keeps its own tail and neither introduces a bind or lock', () => {
     const mig = src(MIG);
-    expect(count(mig, '${PUBLICATION_ID_HEAD_SQL}')).toBe(2);
-    expect(mig).toContain('${PUBLICATION_ID_HEAD_SQL} FROM attachment_publications publication');
-    expect(mig).toContain('${PUBLICATION_ID_HEAD_SQL},publication.company_id,publication.derivative_object_key');
-    expect(mig).not.toContain('`SELECT publication.id FROM attachment_publications publication');
-    expect(mig).not.toContain('`SELECT publication.id,publication.company_id');
+    const base = before(MIG);
+    // Both publication-id witnesses retired into native reconcile kinds with
+    // no binds; the historical record keeps the heads and tails byte-exact.
+    expect(mig).toContain("native('RD_FILES_RECONCILE_PUBLICATIONS').all<{");
+    expect(mig).toContain("native('RD_FILES_RECONCILE_PUBLICATION_ROWS').all<{");
+    expect(count(mig, '${PUBLICATION_ID_HEAD_SQL}')).toBe(0);
+    expect(count(mig, '.bind(')).toBe(0);
+    expect(count(base, '.bind(')).toBe(1);
+    expect(count(base, 'SELECT publication.id FROM attachment_publications publication')).toBe(1);
+    expect(count(base, 'SELECT publication.id,publication.company_id')).toBe(1);
   });
 
   test('rendered SQL is byte-identical to BASE; binds, locks and native writes unchanged', () => {
     const base = before(MIG);
-    const after = src(MIG);
-    expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
+    const mig = src(MIG);
+    // Both publication witnesses retired into native reconcile kinds; their
+    // literals, binds and ORDER BY left TypeScript. The native registry
+    // writes stay; the historical record keeps the retired literals.
+    expect(sqlLiterals(mig)).toEqual([]);
+    expect(sqlLiterals(base).length).toBe(11);
+    expect(count(mig, 'nativeWrite(')).toBe(24);
+    expect(count(base, 'nativeWrite(')).toBe(24);
     for (const needle of [
-      '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
+      '.bind(', 'db.prepare(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
       'LOCK TABLE', 'pg_advisory_xact_lock', 'ORDER BY',
     ]) {
-      expect(count(after, needle)).toBe(count(base, needle));
+      expect(count(mig, needle)).toBe(0);
     }
-
-    // Excluded advisory/row-lock statements and native registry writes stay untouched.
-    expect(base).toContain('nativeWrite(');
-    expect(count(after, 'nativeWrite(')).toBe(24);
-    const mig = src(MIG);
-    expect(mig).toContain('ORPHAN_PRESERVATION_EVENT_HEAD_SQL');
+    expect(mig).toContain('RD_FILES_RECONCILE_PUBLICATIONS');
+    expect(mig).toContain('RD_FILES_RECONCILE_PUBLICATION_ROWS');
     expect(mig).toContain('readReconcileAttachmentStorageEffect5()');
     expect(mig).toContain('readReconcileAttachmentStoragePublications()');
+    // The excluded orphan-preservation head retired with the slice.
+    expect(count(mig, 'ORPHAN_PRESERVATION_EVENT_HEAD_SQL')).toBe(0);
+    expect(count(base, 'ORPHAN_PRESERVATION_EVENT_HEAD_SQL')).toBe(3);
   });
 });
 

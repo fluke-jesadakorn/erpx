@@ -98,7 +98,7 @@ describe('pms read-tail r53 owner projection head dedupe', () => {
     expect(sha256(sources['pms_finance_facts_pms_postings_pp_from']!)).toBe(PP_SHA);
   });
 
-  it('leaves the properties family, native registry, locks and prior helpers untouched', async () => {
+  it('leaves the properties family, native registry and prior helpers untouched; lock kinds migrated to the native registry', async () => {
     const r20 = await src('adapters/pms-read-tail-r20-sql.ts');
     const r29 = await src(R29);
     expect(r20).toContain('export const PMS_PROPERTIES_PROJECTION_SQL = "SELECT \\"id\\",\\"company_id\\",');
@@ -109,12 +109,25 @@ describe('pms read-tail r53 owner projection head dedupe', () => {
     expect(rust).toContain('pub const PMS_RD_STAY_COMMAND: &str = "pms_rd_stay_command";');
     expect(rust).toContain('pub const PMS_RD_SECTION_RELATED_RECORDS: &str = "pms_rd_section_related_records";');
     const bridge = await src('adapters/native-pms-read.ts');
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(95);
-    expect(await src('adapters/pms.ts')).toContain('FOR UPDATE OF p');
-    expect(await src('adapters/pms-stripe.ts')).toContain('FOR UPDATE');
-    expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
-    expect(await src('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 49, 50, 51, 53]) {
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(140);
+    // Lock ownership moved to the native registry: TS call sites bind lock kinds
+    // while the retired literals stay byte-identical in native_read_sql.rs.
+    const pms = await src('adapters/pms.ts');
+    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND');
+    expect(pms).not.toContain('FOR UPDATE OF p');
+    const stripe = await src('adapters/pms-stripe.ts');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).not.toContain('FOR UPDATE');
+    const fa = await src('adapters/feature-availability.ts');
+    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT');
+    expect(fa).not.toContain('FOR SHARE');
+    const attach = await src('adapters/attachment-read-sources.ts');
+    expect(attach).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES');
+    expect(attach).not.toContain('LOCK TABLE');
+    expect(rust).toContain('FOR UPDATE OF p');
+    expect(rust).toContain('FOR SHARE');
+    expect(rust).toContain('LOCK TABLE');
+    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 49, 50, 51, 53]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });

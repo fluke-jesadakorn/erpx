@@ -113,7 +113,8 @@ describe('pms read-tail r44 chosen-kind, payment-union and lineage-anchor dedupe
     expect(fin).toContain('export function pmsPaymentIdentityUnionSql(aliasDocumentId: boolean): string');
     expect(fin).toContain("return pmsPaymentUnionSql('identity', aliasDocumentId);");
     expect(fin).toContain('payment: pmsPaymentIdentityUnionSql(true)');
-    expect(fin).toContain('LOCK TABLE pms_properties,pms_documents,pms_postings,pms_import_batches,pms_transfer_requests,pms_import_balances IN SHARE ROW EXCLUSIVE MODE');
+    expect(fin).toContain('nativePmsLockStatement(PMS_LOCK_FINANCE_RECORD_SOURCES,[],database)');
+    expect(fin).not.toContain('LOCK TABLE');
     const pkg = await src('adapters/package-obligations.ts');
     expect(pkg).toContain('import { pmsPaymentIdentityUnionSql } from "./finance-record-sources";');
     expect(pkg).toContain('payments: pmsPaymentIdentityUnionSql(false)');
@@ -122,25 +123,28 @@ describe('pms read-tail r44 chosen-kind, payment-union and lineage-anchor dedupe
     expect(emp.split("pmsNightLineageAnchorSql('entry_lineage')").length - 1).toBe(1);
     expect(emp.split(HEAD.anchorEntryFull).length - 1).toBe(0);
     expect(emp).toContain("WHERE ${pmsNightSourceWitnessSql('entry_lineage')}");
-    expect(emp).toContain('.bind(...values).all<RawMetricRow>()');
+    expect(emp).toContain('nativePmsReadAll<RawMetricRow>(kind, planValues, sourceDb)');
     expect(emp).toContain('values = [a.companyId, a.branchId, a.branchId, f.currency, f.from, f.to, f.from, f.to]');
 
     const mev = await src('adapters/executive-main-evidence-sources.ts');
-    expect(mev.split("pmsNightLineageAnchorSql('lineage')").length - 1).toBe(1);
+    expect(mev).toContain('PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE');
+    expect(mev).not.toContain("pmsNightLineageAnchorSql('lineage')");
     expect(mev.split(HEAD.anchorPlainFull).length - 1).toBe(0);
-    expect(mev).toContain('.bind(propertyId, actor.companyId, actor.branchId, actor.branchId, businessDate)');
+    expect(mev).toContain('[propertyId, actor.companyId, actor.branchId, actor.branchId, businessDate], db');
   });
 
-  it('leaves locks, feature availability, native reads and r17-r43 helpers untouched', async () => {
+  it('leaves locks, feature availability, native reads and r18-r43 helpers untouched', async () => {
     expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE'");
-    expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE'");
-    expect((await src('adapters/pms-booking-refunds.ts')).split("'SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE'").length - 1).toBe(2);
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(stripe).not.toContain('FOR UPDATE');
+    expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(2);
+    expect(await src('adapters/native_read_sql.rs')).toContain('SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
     expect(fa.split('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=').length - 1).toBe(2);
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43]) {
+    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });

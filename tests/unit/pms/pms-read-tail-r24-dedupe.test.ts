@@ -23,23 +23,35 @@ describe('pms read-tail r24 byte-identical pms_records projection prefix dedupe'
     expect((await src(SHARED)).split(PREFIX).length - 1).toBe(1);
   });
 
-  it('routes every call site through the shared fragment with no inline literal', async () => {
+  it('retires every call site to the native record kinds with no inline literal', async () => {
     const pms = await src(PMS);
     const repo = await src(REPO);
     expect(pms.split('PMS_RECORDS_PROJECTION_PREFIX_SQL').length - 1).toBe(0);
     expect(pms).toContain('PMS_RD_RESERVATION_COMMAND_RECORDS');
-    expect(repo.split('PMS_RECORDS_PROJECTION_PREFIX_SQL').length - 1).toBe(4); // import + 5 uses after the dashboard native cut
+    expect(repo.split('PMS_RECORDS_PROJECTION_PREFIX_SQL').length - 1).toBe(0);
+    expect(repo).toContain('nativePmsReadAll<PmsStoredRecord>(PMS_RD_OPERATION_RELATED_RECORDS');
     expect(pms).not.toContain(PREFIX);
     expect(repo).not.toContain(PREFIX);
+    expect(await src('adapters/native_read_sql.rs')).toContain(PREFIX);
   });
 
-  it('keeps the fragment read-only, leaves locks inline and does not re-dedupe r17-r22', async () => {
+  it('keeps the fragment read-only, leaves locks in the Rust registry and does not re-dedupe r17-r22', async () => {
     expect(PREFIX).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    expect(await src(PMS)).toContain('FOR UPDATE OF p');
-    expect(await src('adapters/pms-stripe.ts')).toContain('FOR UPDATE');
-    expect(await src('adapters/feature-availability.ts')).toContain('FOR SHARE');
+    const pms = await src(PMS);
+    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND');
+    expect(pms).not.toContain('FOR UPDATE OF p');
+    const stripe = await src('adapters/pms-stripe.ts');
+    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).not.toContain('FOR UPDATE');
+    const rollout = await src('adapters/feature-availability.ts');
+    expect(rollout).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT');
+    expect(rollout).not.toContain('FOR SHARE');
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('FOR UPDATE OF p');
+    expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
+    expect(registry).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
     const prior = [
-      ['adapters/pms-read-tail-r17-sql.ts', 'PMS_WRITE_CONTEXT_SQL'],
+      ['adapters/native-pms-read.ts', 'PMS_RD_WRITE_CONTEXT'],
       ['adapters/pms-read-tail-r18-sql.ts', 'PMS_BOOKING_PAYMENT_BY_ID_SQL'],
       ['adapters/pms-read-tail-r19-sql.ts', 'PMS_IMPORT_BATCHES_FROM_SQL'],
       ['adapters/pms-read-tail-r20-sql.ts', 'PMS_PROPERTIES_PROJECTION_SQL'],

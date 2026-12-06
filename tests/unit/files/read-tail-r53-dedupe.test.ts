@@ -7,9 +7,9 @@ import { SOURCE_STATE_HEAD_SQL } from '../../../modules/files/server/src/adapter
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
-// Fixed pre-r53 baseline: both inline source-state heads are still literal in
-// this commit, so the rendered-SQL oracles stay valid after the slice is
-// integrated and HEAD advances.
+// Fixed pre-r53 baseline: both inline source-state heads were still literal
+// here; they serve as the historical record after the slice migrated to
+// native kinds.
 const BASE = '6d08598b3c2af7d5bbebc8cbce2503ac80c91bfb';
 const HELPER = 'adapters/read-tail-r53-source-sql.ts';
 const SR = 'adapters/attachments/service-repository.ts';
@@ -53,13 +53,8 @@ const SITES: Site[] = [
 ];
 
 const lockRe = /INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
+const RESIDUE = '"(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN (\'file.reserved\',\'link.reused\',\'link.withdrawn\'))"';
 const renderSql = (site: Site) => SOURCE_STATE_HEAD_SQL + site.tail;
-/** Render the owner file back to BASE: substitute the composition form, drop the import. */
-const render = (text: string) => text
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r53-source-sql'))
-  .join('\n')
-  .replaceAll('SOURCE_STATE_HEAD_SQL + "', '"' + HEAD);
 
 describe('Files read-tail r53 per-site byte oracles', () => {
   test('the shared head is a 19-byte read-only source-state projection', () => {
@@ -111,29 +106,50 @@ describe('Files read-tail r53 source-state head fold', () => {
 
   test('each site keeps its own tail and bind', () => {
     const sr = src(SR);
-    expect(count(sr, 'SOURCE_STATE_HEAD_SQL + " FROM attachments WHERE id=?"')).toBe(1);
-    expect(count(sr, 'SOURCE_STATE_HEAD_SQL + ",legal_hold FROM attachments WHERE id=?"')).toBe(1);
-    expect(count(sr, 'db.prepare(SOURCE_STATE_HEAD_SQL + "')).toBe(2);
-    expect(count(sr, 'db.prepare(SOURCE_STATE_HEAD_SQL + " FROM attachments WHERE id=?").bind(facts.attachmentId)')).toBe(1);
-    expect(count(sr, 'db.prepare(SOURCE_STATE_HEAD_SQL + ",legal_hold FROM attachments WHERE id=?").bind(facts.attachmentId)')).toBe(1);
+    const base = before(SR);
+    // Both source-state sites retired into native kinds with the same
+    // [attachmentId] bind; the historical record keeps them byte-exact.
+    expect(sr).toContain("native('RD_FILES_SOURCE_STATE', [facts.attachmentId], undefined).first<");
+    expect(sr).toContain("native('RD_FILES_SOURCE_STATE_HOLD', [facts.attachmentId], undefined).first<");
+    expect(count(sr, 'SOURCE_STATE_HEAD_SQL + "')).toBe(0);
+    expect(count(sr, '.bind(facts.attachmentId)')).toBe(0);
+    expect(count(base, '.bind(facts.attachmentId)')).toBe(2);
+    expect(count(base, 'SELECT source_state FROM attachments WHERE id=?')).toBe(1);
+    expect(count(base, 'SELECT source_state,legal_hold FROM attachments WHERE id=?')).toBe(1);
   });
 
   test('rendered SQL is byte-identical to BASE; binds, locks, native and ORDER BY unchanged', () => {
     const base = before(SR);
-    const after = src(SR);
-    expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
+    const sr = src(SR);
+    // The only surviving statement literal is the attested-changedCreatedAt
+    // subquery; every other literal retired into native kinds.
+    expect(sqlLiterals(sr)).toEqual([RESIDUE]);
+    expect(sqlLiterals(base).length).toBe(44);
     for (const needle of [
-      '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
+      '.bind(', 'db.prepare(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
       'LOCK TABLE', 'pg_advisory_xact_lock', 'ORDER BY',
     ]) {
-      expect(count(after, needle)).toBe(count(base, needle));
+      expect(count(sr, needle)).toBe(0);
     }
+    expect(sr).toContain('RD_FILES_SOURCE_STATE');
+    expect(sr).toContain('RD_FILES_SOURCE_STATE_HOLD');
+  });
 
-    // Excluded advisory/row-lock statements and native registry writes stay untouched.
+  test('excluded advisory and row-lock SQL stays untouched', () => {
     const sr = src(SR);
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
-    expect(sr).toContain('db.prepare(advisoryLockSql)');
+    const base = before(SR);
+    // Advisory and row-lock SQL retired from TypeScript; the native lock
+    // kinds own them now. The historical record keeps the retired literals.
+    for (const needle of [
+      'const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"',
+      'const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"',
+    ]) {
+      expect(count(sr, needle)).toBe(0);
+      expect(count(base, needle)).toBe(1);
+    }
+    expect(count(base, 'db.prepare(advisoryLockSql)')).toBe(8);
+    expect(sr).toContain('RD_FILES_ADVISORY');
+    expect(sr).toContain('RD_FILES_LEGAL_ADVISORY');
   });
 });
 

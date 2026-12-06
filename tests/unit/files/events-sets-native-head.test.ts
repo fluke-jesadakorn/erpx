@@ -57,8 +57,13 @@ describe('Files event/set heads are native-owned', () => {
     expect(src('public/mod.rs')).toContain('pub mod events_sets_head;');
   });
 
-  test('the service-repository call site still reads both exports', () => {
-    expect(src('adapters/attachments/service-repository.ts')).toContain('read-tail-r45-source-sql');
+  test('the service-repository call site reads native set kinds instead of the helper', () => {
+    const service = src('adapters/attachments/service-repository.ts');
+    expect(service).toContain('nativeFilesRead');
+    expect(service).toContain("'RD_FILES_SETS_BOUND'");
+    expect(service).toContain("'RD_FILES_SETS_OWN'");
+    expect(service).toContain("'RD_FILES_ATTACHMENT_STAR'");
+    expect(service).not.toContain('read-tail-r45-source-sql');
   });
 
   test('retirement:ts-statements is 57, strictly below the Field-owner BEFORE=192 baseline', () => {

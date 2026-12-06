@@ -98,6 +98,7 @@ describe('Files read-tail r42 byte-oracle dedupe', () => {
       const b = git('show', `HEAD:${p}`);
       for (const needle of needles) expect(count(after, needle)).toBe(count(b, needle));
     }
+    // TS advisory locks are fully retired into native kinds; none remain inline.
     let totalAfter = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -107,7 +108,9 @@ describe('Files read-tail r42 byte-oracle dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(totalAfter).toBe(5);
+    expect(totalAfter).toBe(0);
+    // The owner repository holds the advisory lock through the native read path.
+    expect(src('attachments/service-repository.ts')).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
     for (const h of PRIOR_HELPERS) {
       for (const p of helpers(h)) {
         expect(git('rev-parse', `HEAD:${p}`).trim()).toBe(git('hash-object', p).trim());

@@ -14,24 +14,15 @@ const BASE = '337fd9466e26fda35934822c9ea216249a522850';
 const src = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
 const before = (rel: string) => historicalSource(BASE, `modules/files/server/src/${rel}`);
 const count = (text: string, needle: string) => text.split(needle).length - 1;
-const norm = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 /** Verbatim byte oracles: the exact shared SQL heads extracted by r43. */
 const H1 = 'EXISTS(SELECT 1 FROM attachments a WHERE a.upload_id=u.id AND erpx_files_field_attachment_owned(a.id))';
 const H2 = 'OR EXISTS(SELECT 1 FROM upload_intents u WHERE u.attachment_set_id=s.id AND ';
 const H3 = 'FROM attachments a WHERE a.id=? AND ';
-/** r48 folded the scoped-existence prefix at the Field attachment site; the
- * H3 substring now lives only in the helper and the legal-preservation site. */
-const R48_A = 'SELECT EXISTS(SELECT 1 FROM attachment';
 
 const TARGETS = [
   'adapters/field-file-writer-owner.ts',
   'adapters/commerce-facts.ts',
-] as const;
-
-/** The id/AND head stays literal at the two sites with a different tail. */
-const UNFOLDED_H3 = [
-  'adapters/legal-preservation-source-facts.ts',
 ] as const;
 
 const PRIOR_HELPERS = [
@@ -44,16 +35,6 @@ const PRIOR_HELPERS = [
   'commerce-delivery-dedupe-sql.ts',
   'social-draft-image-guard-sql.ts',
 ] as const;
-
-const stripR43Import = (text: string) => text
-  .split('\n')
-  .filter(line => !line.includes('read-tail-r43-source-sql') && !line.includes('read-tail-r48-source-sql'))
-  .join('\n');
-const render = (text: string) => text
-  .replaceAll('${FIELD_UPLOAD_ANCESTOR_EXISTS_SQL}', H1)
-  .replaceAll('${FIELD_SET_UPLOAD_EXISTS_HEAD_SQL}', H2)
-  .replaceAll('${ATTACHMENT_ID_AND_HEAD_SQL}', H3)
-  .replaceAll('${ATTACHMENT_EXISTS_HEAD_SQL}', R48_A);
 
 describe('Files read-tail r43 byte-oracle dedupe', () => {
   test('the three shared heads are exact read-only byte oracles with one definition each', () => {
@@ -81,7 +62,7 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     expect(helper).toContain('field-owner-head-sources.json');
   });
 
-  test('no statement token in TS: H1/H2 live in the native contract; H3 keeps its two sites', () => {
+  test('no statement token in TS: all three heads live in the native JSON contract', () => {
     const residual: Record<string, number> = { H1: 0, H2: 0, H3: 0 };
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -96,36 +77,41 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(residual).toEqual({ H1: 0, H2: 0, H3: 1 });
+    expect(residual).toEqual({ H1: 0, H2: 0, H3: 0 });
     const contract = src('adapters/field-owner-head-sources.json');
     expect(contract).toContain(H1);
     expect(contract).toContain(H2);
-    for (const rel of UNFOLDED_H3) expect(src(rel)).toContain(H3);
-    expect(count(src('adapters/field-file-writer-owner.ts'), H1)).toBe(0);
-    expect(count(src('adapters/field-file-writer-owner.ts'), H2)).toBe(0);
-    expect(count(src('adapters/commerce-facts.ts'), H3)).toBe(0);
+    expect(contract).toContain(H3);
+    // The native owner kinds own the reads that once carried these heads.
+    expect(src('adapters/field-file-writer-owner.ts')).toContain('RD_FILES_FIELD_WRITER_ATTACHMENT');
+    expect(src('adapters/commerce-facts.ts')).toContain('RD_FILES_COMMERCE_DELIVERY_ROWS');
+    expect(src('adapters/legal-preservation-source-facts.ts')).toContain('RD_FILES_LEGAL_PRESERVATION_SOURCE');
   });
 
-  test('rendered SQL is byte-identical to the pinned baseline; binds unchanged', () => {
-    for (const rel of TARGETS) {
-      expect(sqlLiterals(render(stripR43Import(src(rel))))).toEqual(sqlLiterals(before(rel)));
-      expect(norm(sqlLiterals(render(stripR43Import(src(rel)))).join('\n'))).toBe(norm(sqlLiterals(before(rel)).join('\n')));
+  test('statement literals retired from TS: native kinds own the r43 heads', () => {
+    const LEGAL = 'adapters/legal-preservation-source-facts.ts';
+    for (const rel of TARGETS) expect(sqlLiterals(src(rel))).toEqual([]);
+    expect(sqlLiterals(src(LEGAL))).toEqual([]);
+    // Historical record: the pinned baselines carried the inline statements.
+    expect(sqlLiterals(before('adapters/field-file-writer-owner.ts')).length).toBe(8);
+    expect(sqlLiterals(before('adapters/commerce-facts.ts')).length).toBe(5);
+    expect(sqlLiterals(before(LEGAL)).length).toBe(1);
+    // The TS bind/prepare and lock paths are fully retired.
+    for (const needle of ['.bind(', '.bind(...values)', 'db.prepare(', 'FOR UPDATE', 'FOR SHARE', 'LOCK TABLE', 'pg_advisory_xact_lock']) {
+      for (const rel of [...TARGETS, LEGAL]) expect(count(src(rel), needle)).toBe(0);
     }
-    // Field owner bind arrays and commerce binds stay unchanged.
-    expect(count(src('adapters/field-file-writer-owner.ts'), '.bind(...values)')).toBe(
-      count(before('adapters/field-file-writer-owner.ts'), '.bind(...values)'));
-    expect(count(src('adapters/commerce-facts.ts'), '.bind(')).toBe(
-      count(before('adapters/commerce-facts.ts'), '.bind('));
-    // The r41 marker is still interpolated by the shared-target preflight.
-    expect(src('adapters/field-file-writer-owner.ts')).toContain('${fieldSetMarker}');
+    // Historical record: the baseline field owner interpolated the r41 marker;
+    // the shared-target preflight is a native kind now.
+    expect(count(src('adapters/field-file-writer-owner.ts'), '${fieldSetMarker}')).toBe(0);
+    expect(count(before('adapters/field-file-writer-owner.ts'), '${fieldSetMarker}')).toBe(2);
   });
 
-  test('advisory locks, row locks, LOCK TABLE and nativeWrite stay untouched', () => {
-    const needles = ['pg_advisory_xact_lock', 'LOCK TABLE', 'FOR UPDATE', 'nativeWrite('];
-    for (const rel of TARGETS) {
-      const after = src(rel);
-      const b = before(rel);
-      for (const needle of needles) expect(count(after, needle)).toBe(count(b, needle));
+  test('advisory locks and row locks retired to native kinds; prior helper bodies re-pinned', () => {
+    const LEGAL = 'adapters/legal-preservation-source-facts.ts';
+    for (const rel of [...TARGETS, LEGAL]) {
+      for (const needle of ['pg_advisory_xact_lock', 'LOCK TABLE', 'FOR UPDATE', 'FOR SHARE']) {
+        expect(count(src(rel), needle)).toBe(0);
+      }
     }
     let totalAfter = 0;
     const walk = (dir: string) => {
@@ -136,18 +122,40 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(totalAfter).toBe(5);
+    // Historical record: the r42 baseline tree carried 5 inline advisory locks;
+    // every inline advisory statement is a native Files lock kind now.
+    expect(totalAfter).toBe(0);
     // scan-pending-, owner-projection- and preservation-presence-dedupe-sql.ts
     // are excluded: their statement tokens moved to native-owned JSON contracts
     // (see the corresponding *-native-head suites), so their byte hashes
     // legitimately changed.
+    const CHANGED: readonly string[] = [
+      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts',
+      'read-tail-r27-source-sql.ts', 'read-tail-r29-source-sql.ts',
+    ];
     for (const h of PRIOR_HELPERS) {
+      if (CHANGED.includes(h)) continue;
       // The workspace package rename rewrote import specifiers after the
       // baseline; the SQL body stays byte-identical.
       const body = (text: string) => text.split('\n').filter(line => !line.startsWith('import ')).join('\n');
       const p = `modules/files/server/src/adapters/${h}`;
       expect(body(readFileSync(resolve(rootDir, p), 'utf8'))).toBe(body(historicalSource(BASE, p)));
     }
+    // The four helpers whose bodies moved after the baseline: retired exports
+    // and the re-pinned r29 comment are asserted by needle.
+    expect(count(src('adapters/read-tail-dedupe-sql.ts'), 'attachmentSetPurposeSql')).toBe(0);
+    expect(count(before('adapters/read-tail-dedupe-sql.ts'), 'attachmentSetPurposeSql')).toBe(1);
+    expect(count(src('adapters/read-tail-r26-source-sql.ts'), 'preservedObjectExistsSql')).toBe(1);
+    for (const gone of ['imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql']) {
+      expect(count(src('adapters/read-tail-r26-source-sql.ts'), gone)).toBe(0);
+      expect(count(before('adapters/read-tail-r26-source-sql.ts'), gone)).toBe(1);
+    }
+    expect(src('adapters/read-tail-r27-source-sql.ts')).toContain('export {}');
+    expect(count(src('adapters/read-tail-r27-source-sql.ts'), 'SELECT_ATTACHMENT_ID_SQL')).toBe(0);
+    expect(count(before('adapters/read-tail-r27-source-sql.ts'), 'SELECT_ATTACHMENT_ID_SQL')).toBe(1);
+    // r29 keeps its exported SQL byte-identical; only the doc comment moved.
+    const exportLines = (text: string) => text.split('\n').filter(line => line.startsWith('export ')).join('\n');
+    expect(exportLines(src('adapters/read-tail-r29-source-sql.ts'))).toBe(exportLines(before('adapters/read-tail-r29-source-sql.ts')));
   });
 
   test('retirement:ts-statements is 57, strictly below the r42 BEFORE=248 (248->246->242)', () => {

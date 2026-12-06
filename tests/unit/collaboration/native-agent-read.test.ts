@@ -27,8 +27,10 @@ describe('Social agent read oracles on the native planner', () => {
     expect(agent).toContain('values_json: JSON.stringify(values)');
   });
 
-  it('leaves the advisory lock and moves the reply guards to owner kinds', () => {
-    expect(agent).toContain('SELECT pg_advisory_xact_lock(hashtext(?))');
+  it('moves the advisory lock to the Rust registry and the reply guards to owner kinds', () => {
+    expect(agent).toContain("nativeCollaborationLock(db,'system',COLLABORATION_LOCK_SOCIAL_QUOTA,[value])");
+    expect(agent).not.toContain('SELECT pg_advisory_xact_lock(hashtext(?))');
+    expect(planner).toContain('"collaboration_lock_social_quota" => "SELECT pg_advisory_xact_lock(hashtext(?))"');
     expect(agent).toContain("nativeCollaborationGuard(db, 'system', 'social_agent_failed_reply_guard', key, value, [id])");
     expect(agent).toContain("nativeCollaborationGuard(db, 'system', 'social_agent_current_lease_guard', usageId, value, [id, lease_token, finish])");
     expect(planner).toContain('"social_agent_failed_reply_guard" => "EXISTS(SELECT 1 FROM social_agent_replies WHERE id=? AND state=\'failed\')"');
