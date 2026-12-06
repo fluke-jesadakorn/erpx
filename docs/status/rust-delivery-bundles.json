@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28734,
+    "revision": 28742,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
       "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T22:23:29.072Z",
-      "expiresAt": "2026-12-06T22:53:29.072Z",
+      "heartbeatAt": "2026-12-06T22:38:41.052Z",
+      "expiresAt": "2026-12-06T23:08:41.052Z",
       "generation": 316,
       "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
@@ -315189,7 +315189,7 @@
         "owner": "platform",
         "title": "bank_workspace_postgres declares required-features that do not cover the private_development_api import",
         "kind": "coordination",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -315201,13 +315201,44 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "cfa3ca54fd0c0e28dab861a57508f130c664a9cf",
+        "lastPushedSha": "cfa3ca54fd0c0e28dab861a57508f130c664a9cf",
+        "checks": [
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/finance/rust-bank-workspace-postgres.test.rs",
+            "note": "Registered suite finance.rust-bank-workspace-postgres.integration green after the gate change: 7 passed, 0 failed, 0 ignored. The suite enables existing-business and private-field-api, so adding private-field-api to required-features keeps it building.",
+            "sourceSha": "cfa3ca54fd0c0e28dab861a57508f130c664a9cf",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/brand/rust-brand-identity-http-postgres.test.rs",
+            "note": "Registered suite brand.rust-brand-identity-http-postgres.integration green after the same gate change: 4 passed, 0 failed, 0 ignored. Its manifest features already listed private-field-api, which the target's private_development_api import needs.",
+            "sourceSha": "cfa3ca54fd0c0e28dab861a57508f130c664a9cf",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-platform-composition --features existing-business,private-field-api --test bank_workspace_postgres --test brand_identity_http_postgres --no-run",
+            "note": "Both targets compile with the features their registered suites enable, which is the combination required-features now declares.",
+            "sourceSha": "cfa3ca54fd0c0e28dab861a57508f130c664a9cf",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test --workspace --no-run",
+            "note": "Improved but still red, for a reason outside this task's allowedPaths. Before the change the build failed on bank_workspace_postgres E0432; after it both feature-gate failures are gone and the build now reaches one remaining error: tests/integration/shared.records/rust-request-ai-queue-status-postgres.test.rs:444 E0046 missing RecordsRequestsBackend::preview, which platform/composition/src/records_requests_http.rs:78 declares and commit 506d61a73 added without updating that suite. Recorded as fix.records.request-ai-queue-status-preview-impl.",
+            "sourceSha": "cfa3ca54fd0c0e28dab861a57508f130c664a9cf",
+            "result": "failed"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "note": "{\"valid\": true} at the pushed candidate.",
+            "sourceSha": "cfa3ca54fd0c0e28dab861a57508f130c664a9cf",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "cargo test --workspace --no-run is red at HEAD and stays red with the current slice stashed: tests/integration/finance/rust-bank-workspace-postgres.test.rs:23 imports erpx_platform_composition::private_development_api, which platform/composition/src/lib.rs:54 gates behind the private-field-api feature, while the [[test]] bank_workspace_postgres entry at platform/composition/Cargo.toml:161-163 declares required-features = [\"existing-business\"] only. A bare workspace build therefore enables existing-business (a default feature), tries to compile the target and fails E0432. The registered suite finance.rust-bank-workspace-postgres.integration is unaffected because tests/catalogue/suite-manifest.json passes features [\"existing-business\", \"private-field-api\"], and it measured 7 passed / 0 failed at 5996d4c2c. Add private-field-api to that target's required-features so a plain workspace build skips the target instead of failing, then re-run cargo test --workspace --no-run and the registered suite to confirm both stay green."
+        "nextAction": "Closed at cfa3ca54f. bank_workspace_postgres and brand_identity_http_postgres both import erpx_platform_composition::private_development_api behind the private-field-api feature but declared required-features = [\"existing-business\"] only; since existing-business is a default feature a plain cargo test --workspace --no-run compiled them and failed E0432. required-features is an AND gate, so private-field-api is now listed beside it, which keeps both registered suites (already enabling both features) building while a default-feature workspace build skips them: bank_workspace 7/7 and brand_identity_http 4/4 still pass. A feature-implication sweep over all 105 [[test]] targets in platform/composition/Cargo.toml found no other target whose source needs a feature it does not declare. cargo test --workspace --no-run is closer to green but still red on one unrelated defect: rust-request-ai-queue-status-postgres.test.rs:444 is missing RecordsRequestsBackend::preview, added by 506d61a73 without updating that suite. That is recorded as fix.records.request-ai-queue-status-preview-impl and is outside this task's allowedPaths."
       },
       {
         "id": "fix.field_service.retained-cross-owner-tail-stale-oracle-path",
@@ -315234,6 +315265,84 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "tests/unit/field_service/retained-cross-owner-tail.test.ts fails at HEAD (reproduced with the current slice stashed): the 'finance still consumes the owner-fixed lineage contract and its aliases' case reads tests/integration/finance/rust-journal-source-postgres.test.rs and expects the retired anchor 'server-field_service/src/adapters/finance-record-sources.ts', which no longer appears in that oracle. The oracle now resolves the live Field owner adapter at tests/integration/finance/rust-journal-source-postgres.test.rs:887 as ../../field-service/server/src/adapters/finance-record-sources.ts relative to modules/finance/server, i.e. modules/field-service/server/src/adapters/finance-record-sources.ts, which exists and is imported through pinned Node with --conditions=react-server. Re-pin the expected anchor to the current field-service owner path and keep the companion assertion on m.fieldServiceFinanceRecordSources.invoice, which the oracle still emits at line 888. Do not weaken the guard to a substring that any file could satisfy. This is the same stale ../server-<owner> anchor defect class repaired by the integration sweep, but it lives under tests/unit/** so the sweep's tests/integration/** scope did not reach it."
+      },
+      {
+        "id": "fix.records.request-ai-queue-status-preview-impl",
+        "goalId": "G4",
+        "owner": "records",
+        "title": "rust-request-ai-queue-status-postgres RouteBackend no longer implements RecordsRequestsBackend::preview",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/shared.records/rust-request-ai-queue-status-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:fix.records.request-ai-queue-status-preview-impl"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": "9598af19f69d87923b605badef9b4ac91fed5b4d",
+        "lastPushedSha": "9598af19f69d87923b605badef9b4ac91fed5b4d",
+        "checks": [
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/shared.records/rust-request-ai-queue-status-postgres.test.rs",
+            "note": "Registered suite shared.records.rust-request-ai-queue-status-postgres.integration compiles and passes again: 6 passed, 0 failed, 0 ignored. It previously failed to build with error[E0046] not all trait items implemented, missing `preview`.",
+            "sourceSha": "9598af19f69d87923b605badef9b4ac91fed5b4d",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-platform-composition --test records_request_ai_queue_status_postgres --no-run",
+            "note": "The target now compiles with the features its registered suite enables. The added preview stub matches the suite's existing unused-method style (save, detail, list, act all return BusinessError::invalid(\"REQUEST_INVALID\", \"not used\")) instead of importing the sibling preview suite's fixture behaviour, so this suite still asserts nothing about the preview route it does not exercise.",
+            "sourceSha": "9598af19f69d87923b605badef9b4ac91fed5b4d",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test --workspace --no-run",
+            "note": "The records and both composition feature-gate failures are gone, but the workspace build is still red on one unrelated pre-existing target: erpx-assets-server asset_native_read_parity_postgres, whose line 19 include_str! names modules/assets/server/src/adapters/field-service-references.ts (a file that exists nowhere in the repository) and whose lines 232-234 assume bind() returns non-nullable binds. Recorded as fix.assets.native-read-parity-suite-compile; both files are outside this task's allowedPaths.",
+            "sourceSha": "9598af19f69d87923b605badef9b4ac91fed5b4d",
+            "result": "failed"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "note": "{\"valid\": true} at the pushed candidate.",
+            "sourceSha": "9598af19f69d87923b605badef9b4ac91fed5b4d",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Closed at 9598af19f. tests/integration/shared.records/rust-request-ai-queue-status-postgres.test.rs:444 implemented save, detail, list, act, ai_status and ai_queue but not preview, which platform/composition/src/records_requests_http.rs:78 declares and 506d61a73 added without updating this suite, so the registered suite failed to compile with E0046. The stub follows the suite's own unused-method style instead of borrowing the sibling preview suite's fixture, so the suite still asserts nothing about a route it does not exercise: 6 passed, 0 failed, and cargo test -p erpx-platform-composition --test records_request_ai_queue_status_postgres --no-run is clean. cargo test --workspace --no-run is still red on one unrelated pre-existing target, erpx-assets-server asset_native_read_parity_postgres, recorded as fix.assets.native-read-parity-suite-compile."
+      },
+      {
+        "id": "fix.assets.native-read-parity-suite-compile",
+        "goalId": "G4",
+        "owner": "assets",
+        "title": "rust-native-read-parity-postgres includes a deleted TypeScript adapter and assumes non-nullable binds",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/assets/rust-native-read-parity-postgres.test.rs",
+          "modules/assets/server/Cargo.toml"
+        ],
+        "resources": [
+          "lane:fix.assets.native-read-parity-suite-compile"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "The erpx-assets-server test target asset_native_read_parity_postgres does not compile, so cargo test --workspace --no-run stays red on it. Four errors, all in tests/integration/assets/rust-native-read-parity-postgres.test.rs. (1) Line 19 include_str!(\"../../../modules/assets/server/src/adapters/field-service-references.ts\") names a file that exists nowhere in the repository: modules/assets/server/src/adapters/ holds field_service_reference.rs and no field-service-references.ts. It is the only missing include_str! target among the seven the file reads, so the other six still resolve. (2-4) Lines 232-234 assume erpx_assets_server::public::bind returns non-nullable binds: assert_eq!(bound.binds, expected) with expected: Vec<String> raises E0277 comparing Option<String> with String, and bound.binds.iter().map(String::as_str) raises E0599/E0631 because the iterator item is Option<String>. Read the current bind signature in the Assets owner public surface and re-pin the parity comparison to it, keeping the exact-SQL, bind-order and live-versus-native row assertions strict. For the deleted adapter, decide from the owner registry whether the retired TypeScript authority moved to a native plan or to a different adapter file, and re-pin the include_str! accordingly rather than deleting the cross-owner guard. Verify with bun scripts/testing/test.ts integration tests/integration/assets/rust-native-read-parity-postgres.test.rs and cargo test -p erpx-assets-server --no-run."
       }
     ],
     "migrationProgress": {
@@ -315256,7 +315365,7 @@
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T22:28:57.115Z",
+    "updatedAt": "2026-12-06T22:42:27.305Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
