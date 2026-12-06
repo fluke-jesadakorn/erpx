@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28714,
+    "revision": 28715,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -291433,14 +291433,7 @@
           "resource:test-harness"
         ],
         "status": "ready_for_integration",
-        "claim": {
-          "runId": "run-20261207-g5-lead-r21",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-06T20:57:51.848Z",
-          "heartbeatAt": "2026-12-06T20:57:51.848Z",
-          "expiresAt": "2026-12-06T21:27:51.848Z",
-          "generation": 316
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": "755ca327e4b37c33075e14693ce54730ed8658fb",
         "lastPushedSha": "755ca327e4b37c33075e14693ce54730ed8658fb",
@@ -291475,15 +291468,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "released with work preserved",
         "nextAction": "Migrations-root fix re-verified at 4511c9f10: journal-review 21/21 and manual-draft-edit 2/2 pass. The two remaining suites are NOT environmental and are NOT owned by these two support files. (1) tests/integration/finance/rust-journal-source-postgres.test.rs:752 resolves CARGO_MANIFEST_DIR/../server-assets/src/adapters/purchases.ts, a pre-reorg packages/server-assets path that no longer exists; the live Assets source moved to modules/assets/server/src/adapters/purchases.ts and that file has since been migrated to native (nativeAssetsReadFirst/nativeAssetsGuard), so its 'const scope=' and inline asset SQL template literal are retired. The oracle must be re-pinned to the native Assets owner registry at byte parity, not repointed at a new TS path. (2) tests/integration/files/rust-attachment-scan-postgres.test.rs fails 6 legacy-cleanup/lock cases whose cause is still untraced. Neither file is inside allowedPaths here; reorg.integration-suite-sweep (tests/integration/**) owns the repair.",
         "handoff": {
-          "runId": "run-20261202-g5v",
-          "agentId": "opencode-lead",
-          "at": "2026-12-02T05:22:29.963Z",
+          "runId": "run-20261207-g5-lead-r21",
+          "agentId": "g5-lead",
+          "at": "2026-12-06T20:58:31.803Z",
           "previousStatus": "ready_for_integration",
-          "reason": "handoff",
-          "nextAction": "Migrations-root fix verified (journal-review 21/21, manual-draft-edit 2/2). attachment-scan 15/25 and journal-source 20/23 fail on pre-existing environmental issues (fixture subprocess, alias paths) outside the owned files. Sweep disposition recorded separately."
+          "reason": "released with work preserved",
+          "nextAction": "Migrations-root fix re-verified at 4511c9f10: journal-review 21/21 and manual-draft-edit 2/2 pass. The two remaining suites are NOT environmental and are NOT owned by these two support files. (1) tests/integration/finance/rust-journal-source-postgres.test.rs:752 resolves CARGO_MANIFEST_DIR/../server-assets/src/adapters/purchases.ts, a pre-reorg packages/server-assets path that no longer exists; the live Assets source moved to modules/assets/server/src/adapters/purchases.ts and that file has since been migrated to native (nativeAssetsReadFirst/nativeAssetsGuard), so its 'const scope=' and inline asset SQL template literal are retired. The oracle must be re-pinned to the native Assets owner registry at byte parity, not repointed at a new TS path. (2) tests/integration/files/rust-attachment-scan-postgres.test.rs fails 6 legacy-cleanup/lock cases whose cause is still untraced. Neither file is inside allowedPaths here; reorg.integration-suite-sweep (tests/integration/**) owns the repair."
         }
       },
       {
@@ -315045,7 +315038,7 @@
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T20:58:00.809Z",
+    "updatedAt": "2026-12-06T20:58:31.811Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
