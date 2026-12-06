@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28755,
+    "revision": 28758,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
       "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T23:25:31.429Z",
-      "expiresAt": "2026-12-06T23:55:31.429Z",
+      "heartbeatAt": "2026-12-06T23:53:05.388Z",
+      "expiresAt": "2026-12-07T00:23:05.388Z",
       "generation": 316,
       "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
@@ -315535,7 +315535,7 @@
         "owner": "commercial",
         "title": "rust-native-read-parity-postgres includes a TypeScript anchor that has never existed at modules/commercial/server",
         "kind": "coordination",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -315547,13 +315547,68 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+        "lastPushedSha": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+        "checks": [
+          {
+            "command": "cargo test --workspace --no-run",
+            "note": "Exit 0. The workspace test-target compile is green for the first time in this migration: the last red target was erpx-commercial-server native_read_parity_postgres, whose include_str! named modules/commercial/server/src/adapters/commercial-read-tail-r1-sources.ts, a path that has never existed. No error lines in the output.",
+            "sourceSha": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --test native_read_parity_postgres",
+            "note": "5 passed, 0 failed with ERPX_TEST_ADMIN_URL loaded from .env.local, so every case executes against PostgreSQL instead of skipping: retired_plans_are_frozen_and_the_owner_service_serves_them, dynamic_fragments_stay_frozen_and_are_not_read_plans, advisory_locks_are_frozen_owner_owned_and_stay_independent, retired_typescript_read_tail_holds_no_sql_and_delegates_to_the_owner, package_grants_boundary_and_projection_reads_match_native_rows_on_one_transaction. The database parity case had never run before because the target could not compile.",
+            "sourceSha": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/commercial/rust-native-read-parity-postgres.test.rs",
+            "note": "Registered suite commercial.native-read-parity-postgres.integration passes through the repo runner: 5 passed, 0 failed, exit 0.",
+            "sourceSha": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "note": "Commercial owner lib stays green: 44 passed, 0 failed. No production file changed in this slice.",
+            "sourceSha": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+            "result": "passed"
+          },
+          {
+            "command": "bun run typecheck",
+            "note": "Exit 0: tsc --noEmit and tsc --noEmit --project tests/config/tsconfig.json.",
+            "sourceSha": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+            "result": "passed"
+          },
+          {
+            "command": "bun run structure:check",
+            "note": "Exit 0: repository layout passed for test lanes/owners, providers and support categories.",
+            "sourceSha": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+            "result": "passed"
+          },
+          {
+            "command": "rustfmt --check --edition 2024 tests/integration/commercial/rust-native-read-parity-postgres.test.rs",
+            "note": "Exit 0. 45 of the 55 sibling tests/integration/**.test.rs files are rustfmt-clean, so the repaired file follows the lane convention. cargo fmt --all -- --check is pre-existing repo-wide debt (8980 diff hunks over 1890 files) and is not a gate this slice can satisfy.",
+            "sourceSha": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+            "result": "passed"
+          },
+          {
+            "command": "workspace include_str! target scan over tests/, modules/ and platform/",
+            "note": "5024 rust files, 387 include macros. The commercial-read-tail-r1-sources.ts anchor no longer appears anywhere. The only entries the scanner cannot attribute on its own are 4 #[path]-included unit files whose CARGO_MANIFEST_DIR belongs to the including owner crate and 2 regex matches inside string literals in tests/unit/shared.architecture/rust-architecture.test.rs; cargo test --workspace --no-run exiting 0 is the decisive proof that every include resolves.",
+            "sourceSha": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+            "result": "passed"
+          },
+          {
+            "command": "commercial native authority measurement (.scratch/dev/repair/com-authority.ts)",
+            "note": "0 of the 33 registry entries in modules/commercial/server/src/public/native_read.rs retain a TypeScript authority: all 23 read plans, all 7 dynamic fragments and all 3 caller-unit advisory locks are retired from TypeScript. package-grants.ts, purchase-command-boundary.ts, projection.ts and seats.ts hold no inline read SQL and no pg_advisory/LOCK TABLE literal, so the suite now freezes the 33 retired statements and pins them byte-for-byte against plans::plan, plans::fragment, plans::ADVISORY_LOCKS and the live owner-read service instead of scraping a TypeScript source that no longer exists.",
+            "sourceSha": "2e8e6c72ab1c451d1df69f9382a2601ce2362772",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "cargo test --workspace --no-run is red on erpx-commercial-server test native_read_parity_postgres: line 23 include_str!(\"../../../modules/commercial/server/src/adapters/commercial-read-tail-r1-sources.ts\") names a file that has never existed at that path. git log --all for the path is empty; the file lived at packages/server-commercial/src/adapters/commercial-read-tail-r1-sources.ts at 1635e38db, when the suite was written, and the workspace reorg d44d6e25e rewrote the include path without the file surviving. TS_TAIL is used once, at line 46, as the source authority for plans::RD_CHANGE_SET_EXISTS, and no TypeScript file anywhere under modules/, products/ or platform/ contains company_package_change_sets, so that read tail is fully retired and has no TypeScript authority left. The registry caller string still reads commercial-read-tail-r5-sources.receiptProbe while the retained adapters are only r10, r11 and r27. Re-pin the suite the way the Assets parity suite was re-pinned at 9e18e1d8c: drop the bogus anchor, prove the retired commercial read-tail TypeScript is unresolvable, and keep the plan pinned byte-exactly against the registered registry, preserving the assert that every registered plan is source-bound and the whitespace-normalised comparison for the plans that do retain a TypeScript authority. Verify with bun scripts/testing/test.ts integration tests/integration/commercial/rust-native-read-parity-postgres.test.rs and cargo test --workspace --no-run."
+        "nextAction": "Commercial native-read parity suite re-pinned to the registries that own it: 23 plans, 7 fragments and 3 advisory locks frozen byte-for-byte, owner-read service parity asserted, TS adapters proven SQL-free, DB parity 5/5. cargo test --workspace --no-run is now exit 0. Next: fix.tests.cargo-manifest-dir-root-depth (18 files across 12 owner crates share the wrong-depth ../.. root join)."
       },
       {
         "id": "fix.tests.cargo-manifest-dir-root-depth",
@@ -315619,7 +315674,7 @@
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T23:25:44.588Z",
+    "updatedAt": "2026-12-06T23:54:07.782Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
