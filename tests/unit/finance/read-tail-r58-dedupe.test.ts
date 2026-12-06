@@ -12,9 +12,10 @@ const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 const count = (src: string, needle: string) => src.split(needle).length - 1;
 const norm = (src: string) => src.replace(/\s+/g, ' ');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+const rust = read('native_finance_read_sql.rs');
 
 type Helper = 'finCustomerPartyIdSql' | 'finCustomerPartyListSql';
-type Case = { file: string; helper: Helper; tail: string; call: string; expected: string; sha: string; label: string };
+type Case = { file: string; helper: Helper; tail: string; call: string; expected: string; sha: string; label: string; native?: { kind: string; call: string } };
 
 // Independent head map: the closed renderers must render head + raw tail exactly.
 const HEADS: Record<Helper, string> = {
@@ -26,7 +27,8 @@ const CASES: Case[] = [
   { file: 'finance.ts', helper: 'finCustomerPartyIdSql', tail: " AND company_id=? AND kind='customer'",
     call: 'write.prepare(finCustomerPartyIdSql(" AND company_id=? AND kind=\'customer\'")).bind(input.customerId, actor.companyId)',
     expected: "SELECT id FROM finance_parties WHERE id=? AND company_id=? AND kind='customer'",
-    sha: '4db719a88f93d1ff6569f44eed5b2bce8cb97b721ad72e3c10de338884d4c7d7', label: 'finance revenue-customer point read' },
+    sha: '4db719a88f93d1ff6569f44eed5b2bce8cb97b721ad72e3c10de338884d4c7d7', label: 'finance revenue-customer point read',
+    native: { kind: 'finance_rd_fin4_customer_party', call: 'nativeFinanceReadFirst(FINANCE_RD_FIN4_CUSTOMER_PARTY, [input.customerId, actor.companyId], write)' } },
 ];
 
 const render = (cs: Case) => ({
@@ -60,12 +62,20 @@ describe('Finance read-tail r58 customer read renderers', () => {
   test('callers delegate with unchanged tails, binds and result types', () => {
     for (const cs of CASES) {
       const src = read(cs.file);
+      if (cs.native) {
+        // The revenue-customer point read moved to the native owner registry with
+        // the byte-identical plan and the unchanged id/company bind order.
+        expect(src).not.toContain(cs.call);
+        expect(src).toContain(cs.native.call);
+        expect(src).not.toContain(cs.tail);
+        continue;
+      }
       expect(norm(src)).toContain(norm(cs.call));
       expect(src).toContain(cs.tail);
       for (const q of ['"', "'", '`']) expect(src).not.toContain(q + cs.expected + q);
     }
-    // Binds are unchanged: point reads keep id/company/currency order; lists keep company only.
-    expect(norm(read('finance.ts'))).toContain('.bind(input.customerId, actor.companyId)');
+    // The native bridge keeps the same id/company bind order as the retired renderer.
+    expect(norm(read('finance.ts'))).toContain('[input.customerId, actor.companyId]');
     // sales-customer-sources delegated to the native lane 5 reader: no SQL, no bind.
     const customers = read('sales-customer-sources.ts');
     expect(customers).toContain("from './native-lane-5/client'");
@@ -74,9 +84,12 @@ describe('Finance read-tail r58 customer read renderers', () => {
 
   test('delegation counts match the remaining anchor', () => {
     const calls = (file: string, helper: Helper) => count(read(file), helper + '(');
-    expect(calls('finance.ts', 'finCustomerPartyIdSql')).toBe(1);
+    // The last TypeScript point-read anchor delegates to the native owner registry.
+    expect(calls('finance.ts', 'finCustomerPartyIdSql')).toBe(0);
     expect(calls('sales-customer-sources.ts', 'finCustomerPartyIdSql')).toBe(0);
     expect(calls('finance-business-contracts.ts', 'finCustomerPartyListSql')).toBe(0);
+    expect(read('finance.ts')).toContain("import { finCustomerPartyIdSql } from './finance-read-tail-r58-sql';");
+    expect(rust).toContain(`const SQL_RD_FIN4_CUSTOMER_PARTY: &str = "${CASES[0].expected}";`);
   });
 });
 

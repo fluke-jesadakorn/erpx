@@ -13,6 +13,7 @@ import { OPEN_PERIOD_IDS_SQL } from '../../../modules/finance/server/src/adapter
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const helper = read('finance-read-tail-r45-sql.ts');
+const rust = read('native_finance_read_sql.rs');
 const count = (src: string, needle: string) => src.split(needle).length - 1;
 
 const PARTY = "EXISTS(SELECT 1 FROM finance_parties WHERE id=? AND company_id=? AND version=? AND status='active')";
@@ -53,7 +54,11 @@ describe('Finance read-tail r45 Rank2 period guards', () => {
     const finance = read('finance.ts');
     expect(count(reporting, 'PERIOD_OPEN_END_DATE_GUARD_SQL')).toBe(2); // import + site
     expect(count(reporting, 'EARLIER_PERIODS_GUARD_SQL')).toBe(3); // import + two sites
-    expect(count(finance, 'PERIOD_OPEN_END_DATE_GUARD_SQL')).toBe(2); // import + site
+    // The Finance command assertion moved to the native owner registry; the
+    // retired renderer stays importable but is no longer rendered inline.
+    expect(count(finance, 'PERIOD_OPEN_END_DATE_GUARD_SQL')).toBe(1); // import only
+    expect(rust).toContain(`const GUARD_FINANCE_GUARD_PERIOD_OPEN_END_DATE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PERIOD_OPEN_END_DATE, condition: "${OPEN_END}", bind_count: 3 };`);
+    expect(finance).toContain(`nativeFinanceGuard('finance_guard_period_open_end_date', key, 'period', [input.periodId, actor.companyId, input.entryDate])`);
     expect(reporting).not.toContain(OPEN_END);
     expect(reporting).not.toContain(EARLIER);
     expect(finance).not.toContain(OPEN_END);

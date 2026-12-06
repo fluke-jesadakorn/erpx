@@ -8,16 +8,17 @@ const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 const count = (src: string, needle: string) => src.split(needle).length - 1;
 const norm = (src: string) => src.replace(/\s+/g, ' ');
+const rust = read('native_finance_read_sql.rs');
 const call = (c: Case) => `columnByIdSql('${c.col}', '${c.table}')`;
 
-type Case = { file: string; col: string; table: string; quoted: string; bind: string };
+type Case = { file: string; col: string; table: string; quoted: string; bind: string; native?: string };
 const CASES: Case[] = [
   { file: 'assets-financial-unit.ts', col: 'asset_id', table: 'finance_asset_disposals', quoted: "'SELECT asset_id FROM finance_asset_disposals WHERE id=? AND company_id=?'", bind: '.bind(command.disposalId,actor.companyId)' },
   { file: 'commerce-entrypoint-facts.ts', col: 'kind', table: 'finance_parties', quoted: "'SELECT kind FROM finance_parties WHERE id=? AND company_id=?'", bind: '.bind(id,companyId)' },
   { file: 'finance-bank-automation.ts', col: 'columns_json', table: 'finance_bank_csv_mappings', quoted: '"SELECT columns_json FROM finance_bank_csv_mappings WHERE id=? AND company_id=?"', bind: '.bind(mappingId, actor.companyId)' },
   { file: 'finance-bank-automation.ts', col: 'currency', table: 'finance_accounts', quoted: '"SELECT currency FROM finance_accounts WHERE id=? AND company_id=?"', bind: '.bind(accountId, actor.companyId)' },
   { file: 'finance-due-drafts.ts', col: 'kind', table: 'finance_due_drafts', quoted: '"SELECT kind FROM finance_due_drafts WHERE id=? AND company_id=?"', bind: '.bind(id,actor.companyId)' },
-  { file: 'finance.ts', col: 'id', table: 'finance_revenue_contracts', quoted: '"SELECT id FROM finance_revenue_contracts WHERE id=? AND company_id=?"', bind: '.bind(input.contractId, actor.companyId)' },
+  { file: 'finance.ts', col: 'id', table: 'finance_revenue_contracts', quoted: '"SELECT id FROM finance_revenue_contracts WHERE id=? AND company_id=?"', bind: '.bind(input.contractId, actor.companyId)', native: 'FINANCE_RD_FIN4_REVENUE_CONTRACT_ROW' },
   { file: 'supplier-payment-purchases.ts', col: 'id', table: 'finance_supplier_batches', quoted: '"SELECT id FROM finance_supplier_batches WHERE id=? AND company_id=?"', bind: '.bind(target.id,actor.companyId)' },
   { file: 'tax-signature-attachment-read.ts', col: 'version', table: 'finance_tax_identities', quoted: "'SELECT version FROM finance_tax_identities WHERE id=? AND company_id=?'", bind: '.bind(before.targetId,actor.companyId)' },
   { file: 'workflow-flow-routing-facts.ts', col: 'posted_by', table: 'finance_journals', quoted: '"SELECT posted_by FROM finance_journals WHERE id=? AND company_id=?"', bind: '.bind(journal_id, company_id)' },
@@ -39,18 +40,26 @@ describe('Finance read-tail r53 closed column-by-id reads', () => {
   test('callers delegate with the original id-first binds', () => {
     for (const c of CASES) {
       const src = read(c.file);
+      if (c.native) {
+        // The revenue-contract probe moved to the native owner registry with
+        // the same id-first bind order and no TypeScript SQL left behind.
+        expect(src).not.toContain(call(c));
+        expect(src).toContain(`nativeFinanceReadFirst(${c.native}, [input.contractId, actor.companyId], write)`);
+        continue;
+      }
       expect(norm(src)).toContain(norm(call(c)));
       expect(norm(src)).toContain(norm(c.bind));
       expect(src).toContain("import { columnByIdSql } from './finance-read-tail-r53-sql';");
       expect(src).not.toContain(c.quoted);
     }
+    expect(rust).toContain('const SQL_RD_FIN4_REVENUE_CONTRACT_ROW: &str = "SELECT id FROM finance_revenue_contracts WHERE id=? AND company_id=?";');
   });
 
-  test('retired column-by-id literals are gone and call counts match the 9 anchors', () => {
+  test('retired column-by-id literals are gone and call counts match the 8 TypeScript anchors', () => {
     const expected: Record<string, number> = {
       'assets-financial-unit.ts': 1, 'commerce-entrypoint-facts.ts': 1,
       'finance-bank-automation.ts': 2, 'finance-business-contracts.ts': 0, 'finance-due-drafts.ts': 1,
-      'finance.ts': 1, 'supplier-payment-purchases.ts': 1, 'tax-signature-attachment-read.ts': 1,
+      'finance.ts': 0, 'supplier-payment-purchases.ts': 1, 'tax-signature-attachment-read.ts': 1,
       'workflow-flow-routing-facts.ts': 1,
     };
     let total = 0;
@@ -58,7 +67,8 @@ describe('Finance read-tail r53 closed column-by-id reads', () => {
       expect(count(read(file), 'columnByIdSql(')).toBe(n);
       total += n;
     }
-    expect(total).toBe(9);
+    // Eight TypeScript anchors remain; the ninth delegates to the native registry.
+    expect(total).toBe(8);
   });
 });
 

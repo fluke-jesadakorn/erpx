@@ -11,9 +11,11 @@ const count = (src: string, needle: string) => src.split(needle).length - 1;
 const norm = (src: string) => src.replace(/\s+/g, ' ');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const BANK_HEAD = 'EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=?';
+const rust = read('native_finance_read_sql.rs');
+const lock = read('native_finance_lock_sql.rs');
 
 type Helper = 'bankMatchGuardSql' | 'companyIdRowsSql' | 'receiptIdByPaymentSql';
-type Case = { file: string; helper: Helper; args: string[]; call: string; expected: string; sha: string; label: string };
+type Case = { file: string; helper: Helper; args: string[]; call: string; expected: string; sha: string; label: string; native?: { kind: string; call: string } };
 
 const CASES: Case[] = [
   { file: "customer-receipt-issue.ts", helper: 'receiptIdByPaymentSql', args: [" AND company_id=?"],
@@ -36,7 +38,8 @@ const CASES: Case[] = [
     sha: '982eb59cc3b9e680732c22297a9b1e5516862a9a3a105053f16724864dcca346', label: "refund bank" },
   { file: "finance.ts", helper: 'bankMatchGuardSql', args: [" AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.transaction_date>=?"],
     call: "bankMatchGuardSql(\" AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.transaction_date>=?\")", expected: "EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.transaction_date>=?)",
-    sha: 'a5ca21053d9afcefb67f2693c6f40011b3865f22a95fa3dd53bded86c66b540a', label: "payment bank" },
+    sha: 'a5ca21053d9afcefb67f2693c6f40011b3865f22a95fa3dd53bded86c66b540a', label: "payment bank",
+    native: { kind: 'finance_guard_bank_transaction_match', call: `nativeFinanceGuard('finance_guard_bank_transaction_match', key, "bank", [bank.id, actor.companyId, input.bankVersion, payment.bank_account, payment.currency, signed, payment.payment_date])` } },
   { file: "finance-engines.ts", helper: 'companyIdRowsSql', args: ["id,name,start_date,end_date,state", "finance_periods", " ORDER BY start_date DESC LIMIT 24"],
     call: "companyIdRowsSql('id,name,start_date,end_date,state','finance_periods',' ORDER BY start_date DESC LIMIT 24')", expected: "SELECT id,name,start_date,end_date,state FROM finance_periods WHERE company_id=? ORDER BY start_date DESC LIMIT 24",
     sha: '5a8b3cd8da2ebdee37753259bcdcdd88ae349f959c9bd532d6e0e6ff145d375f', label: "engine period list" },
@@ -59,7 +62,7 @@ const oracle = (cs: Case) => cs.helper === 'bankMatchGuardSql'
     : `SELECT id FROM finance_customer_receipts WHERE payment_id=?${cs.args[0]}`;
 
 const imports = (file: string) => file === 'finance.ts'
-  ? "import { bankMatchGuardSql, companyIdRowsSql } from './finance-read-tail-r56-sql';"
+  ? "import { companyIdRowsSql } from './finance-read-tail-r56-sql';"
   : file === 'customer-receipt-issue.ts'
     ? "import { receiptIdByPaymentSql } from './finance-read-tail-r56-sql';"
     : file === 'finance-withholding-remittance.ts' || file === 'refunds.ts'
@@ -89,21 +92,35 @@ describe('Finance read-tail r56 closed read-tail renderers', () => {
   test('callers delegate with unchanged tails, binds and lock clauses', () => {
     for (const cs of CASES) {
       const src = read(cs.file);
+      if (cs.native) {
+        // The payment-bank guard moved to the native owner registry; the
+        // condition is byte-identical and the interleaved bind order is kept.
+        expect(src).not.toContain(cs.call);
+        expect(src).toContain(cs.native.call);
+        continue;
+      }
       expect(norm(src)).toContain(norm(cs.call));
       expect(norm(src)).toContain(norm(imports(cs.file)));
       expect(src).not.toContain(`'${cs.expected}'`);
       expect(src).not.toContain(`"${cs.expected}"`);
     }
-    // Receipt: the FOR UPDATE OF p payment lock and both bind lists stay inline.
+    expect(rust).toContain(`const GUARD_FINANCE_GUARD_BANK_TRANSACTION_MATCH: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_TRANSACTION_MATCH, condition: "${BANK_HEAD}${CASES.find(cs => cs.native)!.args[0]})", bind_count: 7 };`);
+    // Receipt: the FOR UPDATE OF p payment lock moved to the native lock registry;
+    // the read side stays inline on the retired renderer with both bind lists.
     const receipt = read('customer-receipt-issue.ts');
-    expect(receipt).toContain('FOR UPDATE OF p');
-    expect(receipt).toContain('.bind(paymentId, actor.companyId)');
-    expect(receipt).toContain('.bind(paymentId)');
+    expect(receipt).not.toContain('FOR UPDATE OF p');
+    expect(receipt).toContain('nativeFinanceLockEffect(FINANCE_LOCK_CUSTOMER_RECEIPT_ROWU, [paymentId,actor.companyId], tx)');
+    expect(lock).toContain(`sql: r#"SELECT p.*,party.name customer_name,party.code customer_code FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id JOIN finance_parties party ON party.id=p.party_id WHERE p.id=? AND p.company_id=? AND p.kind='receipt' AND p.status='settled' AND j.status='posted' FOR UPDATE OF p"#,`);
+    expect(receipt).toContain('receiptIdByPaymentSql(\' AND company_id=?\')).bind(paymentId, actor.companyId)');
+    expect(receipt).toContain('receiptIdByPaymentSql(\'\')).bind(paymentId)');
     // Company money keeps the dynamic placeholder list and bind spread.
     const money = read('company-money.ts');
     expect(money).toContain("` AND currency IN (${currencies.map(() => '?').join(',')})`");
     expect(money).toContain('.bind(companyId, ...currencies)');
-    expect(money).toContain("'SELECT scale FROM company_currency_scales WHERE company_id=? AND currency=?'");
+    // The single-currency scale probe moved to the native owner registry.
+    expect(money).not.toContain("'SELECT scale FROM company_currency_scales WHERE company_id=? AND currency=?'");
+    expect(rust).toContain('const SQL_RD_MONEY_SCALE: &str =\n    "SELECT scale FROM company_currency_scales WHERE company_id=? AND currency=?";');
+    expect(money).toContain('nativeFinanceReadFirst<{\n            scale: number;\n        }>(FINANCE_RD_MONEY_SCALE, [companyId, currency], await pending!)');
     // Bank guards keep their interleaved bind orders.
     expect(read('finance-withholding-remittance.ts')).toContain('[input.bankTransactionId, actor.companyId, input.bankVersion, amount, input.bankReference, String(row.bank_account)]');
     expect(read('refunds.ts')).toContain("[input.bankTransactionId, actor.companyId, input.bankVersion, outgoing ? -amount : amount, owner.currency, row.bank_account]");
@@ -113,10 +130,11 @@ describe('Finance read-tail r56 closed read-tail renderers', () => {
     expect(read('finance.ts')).toContain('.bind(actor.companyId, input.chartId, calculated.chart.base_currency, input.gainAccountId, input.lossAccountId)');
   });
 
-  test('delegation counts match the 3 bank + 4 company-row + 2 receipt anchors', () => {
+  test('delegation counts match the 2 bank + 4 company-row + 2 receipt TypeScript anchors', () => {
     expect(count(read('finance-withholding-remittance.ts'), 'bankMatchGuardSql(')).toBe(1);
     expect(count(read('refunds.ts'), 'bankMatchGuardSql(')).toBe(1);
-    expect(count(read('finance.ts'), 'bankMatchGuardSql(')).toBe(1);
+    // The payment-bank guard delegates to the native owner registry.
+    expect(count(read('finance.ts'), 'bankMatchGuardSql(')).toBe(0);
     expect(count(read('company-money.ts'), 'companyIdRowsSql(')).toBe(2);
     expect(count(read('finance-engines.ts'), 'companyIdRowsSql(')).toBe(1);
     expect(count(read('finance.ts'), 'companyIdRowsSql(')).toBe(1);

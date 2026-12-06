@@ -8,6 +8,7 @@ const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 const count = (src: string, needle: string) => src.split(needle).length - 1;
 const norm = (src: string) => src.replace(/\s+/g, ' ');
+const rust = read('native_finance_read_sql.rs');
 const q = (s: string) => (s.includes("'") ? `"${s.replaceAll('"', '\\"')}"` : `'${s}'`);
 const call = (cs: Case) => `${cs.helper}(${cs.args.map(q).join(', ')})`;
 const ws = 'finance-workspace.ts';
@@ -128,9 +129,14 @@ describe('Finance read-tail r55 protected families and retirement', () => {
     expect(workspace).not.toContain('"SELECT count(DISTINCT bank_account) count FROM finance_bank_statements WHERE company_id=?"');
     expect(workspace).toContain('nativeSetupCounts');
     expect(workspace).toContain('setupFacts');
-    // These two heads are not closed company-first templates, so they stay inline.
-    expect(workspace).toContain('"SELECT count(*) count FROM finance_accounting_profiles p JOIN finance_charts c');
-    expect(workspace).toContain('"SELECT count(*) count FROM (SELECT a.chart_id FROM finance_accounts a');
+    // The two company-first counts are now native lane 3 read plans; the
+    // TypeScript workspace adapter only transports facts.
+    expect(rust).toContain(`const SQL_RD_WORKSPACE_PROFILE_COUNT: &str = "SELECT count(*) count FROM finance_accounting_profiles p JOIN finance_charts c ON c.id=p.statutory_chart_id AND c.company_id=p.company_id AND c.status='active' WHERE p.company_id=? AND p.status='approved' AND p.effective_date<=?";`);
+    expect(rust).toContain(`const SQL_RD_WORKSPACE_CONTROL_COUNT: &str = "SELECT count(*) count FROM (SELECT a.chart_id FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id AND c.status='active' WHERE a.company_id=? AND a.status='active' AND NOT EXISTS(SELECT 1 FROM finance_book_rules r WHERE r.secondary_chart_id=a.chart_id AND r.status='approved') GROUP BY a.chart_id HAVING bool_or(a.control_kind='bank' AND a.category='asset') AND bool_or(a.control_kind='receivable' AND a.category='asset') AND bool_or(a.control_kind='payable' AND a.category='liability')) configured";`);
+    expect(workspace).toContain('nativeFinanceReadFirst<{count:number}>(FINANCE_RD_WORKSPACE_PROFILE_COUNT,[actor.companyId,businessDate],write)');
+    expect(workspace).toContain('nativeFinanceReadFirst<{count:number}>(FINANCE_RD_WORKSPACE_CONTROL_COUNT,[actor.companyId],write)');
+    expect(workspace).not.toContain('"SELECT count(*) count FROM finance_accounting_profiles p JOIN finance_charts c');
+    expect(workspace).not.toContain('"SELECT count(*) count FROM (SELECT a.chart_id FROM finance_accounts a');
     expect(read(ir)).not.toContain('${UNMATCHED_BANK_TXN_COUNT_SQL}');
   });
 

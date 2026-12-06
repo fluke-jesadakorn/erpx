@@ -12,6 +12,7 @@ const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 const count = (src: string, needle: string) => src.split(needle).length - 1;
+const rust = read('native_finance_read_sql.rs');
 
 describe('Finance read-tail r50 Rank1 clock scalar probes', () => {
   test('renders byte-identically to the retired scalar probes', () => {
@@ -81,12 +82,17 @@ describe('Finance read-tail r50 Rank4 reporting table-by-id reads', () => {
     expect(tableByIdSql('finance_year_closings')).toBe('SELECT * FROM finance_year_closings WHERE id=? AND company_id=?');
   });
 
-  test('both reads delegate while row locks stay', () => {
+  test('both reads delegate to native plans while row locks stay', () => {
     const rep = read('finance-reporting.ts');
-    expect(count(rep, "tableByIdSql('finance_statement_packages')")).toBe(1);
-    expect(count(rep, "tableByIdSql('finance_year_closings')")).toBe(1);
+    expect(count(rep, "tableByIdSql('finance_statement_packages')")).toBe(0);
+    expect(count(rep, "tableByIdSql('finance_year_closings')")).toBe(0);
     expect(rep).not.toContain('"SELECT * FROM finance_statement_packages WHERE id=? AND company_id=?"');
     expect(rep).not.toContain('"SELECT * FROM finance_year_closings WHERE id=? AND company_id=?"');
+    // The r49 renderers moved to the native owner registry byte-identically.
+    expect(rust).toContain('const SQL_RD_REPORT_PACKAGE: &str = "SELECT * FROM finance_statement_packages WHERE id=? AND company_id=?";');
+    expect(rust).toContain('const SQL_RD_REPORT_YEAR_CLOSING: &str = "SELECT * FROM finance_year_closings WHERE id=? AND company_id=?";');
+    expect(rep).toContain('nativeFinanceReadFirst<Package>(FINANCE_RD_REPORT_PACKAGE, [id, actor.companyId], await database())');
+    expect(rep).toContain('nativeFinanceReadFirst<Package>(FINANCE_RD_REPORT_YEAR_CLOSING, [id, actor.companyId], await database())');
     expect(rep).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
   });
 });

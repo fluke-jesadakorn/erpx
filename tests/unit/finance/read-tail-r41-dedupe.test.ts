@@ -13,6 +13,7 @@ vi.mock('server-only', () => ({}));
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const helper = read('finance-read-tail-r41-sql.ts');
+const rust = read('native_finance_read_sql.rs');
 const financeAssets = read('finance-assets.ts');
 const finance = read('finance.ts');
 const financeInstruments = read('finance-instruments.ts');
@@ -31,17 +32,31 @@ const WITHHOLDING_LITERAL = "SELECT 1 FROM finance_withholding_remittance_items 
 const PAYMENT_REVERSAL_LITERAL = `AND (original.status='settled' OR EXISTS(SELECT 1 FROM (${financePaymentReversalSources}) reversal WHERE reversal.id=original.id AND reversal.company_id=original.company_id))`;
 
 describe('Finance read-tail r41 byte-identical NEW families', () => {
-  test('approved-secondary-chart correlated guard renders byte-identically at all five sites', () => {
+  test('approved-secondary-chart correlated guard moved to the native registry byte-identically', () => {
     expect(APPROVED_SECONDARY_CHART_CORRELATED_GUARD).toBe(SEC_CHART_LITERAL);
-    expect(financeAssets.split('${APPROVED_SECONDARY_CHART_CORRELATED_GUARD}').length - 1).toBe(1);
-    expect(finance.split('${APPROVED_SECONDARY_CHART_CORRELATED_GUARD}').length - 1).toBe(2);
-    expect(financeInstruments.split('${APPROVED_SECONDARY_CHART_CORRELATED_GUARD}').length - 1).toBe(1);
-    expect(financeInvoiceRead.split('${APPROVED_SECONDARY_CHART_CORRELATED_GUARD}').length - 1).toBe(1);
+    // The three migrated adapters own their SQL in the Finance native registry;
+    // every registered plan embeds the retired correlated guard byte-for-byte.
+    expect(rust).toContain(`const SQL_FINANCE_RD_ASSET_OPTIONS_ACCOUNTS: &str = r#"SELECT a.id,a.chart_id,a.code,a.name,a.category,a.status,a.currency FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND c.status='active' AND ${SEC_CHART_LITERAL} ORDER BY a.code,a.id"#;`);
+    expect(rust).toContain(`const SQL_FINANCE_RD_INSTRUMENT_ACCOUNT_OPTIONS: &str = r#"SELECT a.id,a.chart_id,a.code,a.name,a.currency,a.category,a.control_kind,c.name chart_name FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.status='active' AND c.status='active' AND ${SEC_CHART_LITERAL} ORDER BY a.chart_id,a.code"#;`);
+    expect(rust).toContain(`condition: "EXISTS(SELECT 1 FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.id=? AND a.company_id=? AND a.category='asset' AND a.status='active' AND a.control_kind IN ('none','bank') AND c.status='active' AND ${SEC_CHART_LITERAL})", bind_count: 2 };`);
+    // Callers delegate with the unchanged bind lists.
+    expect(financeAssets).toContain('nativeFinanceReadAll(FINANCE_RD_ASSET_OPTIONS_ACCOUNTS, [actor.companyId], write)');
+    expect(financeInstruments).toContain('nativeFinanceReadAll<Row>(FINANCE_RD_INSTRUMENT_ACCOUNT_OPTIONS,[actor.companyId],write)');
+    expect(finance).toContain(`nativeFinanceGuard('finance_guard_bank_account_secondary_chart', key, "bank-account", [input.bankAccount, actor.companyId])`);
+    for (const src of [financeAssets, finance, financeInstruments]) {
+      expect(src).not.toContain('${APPROVED_SECONDARY_CHART_CORRELATED_GUARD}');
+    }
     for (const src of [financeAssets, finance, financeInstruments, financeInvoiceRead]) {
       expect(src).not.toContain(SEC_CHART_LITERAL);
     }
-    // Non-byte-identical correlated sibling stays inline (skipped).
-    expect(businessContracts).toContain("NOT EXISTS(SELECT 1 FROM finance_book_rules r WHERE r.company_id=c.company_id AND r.secondary_chart_id=c.id AND r.status='approved')");
+    // The invoice reader keeps its one inline correlated site.
+    expect(financeInvoiceRead.split('${APPROVED_SECONDARY_CHART_CORRELATED_GUARD}').length - 1).toBe(1);
+    // The non-byte-identical `c`-aliased correlated sibling moved to the owner
+    // registry as its own native read plan, still skipping the r41 dedupe.
+    const CONTRACT_CHARTS = "NOT EXISTS(SELECT 1 FROM finance_book_rules r WHERE r.company_id=c.company_id AND r.secondary_chart_id=c.id AND r.status='approved')";
+    expect(businessContracts).not.toContain(CONTRACT_CHARTS);
+    expect(rust).toContain(`const SQL_RD_CONTRACT_WORKSPACE_CHARTS: &str = "SELECT c.id,c.name,c.base_currency FROM finance_charts c WHERE c.company_id=? AND c.status='active' AND ${CONTRACT_CHARTS} ORDER BY c.name";`);
+    expect(businessContracts).toContain('nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_WORKSPACE_CHARTS, [companyId], db)');
   });
 
   test('withholding confirmed guard renders byte-identically for both assessment refs', () => {
