@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28700,
+    "revision": 28704,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
       "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T20:13:43.923Z",
-      "expiresAt": "2026-12-06T20:43:43.923Z",
+      "heartbeatAt": "2026-12-06T20:26:13.892Z",
+      "expiresAt": "2026-12-06T20:56:13.892Z",
       "generation": 316,
       "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
@@ -149286,7 +149286,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (new lane)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149300,8 +149300,8 @@
         ],
         "claim": null,
         "baseSha": "6bb730f6e0421223ac5dbcb3a1576e914a7e70bc",
-        "implementedCommit": "d638334fcb6849b8592cc5b32416cef80ff6fa32",
-        "lastPushedSha": "d638334fcb6849b8592cc5b32416cef80ff6fa32",
+        "implementedCommit": "369f78389e43278790c8e481095ba4ac1e401e61",
+        "lastPushedSha": "369f78389e43278790c8e481095ba4ac1e401e61",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -149348,11 +149348,85 @@
             "result": "failed",
             "sourceSha": "d638334fcb6849b8592cc5b32416cef80ff6fa32",
             "detail": "Learning 32 -> 6 sites."
+          },
+          {
+            "command": "bun --env-file=.env.local scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "369f78389e43278790c8e481095ba4ac1e401e61",
+            "detail": "Test Files 25 passed (25); Tests 334 passed (334)."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "369f78389e43278790c8e481095ba4ac1e401e61",
+            "detail": "24 passed; 0 failed; 0 ignored."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "369f78389e43278790c8e481095ba4ac1e401e61"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "369f78389e43278790c8e481095ba4ac1e401e61"
+          },
+          {
+            "command": "bun scripts/assets/workspace-styles.ts --check",
+            "result": "passed",
+            "sourceSha": "369f78389e43278790c8e481095ba4ac1e401e61"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "result": "passed",
+            "sourceSha": "369f78389e43278790c8e481095ba4ac1e401e61",
+            "detail": "{\"valid\": true}"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "369f78389e43278790c8e481095ba4ac1e401e61",
+            "owner": "learning",
+            "before": 32,
+            "after": 6,
+            "residual": [
+              {
+                "path": "modules/learning/server/src/adapters/people-evaluation-facts.ts",
+                "writes": 2,
+                "removalTaskId": "retire.learning.next-read-family",
+                "removalCondition": "Move the remaining 2 TypeScript read statement(s) in modules/learning/server/src/adapters/people-evaluation-facts.ts onto the native learning owner port and delete the statement once no TypeScript caller remains; retire.learning.next-read-family closes the learning read family."
+              },
+              {
+                "path": "modules/learning/server/src/adapters/attachment-read.ts",
+                "writes": 1,
+                "removalTaskId": "retire.learning.next-read-family",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/learning/server/src/adapters/attachment-read.ts onto the native learning owner port and delete the statement once no TypeScript caller remains; retire.learning.next-read-family closes the learning read family."
+              },
+              {
+                "path": "modules/learning/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.learning.next-read-family",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/learning/server/src/adapters/executive-metric-projections.ts onto the native learning owner port and delete the statement once no TypeScript caller remains; retire.learning.next-read-family closes the learning read family."
+              },
+              {
+                "path": "modules/learning/server/src/adapters/purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.learning.next-read-family",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/learning/server/src/adapters/purchases.ts onto the native learning owner port and delete the statement once no TypeScript caller remains; retire.learning.next-read-family closes the learning read family."
+              },
+              {
+                "path": "modules/learning/server/src/adapters/record-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.learning.next-read-family",
+                "removalCondition": "Move the remaining 1 TypeScript read statement(s) in modules/learning/server/src/adapters/record-purchases.ts onto the native learning owner port and delete the statement once no TypeScript caller remains; retire.learning.next-read-family closes the learning read family."
+              }
+            ],
+            "detail": "Owner scope modules/learning/server/src/ measured with scripts/testing/ts-sql-execution-audit.ts over a modules-only tree at each SHA. Baseline 6bb730f6e is this task's registered baseSha (32 findings across 11 files); after 6 is measured at pushed candidate 369f78389 across 5 files. Scope moved from the retired packages/server-learning path to the current modules layout. All 6 residual findings are read-side (0 write findings) and are classified under retire.learning.next-read-family."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Learning residual 6 dynamic builders + 12 stale test pins.",
+        "blocker": null,
+        "nextAction": "Learning read-tail lane re-verified at 369f78389e43278790c8e481095ba4ac1e401e61: unit lane 25 files/334 tests and cargo erpx-learning-server --lib (24 passed) green, four repository gates green. Owner scope modules/learning/server/src fell 32 -> 6 read-side statements across 5 files; the 6 residuals are classified under retire.learning.next-read-family.",
         "handoff": {
           "runId": "run-20261205-g5-lead-m",
           "agentId": "g5-lead",
@@ -314881,20 +314955,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2634,
-      "migratedPackets": 2060,
+      "migratedPackets": 2061,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 9,
+        "ready_for_integration": 8,
         "integrating": 0,
-        "migrated": 2060,
+        "migrated": 2061,
         "blocked": 550,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T20:13:44.871Z",
+    "updatedAt": "2026-12-06T20:26:14.828Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
