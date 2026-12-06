@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28727,
+    "revision": 28734,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
       "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T21:54:16.091Z",
-      "expiresAt": "2026-12-06T22:24:16.091Z",
+      "heartbeatAt": "2026-12-06T22:23:29.072Z",
+      "expiresAt": "2026-12-06T22:53:29.072Z",
       "generation": 316,
       "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
@@ -315044,7 +315044,7 @@
         "owner": "runtime",
         "title": "Re-pin the Finance and Workflow Assets source oracles onto the native Assets read registry",
         "kind": "coordination",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -315059,13 +315059,74 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+        "lastPushedSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+        "checks": [
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/finance/rust-journal-source-postgres.test.rs",
+            "note": "23 passed, 0 failed, 0 ignored (was 22 passed / 1 failed). asset_finance_join_source_matches_actual_asset_ts_left_join no longer scrapes the deleted modules/assets/server/src/adapters/purchases.ts TypeScript literal; it reads the registered Assets owner plan erpx_assets_server::public::native_read::PLAN_OWNER_SOURCE_READ, asserts kind == RD_OWNER_SOURCE, converts its six ? binds to $n, and keeps the CTE-substitution equivalence, the foreign-company isolation and the drift/savepoint witnesses. The retired scope literal, the receipt probe and the inline image are asserted absent from the current adapter while nativeAssetsReadFirst delegation is asserted present.",
+            "sourceSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/workflow/rust-command-ledger-postgres.test.rs",
+            "note": "28 passed, 0 failed, 0 ignored (was 27 passed / 1 failed). asset_purchase_receipt_purpose_matches_actual_ts_without_hash_or_target now pins the receipt-purpose probe that this Workflow owner actually holds: include_str! byte parity against modules/workflow/server/src/adapters/asset_purchase_receipt.rs plus a bool EXISTS oracle bound per case, replacing the Option<i32> scrape of a TypeScript literal that exists nowhere in the repository.",
+            "sourceSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "note": "229 passed, 0 failed at the pushed candidate. The new erpx-assets-server dev-dependency back-edge does not disturb the Finance owner library.",
+            "sourceSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-workflow-server --lib",
+            "note": "77 passed, 0 failed at the pushed candidate with ERPX_BUN_BIN exported (the pinned-Bun routing guard reads it).",
+            "sourceSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --no-run && cargo test -p erpx-workflow-server --no-run",
+            "note": "Both owners build every target, including the two repinned integration tests, with 0 errors. Cargo accepts the dev-dependency back-edge: erpx-assets-server already lists erpx-finance-server and erpx-workflow-server as [dev-dependencies], so the edge stays dev-only and never enters either library graph.",
+            "sourceSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+            "result": "passed"
+          },
+          {
+            "command": "bun run typecheck",
+            "note": "Exit 0 at the pushed candidate.",
+            "sourceSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+            "result": "passed"
+          },
+          {
+            "command": "bun run structure:check",
+            "note": "Exit 0 at the pushed candidate: test lanes/owners, providers and support categories unchanged.",
+            "sourceSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/assets/workspace-styles.ts --check",
+            "note": "Exit 0 at the pushed candidate.",
+            "sourceSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "note": "{\"valid\": true} at the pushed candidate.",
+            "sourceSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test --workspace --no-run",
+            "note": "Pre-existing, unrelated failure reproduced at the parent commit with these files stashed: erpx-platform-composition test bank_workspace_postgres fails E0432 unresolved import private_development_api because the module is gated behind the private-field-api feature that a plain --workspace build does not enable. Not introduced by this slice and not in its allowedPaths.",
+            "sourceSha": "5996d4c2ce6ce801647c048444276af35ec39ef3",
+            "result": "failed"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Both oracles still scrape retired TypeScript literals from modules/assets/server/src/adapters/purchases.ts, which migrated to the native Assets owner transport (assetOwnerSourceImage calls nativeAssetsReadFirst with ASSETS_RD_OWNER_SOURCE and the file now holds no SQL). Finance asset_finance_join_source_matches_actual_asset_ts_left_join needs the LEFT JOIN finance_assets f image; its native owner is PLAN_OWNER_SOURCE registered as PLAN_OWNER_SOURCE_READ (kind asset-owner-source) in modules/assets/server/src/public/native_read.rs and already byte-pinned by retired_read_guard_and_source_plans_are_byte_exact. Workflow asset_purchase_receipt_purpose_matches_actual_ts_without_hash_or_target needs the SELECT 1 FROM command_receipts ... companyId'=? probe; the Assets module now holds no command_receipts literal and that lookup is owned by modules/workflow/server/src/adapters/asset_purchase_receipt.rs. erpx-finance-server and erpx-workflow-server do not depend on erpx-assets-server, while erpx-assets-server lists both as dev-dependencies, so confirm Cargo accepts the dev-dependency back-edge before adding it. Repair: read PLAN_OWNER_SOURCE_READ.sql and the owner receipt probe instead of scraping TypeScript, keep the ?-to-$n binding conversion and the CTE-substitution equivalence assertions, and require both suites at 0 failed. Evidence at aaffde2efd1ca429d3560fb6968201cbf286a57f: workflow.rust-command-ledger-postgres 27 passed / 1 failed and finance.rust-journal-source-postgres 22 passed / 1 failed, the sole remaining failure in each being this Assets oracle."
+        "nextAction": "Closed at 5996d4c2c. Both stale Assets TypeScript oracles are re-pinned onto native registries: Finance reads erpx_assets_server::public::native_read::PLAN_OWNER_SOURCE_READ (kind RD_OWNER_SOURCE, six ? binds converted to $n) through a dev-only erpx-assets-server back-edge and keeps its CTE-substitution, foreign-company and drift witnesses while asserting the retired scope/receipt/image fragments stayed retired; Workflow pins the receipt-purpose probe it now owns with include_str! byte parity and a bool EXISTS oracle. Finance rust-journal-source-postgres 22->23 passed and Workflow rust-command-ledger-postgres 27->28 passed, both 0 failed; typecheck, structure:check, workspace-styles and validate all exit 0. Two defects found outside this task's allowedPaths are carried separately: the Files legacy cleanup byte-deletion oracle (verify.files.legacy-cleanup-byte-deletion-oracle) and the field_service unit oracle retained-cross-owner-tail.test.ts, which still expects server-field_service/src/adapters/finance-record-sources.ts inside the Finance PG oracle."
       },
       {
         "id": "verify.files.legacy-cleanup-byte-deletion-oracle",
@@ -315121,6 +315182,58 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Integration evidence recorded with `set -a && . ./.env.local && set +a` is suspect. That zsh pattern does not preserve quotes, so the 43 JSON-shaped variables in .env.local every one of them an ERPX_NATIVE_*_CONFIG document arrive stripped to `{privateBaseUrl:http://127.0.0.1:3197,...}`, which every native config parser rejects with its UNAVAILABLE/CONFIG_INVALID 503. Reproduced on 2026-12-07: files.rust-attachment-scan-postgres is 22 passed / 4 failed when sourced and 25 passed / 1 failed when the shell is left alone, because Bun already loads .env.local itself. Prove it with `bun -e \"...process.env.ERPX_NATIVE_RUNTIME_CONTROL_PLANE_CONFIG...\"` under both invocations, then record the corrected invocation (`bun scripts/testing/test.ts integration <file>` with only ERPX_NODE_BIN and ERPX_BUN_BIN exported, no sourcing) in docs/production-plan.md#rust-migration-current, and re-run the integration suites whose recorded checks used the sourcing pattern before trusting their pass counts."
+      },
+      {
+        "id": "fix.composition.bank-workspace-required-features",
+        "goalId": "G4",
+        "owner": "platform",
+        "title": "bank_workspace_postgres declares required-features that do not cover the private_development_api import",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/Cargo.toml"
+        ],
+        "resources": [
+          "lane:fix.composition.bank-workspace-required-features"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "cargo test --workspace --no-run is red at HEAD and stays red with the current slice stashed: tests/integration/finance/rust-bank-workspace-postgres.test.rs:23 imports erpx_platform_composition::private_development_api, which platform/composition/src/lib.rs:54 gates behind the private-field-api feature, while the [[test]] bank_workspace_postgres entry at platform/composition/Cargo.toml:161-163 declares required-features = [\"existing-business\"] only. A bare workspace build therefore enables existing-business (a default feature), tries to compile the target and fails E0432. The registered suite finance.rust-bank-workspace-postgres.integration is unaffected because tests/catalogue/suite-manifest.json passes features [\"existing-business\", \"private-field-api\"], and it measured 7 passed / 0 failed at 5996d4c2c. Add private-field-api to that target's required-features so a plain workspace build skips the target instead of failing, then re-run cargo test --workspace --no-run and the registered suite to confirm both stay green."
+      },
+      {
+        "id": "fix.field_service.retained-cross-owner-tail-stale-oracle-path",
+        "goalId": "G4",
+        "owner": "field_service",
+        "title": "retained-cross-owner-tail unit guard still expects the retired server-field_service oracle anchor",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/field_service/retained-cross-owner-tail.test.ts"
+        ],
+        "resources": [
+          "lane:fix.field_service.retained-cross-owner-tail-stale-oracle-path"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "tests/unit/field_service/retained-cross-owner-tail.test.ts fails at HEAD (reproduced with the current slice stashed): the 'finance still consumes the owner-fixed lineage contract and its aliases' case reads tests/integration/finance/rust-journal-source-postgres.test.rs and expects the retired anchor 'server-field_service/src/adapters/finance-record-sources.ts', which no longer appears in that oracle. The oracle now resolves the live Field owner adapter at tests/integration/finance/rust-journal-source-postgres.test.rs:887 as ../../field-service/server/src/adapters/finance-record-sources.ts relative to modules/finance/server, i.e. modules/field-service/server/src/adapters/finance-record-sources.ts, which exists and is imported through pinned Node with --conditions=react-server. Re-pin the expected anchor to the current field-service owner path and keep the companion assertion on m.fieldServiceFinanceRecordSources.invoice, which the oracle still emits at line 888. Do not weaken the guard to a substring that any file could satisfy. This is the same stale ../server-<owner> anchor defect class repaired by the integration sweep, but it lives under tests/unit/** so the sweep's tests/integration/** scope did not reach it."
       }
     ],
     "migrationProgress": {
@@ -315143,7 +315256,7 @@
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T22:06:18.084Z",
+    "updatedAt": "2026-12-06T22:28:57.115Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
