@@ -84,11 +84,37 @@ pub fn access() -> WorkAuthorizationRequest {
         api: true,
     }
 }
+/// The migration root is repository-level, but this helper is `#[path]`-included
+/// into test crates whose owning packages sit at different depths, so
+/// `CARGO_MANIFEST_DIR` is not a fixed number of levels below the root: it is two
+/// levels for `platform/composition` and three for `modules/<owner>/server`. Walk
+/// up instead and require exactly one ancestor to own the track directories, so a
+/// wrong-depth join cannot silently resolve to a nonexistent migration root and
+/// surface as MIGRATION_ROOT_UNAVAILABLE deep inside a suite.
+fn migration_root() -> std::path::PathBuf {
+    let mut found = Vec::new();
+    let mut dir = Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf());
+    while let Some(current) = dir {
+        if current.join("migrations/postgres/control").is_dir() {
+            found.push(current.join("migrations/postgres"));
+        }
+        dir = current.parent().map(std::path::Path::to_path_buf);
+    }
+    assert_eq!(
+        found.len(),
+        1,
+        "expected exactly one ancestor of {} owning migrations/postgres, found {}",
+        env!("CARGO_MANIFEST_DIR"),
+        found.len()
+    );
+    found.remove(0)
+}
+
 pub async fn setup(
     control: &DatabasePool,
     holding: &DatabasePool,
 ) -> (Arc<HoldingWorkAuthorizer>, Arc<MutableClock>) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
+    let root = migration_root();
     for (pool, track) in [
         (control, MigrationTrack::Control),
         (holding, MigrationTrack::HoldingWrite),
