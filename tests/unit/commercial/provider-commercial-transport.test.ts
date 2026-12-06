@@ -49,10 +49,29 @@ it("refuses ambiguous Company selectors and unknown snapshot query fields", asyn
     expect((await providerCommercialApi(request("packages?" + query, "GET"), ["packages"])).status).toBe(422);
   expect(guarded.session).not.toHaveBeenCalled(); expect(guarded.holding).not.toHaveBeenCalled();
 });
+/** The Platform Commercial snapshot and Apply reads are native ingress
+ * operations: the owner configuration is validated before the session is read,
+ * so the session requirement is only observable with the native service
+ * configured. An unset configuration fails closed instead of falling back. */
+const WORKSPACE = "ERPX_NATIVE_FIELD_SERVICE_WORKSPACE_CONFIG";
+const nativeCommercial = () =>
+  vi.stubEnv(WORKSPACE, JSON.stringify({
+    privateBaseUrl: "http://127.0.0.1:43117",
+    timeoutMs: 250,
+    holdings: [{ origin: "https://acme.example.test", holdingSlug: "acme", holdingId: "h001" }],
+  }));
+
 it("requires the normal current provider session for both snapshot and Apply", async () => {
+  nativeCommercial();
   await denial(await providerCommercialApi(request("packages?holdingId=h1&companyId=c1", "GET"), ["packages"]), 401, "UNAUTHENTICATED");
   await denial(await providerCommercialApi(request("packages/apply"), ["packages", "apply"]), 401, "UNAUTHENTICATED");
   expect(guarded.session).toHaveBeenCalledTimes(2);
+});
+
+it("fails closed on the snapshot read when the native workspace service is unconfigured", async () => {
+  vi.stubEnv(WORKSPACE, undefined);
+  await denial(await providerCommercialApi(request("packages?holdingId=h1&companyId=c1", "GET"), ["packages"]), 503, "NATIVE_COMMERCIAL_UNAVAILABLE");
+  expect(guarded.session).not.toHaveBeenCalled();
 });
 
 import {providerPackageReview,captureProviderPackageCommand,acknowledgeProviderPackageCommand,providerLegacyPackageReview,captureProviderLegacyPackageCommand} from '@erpx/commercial-ui/provider-package-command';
