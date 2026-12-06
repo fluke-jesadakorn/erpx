@@ -160,7 +160,12 @@ required-features = ["existing-business"]
 [[test]]
 name = "bank_workspace_postgres"
 path = "../../tests/integration/finance/rust-bank-workspace-postgres.test.rs"
-required-features = ["existing-business"]
+# The target imports private_development_api, which src/lib.rs gates behind
+# private-field-api. Declaring only existing-business let a plain workspace
+# build compile the target and fail E0432; required-features is an AND gate, so
+# listing both keeps the registered suite (which enables both) building it while
+# a default-feature workspace build skips it.
+required-features = ["existing-business", "private-field-api"]
 
 [[test]]
 name = "organization_http_postgres"
@@ -230,7 +235,9 @@ required-features = ["existing-business"]
 [[test]]
 name = "brand_identity_http_postgres"
 path = "../../tests/integration/brand/rust-brand-identity-http-postgres.test.rs"
-required-features = ["existing-business"]
+# Same gate as bank_workspace_postgres: the target imports private_development_api
+# behind private-field-api, and its registered suite already enables both features.
+required-features = ["existing-business", "private-field-api"]
 
 [[test]]
 name = "generic_payment_postgres"
