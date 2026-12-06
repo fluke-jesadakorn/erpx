@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28704,
+    "revision": 28711,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
       "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T20:26:13.892Z",
-      "expiresAt": "2026-12-06T20:56:13.892Z",
+      "heartbeatAt": "2026-12-06T20:50:31.385Z",
+      "expiresAt": "2026-12-06T21:20:31.385Z",
       "generation": 316,
       "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
@@ -314946,6 +314946,76 @@
           "nextAction": "Consumer rewire wave at 48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34."
         },
         "aggregate": false
+      },
+      {
+        "id": "verify.learning.rust-owner-suite-oracle",
+        "goalId": "G4",
+        "owner": "learning",
+        "title": "Learning Rust owner suites execute green against PostgreSQL without the TypeScript oracle",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/learning/rust-learning.test.rs",
+          "tests/integration/learning/rust-learning-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.learning.rust-owner-suite-oracle"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": "3e78a4c637be31ca692c03cc248bc7ffc377c80c",
+        "lastPushedSha": "3e78a4c637be31ca692c03cc248bc7ffc377c80c",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-learning-server",
+            "note": "All four owner targets green at 3e78a4c63: lib 24 passed, learning 27 passed, learning_http 4 passed, learning_postgres 15 passed; 0 failed, 0 ignored.",
+            "sourceSha": "3e78a4c637be31ca692c03cc248bc7ffc377c80c",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/learning/rust-learning-postgres.test.rs",
+            "note": "Registered learning.rust-learning-postgres.integration harness green: 15 passed, 0 failed. The Node PostgreSQL digest oracle now resolves server-only through --conditions=react-server.",
+            "sourceSha": "3e78a4c637be31ca692c03cc248bc7ffc377c80c",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/learning/rust-learning-executive-http-postgres.test.rs",
+            "note": "Registered learning.rust-learning-executive-http-postgres.integration harness green: 1 passed, 0 failed. Signed Learning executive reads still persist metrics and confine sources.",
+            "sourceSha": "3e78a4c637be31ca692c03cc248bc7ffc377c80c",
+            "result": "passed"
+          },
+          {
+            "command": "bun run typecheck",
+            "note": "Exit 0 at the pushed candidate.",
+            "sourceSha": "3e78a4c637be31ca692c03cc248bc7ffc377c80c",
+            "result": "passed"
+          },
+          {
+            "command": "bun run structure:check",
+            "note": "Exit 0 at the pushed candidate.",
+            "sourceSha": "3e78a4c637be31ca692c03cc248bc7ffc377c80c",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/assets/workspace-styles.ts --check",
+            "note": "Exit 0 at the pushed candidate.",
+            "sourceSha": "3e78a4c637be31ca692c03cc248bc7ffc377c80c",
+            "result": "passed"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "note": "{\"valid\": true} after the ledger records this slice.",
+            "sourceSha": "3e78a4c637be31ca692c03cc248bc7ffc377c80c",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Learning Rust owner suites are green at 3e78a4c63 (cargo lib/learning/learning_http/learning_postgres = 70 passed, both registered Postgres harness suites passed). Keep these four targets and the two harness suites as the evidence floor for the Executive metric cutover packets; they still need the authenticated LearningService binding and the TypeScript projection/history/source retirement before any cutover.learning.executive-metric-* task can migrate."
       }
     ],
     "migrationProgress": {
@@ -314968,7 +315038,7 @@
       }
     },
     "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T20:26:14.828Z",
+    "updatedAt": "2026-12-06T20:54:03.308Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
