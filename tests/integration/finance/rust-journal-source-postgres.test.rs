@@ -749,8 +749,23 @@ async fn asset_finance_join_source_matches_actual_asset_ts_left_join() {
     };
     fixture::with_database(2,|pool|async move {
         review::setup(&pool,false).await;
-        let script=r#"import fs from 'node:fs';if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const s=fs.readFileSync(process.argv[1],'utf8');const scope=s.match(/const scope=\"([^\"]+)\";/);const image=s.match(/if\(target\.kind===\"asset\"\)return `([^`]+)`;/);if(!scope||!image)throw Error('ASSET_SOURCE_MISSING');let n=0;const sql=new Function('file','scope','return `'+image[1]+'`')(false,scope[1]).replace(/\?/g,()=>'$'+(++n));process.stdout.write(JSON.stringify(sql));"#;
-        let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../server-assets/src/adapters/purchases.ts");let output=std::process::Command::new(std::env::var("ERPX_BUN_BIN").unwrap_or_else(|_|"bun".into())).arg("-e").arg(script).arg(path).output().unwrap();assert!(output.status.success(),"actual Asset TS SQL: {}",String::from_utf8_lossy(&output.stderr));let actual:String=serde_json::from_slice(&output.stdout).unwrap();let replaced=actual.replace("LEFT JOIN finance_assets f","LEFT JOIN finance_asset_purchase_rows f");assert_ne!(actual,replaced);
+        // The Asset owner image moved to the native Assets read registry. Pin the
+        // registered plan instead of a deleted TypeScript literal, and prove the
+        // retired scope/image fragments stayed retired in the current adapter.
+        let plan=erpx_assets_server::public::native_read::PLAN_OWNER_SOURCE_READ;
+        assert_eq!(plan.kind,erpx_assets_server::public::native_read::RD_OWNER_SOURCE);
+        let mut slot=0usize;
+        let actual:String=plan.sql.chars().map(|c|{if c=='?' {slot+=1;format!("${slot}")}else{c.to_string()}}).collect();
+        assert_eq!(slot,6,"the owner plan must keep its six documented binds");
+        let adapter=std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/server/src/adapters/purchases.ts")).unwrap();
+        assert!(!adapter.contains("const scope="),"the retired Asset TypeScript scope literal must stay retired");
+        assert!(!adapter.contains("command_receipts"),"Assets must not own a receipt probe");
+        assert!(adapter.contains("nativeAssetsReadFirst"),"the Asset adapter must delegate to the native owner transport");
+        // Parity witness: the native plan must still join finance_assets under the
+        // alias the retired TypeScript image used. If the rewrite is a no-op the
+        // plan lost that join target, so require the two strings to differ and let
+        // the CTE-wrapped candidate below prove the projection is unchanged.
+        let replaced=actual.replace("LEFT JOIN finance_assets f","LEFT JOIN finance_asset_purchase_rows f");assert_ne!(actual,replaced,"the native owner plan must join finance_assets under the retired alias");
         let mut tx=pool.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();lock_asset_purchase_finance_source(&mut tx).await.unwrap();let source=inspect_asset_purchase_finance_join(&mut tx).await.unwrap();
         // Staged actual rows exercise the real SQL; deferred owner guards stay
         // enabled and this unit rolls back, so no production lineage is claimed.

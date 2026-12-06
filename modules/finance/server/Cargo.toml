@@ -41,6 +41,10 @@ base64.workspace = true
 base64.workspace = true
 tokio.workspace = true
 uuid.workspace = true
+# The Asset owner image oracle reads the registered native read plan instead of
+# a deleted TypeScript literal. Assets lists Finance as a dev-dependency, so this
+# back-edge stays dev-only and never enters either library graph.
+erpx-assets-server.workspace = true
 
 [[test]]
 name = "instrument_policies"
