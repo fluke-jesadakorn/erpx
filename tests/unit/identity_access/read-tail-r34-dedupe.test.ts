@@ -168,7 +168,7 @@ describe('Identity access read-tail r34 wiring', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r34.ts', '95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be'],
       ['adapters/workflow-role-facts.ts', 'e5a885b0baaf234d8c8904cad00bff1a8487da20e30bca2e4a5e6979ecde7719'],
-      ['adapters/iam-service-reads.ts', 'aaa07ae8dd1045fc48a6639771d96634229d6ae01ccef3d550fce82be7d421cc'],
+      ['adapters/iam-service-reads.ts', 'cfa462d64e8a62ba311c2b486d0fb3e86338a859aea74a090cbae7e76bbd93f5'],
       ['adapters/iam-store.ts', 'dedc7812363985f51bc0133e1d8d86e3ca974691266053ea28bbb0650c95598a'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
@@ -176,6 +176,18 @@ describe('Identity access read-tail r34 wiring', () => {
       ['adapters/executive-report-sources.ts', '0e23d1cb2962e2ae9bd3759a50c03cb99a91a52c6e821b95400d38ec307ab7af'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
+  });
+
+  test('the iam-service people reader moved to the People Payroll owner registry', () => {
+    const reads = read('adapters/iam-service-reads.ts');
+    expect(reads).not.toContain('peoplepayrollSources.iam_service_hr_people_from');
+    expect(reads).not.toContain('peoplepayrollSources.iam_service_hr_engagements_e_from');
+    expect(reads).toContain("import {identityServicePeopleScope} from '@erpx/people-payroll-server/public/iam-subject-facts';");
+    expect(reads).toContain('identityServicePeopleScope<{');
+    const registry = readFileSync(resolve(__dirname, '../../../modules/people-payroll/server/src/adapters/native_read_sql.rs'), 'utf8');
+    expect(registry).toContain('pub const RD_IAM_SERVICE_PEOPLE_SCOPE: &str = "people_payroll_rd_iam_service_people_scope";');
+    expect(registry).toContain('FROM hr_people) hr_people WHERE company_id=? AND status=\'active\'');
+    expect(registry).toContain('e.person_id=hr_people.id AND e.status=\'active\' AND (e.branch_id=? OR e.department_id=?)');
   });
 });
 

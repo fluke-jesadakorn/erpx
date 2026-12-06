@@ -152,6 +152,17 @@ export function pmsReadConfig(
   return JSON.stringify({ privateBaseUrl: transport.baseUrl, timeoutMs: 1_000, holdings });
 }
 
+/** Identity Access lane 12 additionally requires the registered Holding host
+ * and marks the Control Company holding with `companyId: 'platform'`. */
+export function lane12Config(
+  transport: NativeTransport,
+  holdings: readonly { origin: string; host: string; holdingId: string; holdingSlug: string; companyId?: string }[] = [
+    { origin: 'https://acme.example.com', host: 'acme.example.com', holdingId: 'h001', holdingSlug: 'acme' },
+  ],
+): string {
+  return JSON.stringify({ privateBaseUrl: transport.baseUrl, timeoutMs: 1_000, holdings });
+}
+
 /** People Payroll additionally requires a company id per holding. */
 export function ppReadConfig(
   transport: NativeTransport,

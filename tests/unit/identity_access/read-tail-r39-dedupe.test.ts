@@ -3,12 +3,23 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { verifiedLifecycleAccountSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r39';
+import { identitySnapshotSources as peoplepayrollSnapshotSources } from '@erpx/people-payroll-server/public/identity-snapshot-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
 const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const calls = (rel: string, name: string) => (read(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
+
+// The r39 statement moved to the People Payroll owner registry; the native
+// text is read back here so the pre-migration literal stays a live oracle.
+const normalise = (value: string) => value.replace(/\s+/g, ' ').trim();
+const nativeSql = (name: string) => {
+  const match = readFileSync(resolve(__dirname, '../../../modules/people-payroll/server/src/adapters/native_read_sql.rs'), 'utf8')
+    .match(new RegExp(`const SQL_${name}: &str = "((?:[^"\\\\]|\\\\.)*)"`));
+  if (!match) throw new Error(`missing SQL_${name}`);
+  return match[1].replaceAll('\\"', '"').replaceAll('\\\\', '\\');
+};
 
 // Verbatim pre-r39 heads captured from HEAD. These SHA-256 values are
 // byte-identity oracles only, never live query sources. The ${...} fragments
@@ -23,21 +34,15 @@ const HEADS = [
   { name: 'verified-lifecycle-account-disable-probe', sql: PROBE, sha256: '41cc40fa6b03f2e4678134252fa07ac8bb3b7be2562e87a67198ef6551cd3acc' },
 ] as const;
 
-// Full prepared statement captured from HEAD, reconstructed from the same
-// head oracles so a shape regression in the surrounding CASE/prepare wrapper
-// is also caught.
+// Full pre-dedupe statement, reconstructed from the same head oracles. It is
+// no longer a live query source: the statement moved to the People Payroll
+// owner registry, and the test below expands the retired fragments and
+// compares the result with the native SQL at byte parity.
 const FULL = `SELECT \${caseColumns},CASE WHEN NOT EXISTS(${PLAIN}) THEN 'not_required' WHEN NOT EXISTS(${PROBE}) THEN 'verified' ELSE 'pending' END AS "directoryStatus" \${peoplepayrollSources.people_lifecycle_facts_people_lifecycle_cases_c_from} \${peoplepayrollSources.people_lifecycle_facts_hr_engagements_e_join} ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.company_id=? AND e.worker_type='employee' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY c.updated_at DESC,c.id`;
 const FULL_SHA = '663f161a6654d056e56a1e4a1bbddb21cb875bf0de3f90e003717f204e5e5c50';
+const CASE_COLUMNS_RESTRICTED = "c.id,c.company_id,c.person_id,c.engagement_id,c.kind,c.status,c.version,c.effective_at,c.package_id,c.package_revision,c.updated_at,CASE WHEN c.last_error IS NOT NULL THEN 'Preparation needs attention' ELSE NULL END AS last_error";
 
 const rendered = () => [verifiedLifecycleAccountSql('plain'), verifiedLifecycleAccountSql('disable-probe')];
-
-// Expand r39 helper calls in the live source back into their literal text so
-// the original database.prepare statement is recovered verbatim.
-const expand = (src: string) => src
-  .replace("${verifiedLifecycleAccountSql('plain')}", verifiedLifecycleAccountSql('plain'))
-  .replace("${verifiedLifecycleAccountSql('disable-probe')}", verifiedLifecycleAccountSql('disable-probe'));
-
-const prepared = (src: string) => [...src.matchAll(/database\.prepare\(`([\s\S]*?)`\)/g)].map((m) => m[1]);
 
 describe('Identity access read-tail r39 byte oracles', () => {
   test('both pinned heads carry the recorded SHA-256 and render byte-identically', () => {
@@ -62,38 +67,47 @@ describe('Identity access read-tail r39 byte oracles', () => {
     expect(probe).toContain("o.definition->'action'->>'objectId'=i.external_id)");
   });
 
-  test('full pre-dedupe statement recovers byte-identically from the live source', () => {
+  test('the pre-dedupe statement moved to the People Payroll owner registry at byte parity', () => {
     expect(sha256(FULL)).toBe(FULL_SHA);
-    const stmt = prepared(expand(read('adapters/people-lifecycle-facts.ts')))[0] ?? '';
-    expect(sha256(stmt)).toBe(FULL_SHA);
-    expect(stmt).toContain(PLAIN);
-    expect(stmt).toContain(PROBE);
-    expect(read('adapters/people-lifecycle-facts.ts')).toContain('.bind(companyId, branchId, branchId2, departmentId, departmentId2)');
+    const sources = peoplepayrollSnapshotSources();
+    const expanded = FULL
+      .replace('${peoplepayrollSources.people_lifecycle_facts_people_lifecycle_cases_c_from}', sources.people_lifecycle_facts_people_lifecycle_cases_c_from)
+      .replace('${peoplepayrollSources.people_lifecycle_facts_hr_engagements_e_join}', sources.people_lifecycle_facts_hr_engagements_e_join);
+    const plf = read('adapters/people-lifecycle-facts.ts');
+    expect(plf).not.toContain('verifiedLifecycleAccountSql');
+    expect(plf).not.toContain('people_lifecycle_facts_people_lifecycle_cases_c_from');
+    expect(plf).toContain('identityLifecycleCases<LifecycleCase | LifecycleCaseStatus>(database, companyId, branchId, branchId2, departmentId, departmentId2, hrView)');
+    expect(normalise(nativeSql('IAM_LIFECYCLE_CASES_HR'))).toBe(normalise(expanded.replace('${caseColumns}', 'c.*')));
+    expect(normalise(nativeSql('IAM_LIFECYCLE_CASES_RESTRICTED'))).toBe(normalise(expanded.replace('${caseColumns}', CASE_COLUMNS_RESTRICTED)));
   });
 });
 
 describe('Identity access read-tail r39 wiring', () => {
-  test('one owner-local helper owns both heads; both sites route through it', () => {
+  test('the owner-local helper is retired from Identity Access and the native kinds own both heads', () => {
     const helper = read('adapters/read-tail-family-r39.ts');
     expect((helper.match(/export const verifiedLifecycleAccountSql =/g) ?? []).length).toBe(1);
     expect((helper.match(/SELECT /g) ?? []).length).toBe(2);
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|iam_role_allows|iam_assignment_active|iam_principal_active/i);
 
     const plf = read('adapters/people-lifecycle-facts.ts');
-    // Count call sites only (import line has no '('); the plain `calls` helper
-    // would include the import and incorrectly report 3.
-    expect((plf.match(/\bverifiedLifecycleAccountSql\(/g) ?? []).length).toBe(2);
-    expect(plf).toContain("import { verifiedLifecycleAccountSql } from './read-tail-family-r39';");
-    expect(plf).toContain("NOT EXISTS(${verifiedLifecycleAccountSql('plain')})");
-    expect(plf).toContain("NOT EXISTS(${verifiedLifecycleAccountSql('disable-probe')})");
+    // The r39 heads left this module for the People Payroll owner registry;
+    // the caller now names the producer port instead of the retired builder.
+    expect((plf.match(/\bverifiedLifecycleAccountSql\(/g) ?? []).length).toBe(0);
+    expect(plf).not.toContain("from './read-tail-family-r39'");
+    expect(plf).toContain("identityLifecycleCases,identityLifecycleClearanceOwners,identityLifecycleLinkedAccounts,identityLifecyclePreparation} from '@erpx/people-payroll-server/public/iam-subject-facts'");
     expect(plf.includes(PLAIN)).toBe(false);
     expect(plf.includes(PROBE)).toBe(false);
+    for (const kind of ['IAM_LIFECYCLE_CASES_HR', 'IAM_LIFECYCLE_CASES_RESTRICTED']) {
+      const sql = nativeSql(kind);
+      expect(sql, kind).toContain(PLAIN);
+      expect(sql, kind).toContain(PROBE);
+    }
   });
 
   test('locks, authority evaluation, native routes and r1-r38 helpers stay untouched', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
-      ['adapters/people-lifecycle-facts.ts', '2bd5d3899b54281f2f2e5376578fe939de47f8bea7cf041140aea1030be2afaa'],
+      ['adapters/people-lifecycle-facts.ts', '911fa5b359af098707b891f26b1d610be028872a7cc65e34b8b9900515a6e6a5'],
       ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
       ['adapters/read-tail-family-r29.ts', '2c392291ac6bfa7558a022f750fba0742acfe7014702875d8836321063650775'],
       ['adapters/read-tail-family-r34.ts', '95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be'],

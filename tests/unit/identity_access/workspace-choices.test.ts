@@ -9,6 +9,13 @@ const mocks = vi.hoisted(() => ({
   bindings: vi.fn(),
   resources: vi.fn(),
   role: vi.fn(),
+  nodes: vi.fn(),
+}));
+
+// The workspace-choice node read is a native Organization owner read by typed
+// kind; the adapter builds no local SELECT for it any more.
+vi.mock("../../../modules/organization/server/src/adapters/native-organization-owner-write", () => ({
+  nativeOrgAll: mocks.nodes,
 }));
 
 vi.mock("@erpx/identity-access-server/public/authorization", () => ({
@@ -35,12 +42,12 @@ import {
   moduleRegistry,
 } from "@erpx/platform-catalogue/module-registry";
 
-function database(assignments: unknown[], nodes: unknown[]) {
+function database(assignments: unknown[]) {
   return {
     prepare: (sql: string) => ({
       bind: () => ({
         all: async () => ({
-          results: sql.includes("FROM assignments") ? assignments : nodes,
+          results: sql.includes("FROM assignments") ? assignments : [],
         }),
       }),
     }),
@@ -54,6 +61,7 @@ beforeEach(() => {
   mocks.platform.mockReset().mockRejectedValue(new Error("FORBIDDEN"));
   mocks.bindings.mockReset().mockResolvedValue([]);
   mocks.resources.mockReset();
+  mocks.nodes.mockReset().mockResolvedValue([]);
   mocks.role.mockReset().mockImplementation(
     async (_db: unknown, _companyId: string, role: string) => ({
       scopes:
@@ -76,18 +84,15 @@ it("sorts multiple Holdings by label and slug", async () => {
     { id: "a", slug: "alpha", displayName: "Shared" },
   ]);
   mocks.resources.mockImplementation(async (holdingId: string) => ({
-    write: database(
-      [
-        {
-          role: "owner",
-          company_id: `${holdingId}-company`,
-          company_name: `${holdingId.toUpperCase()} Company`,
-          scope_kind: "holding",
-          scope_node_id: null,
-        },
-      ],
-      [],
-    ),
+    write: database([
+      {
+        role: "owner",
+        company_id: `${holdingId}-company`,
+        company_name: `${holdingId.toUpperCase()} Company`,
+        scope_kind: "holding",
+        scope_node_id: null,
+      },
+    ]),
   }));
 
   expect(
@@ -95,6 +100,13 @@ it("sorts multiple Holdings by label and slug", async () => {
       choice.kind === "holding" ? choice.holdingSlug : choice.kind,
     ),
   ).toEqual(["alpha", "zeta"]);
+  // Each Holding plans its own node read against its own Company ids.
+  expect(mocks.nodes).toHaveBeenCalledTimes(2);
+  for (const [, companyId, kind, values] of mocks.nodes.mock.calls as [unknown, string, string, string[]][]) {
+    expect(kind).toBe("workspace_choice_nodes");
+    expect(values).toEqual([companyId]);
+  }
+  expect(mocks.nodes.mock.calls.map(call => call[1]).sort()).toEqual(["a-company", "z-company"]);
 });
 
 it("builds Holding, Company and Branch choices from active assignments", async () => {
@@ -102,54 +114,52 @@ it("builds Holding, Company and Branch choices from active assignments", async (
     { id: "h001", slug: "acme", displayName: "Acme Group" },
   ]);
   mocks.resources.mockResolvedValue({
-    write: database(
-      [
-        {
-          role: "owner",
-          company_id: "acme-co",
-          company_name: "Acme Company",
-          scope_kind: "holding",
-          scope_node_id: null,
-        },
-        {
-          role: "operator",
-          company_id: "beacon-co",
-          company_name: "Beacon Labs",
-          scope_kind: "branch",
-          scope_node_id: "beacon-branch",
-        },
-      ],
-      [
-        {
-          id: "z-branch",
-          kind: "branch",
-          slug: "z-branch",
-          display_name: "Z Branch",
-          company_id: "acme-co",
-          branch_id: null,
-          branch_slug: null,
-        },
-        {
-          id: "a-branch",
-          kind: "branch",
-          slug: "a-branch",
-          display_name: "A Branch",
-          company_id: "acme-co",
-          branch_id: null,
-          branch_slug: null,
-        },
-        {
-          id: "beacon-branch",
-          kind: "branch",
-          slug: "lab",
-          display_name: "Lab",
-          company_id: "beacon-co",
-          branch_id: null,
-          branch_slug: null,
-        },
-      ],
-    ),
+    write: database([
+      {
+        role: "owner",
+        company_id: "acme-co",
+        company_name: "Acme Company",
+        scope_kind: "holding",
+        scope_node_id: null,
+      },
+      {
+        role: "operator",
+        company_id: "beacon-co",
+        company_name: "Beacon Labs",
+        scope_kind: "branch",
+        scope_node_id: "beacon-branch",
+      },
+    ]),
   });
+  mocks.nodes.mockResolvedValue([
+    {
+      id: "z-branch",
+      kind: "branch",
+      slug: "z-branch",
+      display_name: "Z Branch",
+      company_id: "acme-co",
+      branch_id: null,
+      branch_slug: null,
+    },
+    {
+      id: "a-branch",
+      kind: "branch",
+      slug: "a-branch",
+      display_name: "A Branch",
+      company_id: "acme-co",
+      branch_id: null,
+      branch_slug: null,
+    },
+    {
+      id: "beacon-branch",
+      kind: "branch",
+      slug: "lab",
+      display_name: "Lab",
+      company_id: "beacon-co",
+      branch_id: null,
+      branch_slug: null,
+    },
+  ]);
 
   const [holding] = await workspaceChoices();
   expect(holding).toMatchObject({
@@ -176,6 +186,12 @@ it("builds Holding, Company and Branch choices from active assignments", async (
     label: "Lab",
     destination: "/holdings/acme/branches/lab/home",
   });
+  // The node read is a native Organization owner read by typed kind: the
+  // adapter sends the Company ids and keeps its own scope decisions.
+  const [, companyId, kind, values] = mocks.nodes.mock.calls[0] as [unknown, string, string, string[]];
+  expect(kind).toBe("workspace_choice_nodes");
+  expect(companyId).toBe("acme-co");
+  expect([...values].sort()).toEqual(["acme-co", "beacon-co"]);
 });
 
 it("shows only direct Department grants when no selectable parent exists", () => {

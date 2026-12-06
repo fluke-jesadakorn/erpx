@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ fetch: vi.fn(), write: vi.fn() }));
+const state = vi.hoisted(() => ({ write: vi.fn() }));
 
 vi.mock('@erpx/identity-access-server/public/native-identity-write', () => ({
   nativeIdentityWrite: state.write,
@@ -19,39 +19,49 @@ import {
 } from '../../../modules/identity-access/server/src/adapters/native-lane-12/client';
 import { peopleTemplateAttributes } from '../../../modules/identity-access/server/src/adapters/people-template-attributes';
 import { createApprovalsSourceRepository } from '../../../modules/identity-access/server/src/adapters/workflow-approvals-facts';
+import { lane12Config, startNativeTransport, wireRequests, type NativeReply, type NativeTransport } from '../../support/native-transport/server';
 
-/** Exact dev config: three registered Holdings, no first-holding default. */
-const DEV_CONFIG = {
-  privateBaseUrl: 'http://127.0.0.1:3198',
-  timeoutMs: 10000,
-  holdings: [
-    { origin: 'https://acme.jesadakorn.com', host: 'acme.jesadakorn.com', holdingId: 'h001', holdingSlug: 'acme' },
-    { origin: 'https://northstar.jesadakorn.com', host: 'northstar.jesadakorn.com', holdingId: 'h002', holdingSlug: 'northstar' },
-    { origin: 'https://erpx-internal.jesadakorn.com', host: 'erpx-internal.jesadakorn.com', holdingId: 'h003', holdingSlug: 'erpx', companyId: 'platform' },
-  ],
-};
-const CONFIG = JSON.stringify(DEV_CONFIG);
+/** Exact dev shape: three registered Holdings, no first-holding default. The
+ * private base URL is the loopback harness because the lane 12 bridge sends an
+ * explicit Host header through node:http, which a fetch stub never sees. */
+type LaneHolding = { origin: string; host: string; holdingId: string; holdingSlug: string; companyId?: string };
+const HOLDINGS: LaneHolding[] = [
+  { origin: 'https://acme.jesadakorn.com', host: 'acme.jesadakorn.com', holdingId: 'h001', holdingSlug: 'acme' },
+  { origin: 'https://northstar.jesadakorn.com', host: 'northstar.jesadakorn.com', holdingId: 'h002', holdingSlug: 'northstar' },
+  { origin: 'https://erpx-internal.jesadakorn.com', host: 'erpx-internal.jesadakorn.com', holdingId: 'h003', holdingSlug: 'erpx', companyId: 'platform' },
+];
 const acme: LaneHoldingScope = { holdingId: 'h001', holdingSlug: 'acme', companyId: 'c1' };
 const northstar: LaneHoldingScope = { holdingId: 'h002', holdingSlug: 'northstar', companyId: 'c2' };
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
-const reply = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+let transport: NativeTransport;
+/** A started-then-closed harness: its port refuses connections, which is the
+ * only way to exercise the transport-failure branch of a node:http bridge. */
+let closed: NativeTransport;
+const config = (holdings: readonly LaneHolding[] = HOLDINGS, base = transport) =>
+  lane12Config(base, holdings);
+
 const seen = () => {
-  const [url, init] = state.fetch.mock.calls[state.fetch.mock.calls.length - 1] as [URL, RequestInit];
-  const headers = init.headers as Record<string, string>;
-  return { url, headers };
+  const [url, init] = wireRequests(transport).at(-1)!;
+  return { url: new URL(url), headers: init.headers as Record<string, string> };
+};
+/** Reply to every request on this transport, including the ones queued later. */
+const always = (body: unknown, status = 200) => {
+  const push = (): NativeReply => { transport.enqueue(push); return { status, body }; };
+  transport.enqueue(push);
 };
 
-beforeEach(() => {
-  vi.stubEnv('ERPX_NATIVE_LANE_12_CONFIG', CONFIG);
-  vi.stubGlobal('fetch', state.fetch);
-  state.fetch.mockReset();
+beforeEach(async () => {
+  transport = await startNativeTransport();
+  closed = await startNativeTransport();
+  await closed.close();
+  vi.stubEnv('ERPX_NATIVE_LANE_12_CONFIG', config());
   state.write.mockReset();
 });
-afterEach(() => {
+
+afterEach(async () => {
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
+  await transport.close();
 });
 
 describe('native lane 12 SQL and result oracle', () => {
@@ -74,9 +84,9 @@ describe('native lane 12 SQL and result oracle', () => {
 
 describe('native lane 12 multi-holding transport', () => {
   it('selects the exact registered holding by holdingId + holdingSlug', async () => {
-    state.fetch.mockResolvedValueOnce(reply({ rows: [{ id: 'custom:a', version: 2, definition: { type: 'text' } }], rowCount: 1 }));
-    state.fetch.mockResolvedValueOnce(reply({ rows: [{ one: 1 }], rowCount: 1 }));
-    state.fetch.mockResolvedValueOnce(reply({ rows: [], rowCount: 0 }));
+    transport.enqueueJson({ rows: [{ id: 'custom:a', version: 2, definition: { type: 'text' } }], rowCount: 1 });
+    transport.enqueueJson({ rows: [{ one: 1 }], rowCount: 1 });
+    transport.enqueueJson({ rows: [], rowCount: 0 });
     const page = await nativePeopleTemplateAttributes('c1', acme);
     expect(page.rowCount).toBe(1);
     let request = seen();
@@ -101,22 +111,22 @@ describe('native lane 12 multi-holding transport', () => {
   });
 
   it('pins probe rowCount and carries no SQL on the wire', async () => {
-    state.fetch.mockResolvedValueOnce(reply({ rows: [{ one: 1 }], rowCount: 1 }));
+    transport.enqueueJson({ rows: [{ one: 1 }], rowCount: 1 });
     expect((await nativePeopleTemplateActiveRole('c1', 'r', acme)).rowCount).toBe(1);
-    const [url, init] = state.fetch.mock.calls[0] as [URL, RequestInit];
-    expect(url.toString()).not.toMatch(/SELECT/i);
+    const [url, init] = wireRequests(transport)[0]!;
+    expect(url).not.toMatch(/SELECT/i);
     expect(JSON.stringify(init)).not.toMatch(/SELECT/i);
   });
 
   it('delegates the retained adapter with the caller scope and no TS SQL', async () => {
-    state.fetch.mockImplementation(() => Promise.resolve(reply({ rows: [], rowCount: 0 })));
+    always({ rows: [], rowCount: 0 });
     const store = peopleTemplateAttributes({} as never, northstar);
     expect((await store.attributes('c2')).rowCount).toBe(0);
     expect((await store.activeRole('role', 'c2')).rowCount).toBe(0);
     expect((await store.groupReferences('c2', 'value')).rowCount).toBe(0);
-    expect(state.fetch).toHaveBeenCalledTimes(3);
-    for (const [url] of state.fetch.mock.calls as Array<[URL, RequestInit]>)
-      expect(url.pathname).toContain('/holdings/northstar/');
+    expect(transport.requests).toHaveLength(3);
+    for (const [url] of wireRequests(transport))
+      expect(new URL(url).pathname).toContain('/holdings/northstar/');
     expect(state.write).not.toHaveBeenCalled();
   });
 });
@@ -132,23 +142,25 @@ describe('native lane 12 fails closed', () => {
         status: 503,
         code: 'NATIVE_LANE_12_READ_TARGET_UNAVAILABLE',
       });
-    expect(state.fetch).not.toHaveBeenCalled();
+    expect(transport.requests).toHaveLength(0);
 
-    vi.stubEnv('ERPX_NATIVE_LANE_12_CONFIG', JSON.stringify({ ...DEV_CONFIG, holdings: DEV_CONFIG.holdings.slice(0, 2) }));
+    vi.stubEnv('ERPX_NATIVE_LANE_12_CONFIG', config(HOLDINGS.slice(0, 2)));
     await expect(nativePeopleTemplateAttributes('c1')).rejects.toMatchObject({
       status: 503,
       code: 'NATIVE_LANE_12_READ_TARGET_UNAVAILABLE',
     });
+    expect(transport.requests).toHaveLength(0);
   });
 
   it('validates 1..64 holdings and rejects malformed configuration', async () => {
-    for (const holdings of [[], Array.from({ length: 65 }, (_, i) => ({
+    const cases: LaneHolding[][] = [[], Array.from({ length: 65 }, (_, i) => ({
       origin: `https://h${i}.jesadakorn.com`,
       host: `h${i}.jesadakorn.com`,
       holdingId: `h${i}`,
       holdingSlug: `h${i}`,
-    }))]) {
-      vi.stubEnv('ERPX_NATIVE_LANE_12_CONFIG', JSON.stringify({ ...DEV_CONFIG, holdings }));
+    }))];
+    for (const holdings of cases) {
+      vi.stubEnv('ERPX_NATIVE_LANE_12_CONFIG', config(holdings));
       await expect(nativePeopleTemplateAttributes('c1', acme)).rejects.toMatchObject({
         status: 503,
         code: 'NATIVE_LANE_12_READ_CONFIGURATION_INVALID',
@@ -160,31 +172,32 @@ describe('native lane 12 fails closed', () => {
       status: 503,
       code: 'NATIVE_LANE_12_READ_CONFIGURATION_REQUIRED',
     });
-    expect(state.fetch).not.toHaveBeenCalled();
+    expect(transport.requests).toHaveLength(0);
   });
 
   it('rejects transport failure, 5xx and malformed responses with 503', async () => {
-    state.fetch.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    vi.stubEnv('ERPX_NATIVE_LANE_12_CONFIG', config(HOLDINGS, closed));
     await expect(nativePeopleTemplateAttributes('c1', acme)).rejects.toMatchObject({ status: 503 });
 
-    state.fetch.mockResolvedValueOnce(reply({ error: { code: 'X', message: 'down' } }, 500));
+    vi.stubEnv('ERPX_NATIVE_LANE_12_CONFIG', config());
+    transport.enqueueJson({ error: { code: 'X', message: 'down' } }, { status: 500 });
     await expect(nativePeopleTemplateAttributes('c1', acme)).rejects.toMatchObject({ status: 503 });
 
-    state.fetch.mockResolvedValueOnce(reply({ rows: [{ id: 'a' }], rowCount: 1 }));
+    transport.enqueueJson({ rows: [{ id: 'a' }], rowCount: 1 });
     await expect(nativePeopleTemplateAttributes('c1', acme)).rejects.toMatchObject({
       status: 503,
       code: 'NATIVE_LANE_12_READ_RESPONSE_INVALID',
     });
 
-    state.fetch.mockResolvedValueOnce(reply({ rows: [], rowCount: 7 }));
+    transport.enqueueJson({ rows: [], rowCount: 7 });
     await expect(nativePeopleTemplateAttributes('c1', acme)).rejects.toMatchObject({ status: 503 });
 
-    state.fetch.mockResolvedValueOnce(reply({ rows: [{ one: 2 }], rowCount: 1 }));
+    transport.enqueueJson({ rows: [{ one: 2 }], rowCount: 1 });
     await expect(nativePeopleTemplateActiveRole('c1', 'r', acme)).rejects.toMatchObject({ status: 503 });
   });
 
   it('propagates an owner 4xx rejection and rejects an out-of-scope company', async () => {
-    state.fetch.mockResolvedValueOnce(reply({ error: { code: 'NATIVE_LANE_12_READ_REQUEST_INVALID', message: 'bad' } }, 422));
+    transport.enqueueJson({ error: { code: 'NATIVE_LANE_12_READ_REQUEST_INVALID', message: 'bad' } }, { status: 422 });
     await expect(nativePeopleTemplateAttributes('c1', acme)).rejects.toMatchObject({
       status: 422,
       code: 'NATIVE_LANE_12_READ_REQUEST_INVALID',
@@ -193,7 +206,7 @@ describe('native lane 12 fails closed', () => {
       status: 422,
       code: 'NATIVE_LANE_12_READ_REQUEST_INVALID',
     });
-    expect(state.fetch).toHaveBeenCalledTimes(1);
+    expect(transport.requests).toHaveLength(1);
   });
 });
 
@@ -214,7 +227,7 @@ describe('native lane 12 workflow approval read family', () => {
   });
 
   it('maps first-row reads to row-or-null and .all() reads to {results}', async () => {
-    state.fetch.mockResolvedValueOnce(reply({ rows: [{ one: 1 }], rowCount: 1 }));
+    transport.enqueueJson({ rows: [{ one: 1 }], rowCount: 1 });
     expect(await nativeApprovalCanOverride('c1', 'a1', 'u1', 'b1', null, acme)).toEqual({ one: 1 });
     let request = seen();
     expect(request.url.pathname).toBe('/api/v1/holdings/acme/identity-access/approval-facts/canOverrideStaffStepRole');
@@ -223,33 +236,33 @@ describe('native lane 12 workflow approval read family', () => {
     expect(request.url.searchParams.has('department')).toBe(false);
     expect(request.headers['x-erpx-context-company']).toBe('c1');
 
-    state.fetch.mockResolvedValueOnce(reply({ rows: [], rowCount: 0 }));
+    transport.enqueueJson({ rows: [], rowCount: 0 });
     expect(await nativeApprovalActiveScope('c1', 'a1', 'u1', 'r', 1, 2, false, null, null, northstar)).toBeNull();
     request = seen();
     expect(request.url.searchParams.get('policyStep')).toBe('false');
     expect(request.url.pathname).toContain('/holdings/northstar/');
 
     const rows = [{ id: 'a1', role: 'workflow.approve', scope_kind: 'holding', scope_node_id: null, valid_from: 1, valid_until: 2 }];
-    state.fetch.mockResolvedValueOnce(reply({ rows, rowCount: 1 }));
+    transport.enqueueJson({ rows, rowCount: 1 });
     expect(await nativeApprovalExpenseEvidence('c1', 'a1', 1, 2, acme)).toEqual({ results: rows });
     expect(seen().url.pathname).toContain('/approval-facts/expenseDecisionEvidence');
   });
 
   it('keeps the retained repository as a transport with no SQL fallback', async () => {
-    state.fetch.mockImplementation(() => Promise.resolve(reply({ rows: [], rowCount: 0 })));
+    always({ rows: [], rowCount: 0 });
     const store = createApprovalsSourceRepository({} as never, northstar);
     expect(await store.readCanOverrideStaffStepRole('a1', 'c2', 'u1', null, null)).toBeNull();
     expect(await store.readApprovalViewActiveScope('a1', 'u1', 'c2', 'r', 1, 2, false, null, null)).toBeNull();
     expect(await store.readExpenseDecisionEvidenceAssignmentsreceiptsperson('c2', 'a1', 1, 2)).toEqual({ results: [] });
-    expect(state.fetch).toHaveBeenCalledTimes(3);
-    for (const [url, init] of state.fetch.mock.calls as Array<[URL, RequestInit]>) {
-      expect(url.pathname).toContain('/holdings/northstar/identity-access/approval-facts/');
+    expect(transport.requests).toHaveLength(3);
+    for (const [url, init] of wireRequests(transport)) {
+      expect(new URL(url).pathname).toContain('/holdings/northstar/identity-access/approval-facts/');
       expect(JSON.stringify(init)).not.toMatch(/SELECT/i);
     }
   });
 
   it('fails closed on malformed approval responses and unknown targets', async () => {
-    state.fetch.mockResolvedValueOnce(reply({ rows: [{ id: 'a1' }], rowCount: 1 }));
+    transport.enqueueJson({ rows: [{ id: 'a1' }], rowCount: 1 });
     await expect(nativeApprovalExpenseEvidence('c1', 'a1', 1, 2, acme)).rejects.toMatchObject({
       status: 503,
       code: 'NATIVE_LANE_12_READ_RESPONSE_INVALID',
@@ -257,5 +270,6 @@ describe('native lane 12 workflow approval read family', () => {
     await expect(
       nativeApprovalCanOverride('c1', 'a1', 'u1', null, null, { holdingId: 'h999', holdingSlug: 'acme', companyId: 'c1' }),
     ).rejects.toMatchObject({ status: 503, code: 'NATIVE_LANE_12_READ_TARGET_UNAVAILABLE' });
+    expect(transport.requests).toHaveLength(1);
   });
 });

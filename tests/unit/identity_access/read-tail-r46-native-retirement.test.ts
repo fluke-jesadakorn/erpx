@@ -508,7 +508,10 @@ describe('Identity access read-tail r46 plan wiring', () => {
     expect(migrations).toContain('peoplepayrollSources.iam_migrations_hr_people_from');
     expect(migrations).toContain('PC_RECOVERY_OWNER_COMPANY');
     const reads = read('adapters/iam-service-reads.ts');
-    expect(reads).toContain('peoplepayrollSources.iam_service_hr_people_from');
+    // The people reader left this module for the People Payroll owner port;
+    // the organization node projection is still a retained cross-owner source.
+    expect(reads).not.toContain('peoplepayrollSources.iam_service_hr_people_from');
+    expect(reads).toContain("import {identityServicePeopleScope} from '@erpx/people-payroll-server/public/iam-subject-facts';");
     expect(reads).toContain('organizationSources.iam_service_organization_nodes_from');
     const transactions = read('adapters/iam-transactions.ts');
     expect(transactions).toContain('PC_TRANSACTION_ASSIGNMENT_COMPANY');

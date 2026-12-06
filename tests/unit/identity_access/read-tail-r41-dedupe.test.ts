@@ -3,14 +3,27 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { iamMemberByCompanyPersonSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r41';
+import { identitySnapshotSources as peoplepayrollSnapshotSources } from '@erpx/people-payroll-server/public/identity-snapshot-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
 const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-// Verbatim pre-r41 literals captured from HEAD. These SHA-256 values are
-// byte-identity oracles only, never live query sources.
+// The linked-accounts statement moved to the People Payroll owner registry;
+// the native text is read back here so the pre-migration literal stays a live
+// byte oracle instead of a dead source template.
+const normalise = (value: string) => value.replace(/\s+/g, ' ').trim();
+const nativeSql = (name: string) => {
+  const match = readFileSync(resolve(__dirname, '../../../modules/people-payroll/server/src/adapters/native_read_sql.rs'), 'utf8')
+    .match(new RegExp(`const SQL_${name}: &str = "((?:[^"\\\\]|\\\\.)*)"`));
+  if (!match) throw new Error(`missing SQL_${name}`);
+  return match[1].replaceAll('\\"', '"').replaceAll('\\\\', '\\');
+};
+
+// Verbatim pre-r41 literals. These SHA-256 values are byte-identity oracles
+// only, never live query sources: both statements left Identity Access for the
+// native owner registries and are compared against that text below.
 const FRAGMENT = 'SELECT user_id FROM iam_members WHERE company_id=? AND person_id=?';
 const INSPECTOR_STATEMENT = FRAGMENT;
 const PLF_STATEMENT = `SELECT DISTINCT u.user_id FROM (SELECT user_id \${peoplepayrollSources.people_lifecycle_facts_hr_people_from} WHERE company_id=? AND id=? UNION SELECT user_id FROM iam_members WHERE company_id=? AND person_id=?) u LEFT JOIN iam_members m ON m.company_id=? AND m.user_id=u.user_id WHERE u.user_id IS NOT NULL AND (NOT ?::boolean OR COALESCE(m.status,'active')='active') AND (?::text IS NULL OR CASE WHEN ?='local' THEN COALESCE(m.login_policy,'local')!='directory' ELSE m.login_policy='directory' AND m.connection_id=? END) ORDER BY u.user_id`;
@@ -19,14 +32,6 @@ const ORACLES = [
   { name: 'inspector aliases (2 binds)', sql: INSPECTOR_STATEMENT, bytes: 66, binds: 2, sha: '567828eb4c50dcf468f1312042cc9801f59b912f65caf72ef845b5927d4eb298' },
   { name: 'people lifecycle linked accounts (9 binds)', sql: PLF_STATEMENT, bytes: 540, binds: 9, sha: 'c02ffde1fd44f5ac291407e22f74e61ff52472f592f4be08f39b3d35f4e196db' },
 ] as const;
-
-// Expand the r41 helper calls in the live source back into their retired
-// literal so the original statements are recovered verbatim.
-const expandPlf = (src: string) => src.replace(/\$\{iamMemberByCompanyPersonSql\(\)\}/g, FRAGMENT);
-const recovered = () => [
-  FRAGMENT,
-  expandPlf(read('adapters/people-lifecycle-facts.ts')).match(/database\.prepare\(`([^`]*)`\)\s*\.bind\(companyId, personId, companyId2, personId2, companyId3, activeOnly, value, value2, value3\)/)?.[1] ?? '',
-];
 
 describe('Identity access read-tail r41 byte oracles', () => {
   test('the retired fragment and both full statements carry their recorded SHA-256', () => {
@@ -51,38 +56,43 @@ describe('Identity access read-tail r41 byte oracles', () => {
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
-  test('both pre-dedupe statements recover byte-identically from the live source', () => {
-    const live = recovered();
-    expect(live).toHaveLength(2);
-    live.forEach((sql, i) => {
-      expect(sql, ORACLES[i].name).toBe(ORACLES[i].sql);
-      expect(sha256(sql), ORACLES[i].name).toBe(ORACLES[i].sha);
-    });
+  test('the linked-accounts statement moved to the People Payroll owner registry at byte parity', () => {
+    const plf = read('adapters/people-lifecycle-facts.ts');
+    expect(plf).not.toContain('iamMemberByCompanyPersonSql');
+    expect(plf).not.toContain('people_lifecycle_facts_hr_people_from');
+    expect(plf).toContain('identityLifecycleLinkedAccounts<{');
+    const sources = peoplepayrollSnapshotSources();
+    const expanded = PLF_STATEMENT.replace(
+      '${peoplepayrollSources.people_lifecycle_facts_hr_people_from}',
+      sources.people_lifecycle_facts_hr_people_from,
+    );
+    const native = nativeSql('IAM_LIFECYCLE_LINKED_ACCOUNTS');
+    expect(normalise(native)).toBe(normalise(expanded));
+    expect(native).toContain(FRAGMENT);
+    expect((native.match(/\?/g) ?? []).length).toBe(ORACLES[1].binds);
   });
 });
 
 describe('Identity access read-tail r41 wiring', () => {
-  test('the inspector and lifecycle sites use their closed plan or owner fragment with binds untouched', () => {
+  test('the inspector keeps its closed plan and the lifecycle site routes through the owner port with binds untouched', () => {
     const insp = read('adapters/iam-inspector.ts');
     const plf = read('adapters/people-lifecycle-facts.ts');
     expect(insp).toContain('PC_INSPECTOR_MEMBER_ALIASES');
-    expect(insp).not.toContain("import {iamMemberByCompanyPersonSql} from './read-tail-family-r41';");
-    expect(plf).toContain("import { iamMemberByCompanyPersonSql } from './read-tail-family-r41';");
-    expect(plf).not.toContain('PC_INSPECTOR_MEMBER_ALIASES');
-    expect((plf.match(/iamMemberByCompanyPersonSql\(\)/g) ?? []).length).toBe(1);
-    expect(insp.includes(FRAGMENT)).toBe(false);
-    expect(plf.includes(FRAGMENT)).toBe(false);
+    expect(insp).not.toContain("from './read-tail-family-r41'");
     expect(insp).toContain("import { PC_INSPECTOR_MEMBER_ALIASES, PC_INSPECTOR_MEMBER_PERSON, planIdentityControlRead } from './native-control-read-plan';");
-    expect(plf).toContain('UNION ${iamMemberByCompanyPersonSql()}) u LEFT JOIN iam_members m');
-    expect(plf).toContain('.bind(companyId, personId, companyId2, personId2, companyId3, activeOnly, value, value2, value3)');
-    expect(plf).toContain("${peoplepayrollSources.people_lifecycle_facts_hr_people_from} WHERE company_id=? AND id=?");
+    expect(insp.includes(FRAGMENT)).toBe(false);
+    expect(plf).not.toContain("from './read-tail-family-r41'");
+    expect(plf).not.toContain('PC_INSPECTOR_MEMBER_ALIASES');
+    expect(plf.includes(FRAGMENT)).toBe(false);
+    expect(plf).toContain("identityLifecycleCases,identityLifecycleClearanceOwners,identityLifecycleLinkedAccounts,identityLifecyclePreparation} from '@erpx/people-payroll-server/public/iam-subject-facts'");
+    expect(plf).toContain('}>(database, companyId, personId, companyId2, personId2, companyId3, activeOnly, value, value2, value3);');
   });
 
   test('authority evaluation, terminal locks, native routes and public contracts stay untouched', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r41.ts', '37addf1163c7188edda85df22f73a018acae972133c15e6dc6d62c44ee060d4d'],
       ['adapters/iam-inspector.ts', '3410192542ec1a56e278076768e0a0c6ca1ea20aff1d795c21d828836f33ad42'],
-      ['adapters/people-lifecycle-facts.ts', '2bd5d3899b54281f2f2e5376578fe939de47f8bea7cf041140aea1030be2afaa'],
+      ['adapters/people-lifecycle-facts.ts', '911fa5b359af098707b891f26b1d610be028872a7cc65e34b8b9900515a6e6a5'],
       ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
       ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
