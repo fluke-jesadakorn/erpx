@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
@@ -63,9 +63,15 @@ describe('field_service retained cross-owner records/finance tail', () => {
     expect(read('modules/finance/server/src/adapters/document-purchases.ts')).toContain(`import {nativeFieldFinanceLineage,nativeFieldFinanceSourceReadLocks} from "${FINANCE_PORT}"`);
     expect(read('modules/finance/server/src/adapters/package-obligations.ts')).toContain(`import {nativeFieldFinanceSourceReadLocks} from "${FINANCE_PORT}"`);
     expect(read('modules/finance/server/src/adapters/service-payment-purchases.ts')).toContain(`import {nativeFieldFinanceLineage} from "${FINANCE_PORT}"`);
-    // Cross-owner PG oracle imports the legacy alias by name from the TS module.
+    // Cross-owner PG oracle imports the Field owner adapter by name. The retired
+    // packages/server-field_service anchor is gone, so resolve the anchor the
+    // oracle actually emits from its CARGO_MANIFEST_DIR and require the target
+    // to exist rather than matching a substring any file could satisfy.
     const oracle = read('tests/integration/finance/rust-journal-source-postgres.test.rs');
-    expect(oracle).toContain('server-field_service/src/adapters/finance-record-sources.ts');
+    const anchor = oracle.match(/\.join\("(\.\.\/\.\.\/field-service\/server\/src\/adapters\/finance-record-sources\.ts)"\)/)?.[1];
+    expect(anchor, 'the oracle must resolve the Field finance-record-sources adapter').toBe('../../field-service/server/src/adapters/finance-record-sources.ts');
+    expect(existsSync(resolve(repo, 'modules/finance/server', anchor!)), `resolved oracle target ${anchor}`).toBe(true);
+    expect(oracle).not.toContain('server-field_service/');
     expect(oracle).toContain('m.fieldServiceFinanceRecordSources.invoice');
   });
 
