@@ -1636,9 +1636,9 @@ async fn detail_payload_always_emits_benefit_continuation_key() {
         }
     }
 
-    let mut repository = DetailRead {
-        row: assignment("completed", true),
-    };
+    let mut completed = assignment("completed", true);
+    completed.completion_reason = Some("Course and assessment completed".into());
+    let mut repository = DetailRead { row: completed };
     let actor = learner();
     let value = learning_detail(&mut repository, &actor, "assignment-1", NOW)
         .await

@@ -2072,7 +2072,7 @@ try {
 } finally { await client.end(); }
 "#;
             let output = std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
-                .current_dir(&root).args(["--import", "tsx", "--input-type=module", "--eval", script, &database, &id])
+                .current_dir(&root).args(["--conditions=react-server", "--import", "tsx", "--input-type=module", "--eval", script, &database, &id])
                 .output().expect("Node PostgreSQL oracle failed to start");
             assert!(output.status.success(), "Node PostgreSQL oracle failed: {}", String::from_utf8_lossy(&output.stderr));
             let oracle: Value = serde_json::from_slice(&output.stdout).unwrap();
