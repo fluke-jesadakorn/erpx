@@ -16,7 +16,6 @@ use erpx_assets_server::public::{bind, ReadScope};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row};
 
 /// Cross-owner and cutover-guard TypeScript authority, read at compile time.
-const TS_FS: &str = include_str!("../../../modules/assets/server/src/adapters/field-service-references.ts");
 const TS_PKG: &str = include_str!("../../../modules/assets/server/src/adapters/package-obligations.ts");
 const TS_PROBE: &str = include_str!("../../../modules/assets/server/src/adapters/record-purchases.ts");
 const TS_HEAD: &str = include_str!("../../../modules/assets/server/src/adapters/asset-scope-tuple.ts");
@@ -147,19 +146,81 @@ fn cross_owner_fragments_match_typescript_authority() {
     assert!(TS_CONSUMPTIONS.contains(consumptions!()));
 }
 
+/// Every `.ts` file under the Assets owner that still names a native read kind.
+fn assets_ts_naming(kind: &str) -> Vec<String> {
+    let root = format!("{}/src/adapters", env!("CARGO_MANIFEST_DIR"));
+    let mut hits = Vec::new();
+    for entry in std::fs::read_dir(&root).expect("Assets adapters directory") {
+        let path = entry.expect("Assets adapter entry").path();
+        if path.extension().and_then(|e| e.to_str()) != Some("ts") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).expect("readable Assets adapter");
+        if source.contains(kind) {
+            hits.push(path.file_name().unwrap().to_string_lossy().into_owned());
+        }
+    }
+    hits.sort();
+    hits
+}
+
+/// 73c3dca33 deleted the unreachable field-service reference TypeScript adapter
+/// and its public barrel; the read plans it delegated to are the only remaining
+/// authority, so the module must stay unresolvable and the kind must stay
+/// registry-owned rather than re-imported by some owner adapter.
+#[test]
+fn retired_field_service_typescript_authority_stays_unresolvable() {
+    let owner = env!("CARGO_MANIFEST_DIR");
+    for retired in [
+        "src/adapters/field-service-references.ts",
+        "src/public/field-service-references.ts",
+    ] {
+        assert!(
+            !std::path::Path::new(owner).join(retired).exists(),
+            "{retired} must stay deleted; the native plans own these reads"
+        );
+    }
+    let manifest = std::fs::read_to_string(format!("{owner}/package.json")).expect("Assets manifest");
+    assert!(
+        !manifest.contains("field-service-references"),
+        "the Assets package must not re-export the retired field-service reference barrel"
+    );
+    // The kind is named by the native registry and by no owner adapter, so no
+    // TypeScript reader can re-import the retired delegation.
+    assert_eq!(
+        assets_ts_naming(plans::RD_FS_ASSET_ATTACHMENT_IMAGE),
+        vec!["native-assets-read.ts".to_owned()],
+        "only the native registry may name the field-service image kind"
+    );
+    assert_eq!(
+        assets_ts_naming(plans::RD_FS_ASSET_SOURCE_ROWS),
+        vec!["native-assets-read.ts".to_owned()],
+        "only the native registry may name the field-service source-rows kind"
+    );
+}
+
 /// r25/r26 retired statement SQL must be gone from the owner TS readers; the
 /// callers route unconditionally to native plans and keep their lock/guards.
 #[test]
 fn retired_statements_are_absent_from_typescript_authority() {
-    assert!(!TS_FS.contains("SELECT to_jsonb(source)::text image"));
-    assert!(TS_FS.contains("nativeAssetsReadFirst<string>(ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE"));
     assert!(!TS_PKG.contains("WITH scope AS(SELECT ?::text company_id,?::boolean is_base)"));
     assert!(!TS_PKG.contains("UNION ALL SELECT 'asset-link'"));
     assert!(!TS_PKG.contains("${assetSourceExistsSql(refs"));
     assert!(!TS_PKG.contains("NOT ${assetExistsSql("));
     assert!(!TS_PKG.contains("nativeAssetsReadConfigured"));
     assert!(TS_PKG.contains("nativeAssetsReadAll<{kind:string;id:string;version:number;state:string;pending:boolean}>(kind,{companyId:input.companyId,isBase:full},database)"));
-    assert!(TS_PKG.contains("LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links IN SHARE MODE"));
+    // The package-obligation lease moved to a native lock plan: the TS adapter
+    // names the kind and holds no inline lock literal, and the registry keeps
+    // the retired statement byte-exact.
+    assert!(
+        !TS_PKG.contains("LOCK TABLE"),
+        "the Assets package adapter must not inline a LOCK TABLE literal"
+    );
+    assert!(TS_PKG.contains("nativeAssetsLock(ASSETS_LK_PACKAGE_OBLIGATION"));
+    assert_eq!(
+        plans::plan(plans::LK_PACKAGE_OBLIGATION).expect("registered lock plan").sql,
+        "LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links IN SHARE MODE"
+    );
     assert!(TS_PKG.contains("throw Error(\"ASSETS_PACKAGE_OBLIGATION_SOURCE_REQUIRED\")"));
     assert!(TS_PKG.contains("throw Error(\"ASSETS_PACKAGE_OBLIGATION_SCOPE_REQUIRED\")"));
     assert!(TS_PKG.contains("export const assetPackageSettlementSources={assets:"));
@@ -201,7 +262,9 @@ fn pg(sql: &str) -> String {
 }
 
 /// Project every column through `to_jsonb` so mixed PG types compare as text.
-async fn rows(conn: &mut PgConnection, sql: &str, values: &[&str]) -> Vec<String> {
+/// `BoundPlan::binds` is nullable: a scope node the caller does not hold binds
+/// SQL NULL rather than failing, so both sides of the comparison carry options.
+async fn rows(conn: &mut PgConnection, sql: &str, values: &[Option<&str>]) -> Vec<String> {
     let wrapped = format!("SELECT to_jsonb(q)::text FROM ({}) q ORDER BY 1", pg(sql));
     let mut query = sqlx::query(AssertSqlSafe(wrapped));
     for value in values {
@@ -228,10 +291,11 @@ async fn parity(
     let plan = plans::plan(kind).expect("registered plan");
     assert_eq!(plan.sql.trim(), live.trim(), "{kind}: exact SQL");
     let bound = bind(kind, scope).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
-    let expected: Vec<String> = live_values.iter().map(|v| (*v).to_owned()).collect();
+    let expected: Vec<Option<String>> = live_values.iter().map(|v| Some((*v).to_owned())).collect();
     assert_eq!(bound.binds, expected, "{kind}: bind order");
-    let live_rows = rows(conn, live, live_values).await;
-    let native_values: Vec<&str> = bound.binds.iter().map(String::as_str).collect();
+    let live_values: Vec<Option<&str>> = live_values.iter().map(|v| Some(*v)).collect();
+    let live_rows = rows(conn, live, &live_values).await;
+    let native_values: Vec<Option<&str>> = bound.binds.iter().map(Option::as_deref).collect();
     let native_rows = rows(conn, bound.sql, &native_values).await;
     assert!(!live_rows.is_empty(), "{kind}: fixture must return rows");
     assert_eq!(live_rows, native_rows, "{kind}: live and native rows must match");
