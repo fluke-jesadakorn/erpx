@@ -27,37 +27,52 @@ const render = (declaration: string) => new Function(
   `${declaration}\nreturn learnerEligible;`,
 )(existsRowProbe, fragments.identityaccessSources, fragments.peoplepayrollSources) as string;
 
-const currentDeclaration = src('learning.ts').split('\n').find(line => line.startsWith('const learnerEligible = '))!;
 const preRendered = render(`const learnerEligible = \`${preLearnerEligible}\`;`);
-const currentRendered = render(currentDeclaration);
+// d638334fc retired the TS learnerEligible declaration; the native witness statement now
+// owns the eligibility probe with its source tables inlined by the owner plan.
+const witness = (JSON.parse(src('learning-plan-sources.json')) as Record<string, string>)['learning_rd_assignment_command_witness'];
+const eligible = witness.slice(witness.indexOf('EXISTS(SELECT 1 '), witness.indexOf(' THEN 1 ELSE 0 END learner_eligible'));
 
 describe('Learning read-tail r18 learnerEligible existsRowProbe', () => {
-  test('renders the pre-r18 EXISTS probe byte-for-byte with unchanged binds', () => {
-    expect(currentRendered).toBe(preRendered);
-    expect(currentRendered.startsWith('EXISTS(SELECT 1 FROM learning_assignments x JOIN hr_people p ON p.user_id=x.user_id')).toBe(true);
-    expect(currentRendered).toContain("AND e.status='active')");
+  test('the native eligibility probe keeps the pre-r18 spine with unchanged binds', () => {
+    // The TS declaration is retired; the owner plan inlines its source tables as
+    // column-restricted subqueries, so only the join spine and predicate tail are
+    // byte-identical to the pre-r18 rendering.
+    const spine = 'ON p.user_id=x.user_id AND p.company_id=x.company_id';
+    const tail = 'WHERE x.company_id=a.company_id AND x.user_id=a.learner_id';
+    expect(eligible.startsWith('EXISTS(SELECT 1 ')).toBe(true);
+    expect(eligible).toContain(spine);
+    expect(eligible.indexOf(spine)).toBeLessThan(eligible.indexOf(tail));
+    expect(eligible.slice(eligible.indexOf(tail))).toBe(preRendered.slice(preRendered.indexOf(tail)));
+    expect(eligible.endsWith("AND e.status='active')")).toBe(true);
+    expect(preRendered.startsWith('EXISTS(SELECT 1 FROM learning_assignments x JOIN hr_people p ON p.user_id=x.user_id')).toBe(true);
+    expect(preRendered).toContain("AND e.status='active')");
     expect((preLearnerEligible.match(/\?/g) ?? []).length).toBe(0);
-    expect((currentRendered.match(/\?/g) ?? []).length).toBe(0);
+    expect((eligible.match(/\?/g) ?? []).length).toBe(0);
     readOnly(preRendered);
-    readOnly(currentRendered);
+    readOnly(eligible);
   });
 
-  test('helper is defined once and composed at the one new caller with binds unchanged', () => {
+  test('helper is defined once and the retired declaration is owned by the native plan', () => {
     expect(src('learning-read-sql.ts').match(/export const existsRowProbe =/g) ?? []).toHaveLength(1);
-    expect(src('learning.ts').match(/existsRowProbe\(/g) ?? []).toHaveLength(1);
+    // d638334fc retired the TS learnerEligible declaration and its single caller.
+    expect(src('learning.ts').match(/existsRowProbe\(/g) ?? []).toHaveLength(0);
     expect(src('learning.ts')).not.toContain(preLearnerEligible);
-    expect(src('learning.ts')).toContain('const learnerEligible = `EXISTS(${existsRowProbe(`');
-    expect(src('learning.ts')).toContain('.bind(id,actor.companyId)');
+    expect(src('learning.ts')).not.toContain('const learnerEligible = ');
+    expect(src('learning.ts')).toContain('LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS');
   });
 });
 
 describe('Learning read-tail r18 deferred families and invariants', () => {
-  test('r5/r6 helpers stay defined once; r19 delegates the r5 child frame to imageChildFrame', () => {
+  test('r5/r6 helpers stay defined once; the r5 child frame delegation is retired', () => {
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
-    expect(src('learning.ts')).toContain('`${imageChildFrame(aggregate, source)} ${label}`');
     expect(src('executive-metric-projections.ts')).toContain('COALESCE((SELECT n.display_name');
-    expect(src('learning.ts').match(/imageChildFrame\(/g) ?? []).toHaveLength(1);
     expect(src('executive-metric-projections.ts')).not.toContain('scopeRow(');
+    // d638334fc retired the r5 child-frame delegation out of learning.ts; r19 pins the
+    // native witness that now owns the four assignment-child images.
+    expect(src('learning.ts')).toContain('r5 read-tail family');
+    expect(src('learning.ts')).not.toContain('`${imageChildFrame(aggregate, source)} ${label}`');
+    expect(src('learning.ts').match(/imageChildFrame\(/g) ?? []).toHaveLength(0);
   });
 
   test('r1-r17 helpers, native sources and every owner lock lives in the native plan', () => {
@@ -101,9 +116,10 @@ describe('Learning read-tail r18 deferred families and invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    expect(total).toBe(14);
+    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
+    expect(total).toBe(15);
     expect(selectCount(src('learning.ts'))).toBe(0);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
   });

@@ -11,13 +11,24 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 // 603aa6c7ac18a9e3016ec14bc8e28e8b4f5c9003. The exact statement now lives in
 // the Rust owner registry (`RD_ATTACHMENT_RFQ_SOURCE_IMAGE`) and the caller
 // plans it with `[id, companyId]` on its already-open unit.
+//
+// The handoffs run is `r.id)))`, not the `r.id))))` this oracle used to pin.
+// 4510b373c ("retire(procurement): command source jsonb aggregation family
+// dedupe 154->145") replaced the inline `'handoffs',(SELECT … r.id))` literal
+// with `${jsonbAggBy(…)}`, but kept both closing parentheses of the inline form.
+// `jsonbAggBy` already renders the subquery's own close, so the template gained
+// one surplus close. The caller wraps the image as
+// `(${procurementCommandSourceImage('rfq','r')})`, so the statement carried four
+// closes after `r.id` and PostgreSQL rejected it with 42601. The template now
+// supplies only the `jsonb_build_object` close; this oracle pins the corrected
+// bytes that both the TypeScript renderer and the Rust registry agree on.
 const RFQ_STATEMENT_SEGMENTS = [
   "SELECT (jsonb_build_object('record',to_jsonb(r),",
   " 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),",
   " 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),",
   " 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),",
   " 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),",
-  " 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))::text image,r.warehouse_id,ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids,ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids,r.order_id,NULL::text invoice_id,ARRAY[]::text[] receipt_ids FROM procurement_rfqs r WHERE r.id=? AND r.company_id=?",
+  " 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id)))::text image,r.warehouse_id,ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids,ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids,r.order_id,NULL::text invoice_id,ARRAY[]::text[] receipt_ids FROM procurement_rfqs r WHERE r.id=? AND r.company_id=?",
 ];
 
 // The bill branch stays with the byte-identical r45 frame until its own native

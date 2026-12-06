@@ -38,7 +38,11 @@ describe('Learning read-tail r6 parameterized org-node label family dedupe', () 
     expect(r3.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     const text = src('executive-metric-projections.ts');
-    expect(src('learning.ts')).toContain('const assignmentChildImage =');
+    // d638334fc retired the assignment-child image family out of learning.ts and the
+    // native owner plan now owns the complete witness statement.
+    expect(src('learning.ts')).not.toContain('const assignmentChildImage =');
+    expect(src('learning.ts')).toContain('r5 read-tail family');
+    expect(src('learning.ts')).toContain('LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS');
     expect(text).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
   });
 

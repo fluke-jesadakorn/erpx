@@ -67,7 +67,8 @@ describe('Learning read-tail r7 byte-identical families', () => {
       ['purchases.ts', 'moduleGrantAssignmentProbe', 1],
       ['record-purchases.ts', 'actorScopeExistsProbe', 1],
       ['evaluation-source-policy.ts', 'actorScopeExistsProbe', 1],
-      ['purchases.ts', 'assignmentsImage', 1],
+      // d638334fc moved the purchase target image into the native owner plan.
+      ['purchases.ts', 'assignmentsImage', 0],
       ['people-evaluation-facts.ts', 'assignmentsImage', 1],
       ['metric-purchases.ts', 'sourceLiteral', 1],
       ['package-obligations.ts', 'sourceLiteral', 2],
@@ -75,6 +76,9 @@ describe('Learning read-tail r7 byte-identical families', () => {
       const text = src(name);
       expect(text.match(new RegExp(`${helper}\\(`, 'g')) ?? []).toHaveLength(count);
     }
+    // The retired purchase target image is owned by the native plan, not by TS.
+    expect(src('purchases.ts')).toContain('LEARNING_RD_PURCHASE_TARGET_COURSE');
+    expect(src('purchases.ts')).toContain('LEARNING_LOCK_PURCHASE_SOURCES');
     expect(src('purchases.ts')).not.toContain("SELECT 1 FROM assignments learning_module WHERE");
     expect(src('evaluation-source-policy.ts')).not.toContain('SELECT 1 FROM assignments learning_module_grant WHERE');
     expect(src('record-purchases.ts')).not.toContain('learning_actor_scope WHERE ${assignmentReadSql');
@@ -173,7 +177,7 @@ describe('Learning assignments-image family folded into the native byte oracle',
     for (const p of imagePre) expect(rust).toContain(p.sql);
   });
 
-  test('retirement:ts-statements KPI is 20 (strictly below the BEFORE=29 baseline)', () => {
+  test('retirement:ts-statements KPI is 15 (strictly below the BEFORE=29 baseline)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -184,8 +188,9 @@ describe('Learning assignments-image family folded into the native byte oracle',
     };
     walk(srcRoot);
     expect(total).toBeLessThan(30);
-    expect(total).toBe(14);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
+    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
+    expect(total).toBe(15);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
   });
 });

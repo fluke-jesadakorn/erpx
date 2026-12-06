@@ -102,11 +102,11 @@ mod tests {
             ),
             (
                 LOCK_SOURCE_RFQ,
-                "SELECT r.id,r.company_id,r.branch_id,r.department_id,(jsonb_build_object('record',to_jsonb(r),\n 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),\n 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),\n 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),\n 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),\n 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))::text image FROM procurement_rfqs r WHERE r.id=? FOR UPDATE",
+                "SELECT r.id,r.company_id,r.branch_id,r.department_id,(jsonb_build_object('record',to_jsonb(r),\n 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),\n 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),\n 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),\n 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),\n 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id)))::text image FROM procurement_rfqs r WHERE r.id=? FOR UPDATE",
             ),
             (
                 LOCK_SOURCE_PURCHASE,
-                "SELECT r.id,r.company_id,r.branch_id,r.department_id,(jsonb_build_object('record',to_jsonb(r),\n 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM (SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind='purchase') line WHERE line.order_id=r.id),\n 'receipts',(SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.id) FROM (SELECT receipt.* FROM commerce_fulfillments receipt JOIN commerce_orders parent ON parent.id=receipt.order_id WHERE parent.kind='purchase') receipt WHERE receipt.order_id=r.id),\n 'promises',(SELECT jsonb_agg(to_jsonb(promise) ORDER BY promise.id) FROM procurement_delivery_promises promise WHERE promise.order_id=r.id),\n 'promiseLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_delivery_promise_lines line JOIN procurement_delivery_promises promise ON promise.id=line.promise_id WHERE promise.order_id=r.id),\n 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.order_id=r.id))))::text image FROM commerce_orders r WHERE r.id=? AND r.kind='purchase' FOR UPDATE",
+                "SELECT r.id,r.company_id,r.branch_id,r.department_id,(jsonb_build_object('record',to_jsonb(r),\n 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM (SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind='purchase') line WHERE line.order_id=r.id),\n 'receipts',(SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.id) FROM (SELECT receipt.* FROM commerce_fulfillments receipt JOIN commerce_orders parent ON parent.id=receipt.order_id WHERE parent.kind='purchase') receipt WHERE receipt.order_id=r.id),\n 'promises',(SELECT jsonb_agg(to_jsonb(promise) ORDER BY promise.id) FROM procurement_delivery_promises promise WHERE promise.order_id=r.id),\n 'promiseLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_delivery_promise_lines line JOIN procurement_delivery_promises promise ON promise.id=line.promise_id WHERE promise.order_id=r.id),\n 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.order_id=r.id)))::text image FROM commerce_orders r WHERE r.id=? AND r.kind='purchase' FOR UPDATE",
             ),
         ] {
             assert_eq!(lock_plan_sql(kind), Some(sql), "{kind}");
@@ -131,6 +131,51 @@ mod tests {
                     || sql.ends_with(" FOR UPDATE"),
                 "{sql}"
             );
+        }
+    }
+
+    #[test]
+    fn every_statement_keeps_its_parentheses_balanced() {
+        // The rfq and purchase source images were flattened with one stray
+        // close after the handoff aggregate; both now match the pre-migration
+        // rendering, where the caller supplied the frame close itself.
+        for (kind, sql) in locks() {
+            let mut depth = 0isize;
+            let mut index = 0;
+            let bytes = sql.as_bytes();
+            while index < bytes.len() {
+                match bytes[index] {
+                    b'\'' => {
+                        index += 1;
+                        let mut closed = false;
+                        while index < bytes.len() {
+                            if bytes[index] != b'\'' {
+                                index += 1;
+                                continue;
+                            }
+                            if bytes.get(index + 1) == Some(&b'\'') {
+                                index += 2;
+                                continue;
+                            }
+                            index += 1;
+                            closed = true;
+                            break;
+                        }
+                        assert!(closed, "{kind}: unterminated string literal");
+                    }
+                    b'(' => {
+                        depth += 1;
+                        index += 1;
+                    }
+                    b')' => {
+                        depth -= 1;
+                        assert!(depth >= 0, "{kind}: close before open");
+                        index += 1;
+                    }
+                    _ => index += 1,
+                }
+            }
+            assert_eq!(depth, 0, "{kind}");
         }
     }
 }

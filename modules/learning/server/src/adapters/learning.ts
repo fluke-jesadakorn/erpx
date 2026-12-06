@@ -75,8 +75,8 @@ export async function learningExecutiveEvidenceRow(db:SqlDatabase,a:WorkContext,
 /* Native learning work read. The mounted axum workspace route owns the scoped
  * assignments + eligibility SQL and applies results-history redaction before
  * the rows leave the owner; the TS work projection consumes that payload. The
- * learnerEligible predicate kept at module scope remains for the transactional
- * assignmentWitness (R3) and is not part of this read. */
+ * learnerEligible predicate is retired with that read and now lives inside the
+ * native assignment-command witness statement. */
 export async function nativeLearningWork(a:WorkContext):Promise<import("@erpx/work-projection-ui/lib/work-item").WorkItem[]>{
  if(!hasModuleAccess(a.modules,"learning"))return [];
  let page:Awaited<ReturnType<typeof import("@erpx/platform-workplace/lib/native-learning").nativeLearningWorkspacePage>>;

@@ -137,9 +137,15 @@ describe('Learning read-tail r24 source-literal fold', () => {
   test('the retained metric caller and every lock/native source stay untouched', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const sourceLiteral =/g) ?? []).toHaveLength(1);
+    // dc35ff691 restored the retained source-literal fragments for the People Payroll
+    // package-obligation composer. They are declared for that composer and never
+    // executed by Learning; the executed package read is owned by the native plan.
     const obligations = src('package-obligations.ts');
-    expect(obligations).not.toContain('sourceLiteral(');
+    expect(obligations).toContain('They are never executed here.');
+    expect(obligations.match(/sourceLiteral\(/g) ?? []).toHaveLength(2);
+    expect(obligations).not.toContain("sql:sourceLiteral('learning_assignments')");
     expect(obligations).toContain('LEARNING_RD_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain('LEARNING_LOCK_PACKAGE_OBLIGATION_SOURCES');
     const metrics = src('metric-purchases.ts');
     expect(metrics).toContain("sql:sourceLiteral('learning_assignments')");
     expect(metrics).not.toContain('SELECT * FROM learning_assignments');
@@ -184,7 +190,7 @@ describe('Learning read-tail r24 invariants', () => {
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
   });
 
-  test('retirement:ts-statements KPI is 14 (strictly below the r24 BEFORE=33 baseline)', () => {
+  test('retirement:ts-statements KPI is 15 (strictly below the r24 BEFORE=33 baseline)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -195,8 +201,9 @@ describe('Learning read-tail r24 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    expect(total).toBe(14);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
+    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
+    expect(total).toBe(15);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(selectCount(src('learning.ts'))).toBe(0);

@@ -33,12 +33,14 @@ describe('Learning read-tail r17 existsRowProbe', () => {
     for (const sql of [preSensitiveVersion, preFileSource, preActorScope, preClockEval]) readOnly(sql);
   });
 
-  test('family is defined once and composed at four callers with binds unchanged', () => {
+  test('family is defined once and composed at the retained callers with binds unchanged', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const existsRowProbe =/g) ?? []).toHaveLength(1);
-    for (const [file, count] of [['attachments-sensitive-facts.ts', 0], ['attachment-purchases.ts', 0], ['attachment-read.ts', 2], ['evaluation-source-policy.ts', 2]] as const) {
+    // d638334fc moved the sensitive-version and file-source probes into the native plan.
+    for (const [file, count] of [['attachments-sensitive-facts.ts', 0], ['attachment-purchases.ts', 0], ['attachment-read.ts', 1], ['evaluation-source-policy.ts', 1]] as const) {
       expect(src(file).match(/existsRowProbe\(/g) ?? []).toHaveLength(count);
     }
+    expect(src('attachment-read.ts')).toContain('LEARNING_RD_ATTACHMENT_READ_IMAGE');
     expect(src('attachments-sensitive-facts.ts')).not.toContain(preSensitiveVersion);
     expect(src('attachment-purchases.ts')).not.toContain(preFileSource);
     expect(src('attachment-read.ts')).not.toContain(preActorScope);
@@ -57,12 +59,15 @@ describe('Learning read-tail r17 keyedRowRead', () => {
     for (const sql of [preReceipt, preMetric, preRecordScope, preSettlement]) readOnly(sql);
   });
 
-  test('family is defined once and composed at four callers with binds unchanged', () => {
+  test('family is defined once and composed at the retained callers with binds unchanged', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const keyedRowRead =/g) ?? []).toHaveLength(1);
-    for (const [file, count] of [['metric-purchases.ts', 2], ['purchases.ts', 0], ['record-purchases.ts', 2], ['package-obligations.ts', 0]] as const) {
+    // d638334fc retired the purchase receipt read; dc35ff691 restored the retained
+    // People Payroll package-obligation composer, which is never executed here.
+    for (const [file, count] of [['metric-purchases.ts', 1], ['purchases.ts', 0], ['record-purchases.ts', 1], ['package-obligations.ts', 1]] as const) {
       expect(src(file).match(/keyedRowRead\(/g) ?? []).toHaveLength(count);
     }
+    expect(src('package-obligations.ts')).toContain('They are never executed here.');
     expect(src('purchases.ts')).not.toContain(preReceipt);
     expect(src('metric-purchases.ts')).not.toContain(preMetric);
     expect(src('record-purchases.ts')).not.toContain(preRecordScope);

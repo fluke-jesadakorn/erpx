@@ -33,16 +33,20 @@ describe('Learning read-tail r9 current assignment read-scope head', () => {
     const purchases = src('purchases.ts');
     expect(purchases.match(/currentAssignmentScopeHead\(/g) ?? []).toHaveLength(1);
     expect(purchases).not.toContain('allowed FROM\n ${actorScopeProbe}) learning_scope');
+    // d638334fc moved the metric current-assignment head into the native owner plan.
     const metric = src('metric-purchases.ts');
-    expect(metric.match(/currentAssignmentScopeHead\(/g) ?? []).toHaveLength(1);
+    expect(metric.match(/currentAssignmentScopeHead\(/g) ?? []).toHaveLength(0);
+    expect(metric).toContain('LEARNING_RD_METRIC_CURRENT_ASSIGNMENT');
     expect(metric).not.toContain('allowed FROM ${actorScopeProbe}) learning_metric_scope');
   });
 
   test('r1-r8 helpers and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
-    for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'learningAssignmentsExistsProbe']) {
+    for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'assignmentsImage', 'sourceLiteral', 'metricLabelProjection']) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
+    // learningAssignmentsExistsProbe is retired; r21 pins its absence repo-wide.
+    expect(shared).not.toContain('export const learningAssignmentsExistsProbe =');
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
     let locks = 0;

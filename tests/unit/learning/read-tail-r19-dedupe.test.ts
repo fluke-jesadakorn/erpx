@@ -39,32 +39,40 @@ const fragments = {
   certificates: 'FROM learning_certificates certificate WHERE certificate.assignment_id=a.id AND certificate.company_id=a.company_id',
 };
 
-// Evaluate the live declaration against the real shared helper, so a drift in either
-// the local delegation or imageChildFrame changes the rendered bytes under test.
-const declaration = src('learning.ts').split('\n').find(line => line.startsWith('const assignmentChildImage = '))!;
-const assignmentChildImage = new Function('imageChildFrame',
-  `${declaration.replace('(aggregate: string, source: string, label: string)', '(aggregate, source, label)')}\nreturn assignmentChildImage;`,
-)(imageChildFrame) as (aggregate: string, source: string, label: string) => string;
+// d638334fc retired the r5 read-tail family out of learning.ts and the native owner plan
+// now owns the complete witness statement. The shared frame still renders the four retired
+// child images through the live helper, so a drift in imageChildFrame changes the bytes.
+const plan = JSON.parse(src('learning-plan-sources.json')) as Record<string, string>;
+const witness = plan['learning_rd_assignment_command_witness'];
 
 const rendered = [
-  assignmentChildImage("jsonb_agg(to_jsonb(p)-'updated_at' ORDER BY p.id)", fragments.people, 'people'),
-  assignmentChildImage("jsonb_agg(to_jsonb(e)-'updated_at' ORDER BY e.id)", fragments.engagements, 'engagements'),
-  assignmentChildImage('jsonb_agg(to_jsonb(h) ORDER BY h.id)', fragments.handoffs, 'handoffs'),
-  assignmentChildImage('jsonb_agg(to_jsonb(certificate) ORDER BY certificate.id)', fragments.certificates, 'certificates'),
+  `${imageChildFrame("jsonb_agg(to_jsonb(p)-'updated_at' ORDER BY p.id)", fragments.people)} people`,
+  `${imageChildFrame("jsonb_agg(to_jsonb(e)-'updated_at' ORDER BY e.id)", fragments.engagements)} engagements`,
+  `${imageChildFrame('jsonb_agg(to_jsonb(h) ORDER BY h.id)', fragments.handoffs)} handoffs`,
+  `${imageChildFrame('jsonb_agg(to_jsonb(certificate) ORDER BY certificate.id)', fragments.certificates)} certificates`,
 ];
 const head = `a.course_id,a.course_version,c.company_id course_company,c.required_for,\n ${rendered.join(',\n ')},\n CASE WHEN EXISTS(SELECT 1 <ELIGIBLE>) THEN 1 ELSE 0 END learner_eligible`;
 
 describe('Learning read-tail r19 assignment-child delegation', () => {
-  test('shared imageChildFrame is unchanged and learning.ts delegates to it exactly once', () => {
+  test('shared imageChildFrame is unchanged and the retired r5 family is owned by the native plan', () => {
     expect(src('learning-read-sql.ts')).toContain(
       "export const imageChildFrame = (aggregate: string, source: string, separator = ' ') =>\n  `(SELECT ${aggregate}${separator}${source})`;",
     );
     expect(src('learning-read-sql.ts').match(/export const imageChildFrame =/g) ?? []).toHaveLength(1);
-    expect(src('learning.ts')).toContain('`${imageChildFrame(aggregate, source)} ${label}`');
-    expect(src('learning.ts').match(/imageChildFrame\(/g) ?? []).toHaveLength(1);
-    expect(src('learning.ts').match(/assignmentChildImage\(/g) ?? []).toHaveLength(4);
-    expect(src('learning.ts')).toContain('.bind(id,actor.companyId)');
+    // The local delegation and the four call sites are retired with the r5 family.
+    expect(src('learning.ts')).toContain('r5 read-tail family');
+    expect(src('learning.ts').match(/imageChildFrame\(/g) ?? []).toHaveLength(0);
+    expect(src('learning.ts').match(/assignmentChildImage\(/g) ?? []).toHaveLength(0);
+    expect(src('learning.ts')).toContain('LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS');
     expect(src('learning.ts')).not.toContain('`(SELECT ${aggregate} ${source}) ${label}`');
+    // The native witness statement carries all four child images plus the eligibility probe.
+    expect(witness).toContain('jsonb_agg(to_jsonb(p)-\'updated_at\' ORDER BY p.id)');
+    expect(witness).toContain('jsonb_agg(to_jsonb(e)-\'updated_at\' ORDER BY e.id)');
+    expect(witness).toContain('jsonb_agg(to_jsonb(h) ORDER BY h.id)');
+    expect(witness).toContain('jsonb_agg(to_jsonb(certificate) ORDER BY certificate.id)');
+    expect(witness).toContain('END learner_eligible');
+    expect(witness).toContain('a.course_id,a.course_version,c.company_id course_company,c.required_for');
+    expect((witness.match(/\?/g) ?? []).length).toBe(2);
   });
 
   test('all four rendered subqueries are byte-identical to the pre-r19 oracles', () => {
@@ -112,7 +120,7 @@ describe('Learning read-tail r19 assignment-child delegation', () => {
     expect(locks).toBe(0);
   });
 
-  test('retirement:ts-statements KPI is 20 (strictly below the r24 BEFORE=33 baseline)', () => {
+  test('retirement:ts-statements KPI is 15 (strictly below the r24 BEFORE=33 baseline)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -123,9 +131,10 @@ describe('Learning read-tail r19 assignment-child delegation', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    expect(total).toBe(14);
+    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
+    expect(total).toBe(15);
     expect(selectCount(src('learning.ts'))).toBe(0);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
   });

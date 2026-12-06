@@ -204,6 +204,48 @@ mod tests {
     }
 
     #[test]
+    fn every_statement_keeps_its_parentheses_balanced() {
+        for kind in kinds() {
+            let bytes = statement(kind).expect("kind").as_bytes();
+            let mut depth = 0isize;
+            let mut index = 0;
+            while index < bytes.len() {
+                match bytes[index] {
+                    b'\'' => {
+                        index += 1;
+                        let mut closed = false;
+                        while index < bytes.len() {
+                            if bytes[index] != b'\'' {
+                                index += 1;
+                                continue;
+                            }
+                            if bytes.get(index + 1) == Some(&b'\'') {
+                                index += 2;
+                                continue;
+                            }
+                            index += 1;
+                            closed = true;
+                            break;
+                        }
+                        assert!(closed, "{kind}: unterminated string literal");
+                    }
+                    b'(' => {
+                        depth += 1;
+                        index += 1;
+                    }
+                    b')' => {
+                        depth -= 1;
+                        assert!(depth >= 0, "{kind}: close before open");
+                        index += 1;
+                    }
+                    _ => index += 1,
+                }
+            }
+            assert_eq!(depth, 0, "{kind}");
+        }
+    }
+
+    #[test]
     fn each_retired_statement_is_byte_pinned_with_its_bind_count() {
         for (kind, bytes, binds, sha) in [
             (LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE, 161usize, 2usize, "00e1a355b022869ba26b831bf00ffbf1848ebaefc4761f2ae30ca95735fb89a9"),
@@ -212,7 +254,7 @@ mod tests {
             (LEARNING_GUARD_ATTACHMENT_PURCHASE_COURSE_SOURCE, 282usize, 5usize, "9f704292e10c5864a07363803c3e4e6ae63d20790ce1da0ed82c55c8d7f098f8"),
             (LEARNING_GUARD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE, 612usize, 10usize, "6f87f3c49dd0e84496f295d6369915dc0267e193698ee70afa6caa49e75bdfeb"),
             (LEARNING_GUARD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE_OWNED, 684usize, 10usize, "a20d46a6efc86fe60af273ecc2bc22b2ea48f566caeeb3bac2011574ab7fc3b3"),
-            (LEARNING_RD_ATTACHMENT_READ_IMAGE, 1188usize, 7usize, "49af7ccfcf760b593b97472e7fe820b09edbebee3cc558dfeee1628935e585e5"),
+            (LEARNING_RD_ATTACHMENT_READ_IMAGE, 1189usize, 7usize, "43af8f0488d93fa3be1ea9f1c2f6f03b25268b0433b87ccb7b9a031bd6eedf93"),
             (LEARNING_RD_SENSITIVE_LEARNING_COURSE, 337usize, 3usize, "8209ccb5e9c7da2d5a7a79b2302523cd3cddeca13899eb175273b73e99db8ccc"),
             (LEARNING_RD_SENSITIVE_LEARNING_ASSIGNMENT, 238usize, 3usize, "b862a797747cb3bc6b2ad77044bcb2ffbb9eb996ebc2316a63a23a52736e4a90"),
             (LEARNING_GUARD_SENSITIVE_ATTACHMENT_COURSE_VERSION, 80usize, 3usize, "d920229a7e4e74f71e72223134cf06ef7b481000b284b2b3add22c916abfe134"),
@@ -229,13 +271,13 @@ mod tests {
             (LEARNING_RD_ASSIGNMENT_REQUIRED_FOR, 125usize, 2usize, "d8f474a0375baffd74344f39e91672669427f28127b2f02a622bff0c56df51ae"),
             (LEARNING_RD_METRIC_CURRENT_ASSIGNMENT, 697usize, 6usize, "40b42df7b97a24013f880e884122a036f3dc345101f67c74c41152533dd002c5"),
             (LEARNING_LOCK_PACKAGE_OBLIGATION_SOURCES, 216usize, 0usize, "65cd9a9f0326c81f220350566211ae122b982cb185ac3f5dc48a23bd3cb77ec4"),
-            (LEARNING_RD_PACKAGE_OBLIGATIONS, 4230usize, 1usize, "3b2e0f551393f737930222c7ca36cae3c8b80ead5bbdde6e33cf2ac58e7444d7"),
+            (LEARNING_RD_PACKAGE_OBLIGATIONS, 4229usize, 1usize, "0e3ad94c6cfe32b534f527a8784bc785f7edcddf7003f53deb5ed86bb1ba0fb6"),
             (LEARNING_LOCK_PEOPLE_EVALUATION_SOURCES, 76usize, 0usize, "b1e59f2714603ad7a18d17be6e8b962314ab4d0152619de7e1ce436266f519ab"),
             (LEARNING_RD_PURCHASE_TARGET_COURSE, 99usize, 2usize, "7bd859990f95bfa7f33f051ddb1edea0e03619961f6e439bdfc5e2b7cd373515"),
             (LEARNING_RD_PURCHASE_TARGET_ASSIGNMENT, 103usize, 2usize, "d59a519cdcfd2d950cf72b1bc6ea2565907282f847d7422f0d1b744a3c9e7cca"),
             (LEARNING_RD_PURCHASE_TARGET_CERTIFICATE, 104usize, 2usize, "e5e2adf5746741df0024dd1007b3e0902308c0306ef8bfe557a79ad3c6593538"),
             (LEARNING_LOCK_PURCHASE_SOURCES, 161usize, 0usize, "adef00484edbd55ee6525cbcffa464cbb92974ff696fc67ba842c3fd39ec639c"),
-            (LEARNING_RD_PURCHASE_READ_WITNESS, 255usize, 2usize, "de228af0af9b6d513906f5aba54ad55d5333be78a9c0e4906c684ec4bd3b9498"),
+            (LEARNING_RD_PURCHASE_READ_WITNESS, 254usize, 2usize, "1a11c0ab2d6ccf96212facbda5878777a1d792172d4fb3331b7d2a021e2b6ead"),
             (LEARNING_RD_COMMAND_RECEIPT_OPERATION, 114usize, 3usize, "71ba3a5245684f1bfb72568b537ef2933cfa2394c064a8c3a179af97b5320329"),
             (LEARNING_RD_NATIVE_SOURCE_IDENTITY, 1340usize, 1usize, "8c205cc87b7840330ac9af08de5afc102c53c33cd11fa6d876f32c29e30deb2e"),
             (LEARNING_LOCK_ATTACHMENT_PURCHASE_SOURCES, 76usize, 0usize, "366acc225578de6fad0346f3f90b48dcb0da7078c70b92b639f577520782c907"),
@@ -274,9 +316,13 @@ mod tests {
 
     #[test]
     fn contract_bytes_are_pinned() {
+        // Re-pinned after the three unbalanced Learning statements were repaired:
+        // the attachment image was missing the jsonb_build_object close, the
+        // package obligation assignment probe carried a stray close, and the
+        // purchase read witness carried one. Every kind now balances.
         assert_eq!(
             digest(LEARNING_PLAN_SOURCES_JSON),
-            "c90fe214fe74dbf32100eb50aa3a40bb484bccfaa20372ec9862ea4191c5deb0"
+            "6e901c9d3ca0bbccba6cc268bc600cf8906878e368c7b576c3cbe96612cb6b08"
         );
     }
 }

@@ -55,11 +55,20 @@ describe('Learning read-tail r13 latest-event LATERAL', () => {
     readOnly(preLateralCourse.replace(' event ON TRUE', ''));
   });
 
-  test('the package caller emits no LATERAL text', () => {
-    expect(src('learning-read-sql.ts')).not.toContain('export const latestEventLateral =');
+  test('the package caller executes no LATERAL text; the retained frame is composer-only', () => {
+    // dc35ff691 restored latestEventLateral as a retained fragment for the People
+    // Payroll package-obligation composer. It is declared, never executed here, and
+    // the executed package read is owned by the native plan.
+    const shared = src('learning-read-sql.ts');
+    expect(shared).toContain('/** Retained lateral event frame for the People Payroll package-obligation');
+    expect(shared.match(/export const latestEventLateral =/g) ?? []).toHaveLength(1);
     const obligations = src('package-obligations.ts');
     expect(obligations).not.toContain(preLateralAssignment);
     expect(obligations).not.toContain(preLateralCourse);
+    expect(obligations).toContain('They are never executed here.');
+    expect(obligations).toContain('LEARNING_RD_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain('LEARNING_LOCK_PACKAGE_OBLIGATION_SOURCES');
+    expect(plan['learning_rd_package_obligations'].match(/LEFT JOIN LATERAL/g) ?? []).toHaveLength(2);
   });
 });
 
@@ -158,6 +167,7 @@ describe('Learning read-tail r13 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(63);
-    expect(total).toBe(14);
+    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
+    expect(total).toBe(15);
   });
 });

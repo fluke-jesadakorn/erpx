@@ -86,7 +86,7 @@ describe('Learning overdue-evidence oracle migrated to the native owner', () => 
   test('the TypeScript constant is deleted and the Rust owner pins its bytes', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared).not.toContain('overdueEvidenceColumns');
-    expect((shared.match(/SELECT /g) ?? []).length).toBe(13);
+    expect((shared.match(/SELECT /g) ?? []).length).toBe(14);
     const rust = src('native_lane_31/postgres.rs');
     expect(rust).toContain('pub const OVERDUE_SQL: &str = concat!(');
     expect(rust).toContain(preOverdueColumns);
@@ -143,7 +143,7 @@ describe('Learning native source family moved into the native owner contract', (
     expect(readFileSync(resolve(srcRoot, 'public', 'learning_native_sources.rs'), 'utf8')).toContain('learning_native_source_union_sql');
   });
 
-  test('retirement:ts-statements KPI is 14 (native source family cut 29 -> 14)', () => {
+  test('retirement:ts-statements KPI is 15 (native source family cut 29 -> 14)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -153,8 +153,9 @@ describe('Learning native source family moved into the native owner contract', (
       }
     };
     walk(srcRoot);
-    expect(total).toBe(14);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
+    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
+    expect(total).toBe(15);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
   });
 });

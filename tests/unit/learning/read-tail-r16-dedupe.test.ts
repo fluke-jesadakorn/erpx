@@ -71,7 +71,10 @@ describe('Learning read-tail r16 scope row', () => {
 
     const obligations = src('package-obligations.ts');
     expect(obligations.match(/scopeRow\(/g) ?? []).toHaveLength(0);
-    expect(plan['learning_rd_package_obligations'].startsWith(preSettlementScope)).toBe(true);
+    // The native owner plan owns the settlement scope as its own CTE head, not as a
+    // bare scopeRow frame composed by the TypeScript caller.
+    expect(plan['learning_rd_package_obligations'].startsWith('WITH scope AS(SELECT ?::text company_id),')).toBe(true);
+    expect(plan['learning_rd_package_obligations']).toContain('r.company_id=scope.company_id');
   });
 });
 

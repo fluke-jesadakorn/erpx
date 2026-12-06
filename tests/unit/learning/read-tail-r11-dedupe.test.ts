@@ -78,6 +78,7 @@ describe('Learning read-tail r11 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(66);
-    expect(total).toBe(14);
+    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
+    expect(total).toBe(15);
   });
 });

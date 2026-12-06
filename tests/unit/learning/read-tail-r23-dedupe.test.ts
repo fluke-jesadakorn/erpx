@@ -125,7 +125,9 @@ describe('Learning read-tail r23 scope-row frame fold', () => {
     const obligations = src('package-obligations.ts');
     expect(obligations.match(/scopeRow\(/g) ?? []).toHaveLength(0);
     expect(obligations).toContain('LEARNING_RD_PACKAGE_OBLIGATIONS');
-    expect((JSON.parse(src('learning-plan-sources.json')) as Record<string, string>)['learning_rd_package_obligations'].startsWith('(SELECT ?::text company_id)')).toBe(true);
+    // The native owner plan owns the settlement scope as its own CTE head, not as a
+    // bare scopeRow frame composed by the TypeScript caller.
+    expect((JSON.parse(src('learning-plan-sources.json')) as Record<string, string>)['learning_rd_package_obligations'].startsWith('WITH scope AS(SELECT ?::text company_id),')).toBe(true);
 
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
     expect(native).toBeDefined();
@@ -167,7 +169,7 @@ describe('Learning read-tail r23 invariants', () => {
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
   });
 
-  test('retirement:ts-statements KPI is 14 (strictly below the r24 BEFORE=33 baseline)', () => {
+  test('retirement:ts-statements KPI is 15 (strictly below the r24 BEFORE=33 baseline)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -178,8 +180,9 @@ describe('Learning read-tail r23 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    expect(total).toBe(14);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
+    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
+    expect(total).toBe(15);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(selectCount(src('learning.ts'))).toBe(0);
