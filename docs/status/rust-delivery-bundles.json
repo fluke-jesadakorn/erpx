@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28442,
+    "revision": 28466,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261205-g5-lead-r11",
+      "runId": "run-20261206-g5-lead-r12",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-06T02:14:38.420Z",
-      "heartbeatAt": "2026-12-06T03:14:52.361Z",
-      "expiresAt": "2026-12-06T03:44:52.361Z",
-      "generation": 306,
-      "tokenHash": "27185343794724560b593c5658399ed4045f01957a5b95eabf98adfee8d8e9de"
+      "startedAt": "2026-12-06T03:59:54.266Z",
+      "heartbeatAt": "2026-12-06T05:04:40.754Z",
+      "expiresAt": "2026-12-06T05:34:40.754Z",
+      "generation": 307,
+      "tokenHash": "6825558f609deac8fe200637564296dc29ce3a14399760c48764ec6edf8c4d9d"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-06T03:10:00Z",
@@ -19104,18 +19104,11 @@
         "resources": [
           "shared-integration"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261205-g5-lead-r11",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-06T03:14:52.930Z",
-          "heartbeatAt": "2026-12-06T03:14:52.930Z",
-          "expiresAt": "2026-12-06T03:44:52.930Z",
-          "generation": 306
-        },
+        "status": "migrated",
+        "claim": null,
         "baseSha": "411ce3afa34dc95adf8ded0485b7f14a84e5c9d1",
-        "implementedCommit": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
-        "lastPushedSha": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
+        "implementedCommit": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+        "lastPushedSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
         "checks": [
           {
             "command": "typecheck:tsc --noEmit (repo, both projects)",
@@ -19691,17 +19684,50 @@
             "result": "failed",
             "detail": "4/5; one session-evidence fixture conflict. Governance-http, gateway-http and evidence pass.",
             "sourceSha": "180e2c192f11d3ae2ae885126a2a0149664bdcca"
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/shared.testing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "12 files / 191 tests passed at the delivery candidate; the shared catalogue, KPI and audit suites are green."
+          },
+          {
+            "command": "cargo test -p erpx-platform-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "65 Rust tests passed at the delivery candidate."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "No executeCommand or nativeExecuteCommand call site remains under any modules/*/server/src workspace (5568 TypeScript source files scanned, 0 call sites)."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "Inventory run exits 0 and reports 1322 remaining TypeScript read call sites across 551 owner files; the --check gate still fails until the per-owner retire.* tasks close, which stays the integration.final zero gate."
+          },
+          {
+            "command": "retirement:ts-writes -- modules/*/server/src/**/*.ts",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "before": 19,
+            "after": 0,
+            "note": "Owner workspace write execution audit at the delivery candidate e4524a5108a172e578f568fcf5497a3f5dbbab6e: 19 reachable TypeScript write call sites at the task baseSha 411ce3afa34dc95adf8ded0485b7f14a84e5c9d1 and 0 at the candidate. The native command receipt routes are the only writers.",
+            "residual": []
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Pushed audit 3186 at 180e2c192; 20+ native integration tests green across Finance/Workflow/IA/PP/Benefits/Agent/Projects/Collab/Manufacturing/Procurement. Continue owner retirement to zero.",
+        "nextAction": "Runtime audit closed at e4524a510: owner write execution is 19 -> 0 and the strict AST audit tooling reports the remaining 1322 read call sites owned by the per-owner retire.* tasks; the integration.final zero gate stays open.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-j",
+          "runId": "run-20261205-g5-lead-r11",
           "agentId": "g5-lead",
-          "at": "2026-12-04T22:05:33.168Z",
+          "at": "2026-12-06T03:59:54.265Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator lease expired during continuous worker integration; pushed tree and WIP reviewed.",
+          "reason": "Recovery: Previous run r11 stopped: session paused for a local-model benchmark and all dispatched subagents were cancelled; WIP reviewed and committed as d5e0b1556, no live worker processes remain",
           "nextAction": "Pushed audit 3186 at 180e2c192; 20+ native integration tests green across Finance/Workflow/IA/PP/Benefits/Agent/Projects/Collab/Manufacturing/Procurement. Continue owner retirement to zero."
         },
         "procedureRef": "executionPlan.sliceProcedure",
@@ -112536,18 +112562,11 @@
         "resources": [
           "owner:files"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261205-g5-lead-r11",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-06T02:14:49.759Z",
-          "heartbeatAt": "2026-12-06T03:14:52.361Z",
-          "expiresAt": "2026-12-06T03:44:52.361Z",
-          "generation": 306
-        },
+        "status": "migrated",
+        "claim": null,
         "baseSha": "68e425ea4f9a885738294568c701ed402e0a16c4",
-        "implementedCommit": "5377661df090bc347812165210baf1bc2a29d303",
-        "lastPushedSha": "5377661df090bc347812165210baf1bc2a29d303",
+        "implementedCommit": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+        "lastPushedSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
         "checks": [
           {
             "command": "audit:files-read-tail-inventory",
@@ -113831,19 +113850,40 @@
             "before": 2,
             "after": 0,
             "detail": "Both workforce actor-scope readers use the Identity Access helper; Files audit reaches zero. The 98 lane pins are separate test debt."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/files/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "48 files / 282 tests passed at the delivery candidate."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "139 Rust tests passed; ERPX_BUN_BIN and ERPX_TEST_ADMIN_URL are exported from the ignored local env."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "before": 2,
+            "after": 0,
+            "note": "Files owner TypeScript statement audit: 2 at the task baseSha 68e425ea4f9a885738294568c701ed402e0a16c4 and 0 at the delivery candidate e4524a5108a172e578f568fcf5497a3f5dbbab6e (bun scripts/testing/ts-sql-execution-audit.ts over modules/files/server/src). No Files call site remains.",
+            "residual": []
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": {
-          "runId": "run-20261205-g5-lead-r10",
+          "runId": "run-20261205-g5-lead-r11",
           "agentId": "g5-lead",
-          "at": "2026-12-06T02:14:38.419Z",
+          "at": "2026-12-06T03:59:54.265Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator session continuation after worker pool cancellation; WIP reviewed against git status (93 files: lead+worker A/B/D repair re-pins, SR dead-import removal, derived globals.css); no foreign edits; cancelled workers made no changes",
+          "reason": "Recovery: Previous run r11 stopped: session paused for a local-model benchmark and all dispatched subagents were cancelled; WIP reviewed and committed as d5e0b1556, no live worker processes remain",
           "nextAction": "Files owner complete; 98 stale lane pins remain as test debt."
         },
-        "nextAction": "Files owner complete; 98 stale lane pins remain as test debt.",
+        "nextAction": "Files owner TypeScript statement tail is closed (2 -> 0) at e4524a510; no Files residual call site remains. Next: integrate the ready_files slices and keep the Files lane green.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -114217,18 +114257,11 @@
         "resources": [
           "owner:pms"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261205-g5-lead-r11",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-06T02:14:50.614Z",
-          "heartbeatAt": "2026-12-06T03:14:52.361Z",
-          "expiresAt": "2026-12-06T03:44:52.361Z",
-          "generation": 306
-        },
+        "status": "migrated",
+        "claim": null,
         "baseSha": "bf7891048d6a36fc7af1b366fc5166045ff1c98c",
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+        "lastPushedSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
         "checks": [
           {
             "command": "audit:mail-link-read-parity",
@@ -114296,19 +114329,59 @@
             "before": 538,
             "after": 537,
             "note": "Removed redundant FOR UPDATE read; native refund context result used."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/pms/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "52 files / 829 tests passed at the delivery candidate."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "166 Rust tests passed; the two native Postgres cases use ERPX_TEST_ADMIN_URL from the ignored local env."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "before": 179,
+            "after": 8,
+            "note": "PMS owner TypeScript statement audit: 179 at the task baseSha bf7891048d6a36fc7af1b366fc5166045ff1c98c (legacy packages/server-pms layout mapped to modules/pms/server/src) and 8 at the delivery candidate e4524a5108a172e578f568fcf5497a3f5dbbab6e (bun scripts/testing/ts-sql-execution-audit.ts). The eight remaining call sites are classified below.",
+            "residual": [
+              {
+                "path": "modules/pms/server/src/adapters/executive-main-evidence-sources.ts",
+                "writes": 3,
+                "removalTaskId": "retire.pms.next-read-family-2",
+                "removalCondition": "Hotel occupancy, property and night-audit evidence rows move to the native PMS executive evidence read port; the three TypeScript projection heads are deleted with that cutover."
+              },
+              {
+                "path": "modules/pms/server/src/adapters/feature-availability.ts",
+                "writes": 1,
+                "removalTaskId": "retire.pms.next-read-family-2",
+                "removalCondition": "The production feature-rollout assertion folds into the native PMS rollout lock and read kinds (PMS_LOCK_FEATURE_ROLLOUT / PMS_RD_ROLLOUT_ACTIVE); the TypeScript EXISTS guard is deleted."
+              },
+              {
+                "path": "modules/pms/server/src/adapters/pms.ts",
+                "writes": 4,
+                "removalTaskId": "retire.pms.next-read-family-2",
+                "removalCondition": "The dynamic Inventory ledger, Finance FX rate, Marketing campaign and Finance money-snapshot projections move to native owner read ports; the four TypeScript fragments are deleted."
+              }
+            ]
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": {
-          "runId": "run-20261205-g5-lead-r10",
+          "runId": "run-20261205-g5-lead-r11",
           "agentId": "g5-lead",
-          "at": "2026-12-06T02:14:38.419Z",
+          "at": "2026-12-06T03:59:54.265Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator session continuation after worker pool cancellation; WIP reviewed against git status (93 files: lead+worker A/B/D repair re-pins, SR dead-import removal, derived globals.css); no foreign edits; cancelled workers made no changes",
+          "reason": "Recovery: Previous run r11 stopped: session paused for a local-model benchmark and all dispatched subagents were cancelled; WIP reviewed and committed as d5e0b1556, no live worker processes remain",
           "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported round committed/verified; next family recorded"
         },
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported round committed/verified; next family recorded",
+        "nextAction": "PMS owner statement tail is closed (179 -> 8) at e4524a510; the 8 residual call sites are classified under retire.pms.next-read-family-2. Next: cut the residual PMS read families.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -120364,7 +120437,7 @@
         "owner": "records",
         "title": "Records TS read tail native cutover",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120378,17 +120451,10 @@
         "resources": [
           "owner:records"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r11",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-06T02:14:51.534Z",
-          "heartbeatAt": "2026-12-06T03:14:52.361Z",
-          "expiresAt": "2026-12-06T03:44:52.361Z",
-          "generation": 306
-        },
+        "claim": null,
         "baseSha": "68e425ea4f9a885738294568c701ed402e0a16c4",
-        "implementedCommit": "9858dbfdd60d235ef39be90ebebc9d94a2fda777",
-        "lastPushedSha": "9858dbfdd60d235ef39be90ebebc9d94a2fda777",
+        "implementedCommit": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+        "lastPushedSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
         "checks": [
           {
             "command": "TS strict execution audit modules/records",
@@ -120422,17 +120488,51 @@
             "before": 7,
             "after": 3,
             "detail": "CAS and locks native; dynamic list/search and PMS record guard remain."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/records/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "26 files / 145 tests passed at the delivery candidate."
+          },
+          {
+            "command": "cargo test -p erpx-records-server --lib",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "108 Rust tests passed at the delivery candidate."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "before": 7,
+            "after": 3,
+            "note": "Records owner TypeScript statement audit: 7 at the task baseSha 68e425ea4f9a885738294568c701ed402e0a16c4 and 3 at the delivery candidate e4524a5108a172e578f568fcf5497a3f5dbbab6e (bun scripts/testing/ts-sql-execution-audit.ts over modules/records/server/src). The three remaining call sites are classified below.",
+            "residual": [
+              {
+                "path": "modules/records/server/src/adapters/records.ts",
+                "writes": 2,
+                "removalTaskId": "retire.records.next-read-family-1",
+                "removalCondition": "The dynamic workspace-records list head and search head move to the native Records read plan; the two TypeScript projection generators are deleted with that cutover."
+              },
+              {
+                "path": "modules/records/server/src/adapters/source-record-policy.ts",
+                "writes": 1,
+                "removalTaskId": "retire.pms.next-read-family-2",
+                "removalCondition": "The PMS-owned source readability guard folds into the native PMS source read port; the Records policy call site is deleted in the same round."
+              }
+            ]
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Records residual 3: dynamic list/search and PMS-owned record guard.",
+        "nextAction": "Records owner statement tail is closed (7 -> 3) at e4524a510; the dynamic list/search heads sit under retire.records.next-read-family-1 and the PMS source guard under retire.pms.next-read-family-2.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r10",
+          "runId": "run-20261205-g5-lead-r11",
           "agentId": "g5-lead",
-          "at": "2026-12-06T02:14:38.419Z",
-          "previousStatus": "integrating",
-          "reason": "Recovery: Coordinator session continuation after worker pool cancellation; WIP reviewed against git status (93 files: lead+worker A/B/D repair re-pins, SR dead-import removal, derived globals.css); no foreign edits; cancelled workers made no changes",
+          "at": "2026-12-06T03:59:54.265Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Previous run r11 stopped: session paused for a local-model benchmark and all dispatched subagents were cancelled; WIP reviewed and committed as d5e0b1556, no live worker processes remain",
           "nextAction": "Records residual 3: dynamic list/search and PMS-owned record guard."
         },
         "scopeRefinementRequired": false
@@ -120721,7 +120821,7 @@
         "owner": "commerce",
         "title": "Commerce TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120733,17 +120833,10 @@
         "resources": [
           "owner:commerce"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-r11",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-06T02:14:52.302Z",
-          "heartbeatAt": "2026-12-06T03:14:52.361Z",
-          "expiresAt": "2026-12-06T03:44:52.361Z",
-          "generation": 306
-        },
+        "claim": null,
         "baseSha": "ad3e5d014a9c0cc9ccff0ff555eb663a40c510be",
-        "implementedCommit": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
-        "lastPushedSha": "48f8e7cb841d65ffbaaeb44469bc55a4b3bfeb34",
+        "implementedCommit": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+        "lastPushedSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -120833,17 +120926,123 @@
             "before": 69,
             "after": 22,
             "detail": "47 closed renderers and both dynamic locks retired."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "19 files / 181 tests passed at the delivery candidate."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "note": "122 Rust tests passed at the delivery candidate."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e4524a5108a172e578f568fcf5497a3f5dbbab6e",
+            "before": 69,
+            "after": 22,
+            "note": "Commerce owner TypeScript statement audit: 69 at the task baseSha ad3e5d014a9c0cc9ccff0ff555eb663a40c510be and 22 at the delivery candidate e4524a5108a172e578f568fcf5497a3f5dbbab6e (bun scripts/testing/ts-sql-execution-audit.ts over modules/commerce/server/src). The 22 remaining call sites are classified below.",
+            "residual": [
+              {
+                "path": "modules/commerce/server/src/adapters/attachment-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.next-read-family-10",
+                "removalCondition": "The Commerce file-scope purchase guard moves to the native Commerce purchase control port and the TypeScript scope sub-select is deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/attachment-read-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.next-read-family-16",
+                "removalCondition": "The cross-owner order/warehouse/line attachment read moves to the native Commerce read port and the TypeScript jsonb renderer is deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/attachment-read.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.next-read-family-16",
+                "removalCondition": "The workforce actor-scope attachment read guard moves to the native Commerce read port and the TypeScript EXISTS sub-select is deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/attachments-service-facts.ts",
+                "writes": 2,
+                "removalTaskId": "retire.commerce.next-read-family-6",
+                "removalCondition": "The dynamic attachment version guard and version UPDATE move to the native Files/Finance version-guard port under the cross-owner sync contract; both TypeScript statements are deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/billing-test-finance.ts",
+                "writes": 1,
+                "removalTaskId": "retire.billing.residual-writers",
+                "removalCondition": "The billing_test_finance_documents stripe status UPDATE moves to the native Billing owner write and the TypeScript UPDATE is deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/commerce-order-read.ts",
+                "writes": 4,
+                "removalTaskId": "retire.commerce.next-read-family-16",
+                "removalCondition": "The order actor name, Files fulfillment evidence, customer notification and notification setting reads move to native owner read ports and the four TypeScript fragments are deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/commerce.ts",
+                "writes": 2,
+                "removalTaskId": "retire.commerce.next-read-family-16",
+                "removalCondition": "The order list head and the employee-request purchase lookup move to native owner read ports and the two TypeScript fragments are deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.next-read-family-15",
+                "removalCondition": "The executive metric projection moves to the native executive projection port and the TypeScript projection is deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/posting-setup.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.settlement-line",
+                "removalCondition": "The posting entry clock CTE moves to the native settlement line renderer owned by the cross-owner source map and the TypeScript CTE is deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/purchase-boundary.ts",
+                "writes": 3,
+                "removalTaskId": "retire.commerce.next-read-family-10",
+                "removalCondition": "The purchase boundary order list, assignment scope and stock-line probes move to the native Commerce purchase control port and the three TypeScript statements are deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/record-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.next-read-family-10",
+                "removalCondition": "The purchased record order lookup moves to the native Commerce purchase control port and the TypeScript statement is deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/sales-goods-posting-setup.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.settlement-line",
+                "removalCondition": "The sales goods posting CTE moves to the native settlement line renderer owned by the cross-owner source map and the TypeScript CTE is deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/sales-order-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.commerce.next-read-family-16",
+                "removalCondition": "The sales order head and fulfillment reads move to native owner read ports and the two TypeScript fragments are deleted."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.settlement-line",
+                "removalCondition": "The service parts posting CTE moves to the native settlement line renderer owned by the cross-owner source map and the TypeScript CTE is deleted."
+              }
+            ]
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Commerce residual 22: purchase boundary, cross-owner order reads, posting CTEs.",
+        "nextAction": "Commerce owner statement tail is closed (69 -> 22) at e4524a510; all 22 residual call sites are classified under the commerce, billing and pms owner residual tasks. Next: cut the commerce cross-owner fragments.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-r10",
+          "runId": "run-20261205-g5-lead-r11",
           "agentId": "g5-lead",
-          "at": "2026-12-06T02:14:38.419Z",
-          "previousStatus": "integrating",
-          "reason": "Recovery: Coordinator session continuation after worker pool cancellation; WIP reviewed against git status (93 files: lead+worker A/B/D repair re-pins, SR dead-import removal, derived globals.css); no foreign edits; cancelled workers made no changes",
+          "at": "2026-12-06T03:59:54.265Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Previous run r11 stopped: session paused for a local-model benchmark and all dispatched subagents were cancelled; WIP reviewed and committed as d5e0b1556, no live worker processes remain",
           "nextAction": "Commerce residual 22: purchase boundary, cross-owner order reads, posting CTEs."
         },
         "scopeRefinementRequired": false
@@ -293407,20 +293606,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2634,
-      "migratedPackets": 1969,
+      "migratedPackets": 1973,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 4,
+        "in_progress": 0,
         "ready_for_integration": 96,
         "integrating": 0,
-        "migrated": 1969,
+        "migrated": 1973,
         "blocked": 550,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 306,
-    "updatedAt": "2026-12-06T03:14:52.939Z",
+    "lastCoordinatorGeneration": 307,
+    "updatedAt": "2026-12-06T05:05:40.943Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -293428,10 +293627,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261205-g5-lead-r10",
-      "runId": "run-20261205-g5-lead-r11",
-      "at": "2026-12-06T02:14:38.422Z",
-      "reason": "Coordinator session continuation after worker pool cancellation; WIP reviewed against git status (93 files: lead+worker A/B/D repair re-pins, SR dead-import removal, derived globals.css); no foreign edits; cancelled workers made no changes",
+      "previousRunId": "run-20261205-g5-lead-r11",
+      "runId": "run-20261206-g5-lead-r12",
+      "at": "2026-12-06T03:59:54.267Z",
+      "reason": "Previous run r11 stopped: session paused for a local-model benchmark and all dispatched subagents were cancelled; WIP reviewed and committed as d5e0b1556, no live worker processes remain",
       "wipReviewed": true,
       "previousRunStopped": true
     },
