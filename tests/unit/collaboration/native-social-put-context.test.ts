@@ -29,9 +29,9 @@ async function close(server: ReturnType<typeof createServer>) {
   });
 }
 
-it('keeps PUT reaction/follow disabled while guarding an explicit social context', async () => {
+it('routes PUT reaction/follow to the native Social owner while guarding an explicit context', async () => {
   for (const suffix of ['reaction', 'follow'] as const) {
-    expect(holdingNativeCutoverPath(`/api/v1/holdings/acme/posts/post-1/${suffix}`, 'acme', 'PUT')).toBeUndefined();
+    expect(holdingNativeCutoverPath(`/api/v1/holdings/acme/posts/post-1/${suffix}`, 'acme', 'PUT')).toBe('social');
     expect(holdingNativeCutoverPath(`/api/v1/holdings/acme/posts/post-1/${suffix}`, 'acme', 'GET')).toBeUndefined();
   }
 

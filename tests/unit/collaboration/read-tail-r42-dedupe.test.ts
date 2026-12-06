@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { socialCommentAncestorStep, socialCommentHead, socialCommentProjection } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -71,15 +72,16 @@ describe('Collaboration read-tail r42 comment head family', () => {
     expect(sha(line(shared, 'export const socialCommentHead='))).toBe('2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92');
   });
 
-  test('both call sites keep their own tails and tables', () => {
-    expect(home.match(/\$\{socialCommentHead\(commentColsQ\)\}/g) ?? []).toHaveLength(2);
-    expect(sha(line(home, '      ${socialCommentHead(commentColsQ)}'))).toBe('944addbb198bb9f976947f2d9579ef71e9175aeee7ad412ca01f62e078eeb4a1');
-    expect(sha(line(home, '            sql: `'))).toBe('db5f2eaae6d98b8420c2707f635676bf1e5c5c998ac3ca5a313d6c879178bc9d');
-    expect(home).toContain("author_name AS parent_author_name FROM thread_comments c");
-    expect(home).toContain("c.created_at::text AS page_key FROM social_comments c LEFT JOIN social_comments parent");
-    expect(home).not.toContain('"SELECT c.id,c.post_id');
-    expect(sha(line(home, 'const commentColsQ='))).toBe('257a708a35255bef9eb3b5ecca4c33251d40cd2512da940429b8942c57e8dfbe');
-    expect(sha(line(home, 'const commentCols='))).toBe('564279a73da9af68c85f0a2d813ab4cb94b7cb6fb270356f1dd84a0c4609919d');
+  test('the comments-page reader keeps its own head and tail', () => {
+  // The comments CTE moved to the native Social home reader; only the
+  // comments-page reader still renders the shared head here.
+  expect(home.match(/\$\{socialCommentHead\(commentColsQ\)\}/g) ?? []).toHaveLength(1);
+  expect(sha(line(home, '            sql: `'))).toBe('db5f2eaae6d98b8420c2707f635676bf1e5c5c998ac3ca5a313d6c879178bc9d');
+  expect(home).toContain("c.created_at::text AS page_key FROM social_comments c LEFT JOIN social_comments parent");
+  expect(home).not.toContain('thread_comments');
+  expect(home).not.toContain('"SELECT c.id,c.post_id');
+  expect(sha(line(home, 'const commentColsQ='))).toBe('257a708a35255bef9eb3b5ecca4c33251d40cd2512da940429b8942c57e8dfbe');
+  expect(sha(line(home, 'const commentCols='))).toBe('564279a73da9af68c85f0a2d813ab4cb94b7cb6fb270356f1dd84a0c4609919d');
   });
 });
 
@@ -94,29 +96,30 @@ describe('Collaboration read-tail r42 UNION projection family', () => {
     expect(sha(line(shared, 'export const socialCommentProjection='))).toBe('e81afcc981c3c2bf41540a33fba9728e1870f57ec62b9fc4ffc2bb6771cc65c4');
   });
 
-  test('both arms pass the same column list and their closed source tables', () => {
-    expect(home).toContain("${socialCommentProjection(commentCols,'selected')}");
-    expect(home).toContain("${socialCommentProjection(commentCols,'ancestors')}");
-    expect(home.match(/socialCommentProjection\(commentCols,/g) ?? []).toHaveLength(2);
-    expect(sha(line(home, "        ${socialCommentProjection(commentCols,'selected')}"))).toBe('0ef8400e3deece6c3d95cbd516d60f3fac5229087b6c9b7b8adec6bbc9da4349');
-    expect(sha(line(home, "        ${socialCommentProjection(commentCols,'ancestors')}"))).toBe('59ab42508a920bd61d20e89598e63d63532151f37b3bf3df34e1b2e9f199bb20');
-    expect(home).not.toContain(`SELECT id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id FROM selected`);
-    expect(home).not.toContain(`SELECT id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id FROM ancestors`);
+  test('both UNION arms stay in the owner registry with the same column list', () => {
+  // Both arms moved to the owner-planned comments CTE; the registry keeps
+  // the same unqualified projection for each arm and the closed tables.
+  const cte = planSql('social_home_comments_by_posts');
+  expect(cte).toContain(SELECTED);
+  expect(cte).toContain(ANCESTORS);
+  expect(cte).toContain(HEAD);
+  expect(home).not.toContain("${socialCommentProjection(commentCols,'selected')}");
+  expect(home).not.toContain("${socialCommentProjection(commentCols,'ancestors')}");
+  expect(home.match(/socialCommentProjection\(commentCols,/g) ?? []).toHaveLength(0);
+  expect(home).toContain("nativeOwnerReadAll<CommentRow>(db, 'system', 'social_home_comment_ancestors', [postId, JSON.stringify(ids)])");
   });
 });
 
 describe('Collaboration read-tail r42 byte oracles', () => {
-  test('the rendered comments CTE is byte-identical to pre-r42 HEAD', () => {
-    const start = home.indexOf('db.prepare(`WITH RECURSIVE ranked AS (');
-    const endMark = 'ORDER BY c.created_at,c.id`)';
-    const end = home.indexOf(endMark, start);
-    const body = home.slice(start + 'db.prepare(`'.length, end + 'ORDER BY c.created_at,c.id'.length);
-    const rendered = resolveInterpolations(body);
-    expect(rendered).toBe(COMMENTS);
-    expect(sha(rendered)).toBe('cf28ef9f83d242918b941b1ff5d7ee4413dca1170c293247a7faf12d2cc3efbb');
-    expect(rendered).toContain(HEAD);
-    expect(rendered).toContain(SELECTED);
-    expect(rendered).toContain(ANCESTORS);
+  test('the owner comments CTE reproduces the retired inline CTE', () => {
+  // The retired inline CTE bound one placeholder per post id; the owner kind
+  // takes one jsonb bind for the same list. That is the only difference.
+  const cte = planSql('social_home_comments_by_posts');
+  expect(cte.replaceAll('c.post_id IN (SELECT jsonb_array_elements_text(?::jsonb))', 'c.post_id IN (?,?)')).toBe(COMMENTS);
+  expect(sha(COMMENTS)).toBe('cf28ef9f83d242918b941b1ff5d7ee4413dca1170c293247a7faf12d2cc3efbb');
+  expect(cte).toContain(HEAD);
+  expect(cte).toContain(SELECTED);
+  expect(cte).toContain(ANCESTORS);
   });
 
   test('the rendered comments-page SQL is byte-identical to pre-r42 HEAD', () => {
@@ -142,14 +145,20 @@ describe('Collaboration read-tail r42 protected SQL isolation', () => {
   test('agent-replies lock pair, notification targets and locks stay unchanged', () => {
     expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9b93a52766b1023c078024d220e64ca3f9e080d99a98a7273e20107cadca54d4');
+    // The Messaging purchase image moved to the native owner registry kinds
+    // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
+    // native-read-family-3.test.ts; this adapter now plans that read in Rust.
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
+    expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
+    expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     const claim = purchases.split('\n').find(l => l.includes("SELECT pending.* FROM social_agent_replies pending WHERE pending.state='pending'"))!;
     const finalize = purchases.split('\n').find(l => l.includes('SELECT count(*)::int n FROM social_agent_replies pending JOIN'))!;
     expect(sha(claim)).toBe('a08538190a67e554b1b1f6e725aa69ff9572e64abb28415dfffb2a678af93be1');
     expect(sha(finalize)).toBe('3cd3b4bb4504c1a15857a9ce51e8db1b4ebddde5676c45432bf29ad9a625a0de');
     expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
-    expect(purchases).toContain('social_agent_replies IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
+    expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
   });
 });
 

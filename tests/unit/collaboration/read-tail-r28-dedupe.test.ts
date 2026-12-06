@@ -41,7 +41,8 @@ describe('Collaboration read-tail r28 parameterized revisions-aggregate family',
     expect(TASK_LITERAL).not.toMatch(lockRe);
     expect(socialPostRevisionsAgg(JOIN_TAIL)).not.toMatch(lockRe);
     // pre-existing lock statements in both files remain byte-for-byte intact
-    expect(purchases).toContain('social_agent_replies IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
+    expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
     expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
     expect(taskSource).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');
     expect(taskSource).toContain('LOCK TABLE messaging_teams,messaging_team_members IN SHARE MODE');

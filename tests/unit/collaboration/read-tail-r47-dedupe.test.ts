@@ -120,7 +120,12 @@ describe('Collaboration read-tail r47 protected SQL isolation', () => {
     expect(sha(line(shared, 'export const socialPostIdHead='))).toBe('fcf4c6378e0fa59925b770e2857ca631aadfd9ab8b990bf4eda50a0777e2b66b');
     expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9b93a52766b1023c078024d220e64ca3f9e080d99a98a7273e20107cadca54d4');
+    // The Messaging purchase image moved to the native owner registry kinds
+    // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
+    // native-read-family-3.test.ts; this adapter now plans that read in Rust.
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
+    expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
+    expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     for (const [marker, digest] of [
       ['export const operationsSourceExists=', '100632e4f53c8ee9bbdfd7dd976dfac5b466118c9bce81140e877b58db40933f'],
@@ -140,8 +145,10 @@ describe('Collaboration read-tail r47 protected SQL isolation', () => {
     expect(sha(claim)).toBe('a08538190a67e554b1b1f6e725aa69ff9572e64abb28415dfffb2a678af93be1');
     expect(sha(finalize)).toBe('3cd3b4bb4504c1a15857a9ce51e8db1b4ebddde5676c45432bf29ad9a625a0de');
     expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
-    expect(purchases).toContain('social_agent_replies IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('social-agent.ts')).toContain('SELECT pg_advisory_xact_lock(hashtext(?))');
+    expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
+    expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
+    expect(src('social-agent.ts')).not.toMatch(/pg_advisory/);
+    expect(src('social-agent.ts')).toContain("nativeCollaborationLock(db,'system',COLLABORATION_LOCK_SOCIAL_QUOTA,[value])");
   });
 });
 

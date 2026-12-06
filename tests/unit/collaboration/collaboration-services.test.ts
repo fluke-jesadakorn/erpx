@@ -455,7 +455,9 @@ describe('Apps API v1 native route cutover',()=>{
   }
   const gateway=read('scripts/local/native-cutover-routes.ts');
   expect(gateway).toContain('owner === "feed" && segment === undefined) return "social"');
-  expect(gateway).toContain('tail[0] === "comments"');
+  expect(gateway).toContain('const [action] = tail;');
+  expect(gateway).toContain('action === "comments"');
+  expect(gateway).toContain('if (method === "PUT" && isHoldingSocialActionPath(url, holdingSlug)) return "social";');
   expect(collab).not.toContain('collaborationWorkspace');
   expect(collab).not.toContain('nativeCollaborationAvailable');
   expect(collab).toContain('nativeCollaborationWorkspace(r,');

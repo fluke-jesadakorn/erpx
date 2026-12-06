@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { messagingTeamImage, socialPostDraftById, socialTargetImage } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -108,11 +109,16 @@ describe('Collaboration read-tail r43 social target image family', () => {
     expect(purchases).toContain("'work_social_target_post'");
     expect(purchases).toContain("'work_social_target_draft'");
     expect(purchases).toContain("'work_social_target_story'");
-    expect(purchases).toContain("socialTargetImage(root,'to_jsonb(root) image','root','root')");
+    // The witness head/tail is owner-planned; the three target kinds keep the
+    // same by-table cast and the fixed `id=? AND company_id=?` binds.
+    expect(purchases).not.toContain('socialTargetImage(');
+    expect(purchases).toContain("nativeOwnerReadFirst<string>(database,actor.companyId,kind,[command.id,actor.companyId],'image')");
     expect(purchases).toContain("command.type==='post'?'work_social_target_post'");
-    expect(purchases).toContain('WITH native_root AS(');
+    expect(purchases).not.toContain('WITH native_root AS(');
     expect(sha(line(purchases, 'async function target('))).toBe('b8abced5b080108fc95ed74a41409c27f3dd183e1f3a5719e9cf8e16662b3c69');
-    expect(sha(line(purchases, ' const row=await database.prepare(`WITH native_root'))).toBe('58724bddd0852b547108518d4059c4252572186ef84feac2df320257b941665b');
+    expect(planSql('work_social_target_post')).toBe(socialTargetImage('social_posts', 'to_jsonb(row)::text image', 'row'));
+    expect(planSql('work_social_target_draft')).toBe(socialTargetImage('social_post_drafts', 'to_jsonb(row)::text image', 'row'));
+    expect(planSql('work_social_target_story')).toBe(socialTargetImage('social_stories', 'to_jsonb(row)::text image', 'row'));
     expect(purchases).not.toContain('SELECT to_jsonb(row)::text image FROM ${table}');
     expect(purchases).not.toContain('SELECT to_jsonb(root) image FROM ${root}');
   });
@@ -142,7 +148,8 @@ describe('Collaboration read-tail r43 protected SQL isolation', () => {
     expect(sha(claim)).toBe('a08538190a67e554b1b1f6e725aa69ff9572e64abb28415dfffb2a678af93be1');
     expect(sha(finalize)).toBe('3cd3b4bb4504c1a15857a9ce51e8db1b4ebddde5676c45432bf29ad9a625a0de');
     expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
-    expect(purchases).toContain('social_agent_replies IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
+    expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
   });
 });
 

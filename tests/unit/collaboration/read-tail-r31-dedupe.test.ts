@@ -36,7 +36,8 @@ describe('Collaboration read-tail r31 lock/notification isolation', () => {
   test('lock statements and notification helpers stay untouched', () => {
     const lockRe = /FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/;
     expect(lockRe.test(messagingTeamAccessSql('', MANAGED, ''))).toBe(false);
-    expect(messagingPurchases).toContain('LOCK TABLE messaging_teams,messaging_team_members,messaging_rooms,messaging_room_members,messaging_messages,messaging_reads,messaging_files IN SHARE ROW EXCLUSIVE MODE');
+    expect(messagingPurchases).not.toMatch(/LOCK TABLE|pg_advisory/);
+    expect(messagingPurchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_MESSAGING_SOURCES)');
     expect(src('work-social-purchases.ts')).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
     expect(src('work-task-purchase-source.ts')).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');
     expect(src('staff-notifications.ts')).toContain('legacy_rows AS');

@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { messagingTeamMemberGuard, socialPmsSourceFactExists, socialPostRevisionsFileAgg } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -97,7 +98,8 @@ describe('Collaboration read-tail r37 call sites and bind order', () => {
     for (const text of [workSource, draftPolicy]) {
       expect(text).not.toMatch(/EXISTS\(SELECT 1 FROM \(\$\{socialPmsSourceFacts\}\) \w+ WHERE/);
     }
-    expect(draftPolicy).toContain('.bind(JSON.stringify(sources),actor.companyId,actor.companyId,actor.companyId)');
+    expect(draftPolicy).toContain("nativeOwnerReadAll<{kind:string;id:string;project_id:string|null;pms:boolean;task_id:string|null;template_id:string|null}>(database,actor.companyId,'work_social_capability_sources',");
+    expect(draftPolicy).toContain('[JSON.stringify(sources),actor.companyId,actor.companyId,actor.companyId])');
     // The fourth site was retired to the native Social source-link ingress,
     // which keeps the pms_record source binding check in social_home.rs.
   });
@@ -107,10 +109,19 @@ describe('Collaboration read-tail r37 isolation of protected SQL', () => {
   test('locks, notification targets, jsonb_to_recordset and field-outbox files are unchanged', () => {
     expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9b93a52766b1023c078024d220e64ca3f9e080d99a98a7273e20107cadca54d4');
+    // The Messaging purchase image moved to the native owner registry kinds
+    // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
+    // native-read-family-3.test.ts; this adapter now plans that read in Rust.
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
+    expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
+    expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     expect(shared).toContain('export const requestedSourcesJsonb=`(SELECT kind,id FROM jsonb_to_recordset(?::jsonb) AS r(kind text,id text))`');
-    expect(draftPolicy).toContain('database.prepare(requestedSourcesSelect(`r.kind,r.id,p.project_id,');
+    // The requested-sources CTE is owner-planned; the registry keeps the
+    // jsonb_to_recordset head, the pms_record binding check and the binds.
+    expect(draftPolicy).not.toContain('requestedSourcesSelect(');
+    expect(planSql('work_social_capability_sources').startsWith('WITH requested AS(SELECT kind,id FROM jsonb_to_recordset(?::jsonb) AS r(kind text,id text)) SELECT r.kind,r.id,p.project_id,')).toBe(true);
+    expect(planSql('work_social_capability_sources')).toContain("(r.kind='pms_record' AND EXISTS(");
     expect(socialPurchases).toContain('JOIN jsonb_to_recordset(?::jsonb) AS original(id text,company_id text,actor_id text,post_id text,actor_json text,attempt integer,lease_token text)');
     expect(taskSource).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');
     expect(taskSource).toContain('LOCK TABLE messaging_teams,messaging_team_members IN SHARE MODE');

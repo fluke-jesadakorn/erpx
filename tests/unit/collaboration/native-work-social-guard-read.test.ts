@@ -9,6 +9,7 @@ import {
   nativeOwnerReadFirst,
   nativeOwnerReadPlan,
 } from '../../../modules/collaboration/server/src/adapters/native-owner-read';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
 const src = (f: string) => readFileSync(resolve(root, 'adapters', f), 'utf8');
@@ -169,12 +170,15 @@ describe('Collaboration native owner-read family 2', () => {
     expect(calls).toEqual(['SELECT 1']);
   });
 
-  it('leaves dynamic purchase/scope fragments and caller-unit locks in TypeScript', () => {
-    expect(purchases).toContain('LOCK TABLE social_posts');
-    expect(purchases).toContain('socialPostByIdPredicate(sourceAccessSql');
-    expect(src('social-home.ts')).toContain('${purchase.prefix}${socialPostIdHead');
-    expect(src('social-agent.ts')).toContain('SELECT pg_advisory_xact_lock(hashtext(?))');
-    expect(planner).not.toContain('"social_home_feed_ids"');
+  it('leaves dynamic purchase/scope fragments in TypeScript and locks in the owner registry', () => {
+  // The caller-unit locks moved to the owner registry; the purchase witness
+  // and the Social home page reader keep their dynamic scope fragments.
+  expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
+  expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
+  expect(src('social-home.ts')).toContain('${purchase.prefix}${socialPostIdHead');
+  expect(src('social-agent.ts')).not.toMatch(/pg_advisory/);
+  expect(src('social-agent.ts')).toContain("nativeCollaborationLock(db,'system',COLLABORATION_LOCK_SOCIAL_QUOTA,[value])");
+  expect(planner).not.toContain('"social_home_feed_ids"');
   });
 
   it('deletes the retired SQL from the five prioritized adapters', () => {
@@ -262,15 +266,21 @@ describe('Collaboration native read family 4', () => {
     expect(src('operations-handover-facts.ts')).not.toContain("socialPostDraftById('body,participants_json");
   });
 
-  it('leaves variable IN lists, purchase/scope fragments and locks in TypeScript', () => {
-    const home = src('social-home.ts');
-    expect(home).toContain('post_id IN (${allowed.map(() =>');
-    expect(home).toContain('${purchase.prefix}${socialPostIdHead');
-    expect(home).toContain('${sourceAccessSql("p", "?::text")}');
-    expect(src('messaging.ts')).toContain('id IN (${files.map(() => "?").join(",")})');
-    expect(purchases).toContain('LOCK TABLE social_posts');
-    expect(purchases).toContain('FOR UPDATE SKIP LOCKED LIMIT 500');
-    expect(purchases).toContain('requestedSourcesSelect(');
-    expect(purchases).toContain('sourceAccessSql');
+  it('moves variable IN lists to owner jsonb kinds and keeps purchase/scope fragments', () => {
+  const home = src('social-home.ts');
+  // Variable id lists are one owner-planned jsonb bind now, so the adapter
+  // sends the list instead of composing one placeholder per id.
+  expect(home).not.toContain('post_id IN (${allowed.map(() =>');
+  expect(home).toContain("nativeOwnerReadAll<CommentRow>(db, 'system', 'social_home_comments_by_posts', [JSON.stringify(allowed), commentLimit])");
+  expect(planner).toContain('"social_home_comments_by_posts" =>');
+  expect(home).toContain('${purchase.prefix}${socialPostIdHead');
+  expect(home).toContain('${sourceAccessSql("p", "?::text")}');
+  expect(src('messaging.ts')).not.toContain('id IN (${files.map(() => "?").join(",")})');
+  expect(planner).toContain('"messaging_unbound_files" =>');
+  expect(src('messaging.ts')).toContain("nativeOwnerReadFirst<MessagingTeam>(db, companyId, 'messaging_team_read', [id, companyId, userId, userId2])");
+  expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
+  expect(purchases).toContain('FOR UPDATE SKIP LOCKED LIMIT 500');
+  expect(purchases).not.toContain('requestedSourcesSelect(');
+  expect(purchases).toContain('sourceAccessSql');
   });
 });

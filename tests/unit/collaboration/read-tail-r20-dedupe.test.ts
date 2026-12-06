@@ -37,7 +37,8 @@ describe('Collaboration read-tail r20 parameterized lease-identity family', () =
       expect(line).not.toMatch(lockRe);
     }
     // Existing lock statements in the caller are preserved verbatim.
-    expect(purchases).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements,social_stories,social_reactions,social_follows,social_reports,social_mentions,social_topics,social_post_topics,social_comment_topics,social_ai_drafts,social_ai_usage,social_agent_replies IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
+    expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
     expect(purchases).toContain('FOR UPDATE SKIP LOCKED LIMIT 500');
   });
 });

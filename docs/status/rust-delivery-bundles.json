@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28686,
+    "revision": 28690,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r20",
+      "runId": "run-20261207-g5-lead-r21",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-06T18:32:00.149Z",
-      "heartbeatAt": "2026-12-06T18:43:21.568Z",
-      "expiresAt": "2026-12-06T19:13:21.568Z",
-      "generation": 315,
-      "tokenHash": "35f019639738f5262eb71b7de93752eee0b80952033f9ea118b1896d2e468511"
+      "startedAt": "2026-12-06T19:57:51.158Z",
+      "heartbeatAt": "2026-12-06T19:57:51.158Z",
+      "expiresAt": "2026-12-06T20:27:51.158Z",
+      "generation": 316,
+      "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-06T03:10:00Z",
@@ -314527,8 +314527,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 315,
-    "updatedAt": "2026-12-06T18:43:22.509Z",
+    "lastCoordinatorGeneration": 316,
+    "updatedAt": "2026-12-06T19:57:51.167Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -314536,10 +314536,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261206-g5-lead-r19",
-      "runId": "run-20261207-g5-lead-r20",
-      "at": "2026-12-06T18:32:00.151Z",
-      "reason": "Lease run-20261206-g5-lead-r19 expired during the finance lane re-pin; WIP reviewed as single-lead marketing+finance oracle re-pins, previous run stopped by this session.",
+      "previousRunId": "run-20261207-g5-lead-r20",
+      "runId": "run-20261207-g5-lead-r21",
+      "at": "2026-12-06T19:57:51.159Z",
+      "reason": "g5-lead lease lapsed mid-slice; collaboration lane repair WIP reviewed in full (72 files/601 tests green, cargo 284 passed) and carried forward",
       "wipReviewed": true,
       "previousRunStopped": true
     },

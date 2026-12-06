@@ -40,7 +40,8 @@ describe('Work package-obligation fact fragments', () => {
   });
 
   it('leaves advisory and share locks untouched', () => {
-    expect(adapter).toContain('LOCK TABLE social_posts,social_post_sources');
+    expect(adapter).not.toMatch(/LOCK TABLE|pg_advisory/);
+    expect(adapter).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_PACKAGE_OBLIGATIONS)');
     expect(adapter).toContain('WORK_COLLABORATION_OBLIGATION_SOURCE_REQUIRED');
   });
 });

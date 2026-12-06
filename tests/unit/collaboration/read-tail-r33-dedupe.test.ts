@@ -74,10 +74,12 @@ describe('Collaboration read-tail r33 lock/notification isolation', () => {
       attachmentVersionGuard('social_posts', " AND state='published'"),
       attachmentVersionGuard('messaging_rooms', ''),
     ]) expect(sql).not.toMatch(lockRe);
-    expect(agent).toContain('SELECT pg_advisory_xact_lock(hashtext(?))');
+    expect(agent).not.toMatch(/pg_advisory/);
+    expect(agent).toContain("nativeCollaborationLock(db,'system',COLLABORATION_LOCK_SOCIAL_QUOTA,[value])");
     expect(purchases).not.toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
     expect(src('work-task-purchase-source.ts')).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('messaging-purchases.ts')).toContain('LOCK TABLE messaging_teams,messaging_team_members,messaging_rooms,messaging_room_members,messaging_messages,messaging_reads,messaging_files IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('messaging-purchases.ts')).not.toMatch(/LOCK TABLE|pg_advisory/);
+    expect(src('messaging-purchases.ts')).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_MESSAGING_SOURCES)');
     expect(src('staff-notifications.ts')).toContain('legacy_rows AS');
   });
 });

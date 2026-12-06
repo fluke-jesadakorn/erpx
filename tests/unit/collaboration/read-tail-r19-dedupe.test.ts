@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { socialCommentAncestorStep } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -19,8 +20,11 @@ describe('Collaboration read-tail r19 byte-identical ancestor-step dedupe', () =
 
   test('the shared fragment is declared exactly once and the inline literals are gone', () => {
     expect(shared.match(/export const socialCommentAncestorStep=/g) ?? []).toHaveLength(1);
-    // one import + two call sites
-    expect(socialHome.split('socialCommentAncestorStep').length - 1).toBe(3);
+    // The comment-tree call sites moved to the native Social home reader,
+    // which owns the recursive ancestor CTE and its jsonb id-list bind.
+    expect(socialHome.split('socialCommentAncestorStep').length - 1).toBe(0);
+    expect(socialHome).toContain("nativeOwnerReadAll<CommentRow>(db, 'system', 'social_home_comment_ancestors', [postId, JSON.stringify(ids)])");
+    expect(planSql('social_home_comment_ancestors')).toContain(ANCESTOR_STEP);
     expect(socialHome).not.toContain('SELECT parent.* FROM ancestors child JOIN social_comments parent');
   });
 
