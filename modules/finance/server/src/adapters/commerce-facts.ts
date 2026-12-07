@@ -4,11 +4,10 @@ import {financeOwnedSnapshotSources as commerceSnapshotSources} from "@erpx/comm
 import "server-only";
 import {nativeFinanceLockEffect,FINANCE_LOCK_INVOICE_ROWU,FINANCE_LOCK_PARTIES_ROWU} from './native-finance-lock';
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {Row} from "@erpx/commerce-server/public/commerce-contracts";
-import {FINANCE_GUARD_COMMERCE_ACCOUNT_CHART_ACTIVE,FINANCE_GUARD_COMMERCE_BANK_CHART_ACTIVE,FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX,FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING,FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN,FINANCE_GUARD_COMMERCE_PARTY_ACTIVE_CURRENCY,FINANCE_GUARD_COMMERCE_PARTY_VERSION,FINANCE_GUARD_COMMERCE_PAYMENT_SLIP_CHECKSUM,FINANCE_GUARD_PERIOD_OPEN_DATES,FINANCE_GUARD_SUPPLIER_RESERVATION,FINANCE_RD_COMMERCE_ACCOUNT_PROBE,FINANCE_RD_COMMERCE_ACTIVE_PARTIES,FINANCE_RD_COMMERCE_BANK_ACCOUNT,FINANCE_RD_COMMERCE_INVOICE_ROW,FINANCE_RD_COMMERCE_JOURNAL_LINES,FINANCE_RD_COMMERCE_JOURNAL_LINE_NET,FINANCE_RD_COMMERCE_JOURNAL_POSTED,FINANCE_RD_COMMERCE_OPEN_PERIODS,FINANCE_RD_COMMERCE_SUPPLIER_INSTRUCTION,FINANCE_RD_FIN5_CHART_CURRENCY,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
+import {FINANCE_GUARD_COMMERCE_ACCOUNT_CHART_ACTIVE,FINANCE_GUARD_COMMERCE_BANK_CHART_ACTIVE,FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX,FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING,FINANCE_GUARD_COMMERCE_INVOICE_VERSION,FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN,FINANCE_GUARD_COMMERCE_PARTY_ACTIVE_CURRENCY,FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT,FINANCE_GUARD_COMMERCE_PARTY_VERSION,FINANCE_GUARD_COMMERCE_PAYMENT_SLIP_CHECKSUM,FINANCE_GUARD_PERIOD_OPEN_DATES,FINANCE_GUARD_SUPPLIER_RESERVATION,FINANCE_RD_COMMERCE_ACCOUNT_PROBE,FINANCE_RD_COMMERCE_ACTIVE_PARTIES,FINANCE_RD_COMMERCE_BANK_ACCOUNT,FINANCE_RD_COMMERCE_INVOICE_ROW,FINANCE_RD_COMMERCE_JOURNAL_LINES,FINANCE_RD_COMMERCE_JOURNAL_LINE_NET,FINANCE_RD_COMMERCE_JOURNAL_POSTED,FINANCE_RD_COMMERCE_OPEN_PERIODS,FINANCE_RD_COMMERCE_SUPPLIER_INSTRUCTION,FINANCE_RD_FIN5_CHART_CURRENCY,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 export function CommerceFinanceFacts(db:SqlDatabase){return {
-invoiceVersion:(key:string,label:string,values:(string|number)[],states:string[])=>assertion(db,key,label,`EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND version=? AND status IN (${states.map(()=>"?").join(",")}))`,values),
+invoiceVersion:(key:string,label:string,values:(string|number)[],states:string[])=>nativeFinanceGuard(FINANCE_GUARD_COMMERCE_INVOICE_VERSION,key,label,[...values,JSON.stringify(states)]),
 readFinancePeriods1:(facts:{companyId:string;date:string;date2:string;fact3:string | null;fact4:string | null;})=>nativeFinanceReadAll<Row>(FINANCE_RD_COMMERCE_OPEN_PERIODS,[facts.companyId,facts.date,facts.date2,facts.fact3,facts.fact4],db),
 readFinanceParties1:(facts:{companyId:string;})=>nativeFinanceReadAll<Row>(FINANCE_RD_COMMERCE_ACTIVE_PARTIES,[facts.companyId],db),
 readFinanceJournalLines1:(facts:{id:string | number | null;})=>nativeFinanceReadAll<Row>(FINANCE_RD_COMMERCE_JOURNAL_LINES,[facts.id],db),
@@ -38,18 +37,7 @@ guardRule7:(facts:{key:string;guardId:string;values:(string | number | null)[];}
 guardRule13:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>nativeFinanceGuard(FINANCE_GUARD_SUPPLIER_RESERVATION,facts.key,facts.guardId,facts.values),
 guardRule15:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>nativeFinanceGuard(FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN,facts.key,facts.guardId,facts.values),
 guardRule17:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>nativeFinanceGuard(FINANCE_GUARD_COMMERCE_PARTY_ACTIVE_CURRENCY,facts.key,facts.guardId,facts.values),
-guardRule20:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>assertion(db,facts.key,facts.guardId,`EXISTS(
-          SELECT 1 FROM finance_parties p WHERE p.id=? AND p.company_id=? AND p.kind='customer' AND (
-            p.credit_limit_minor=0 OR p.credit_limit_minor >= ? +
-              COALESCE((SELECT SUM(CASE WHEN i.status IN ('draft','in_review') THEN i.total_minor ELSE i.outstanding_minor END)
-                FROM finance_invoices i WHERE i.company_id=p.company_id AND i.party_id=p.id AND i.kind='receivable' AND i.status!='voided'),0) +
-              COALESCE((SELECT SUM(o.subtotal_minor+o.tax_minor-COALESCE((SELECT SUM(fl.subtotal_minor+fl.tax_minor)
-                ${commerceSnapshotSources().commerce_facts_commerce_fulfillments_f_from} ${commerceSnapshotSources().commerce_facts_commerce_fulfillment_lines_fl_join} ON fl.fulfillment_id=f.id
-                WHERE f.order_id=o.id AND f.invoice_id IS NOT NULL),0))
-                ${commerceSnapshotSources().commerce_facts_commerce_orders_o_from} WHERE o.company_id=p.company_id AND o.party_id=p.id AND o.kind='sales'
-                  AND o.state IN ('confirmed','partially_fulfilled','fulfilled')),0)
-          )
-        )`,facts.values),
+guardRule20:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>nativeFinanceGuard(FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT,facts.key,facts.guardId,facts.values),
 guardRule21:(facts:{key:string;guardId:string;values:string[];})=>nativeFinanceGuard(FINANCE_GUARD_PERIOD_OPEN_DATES,facts.key,facts.guardId,facts.values),
 guardRule22:(facts:{key:string;guardId:string;values:(string | number | null)[];})=>nativeFinanceGuard(FINANCE_GUARD_COMMERCE_ACCOUNT_CHART_ACTIVE,facts.key,facts.guardId,facts.values),
 guardRule31:(facts:{key:string;guardId:string;values:string[];})=>nativeFinanceGuard(FINANCE_GUARD_COMMERCE_PAYMENT_SLIP_CHECKSUM, facts.key, facts.guardId, facts.values),

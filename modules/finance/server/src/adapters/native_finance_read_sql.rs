@@ -5099,6 +5099,23 @@ const GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION: NativeFinanceGuard =
 pub const FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION: &str = "finance_guard_payroll_other_bank_statement_version";
 const GUARD_FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.external_id=?)", bind_count: 7 };
 
+/// Native successors of the Commerce Finance fact guards.
+pub const FINANCE_GUARD_COMMERCE_INVOICE_VERSION: &str = "finance_guard_commerce_invoice_version";
+const GUARD_FINANCE_GUARD_COMMERCE_INVOICE_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COMMERCE_INVOICE_VERSION, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND version=? AND status IN (SELECT jsonb_array_elements_text(?::jsonb)))", bind_count: 3 };
+pub const FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: &str = "finance_guard_commerce_party_credit_limit";
+const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT, condition: r#"EXISTS(
+          SELECT 1 FROM finance_parties p WHERE p.id=? AND p.company_id=? AND p.kind='customer' AND (
+            p.credit_limit_minor=0 OR p.credit_limit_minor >= ? +
+              COALESCE((SELECT SUM(CASE WHEN i.status IN ('draft','in_review') THEN i.total_minor ELSE i.outstanding_minor END)
+                FROM finance_invoices i WHERE i.company_id=p.company_id AND i.party_id=p.id AND i.kind='receivable' AND i.status!='voided'),0) +
+              COALESCE((SELECT SUM(o.subtotal_minor+o.tax_minor-COALESCE((SELECT SUM(fl.subtotal_minor+fl.tax_minor)
+                FROM (SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\",\"completion_kind\",\"completion_note\" FROM commerce_fulfillments) f JOIN (SELECT \"id\",\"fulfillment_id\",\"order_line_id\",\"quantity_milli\",\"value_minor\",\"subtotal_minor\",\"tax_minor\",\"stock_currency\" FROM commerce_fulfillment_lines) fl ON fl.fulfillment_id=f.id
+                WHERE f.order_id=o.id AND f.invoice_id IS NOT NULL),0))
+                FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o WHERE o.company_id=p.company_id AND o.party_id=p.id AND o.kind='sales'
+                  AND o.state IN ('confirmed','partially_fulfilled','fulfilled')),0)
+          )
+        )"#, bind_count: 3 };
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -5257,6 +5274,8 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_NO_APPROVED,
     GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION,
     GUARD_FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION,
+    GUARD_FINANCE_GUARD_COMMERCE_INVOICE_VERSION,
+    GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }

@@ -1157,7 +1157,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -1361,7 +1361,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -1405,7 +1405,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -1451,7 +1451,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -1497,7 +1497,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -1575,7 +1575,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -1626,7 +1626,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -1705,7 +1705,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -1761,7 +1761,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -1865,7 +1865,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -1978,7 +1978,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -2097,7 +2097,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(1116);
+    expect(total).toBe(1111);
   });
 });
 
@@ -3339,6 +3339,22 @@ describe('finance commerce entrypoint facts', () => {
     expect(adapter).toContain('nativeFinanceReadAll<Record<string,string|number|null>>(FINANCE_RD_COMMERCE_FX_ACCOUNTS');
     expect(adapter).not.toContain('columnByIdSql(');
     expect(adapter).not.toContain('db.prepare(');
+  });
+});
+
+describe('finance commerce facts guards', () => {
+  it('registers the JSON-array invoice version guard and the exact party credit-limit guard', async () => {
+    const rust = await readFile(new URL('../../../modules/finance/server/src/adapters/native_finance_read_sql.rs', import.meta.url), 'utf8');
+    expect(rust).toContain('pub const FINANCE_GUARD_COMMERCE_INVOICE_VERSION: &str = "finance_guard_commerce_invoice_version"');
+    expect(rust).toContain('status IN (SELECT jsonb_array_elements_text(?::jsonb))');
+    expect(rust).toContain('pub const FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: &str = "finance_guard_commerce_party_credit_limit"');
+    expect(rust).toContain('GUARD_FINANCE_GUARD_COMMERCE_INVOICE_VERSION,');
+    expect(rust).toContain('GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT,');
+    const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/commerce-facts.ts', import.meta.url), 'utf8');
+    expect(adapter).toContain('nativeFinanceGuard(FINANCE_GUARD_COMMERCE_INVOICE_VERSION,key,label,[...values,JSON.stringify(states)])');
+    expect(adapter).toContain('nativeFinanceGuard(FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT,facts.key,facts.guardId,facts.values)');
+    expect(adapter).not.toContain('assertion(');
+    expect(adapter).not.toContain('status IN (');
   });
 });
 
