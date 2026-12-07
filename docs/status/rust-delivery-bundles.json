@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29643,
+    "revision": 29648,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -319171,6 +319171,75 @@
         "nextAction": "Closed at 3fe0fd4d5: both cross-owner people-source locks are owner-planned; audit 1269 -> 1267.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.bank-transaction-statement-read",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance bank transaction statement read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-ai-source.ts",
+          "modules/finance/server/src/adapters/finance-invoice-read.ts",
+          "modules/finance/server/src/adapters/finance-read-tail-r34-sql.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "5b24f16c9518e522d051b7b66605354b301ed2ff",
+        "implementedCommit": "a5feba266b32fec1e6d399bea1d355aa03505059",
+        "lastPushedSha": "a5feba266b32fec1e6d399bea1d355aa03505059",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5feba266b32fec1e6d399bea1d355aa03505059",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.bank-transaction-statement-read: both callers use the owner-planned statement read and the TS literal is deleted. Global static audit 1267 -> 1265."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "a5feba266b32fec1e6d399bea1d355aa03505059"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "a5feba266b32fec1e6d399bea1d355aa03505059",
+            "note": "229 passed, 0 failed; read registry pin is 484 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "a5feba266b32fec1e6d399bea1d355aa03505059",
+            "note": "166 passed, 0 failed; Finance TS SELECT total is 1122."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.ai-services.unit",
+            "result": "passed",
+            "sourceSha": "a5feba266b32fec1e6d399bea1d355aa03505059",
+            "note": "36 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a5feba266b32fec1e6d399bea1d355aa03505059"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at a5feba266: the bank transaction statement read is owner-planned and the TS literal is deleted; audit 1267 -> 1265.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -319179,21 +319248,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2661,
-      "migratedPackets": 2221,
+      "totalPackets": 2662,
+      "migratedPackets": 2222,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2221,
+        "migrated": 2222,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T20:07:22.940Z",
+    "updatedAt": "2026-12-07T20:13:09.578Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "7bd8e945eec6daa4b908df677befe401d26e1725",
