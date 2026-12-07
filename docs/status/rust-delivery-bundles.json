@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29736,
+    "revision": 29742,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:00:20.350Z",
-      "expiresAt": "2026-12-07T21:30:20.351Z",
+      "heartbeatAt": "2026-12-07T21:02:47.194Z",
+      "expiresAt": "2026-12-07T21:32:47.194Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -320163,6 +320163,74 @@
         "nextAction": "Closed at 12a624744: the expense posting setup state is owner-planned; audit 1241 -> 1239.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.accrual-register-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance accrual schedule and run register reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-accruals.ts",
+          "modules/finance/server/src/adapters/finance-read-tail-r42-sql.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "1e9f55c74f27c554a126b64602474916457e3364",
+        "implementedCommit": "aed8d9339e925a3c1aed1dde7a36d634872397f2",
+        "lastPushedSha": "aed8d9339e925a3c1aed1dde7a36d634872397f2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "aed8d9339e925a3c1aed1dde7a36d634872397f2",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.accrual-register-reads: the schedule and run register reads are owner-planned and the unused r42 helpers are deleted. Global static audit 1239 -> 1237."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "aed8d9339e925a3c1aed1dde7a36d634872397f2"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "aed8d9339e925a3c1aed1dde7a36d634872397f2",
+            "note": "229 passed, 0 failed; read registry pin is 496 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "aed8d9339e925a3c1aed1dde7a36d634872397f2",
+            "note": "175 passed, 0 failed; Finance TS SELECT total is 1091."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r42-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "aed8d9339e925a3c1aed1dde7a36d634872397f2",
+            "note": "8 passed after removing the retired accrual helper assertions."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "aed8d9339e925a3c1aed1dde7a36d634872397f2"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at aed8d9339: both accrual register reads are owner-planned; audit 1239 -> 1237.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -320171,21 +320239,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2677,
-      "migratedPackets": 2237,
+      "totalPackets": 2678,
+      "migratedPackets": 2238,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2237,
+        "migrated": 2238,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:02:21.490Z",
+    "updatedAt": "2026-12-07T21:06:06.487Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "12a62474412327009cdd07e6a93de5768638ca78",
