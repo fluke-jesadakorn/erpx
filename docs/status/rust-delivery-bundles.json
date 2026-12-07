@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29856,
+    "revision": 29862,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:52:40.262Z",
-      "expiresAt": "2026-12-07T22:22:40.262Z",
+      "heartbeatAt": "2026-12-07T21:54:31.514Z",
+      "expiresAt": "2026-12-07T22:24:31.514Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -321411,6 +321411,68 @@
         "nextAction": "Closed at 139c69d68: both reads are owner-planned; audit 1195 -> 1193.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.agent-payslip-probes",
+        "goalId": "G4",
+        "owner": "identity-access",
+        "title": "Identity Access agent assignment and payroll grant probes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/collaboration-agent-authority.ts",
+          "modules/identity-access/server/src/adapters/payroll-payslip-grant.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity-access"
+        ],
+        "claim": null,
+        "baseSha": "138a6df521f473cffb0f4463c91f8c0b99486607",
+        "implementedCommit": "c46c07e5d089e70bbc7aae3fdd7532ffb44a869a",
+        "lastPushedSha": "c46c07e5d089e70bbc7aae3fdd7532ffb44a869a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c46c07e5d089e70bbc7aae3fdd7532ffb44a869a",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.agent-payslip-probes: the agent assignment guard and payroll active-grant probe are owner-planned. Global static audit 1193 -> 1191."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "c46c07e5d089e70bbc7aae3fdd7532ffb44a869a"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "c46c07e5d089e70bbc7aae3fdd7532ffb44a869a",
+            "note": "197 passed, 1 filtered env-dependent PostgreSQL test; new registry cases pin 373/343 bytes and SHA-256."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "c46c07e5d089e70bbc7aae3fdd7532ffb44a869a",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c46c07e5d089e70bbc7aae3fdd7532ffb44a869a"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at c46c07e5d: both probes are owner-planned; audit 1193 -> 1191.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -321419,21 +321481,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2697,
-      "migratedPackets": 2257,
+      "totalPackets": 2698,
+      "migratedPackets": 2258,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2257,
+        "migrated": 2258,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:54:06.016Z",
+    "updatedAt": "2026-12-07T21:56:27.419Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "139c69d68945fce92f3dbb18968df141ead49345",
