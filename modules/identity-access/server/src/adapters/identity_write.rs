@@ -10,7 +10,7 @@
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde_json::Value;
-use sqlx::{Connection, PgConnection, query::Query};
+use sqlx::{Connection, PgConnection, Row, query::Query};
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -350,11 +350,110 @@ async fn ready(connection: &mut PgConnection) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether an owner statement yields rows through a trailing `RETURNING` clause.
+///
+/// The registry is owner-owned literal SQL and every `RETURNING` token in it is
+/// that final clause — never a column, a value or a comment. The scan skips
+/// single-quoted strings, quoted identifiers, line and block comments so a word
+/// that merely spells `RETURNING` inside one of those regions is never mistaken
+/// for a clause.
+fn returning(statement: &str) -> bool {
+    let bytes = statement.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\'' | b'"' => {
+                let quote = bytes[index];
+                index += 1;
+                while index < bytes.len() {
+                    if bytes[index] != quote {
+                        index += 1;
+                        continue;
+                    }
+                    if bytes.get(index + 1) == Some(&quote) {
+                        index += 2;
+                        continue;
+                    }
+                    index += 1;
+                    break;
+                }
+            }
+            b'-' if bytes.get(index + 1) == Some(&b'-') => {
+                while index < bytes.len() && bytes[index] != b'\n' {
+                    index += 1;
+                }
+            }
+            b'/' if bytes.get(index + 1) == Some(&b'*') => {
+                index += 2;
+                while index + 1 < bytes.len() && bytes[index..index + 2] != *b"*/" {
+                    index += 1;
+                }
+                index = (index + 2).min(bytes.len());
+            }
+            b'r' | b'R' if word(statement, index, "returning") => return true,
+            _ => index += 1,
+        }
+    }
+    false
+}
+
+/// Whether `word` occurs at `start` on a token boundary.
+fn word(statement: &str, start: usize, word: &str) -> bool {
+    let end = start + word.len();
+    if end > statement.len() || !statement[start..end].eq_ignore_ascii_case(word) {
+        return false;
+    }
+    let edge = |value: Option<char>| value.is_none_or(|ch| !ch.is_alphanumeric() && ch != '_');
+    edge(statement[..start].chars().next_back()) && edge(statement[end..].chars().next())
+}
+
+/// SQL that runs one owner statement and returns its `RETURNING` rows as JSON.
+///
+/// PostgreSQL exposes a data-modifying CTE's columns only through a whole-row
+/// reference and sqlx 0.9 keeps `PgColumn`'s name private, so the row is decoded
+/// inside the database with `to_jsonb` and the registry's column names become
+/// the JSON keys the legacy TypeScript callers read. The row count comes back
+/// with it, so a wrapped write reports the same `rows` as the unwrapped one.
+fn returning_statement(statement: &str) -> String {
+    format!(
+        "WITH erpx_owner AS ({statement}) \
+         SELECT count(*)::text, \
+                coalesce(jsonb_agg(to_jsonb(erpx_owner)), '[]'::jsonb)::text \
+         FROM erpx_owner"
+    )
+}
+
 /// What the caller needs to know after a committed owner write.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct OwnerWriteOutcome {
     pub kind: String,
     pub rows: u64,
+    /// The `RETURNING` rows of a registry statement that yields them. Empty for
+    /// every other kind, so the wire shape of those replies is unchanged.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub returning: Vec<Value>,
+}
+
+fn owner_write_error(error: sqlx::Error) -> Error {
+    if error
+        .as_database_error()
+        .and_then(|value| value.code())
+        .as_deref()
+        == Some("23505")
+    {
+        BusinessError::new(
+            FailureKind::Conflict,
+            "IDENTITY_OWNER_WRITE_CONFLICT",
+            "The identity record changed. Reload and review again.",
+        )
+        .into()
+    } else {
+        Error::from(error)
+    }
+}
+
+fn owner_write_invalid(code: &'static str) -> Error {
+    Error::from(PersistenceError::new(code))
 }
 
 /// Execute one owner write kind on the caller-owned serializable unit and
@@ -400,31 +499,39 @@ pub async fn execute(
     } else {
         positional(statement)
     };
-    let mut query = sqlx::query(sqlx::AssertSqlSafe(rendered));
+    // A registry statement that yields `RETURNING` rows is wrapped so the
+    // transport can carry the value the legacy `.first()` caller reads.
+    let wrapped = returning(&rendered).then(|| returning_statement(&rendered));
+    let source = wrapped.as_deref().unwrap_or(rendered.as_str()).to_owned();
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(source));
     for value in values {
         query = bind_value(query, value);
     }
-    let rows = query
-        .execute(&mut *connection)
-        .await
-        .map_err(|error| {
-            if error
-                .as_database_error()
-                .and_then(|value| value.code())
-                .as_deref()
-                == Some("23505")
-            {
-                BusinessError::new(
-                    FailureKind::Conflict,
-                    "IDENTITY_OWNER_WRITE_CONFLICT",
-                    "The identity record changed. Reload and review again.",
-                )
-                .into()
-            } else {
-                Error::from(error)
-            }
-        })?
-        .rows_affected();
+    let (rows, returning_rows) = match wrapped {
+        Some(_) => {
+            let row = query
+                .fetch_one(&mut *connection)
+                .await
+                .map_err(owner_write_error)?;
+            let count: String = row.try_get(0).map_err(owner_write_error)?;
+            let payload: String = row.try_get(1).map_err(owner_write_error)?;
+            (
+                count
+                    .parse::<u64>()
+                    .map_err(|_| owner_write_invalid("IDENTITY_OWNER_WRITE_ROWS_INVALID"))?,
+                serde_json::from_str::<Vec<Value>>(&payload)
+                    .map_err(|_| owner_write_invalid("IDENTITY_OWNER_WRITE_RETURNING_INVALID"))?,
+            )
+        }
+        None => (
+            query
+                .execute(&mut *connection)
+                .await
+                .map_err(owner_write_error)?
+                .rows_affected(),
+            Vec::new(),
+        ),
+    };
 
     // CQRS command ledger: receipt + audit + outbox in this same unit.
     let result = serde_json::json!({"kind": kind, "rows": rows});
@@ -481,6 +588,7 @@ pub async fn execute(
     Ok(OwnerWriteOutcome {
         kind: kind.to_owned(),
         rows,
+        returning: returning_rows,
     })
 }
 
@@ -521,5 +629,76 @@ mod tests {
     #[test]
     fn invitation_insert_has_fifteen_parameters() {
         assert_eq!(sql(INVITATION_INSERT).unwrap().matches('?').count(), 15);
+    }
+
+    #[test]
+    fn returning_scan_reads_only_real_clauses() {
+        assert!(returning("UPDATE t SET a=1 RETURNING id"));
+        assert!(returning("update t set a=1 rEtUrNiNg id"));
+        assert!(!returning("UPDATE t SET a=1"));
+        assert!(!returning("SELECT 'returning'"));
+        assert!(!returning("SELECT \"returning\" FROM t"));
+        assert!(!returning("UPDATE t SET a=1 -- RETURNING id"));
+        assert!(!returning("UPDATE t /* RETURNING id */ SET a=1"));
+        assert!(!returning("SELECT returning_id FROM t"));
+        assert!(!returning("SELECT * FROM returning_orders"));
+    }
+
+    #[test]
+    fn returning_scan_matches_every_registry_statement() {
+        let mut detected = 0;
+        for kind in KINDS
+            .iter()
+            .chain(crate::adapters::identity_write_generated::GENERATED_KINDS.iter())
+        {
+            let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            let token = statement.to_lowercase().contains("returning");
+            assert_eq!(
+                returning(statement),
+                token,
+                "scan disagrees with the registry token for {kind}"
+            );
+            if !token {
+                continue;
+            }
+            detected += 1;
+            // A detected clause must be the statement's final clause: after the
+            // token only a column list may follow, so a false positive would be
+            // rejected by PostgreSQL instead of silently wrapping a plain write.
+            let index = statement.to_lowercase().find("returning").unwrap();
+            let tail = statement[index + "returning".len()..].trim();
+            assert!(!tail.is_empty(), "RETURNING needs a column list: {kind}");
+            assert!(
+                tail.bytes().all(|byte| byte.is_ascii_alphanumeric()
+                    || matches!(byte, b'_' | b'"' | b',' | b'*' | b' ')),
+                "RETURNING must be the trailing clause of {kind}: {tail:?}"
+            );
+        }
+        assert!(detected > 0, "the registry must contain RETURNING writes");
+    }
+
+    #[test]
+    fn every_legacy_first_caller_kind_yields_rows() {
+        for kind in [
+            IAM_THROTTLE_INCREMENT,
+            "w_a2e9726082b9",
+            "w_b56d93903546",
+            "w_44ab5b3afcae",
+            "w_ab23e7e4dc0e",
+        ] {
+            assert!(
+                returning(sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"))),
+                "{kind} must yield RETURNING rows"
+            );
+        }
+    }
+
+    #[test]
+    fn returning_wrapper_keeps_the_statement_and_adds_json_rows() {
+        let wrapped = returning_statement("UPDATE t SET a=$1 RETURNING id");
+        assert!(wrapped.starts_with("WITH erpx_owner AS (UPDATE t SET a=$1 RETURNING id)"));
+        assert!(wrapped.contains("count(*)::text"));
+        assert!(wrapped.contains("jsonb_agg(to_jsonb(erpx_owner))"));
+        assert!(wrapped.ends_with("FROM erpx_owner"));
     }
 }

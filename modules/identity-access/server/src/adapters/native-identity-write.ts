@@ -135,12 +135,12 @@ export function nativePrepare(kind: string) {
     await nativeIdentityWrite(kind, values);
   };
   const first = async <T,>(): Promise<T | null> => {
-    await nativeIdentityWrite(kind, values);
-    return null;
+    const reply = await nativeIdentityWrite(kind, values);
+    return (reply.returning[0] ?? null) as T | null;
   };
   const all = async <T,>(): Promise<{ results: T[]; success: boolean }> => {
-    await nativeIdentityWrite(kind, values);
-    return { results: [], success: true };
+    const reply = await nativeIdentityWrite(kind, values);
+    return { results: reply.returning as T[], success: true };
   };
   const bound = {
     run,
@@ -169,7 +169,7 @@ export async function nativeIdentityWrite(
   values: unknown[],
   key?: string,
   companyId?: string,
-): Promise<{ kind: string; rows: number }> {
+): Promise<{ kind: string; rows: number; returning: unknown[] }> {
   const config = configuration();
   const scoped = currentHoldingId();
   const target =
@@ -213,7 +213,7 @@ export async function nativeIdentityWrite(
   }
   const payload = (await response.json().catch(() => null)) as
     | {
-        data?: { kind?: string; rows?: number };
+        data?: { kind?: string; rows?: number; returning?: unknown };
         error?: { code?: string; message?: string };
       }
     | null;
@@ -230,5 +230,15 @@ export async function nativeIdentityWrite(
       'IDENTITY_OWNER_WRITE_RESPONSE_INVALID',
       'The native identity owner-write reply was invalid.',
     );
-  return { kind: payload.data.kind, rows: payload.data.rows };
+  if (payload.data.returning !== undefined && !Array.isArray(payload.data.returning))
+    throw new ApiError(
+      503,
+      'IDENTITY_OWNER_WRITE_RESPONSE_INVALID',
+      'The native identity owner-write reply was invalid.',
+    );
+  return {
+    kind: payload.data.kind,
+    rows: payload.data.rows,
+    returning: (payload.data.returning ?? []) as unknown[],
+  };
 }

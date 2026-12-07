@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28776,
+    "revision": 28779,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r23",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T01:44:26.988Z",
-      "heartbeatAt": "2026-12-07T03:04:51.452Z",
-      "expiresAt": "2026-12-07T03:34:51.452Z",
+      "heartbeatAt": "2026-12-07T03:41:07.641Z",
+      "expiresAt": "2026-12-07T04:11:07.641Z",
       "generation": 318,
       "tokenHash": "a538c4b579d7749c4acf714942300b263cc886cce8f5ef45d47fa8df3e521d8b"
     },
@@ -9443,7 +9443,7 @@
         "id": "G5",
         "title": "Hand off native migration",
         "planRef": "docs/production-plan.md#rust-migration-current",
-        "status": "pending",
+        "status": "in_progress",
         "successCriteria": "Inventory, native binding/retirement, current-source checks, environment and pushed checkpoints agree; acceptance is deferred.",
         "acceptance": false,
         "category": "migration"
@@ -315843,8 +315843,15 @@
         "resources": [
           "lane:fix.identity_access.owner-write-returning-parity"
         ],
-        "status": "pending",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261207-g5-lead-r23",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-07T03:33:40.133Z",
+          "heartbeatAt": "2026-12-07T03:41:07.641Z",
+          "expiresAt": "2026-12-07T04:11:07.641Z",
+          "generation": 318
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -315903,7 +315910,7 @@
       }
     },
     "lastCoordinatorGeneration": 318,
-    "updatedAt": "2026-12-07T03:04:51.943Z",
+    "updatedAt": "2026-12-07T03:41:07.651Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",

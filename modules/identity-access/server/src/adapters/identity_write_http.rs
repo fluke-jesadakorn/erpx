@@ -374,6 +374,7 @@ mod tests {
                 Ok(OwnerWriteOutcome {
                     kind: request.command.kind.clone(),
                     rows: 1,
+                    returning: Vec::new(),
                 })
             })
         }
