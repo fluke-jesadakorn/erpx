@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28911,
+    "revision": 28915,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r30",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T10:55:57.489Z",
-      "heartbeatAt": "2026-12-07T13:01:13.486Z",
-      "expiresAt": "2026-12-07T13:31:13.486Z",
+      "heartbeatAt": "2026-12-07T13:11:11.677Z",
+      "expiresAt": "2026-12-07T13:41:11.677Z",
       "generation": 325,
       "tokenHash": "b2555bd0e45f0eff2b93ee472777d70de7ebe55227045b230c74e2709bd6977e"
     },
@@ -303663,15 +303663,15 @@
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Customer-access suite is 42/68 (from 35/68). Fixed the projection-core SQL: both customer_portal_support_responses and customer_portal_support_acknowledgements subselects were missing their closing parenthesis before ELSE, so the native projection read now parses and the projection family passes. Added a people-payroll guard fallback to the first configured Holding company when the caller has no context, but the remaining two people-payroll failures are PEOPLE_PAYROLL_NATIVE_COMMAND_INVALID from the command route, not the guard, so the next step is to identify which nativePpCommand kind/body the files attachment path sends. Strict TS SQL audit remains 1322 findings, so G4/G5 stay open. Remaining: 5 partial property mismatches, 3 503-to-401, 2 people-payroll command 422, 2 binding changed, 2 404-to-401, 1 Inventory unavailable, 1 binding unavailable, 1 control migration drift.",
+        "nextAction": "Customer-access suite is 42/68. The two PEOPLE_PAYROLL_NATIVE_COMMAND_INVALID failures do not originate in nativePpCommand or nativePpPlan (both were instrumented and never fired) and the guard-plan fallback did not change them; the next target is nativePpLedger/nativePpReceipt (command_receipt envelope on the people-payroll command route), then the auth/session, binding and Inventory classes. Strict TS SQL audit remains 1322 findings; G4/G5 stay open. Next: instrument nativePpLedger/receiptFields, rerun the two people-payroll cases, then the full suite.",
         "blocker": "released with work preserved",
         "handoff": {
           "runId": "run-20261207-g5-lead-r30",
           "agentId": "g5-lead",
-          "at": "2026-12-07T13:07:56.820Z",
+          "at": "2026-12-07T13:11:13.042Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Customer-access suite is 42/68 (from 35/68). Fixed the projection-core SQL: both customer_portal_support_responses and customer_portal_support_acknowledgements subselects were missing their closing parenthesis before ELSE, so the native projection read now parses and the projection family passes. Added a people-payroll guard fallback to the first configured Holding company when the caller has no context, but the remaining two people-payroll failures are PEOPLE_PAYROLL_NATIVE_COMMAND_INVALID from the command route, not the guard, so the next step is to identify which nativePpCommand kind/body the files attachment path sends. Strict TS SQL audit remains 1322 findings, so G4/G5 stay open. Remaining: 5 partial property mismatches, 3 503-to-401, 2 people-payroll command 422, 2 binding changed, 2 404-to-401, 1 Inventory unavailable, 1 binding unavailable, 1 control migration drift."
+          "nextAction": "Customer-access suite is 42/68. The two PEOPLE_PAYROLL_NATIVE_COMMAND_INVALID failures do not originate in nativePpCommand or nativePpPlan (both were instrumented and never fired) and the guard-plan fallback did not change them; the next target is nativePpLedger/nativePpReceipt (command_receipt envelope on the people-payroll command route), then the auth/session, binding and Inventory classes. Strict TS SQL audit remains 1322 findings; G4/G5 stay open. Next: instrument nativePpLedger/receiptFields, rerun the two people-payroll cases, then the full suite."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316401,7 +316401,7 @@
       }
     },
     "lastCoordinatorGeneration": 325,
-    "updatedAt": "2026-12-07T13:07:56.826Z",
+    "updatedAt": "2026-12-07T13:11:13.048Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
