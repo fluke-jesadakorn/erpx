@@ -326,7 +326,7 @@ async fn sales_recipient_scoped_current_assignment_is_transaction_bound() {
             let join=inspect_sales_assignment_join(&mut tx,&locks).await.unwrap();
             join.require_current(&mut tx).await.unwrap();
             let oracle=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-                .current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../.."))
+                .current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../.."))
                 .args(["--conditions=react-server","-e", "import {commercialOwnerProjectionSources as s} from './modules/identity-access/server/src/adapters/commercial-owner-projection-sources.ts'; process.stdout.write(s.assignments)"])
                 .output().unwrap();
             assert!(oracle.status.success());

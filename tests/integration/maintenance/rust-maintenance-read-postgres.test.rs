@@ -521,7 +521,7 @@ async fn retirement_work_matches_real_assets_typescript_guard() {
         // Extract the exact guard from the Assets adapter and the actual
         // Maintenance-owned projection; neither selector is caller SQL.
         let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const fs=await import('node:fs');const m=await import(process.argv[2]);const s=fs.readFileSync(process.argv[1],'utf8');const match=s.match(/assertion\(write,key,'no-active-work',`([^`]+)`/);if(!match)throw Error('GUARD_MISSING');const sql=match[1].replace('${maintenanceProjectionSources.maintenance_work_orders}',m.finalRootOwnerProjectionSources.maintenance_work_orders).replace('?', '$1');process.stdout.write('SELECT '+sql);"#;
-        let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let output=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(&root).arg("--conditions=react-server").arg("-e").arg(script)
             .arg(root.join("modules/assets/server/src/adapters/assets.ts")).arg(root.join("modules/maintenance/server/src/adapters/final-root-owner-projection-sources.ts")).output().unwrap();
         assert!(output.status.success(),"actual Assets guard oracle unavailable");let sql=String::from_utf8(output.stdout).unwrap();

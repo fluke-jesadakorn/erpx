@@ -168,7 +168,7 @@ async fn sales_workforce_join_matches_current_owner_projection_and_unit() {
         let join=inspect_sales_workforce_join(&mut tx).await.unwrap();
         join.require_current(&mut tx).await.unwrap();
         let oracle=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../.."))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../.."))
             .args(["--conditions=react-server","-e","import {commercialOwnerProjectionSources as s} from './modules/people-payroll/server/src/adapters/commercial-owner-projection-sources.ts'; process.stdout.write(JSON.stringify([s.hr_people,s.hr_engagements]))"])
             .output().unwrap();
         assert!(oracle.status.success());

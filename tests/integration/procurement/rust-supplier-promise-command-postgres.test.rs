@@ -426,7 +426,7 @@ async fn commerce_request_link_source_fences_absence_and_unit() {
         sqlx::query("INSERT INTO employee_requests(id,company_id,branch_id,kind,category,requester_user_id,created_by,created_at,updated_at) VALUES('link-request','company','branch','purchase','purchase','owner','owner',10,10),('direct-request','foreign','branch-foreign','purchase','purchase','owner','owner',10,10)")
             .execute(pool.raw()).await.unwrap();
         sqlx::query("UPDATE employee_requests SET purchase_order_id='order-foreign' WHERE id='direct-request'").execute(pool.raw()).await.unwrap();
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let script = r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');
 const fs=await import('node:fs');
 const a=await import('./modules/records/server/src/adapters/commerce-final-owner-projection-sources.ts');

@@ -133,7 +133,7 @@ const repo=createFlowRoutingSourceRepository(db);repo.readPrepareFlowCommandPers
 if(sql.length!==2||sql[0]!==sql[1])throw Error('PEOPLE_FLOW_SOURCE_CHANGED');process.stdout.write(sql[0]);
 "#;
         let output=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .args(["--conditions=react-server","-e",script]).output().unwrap();
         assert!(output.status.success(),"actual TS People flow SQL unavailable: {}",String::from_utf8_lossy(&output.stderr));
         let sql=String::from_utf8(output.stdout).unwrap().replacen('?',"$1",1).replacen('?',"$2",1);
@@ -170,7 +170,7 @@ async fn stock_count_people_engagements_retain_exact_same_unit_source() {
             .execute(pool.raw()).await.unwrap();
         sqlx::query("UPDATE hr_engagements SET version=9007199254740992 WHERE id='e2'").execute(pool.raw()).await.unwrap();
         let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const {activeStaffSelect}=await import('./modules/operations/server/src/adapters/staff-policy.ts');process.stdout.write(activeStaffSelect);"#;
-        let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).args(["--conditions=react-server","-e",script]).output().unwrap();
+        let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")).args(["--conditions=react-server","-e",script]).output().unwrap();
         assert!(out.status.success(),"actual TS staff source: {}",String::from_utf8_lossy(&out.stderr));
         let sql=String::from_utf8(out.stdout).unwrap().replacen('?',"$1",1).replacen('?',"$2",1).replacen('?',"$3",1);
         let sql=format!("SELECT user_id,engagement_id FROM ({sql}) s ORDER BY user_id,engagement_id");
@@ -183,7 +183,7 @@ async fn stock_count_people_engagements_retain_exact_same_unit_source() {
         assert_eq!(rows,vec![("person-one","e1"),("person-one","e2"),("without-assignment","e3")]);
         assert!(source.rows()[0].name.len()>3000);
         let projection_script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const {finalRootOwnerProjectionSources:s}=await import('./modules/people-payroll/server/src/adapters/final-root-owner-projection-sources.ts');process.stdout.write(JSON.stringify({people:s.hr_people,engagements:s.hr_engagements}));"#;
-        let projection_out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).args(["--conditions=react-server","-e",projection_script]).output().unwrap();
+        let projection_out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")).args(["--conditions=react-server","-e",projection_script]).output().unwrap();
         assert!(projection_out.status.success(),"actual TS People projections unavailable");
         let ts_projection:serde_json::Value=serde_json::from_slice(&projection_out.stdout).unwrap();
         {

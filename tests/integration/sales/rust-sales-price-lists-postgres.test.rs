@@ -978,7 +978,7 @@ async fn transaction_and_serializable_guards_fail_before_owner_sql() {
 #[tokio::test]
 async fn commerce_price_guard_matches_actual_typescript_sql() {
     use erpx_sales_server::public::commerce_order_price_guard::{lock_commerce_order_price_source,observe_commerce_order_price_guard};
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let source=root.join("modules/sales/server/src/adapters/commerce-facts.ts");
     let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const db={prepare(sql){return{bind(...values){return{sql,values}}}}};const s=m.CommerceSalesFacts(db).guardRule18({key:'price-oracle',guardId:'price-list',values:['list','company',3,'2026-11-01','2026-11-01']});process.stdout.write(JSON.stringify(s));"#;
     let oracle=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(root).args(["--conditions=react-server","-e",script]).arg(source).output().unwrap();
@@ -1016,7 +1016,7 @@ async fn commerce_price_guard_matches_actual_typescript_sql() {
 #[tokio::test]
 async fn commerce_selected_pricing_matches_actual_typescript_and_retains_absence() {
     use erpx_sales_server::public::commerce_selected_pricing::{inspect_commerce_selected_pricing,lock_commerce_selected_pricing};
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let script=r#"
 if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');
 const {commercialOwnerProjectionSources:commerceProjectionSources}=await import('./modules/commerce/server/src/adapters/commercial-owner-projection-sources.ts');

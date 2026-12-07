@@ -45,7 +45,7 @@ try { const company=process.argv[2], facts=await readCompanyPurchaseFacts(db,com
 } finally { await db.close(); }
 "#;
     let output = std::process::Command::new(node)
-        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
         .args(["--conditions=react-server", "--import", "tsx", "--input-type=module", "--eval", script, database, company, &timestamp.to_string()])
         .output().expect("Node presentation oracle unavailable");
     assert!(output.status.success(), "Node presentation oracle failed");
@@ -208,7 +208,7 @@ try {
 } finally { await db.close(); }
 "#;
         let output = std::process::Command::new(&node)
-            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .args(["--conditions=react-server", "--import", "tsx", "--input-type=module", "--eval", script, &database])
             .output().expect("Node oracle unavailable");
         // Never emit child stderr: it can contain connection configuration.
@@ -1368,7 +1368,7 @@ async fn purchase_after_decision_matches_ts_sql_in_same_fenced_unit() {
             for capability in ["legal.contracts","unknown.capability"] {
                 let script="import {purchasedCapabilityPredicate as p} from '@erpx/commercial-server/adapters/purchased-capability-sql';process.stdout.write(p('s.company_id',process.argv[1],process.argv[2],'s.now_ms'))";
                 let node=std::env::var("ERPX_NODE_BIN").expect("pinned Node required");
-                let out=std::process::Command::new(node).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+                let out=std::process::Command::new(node).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
                     .args(["--conditions=react-server","--import","tsx","--input-type=module","--eval",script,capability,name]).output().unwrap();
                 assert!(out.status.success(),"actual TS predicate unavailable");
                 let predicate=String::from_utf8(out.stdout).unwrap();
@@ -1383,7 +1383,7 @@ async fn purchase_after_decision_matches_ts_sql_in_same_fenced_unit() {
                         assert!(history.as_array().is_some_and(|rows| !rows.is_empty()),"real retained history required");
                         assert!(grants.as_array().is_some_and(|rows| rows.iter().any(|g| g["packageId"]=="é") && rows.iter().any(|g| g["packageId"]=="e\u{301}") && rows.iter().any(|g| g["startsAt"]==9_007_199_254_740_993_i64)));
                         let script=r#"import {purchasedCapability as p} from '@erpx/commercial-server/domain/packages';import {capabilityRevisionSource as r} from '@erpx/commercial-server/domain/capability-decision';import {createHash} from 'node:crypto';const grants=JSON.parse(process.argv[1]),history=JSON.parse(process.argv[2]),now=Number(process.argv[3]),purpose=process.argv[4];process.stdout.write(JSON.stringify({collationEqual:JSON.stringify(['é',1,1,'active',0,3000,'expired']).localeCompare(JSON.stringify(['e\u0301',1,1,'active',0,3000,'expired']))===0,code:p(grants,'company','legal.contracts',purpose,now,history).code,purchaseRevision:createHash('sha256').update(r('company',grants,now,history)).digest('hex')}));"#;
-                        let node=std::env::var("ERPX_NODE_BIN").expect("pinned Node required");let oracle=std::process::Command::new(node).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).args(["--conditions=react-server","--import","tsx","--input-type=module","--eval",script,&grants.to_string(),&history.to_string(),&observed.sampled_at.to_string(),name]).output().unwrap();assert!(oracle.status.success(),"actual TS checked decision unavailable");let expected:serde_json::Value=serde_json::from_slice(&oracle.stdout).unwrap();assert_eq!(expected["collationEqual"],true);let actual=serde_json::to_value(observed.shadow.as_ref().expect("checked shadow observation")).unwrap();assert_eq!(actual["phase"],"checked");assert_eq!(actual["code"],expected["code"]);assert_eq!(actual["purchaseRevision"],expected["purchaseRevision"]);
+                        let node=std::env::var("ERPX_NODE_BIN").expect("pinned Node required");let oracle=std::process::Command::new(node).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")).args(["--conditions=react-server","--import","tsx","--input-type=module","--eval",script,&grants.to_string(),&history.to_string(),&observed.sampled_at.to_string(),name]).output().unwrap();assert!(oracle.status.success(),"actual TS checked decision unavailable");let expected:serde_json::Value=serde_json::from_slice(&oracle.stdout).unwrap();assert_eq!(expected["collationEqual"],true);let actual=serde_json::to_value(observed.shadow.as_ref().expect("checked shadow observation")).unwrap();assert_eq!(actual["phase"],"checked");assert_eq!(actual["code"],expected["code"]);assert_eq!(actual["purchaseRevision"],expected["purchaseRevision"]);
                     }
                     match (mode,actual) { (PackageEnforcementMode::Enforced,false)=>assert_eq!(observed.require_allowed().unwrap_err().code,"PACKAGE_CAPABILITY_CHANGED"), _=>assert!(observed.require_allowed().is_ok()) }
                 }
@@ -1424,7 +1424,7 @@ const cases=[['legal.contracts','new-work',1000],['legal.contracts','new-work',3
 process.stdout.write(JSON.stringify(cases.map(([capability,purpose,now])=>({event:'commercial.purchase.shadow',phase:'read',companyId:'company',capability,purpose,code:purchasedCapability(facts.grants,'company',capability,purpose,now,facts.history).code,purchaseRevision:createHash('sha256').update(capabilityRevisionSource('company',facts.grants,now,facts.history)).digest('hex')}))));
 } finally { await db.close(); }
 "#;
-        let output=std::process::Command::new(node).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        let output=std::process::Command::new(node).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .args(["--conditions=react-server","--import","tsx","--input-type=module","--eval",script,&database]).output().expect("Node oracle unavailable");
         assert!(output.status.success(), "actual TypeScript oracle failed");
         let expected: Vec<serde_json::Value>=serde_json::from_slice(&output.stdout).unwrap();
@@ -1500,7 +1500,7 @@ const facts=await readCompanyPurchaseFacts(db,company), now=Number(time), capabi
 out.push({event:'commercial.purchase.shadow',phase:'read',companyId:company,capability,purpose,code:purchasedCapability(facts.grants,company,capability,purpose,now,facts.history).code,purchaseRevision:createHash('sha256').update(capabilityRevisionSource(company,facts.grants,now,facts.history)).digest('hex')});
 } process.stdout.write(JSON.stringify(out)); } finally { await db.close(); }
 "#;
-        let output=std::process::Command::new(node).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        let output=std::process::Command::new(node).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .args(["--conditions=react-server","--import","tsx","--input-type=module","--eval",script,&database]).output().expect("Node oracle unavailable");
         assert!(output.status.success(),"actual TypeScript bigint oracle failed");
         let expected:Vec<serde_json::Value>=serde_json::from_slice(&output.stdout).unwrap();

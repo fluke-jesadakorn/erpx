@@ -1720,7 +1720,7 @@ async fn asset_maintenance_join_matches_actual_ts_asset_image() {
         insert_asset(&pool,"asset-join-source","company","branch",Some("department"),1000,None).await;
         sqlx::query("INSERT INTO public.maintenance_work_orders(id,company_id,branch_id,department_id,asset_id,title,priority,status,owner_id,created_by,created_at,updated_at) VALUES('asset-join-work','company','branch','department','asset-join-source','Inspect asset','normal','open','user-1','user-1',1,1)").execute(pool.raw()).await.unwrap();
         let oracle=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../.."))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../.."))
             .args(["--conditions=react-server","-e","import {maintenancePurchaseSourceQuery as q} from './modules/maintenance/server/src/adapters/purchase-sources.ts'; let n=0; process.stdout.write(q('work',true).replace(/\\?/g,()=>'$'+(++n)))"])
             .output().unwrap();
         assert!(oracle.status.success(),"actual Maintenance TS source unavailable");
@@ -1770,7 +1770,7 @@ async fn selected_asset_purchase_ctes_match_actual_ts_source_query() {
         // Capture only the query from the actual TS owner function; execution
         // and all data below are real PostgreSQL in the original fenced unit.
         let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const db={prepare(sql){return {bind(){return {async first(){return sql}}}}}};const actor={companyId:'company',branchId:'branch',departmentId:'department'};let sqls=[];for(const file of [false,true]){let n=0;const sql=await m.assetOwnerSourceImage(db,actor,{kind:'asset',id:'selected-asset'},file);sqls.push(sql.replace(/\?/g,()=>'$'+(++n)))}process.stdout.write(JSON.stringify(sqls));"#;
-        let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../modules/assets/server/src/adapters/purchases.ts");
+        let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/purchases.ts");
         let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).args(["--conditions=react-server","-e",script]).arg(path).output().unwrap();
         assert!(out.status.success(),"actual Assets TS query unavailable");
         let legacy:Vec<String>=serde_json::from_slice(&out.stdout).unwrap();

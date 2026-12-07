@@ -157,8 +157,8 @@ fn legacy_assertion(database:&str,proof:&erpx_identity_access_server::public::po
  use std::process::{Command,Stdio};
  let token=database.strip_prefix("erpx_dev_rust_").expect("leased database");
  let node=std::env::var("ERPX_NODE_BIN").expect("pinned Node required");
- let helper=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/testing/fixtures/portal-private-session-legacy-assert.ts");
- let mut child=Command::new(node).arg("--conditions=react-server").arg("--import=tsx").arg(helper).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("start isolated oracle");
+ let helper=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../scripts/testing/fixtures/portal-private-session-legacy-assert.ts");
+ let mut child=Command::new(node).arg("--conditions=react-server").arg("--import=tsx").arg(helper).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("start isolated oracle");
  serde_json::to_writer(child.stdin.take().unwrap(),&serde_json::json!({"database":database,"token":token,"actor":{"userId":proof.user_id,"sessionId":proof.session_id,"email":proof.email,"audience":audience},"now":now})).unwrap();
  let out=child.wait_with_output().unwrap();let stderr=String::from_utf8_lossy(&out.stderr); let stage=["input","lease-check","transaction","begin","session-lock","sso-lock","assertion","rollback"].into_iter().find(|stage|stderr.contains(&format!("PORTAL_PRIVATE_SESSION_ORACLE_FAILED:{stage}"))).unwrap_or("startup"); assert!(out.status.success(),"legacy assertion oracle failed at {stage}");serde_json::from_slice(&out.stdout).expect("bounded oracle result")
 }

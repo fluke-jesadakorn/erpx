@@ -548,7 +548,7 @@ async fn field_journal_consumption_marker_retains_global_routing_predicate() {
         // the same transaction with the public source visible. This is the actual
         // TS SQL boundary, not a reproduced predicate.
         let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);let query='';const db={prepare(sql){return {bind(){return {async first(){query=sql;return {marker:false}}}}}}};await m.fieldJournalFilesTargetInDatabase(db,'shadow-journal');if(!query)throw Error('JOURNAL_TARGET_QUERY_MISSING');process.stdout.write(query.replace(/\?/g,()=>'$1'));"#;
-        let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let path=root.join("modules/files/server/src/adapters/field-file-writer-owner.ts");
         let output=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(&root).arg("--conditions=react-server").arg("-e").arg(script).arg(path).output().unwrap();
         assert!(output.status.success(),"actual TS journal target query unavailable: {}",String::from_utf8_lossy(&output.stderr));

@@ -2031,7 +2031,7 @@ async fn certificate_digest_matches_node_postgres_stringify_oracle() {
         setup(&pool).await;
         let database: String = sqlx::query_scalar("SELECT current_database()")
             .fetch_one(pool.raw()).await.unwrap();
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         for (index, number, expires) in [(0, 1_i64, None), (1, 9_007_199_254_740_991_i64, Some("2201-01-01")), (2, 9_007_199_254_740_993_i64, None), (3, 1_i64, None)] {
             let assignment = run_create_assignment(&pool, reviewer(), &format!("learning-oracle-assignment-{index}"), assignment_input("course-required", "learner")).await.unwrap();
             let assignment_id = assignment["id"].as_str().unwrap();
