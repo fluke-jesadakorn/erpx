@@ -74,7 +74,7 @@ describe('People Payroll r70 Organization producer ports', () => {
       expect(registry.slice(start, start + 6000), constant).toContain(`bind_count: ${binds},`);
       expect(registry).toContain(`READ_${constant.slice(3)},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 313);');
+    expect(registry).toContain('assert_eq!(READS.len(), 314);');
   });
 
   test('every new guard kind is allow-listed with its exact bind arity', () => {
@@ -169,6 +169,21 @@ describe('People Payroll placement current employees read', () => {
     expect(adapter).toContain('nativePeoplePayrollReadAll<');
     expect(adapter).toContain('PEOPLE_PAYROLL_RD_PLACEMENT_CURRENT_EMPLOYEES');
     expect(adapter).not.toContain('database.prepare("SELECT e.id engagement_id');
+  });
+});
+
+describe('People Payroll people access read', () => {
+  test('registers the exact read and delegates the application port', async () => {
+    const registry = src('adapters/native_read_sql.rs');
+    expect(registry).toContain('pub const RD_PEOPLE_ACCESS_PEOPLE: &str = "people_payroll_rd_people_access_people";');
+    expect(registry).toContain("SELECT p.id,p.user_id,p.legal_name,p.email,p.status,e.branch_id,e.department_id FROM hr_people p LEFT JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status IN ('active','onboarding','suspended') WHERE p.company_id=? AND p.merged_into_id IS NULL");
+    expect(registry).toContain('READ_PEOPLE_ACCESS_PEOPLE,');
+    const bridge = src('adapters/native-people-payroll-read.ts');
+    expect(bridge).toContain("export const PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_PEOPLE = 'people_payroll_rd_people_access_people'");
+    const adapter = src('adapters/people-access.ts');
+    expect(adapter).toContain('nativePeoplePayrollReadAll<');
+    expect(adapter).toContain('PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_PEOPLE');
+    expect(adapter).not.toContain('db().prepare("SELECT p.id,p.user_id');
   });
 });
 

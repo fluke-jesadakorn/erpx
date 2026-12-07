@@ -106,7 +106,7 @@ describe('People Payroll read-tail r53 native read tail', () => {
     expect(PEOPLE_PAYROLL_RD_COMMAND_RECEIPT_PRIOR).toBe('people_payroll_rd_command_receipt_prior');
     expect(PEOPLE_PAYROLL_RD_ACTIVE_PAYEE).toBe('people_payroll_rd_active_payee');
     for (const c of cases) expect(c.kind, c.name).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR\s+UPDATE|FOR\s+SHARE/);
-    expect(src('adapters/native-people-payroll-read.ts').match(/export const PEOPLE_PAYROLL_RD_/g) ?? []).toHaveLength(313);
+    expect(src('adapters/native-people-payroll-read.ts').match(/export const PEOPLE_PAYROLL_RD_/g) ?? []).toHaveLength(314);
   });
 
   test('Rust registry plans the retired literals byte-for-byte with exact bind arity', () => {
@@ -119,8 +119,8 @@ describe('People Payroll read-tail r53 native read tail', () => {
       expect(block, c.name + ' bind count').toContain(`bind_count: ${c.binds},`);
       expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
     }
-    expect(registry.match(/^const READ_[A-Z_]+: NativeReadStatement =/gm) ?? []).toHaveLength(313);
-    expect(registry).toContain('assert_eq!(READS.len(), 313);');
+    expect(registry.match(/^const READ_[A-Z_]+: NativeReadStatement =/gm) ?? []).toHaveLength(314);
+    expect(registry).toContain('assert_eq!(READS.len(), 314);');
   });
 
   test('each wrapper sends its exact kind/binds and runs the planned statement on the caller unit', async () => {
@@ -186,6 +186,6 @@ describe('People Payroll read-tail r53 native read tail', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1221);
-    expect(total).toBe(832);
+    expect(total).toBe(831);
   });
 });
