@@ -74,7 +74,7 @@ describe('People Payroll r70 Organization producer ports', () => {
       expect(registry.slice(start, start + 6000), constant).toContain(`bind_count: ${binds},`);
       expect(registry).toContain(`READ_${constant.slice(3)},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 311);');
+    expect(registry).toContain('assert_eq!(READS.len(), 312);');
   });
 
   test('every new guard kind is allow-listed with its exact bind arity', () => {
@@ -141,3 +141,19 @@ describe('People Payroll r70 Organization producer ports', () => {
     }
   });
 });
+
+describe('People Payroll organization draft lifecycle cases read', () => {
+  test('registers the exact read and delegates the adapter', async () => {
+    const registry = src('adapters/native_read_sql.rs');
+    expect(registry).toContain('pub const RD_ORGANIZATION_DRAFT_LIFECYCLE_CASES: &str = "people_payroll_rd_organization_draft_lifecycle_cases";');
+    expect(registry).toContain("SELECT id,engagement_id,person_id,workflow,status,version,definition FROM people_lifecycle_cases WHERE company_id=? AND status IN ('draft','waiting_it','pending_review','scheduled')");
+    expect(registry).toContain('READ_ORGANIZATION_DRAFT_LIFECYCLE_CASES,');
+    const bridge = src('adapters/native-people-payroll-read.ts');
+    expect(bridge).toContain("export const PEOPLE_PAYROLL_RD_ORGANIZATION_DRAFT_LIFECYCLE_CASES = 'people_payroll_rd_organization_draft_lifecycle_cases'");
+    const adapter = src('adapters/organization-draft-facts.ts');
+    expect(adapter).toContain('nativePeoplePayrollReadAll<');
+    expect(adapter).toContain('PEOPLE_PAYROLL_RD_ORGANIZATION_DRAFT_LIFECYCLE_CASES');
+    expect(adapter).not.toContain('db.prepare("SELECT id,engagement_id,person_id,workflow');
+  });
+});
+
