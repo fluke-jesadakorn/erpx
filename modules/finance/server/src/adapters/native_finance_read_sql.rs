@@ -3969,6 +3969,115 @@ pub const FINANCE_RD_CUSTOMER_PARTY: &str = "finance_rd_customer_party";
 const SQL_FINANCE_RD_CUSTOMER_PARTY: &str = r#"SELECT p.id,p.name,p.code FROM finance_parties p WHERE p.id=? AND p.company_id=? AND p.kind='customer'"#;
 const READ_CUSTOMER_PARTY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CUSTOMER_PARTY, sql: SQL_FINANCE_RD_CUSTOMER_PARTY, bind_count: 2, scope: "holding" };
 
+/// Native successor of the Finance record-details read `finance_rd_bank_match_group_row`.
+pub const RD_BANK_MATCH_GROUP_ROW: &str = "finance_rd_bank_match_group_row";
+const SQL_RD_BANK_MATCH_GROUP_ROW: &str = r#"SELECT * FROM finance_bank_match_groups WHERE company_id=? AND id=?"#;
+const READ_RD_BANK_MATCH_GROUP_ROW: NativeReadStatement = NativeReadStatement { kind: RD_BANK_MATCH_GROUP_ROW, sql: SQL_RD_BANK_MATCH_GROUP_ROW, bind_count: 2, scope: "holding" };
+/// Native successor of the Finance record-details read `finance_rd_bank_csv_mapping_row`.
+pub const RD_BANK_CSV_MAPPING_ROW: &str = "finance_rd_bank_csv_mapping_row";
+const SQL_RD_BANK_CSV_MAPPING_ROW: &str = r#"SELECT * FROM finance_bank_csv_mappings WHERE company_id=? AND id=?"#;
+const READ_RD_BANK_CSV_MAPPING_ROW: NativeReadStatement = NativeReadStatement { kind: RD_BANK_CSV_MAPPING_ROW, sql: SQL_RD_BANK_CSV_MAPPING_ROW, bind_count: 2, scope: "holding" };
+/// Native successor of the Finance record-details read `finance_rd_record_historical_invoices`.
+pub const RD_RECORD_HISTORICAL_INVOICES: &str = "finance_rd_record_historical_invoices";
+const SQL_RD_RECORD_HISTORICAL_INVOICES: &str = r#"WITH history_cutoff AS (
+  SELECT ?::text company_id, ?::text as_of
+), historical_invoice_balances AS (
+  SELECT i.*, a.chart_id,
+    COALESCE(j.entry_date,i.invoice_date) recognition_date,
+    i.total_minor
+      - COALESCE(settlements.transaction_minor,0)
+      - COALESCE(credits.transaction_minor,0)
+      - COALESCE(billing_credits.transaction_minor,0)
+      - COALESCE(opening_reversal.transaction_minor,0)
+      + COALESCE(refunds.transaction_minor,0) historical_outstanding_minor,
+    (CASE WHEN i.base_total_minor=0 AND i.fx_rate_micros=1000000 THEN i.total_minor ELSE i.base_total_minor END)
+      - COALESCE(settlements.base_minor,0)
+      - COALESCE(credits.base_minor,0)
+      - COALESCE(billing_credits.base_minor,0)
+      - COALESCE(opening_reversal.base_minor,0)
+      + COALESCE(refunds.base_minor,0)
+      + COALESCE(revaluation.base_minor,0) historical_base_outstanding_minor,
+    (j.id IS NULL OR COALESCE(settlements.legacy_payment_evidence,false)) legacy_date_evidence
+  FROM finance_invoices i
+  JOIN history_cutoff h ON h.company_id=i.company_id
+  JOIN finance_accounts a ON a.id=CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END AND a.company_id=i.company_id
+  LEFT JOIN finance_journals j ON j.id=i.journal_id AND j.company_id=i.company_id
+  LEFT JOIN LATERAL (
+    SELECT SUM(x.amount_minor) transaction_minor,BOOL_OR(pj.id IS NULL) legacy_payment_evidence,
+      SUM(CASE WHEN x.base_invoice_minor=0 AND i.fx_rate_micros=1000000 THEN x.amount_minor ELSE x.base_invoice_minor END) base_minor
+    FROM finance_allocations x
+    JOIN finance_payments p ON p.id=x.payment_id AND p.company_id=i.company_id
+    LEFT JOIN finance_journals pj ON pj.id=p.journal_id AND pj.company_id=i.company_id
+    LEFT JOIN finance_payment_reversals pr ON pr.payment_id=p.id
+    LEFT JOIN finance_journals rj ON rj.id=pr.reversal_journal_id AND rj.company_id=i.company_id
+    WHERE x.invoice_id=i.id AND COALESCE(pj.entry_date,p.payment_date)<=h.as_of
+      AND (pj.status IN ('posted','reversed') OR (pj.id IS NULL AND p.status='settled'))
+      AND (rj.id IS NULL OR rj.entry_date>h.as_of)
+  ) settlements ON true
+  LEFT JOIN LATERAL (
+    SELECT SUM(r.total_minor) transaction_minor,
+      SUM((SELECT COALESCE(SUM(CASE WHEN i.kind='receivable' THEN l.base_credit_minor-l.base_debit_minor ELSE l.base_debit_minor-l.base_credit_minor END),0)
+        FROM finance_journal_lines l WHERE (l.journal_id=cj.id OR l.journal_id IN (
+          SELECT fj.id FROM finance_journals fj WHERE fj.id=r.fx_journal_id AND fj.company_id=i.company_id
+            AND fj.status IN ('posted','reversed') AND fj.entry_date<=h.as_of)) AND l.account_id=a.id)) base_minor
+    ${commerceSnapshotSources().finance_history_commerce_returns_r_from}
+    JOIN finance_journals cj ON cj.id=r.credit_journal_id AND cj.company_id=i.company_id
+    WHERE r.invoice_id=i.id AND cj.status IN ('posted','reversed') AND cj.entry_date<=h.as_of
+  ) credits ON true
+  LEFT JOIN LATERAL (
+    SELECT SUM(c.total_minor) transaction_minor,
+      SUM((SELECT COALESCE(SUM(l.base_credit_minor-l.base_debit_minor),0) FROM finance_journal_lines l WHERE l.journal_id=cj.id AND l.account_id=a.id)) base_minor
+    FROM finance_billing_corrections c JOIN finance_journals cj ON cj.id=c.credit_journal_id AND cj.company_id=i.company_id
+    WHERE c.invoice_id=i.id AND c.company_id=i.company_id AND c.status='posted' AND cj.status='posted' AND cj.entry_date<=h.as_of
+  ) billing_credits ON true
+  LEFT JOIN LATERAL (
+    SELECT SUM(CASE WHEN rj.id IS NOT NULL THEN i.total_minor ELSE 0 END) transaction_minor,
+      SUM(CASE WHEN rj.id IS NULL THEN 0 WHEN i.base_total_minor=0 AND i.fx_rate_micros=1000000 THEN i.total_minor ELSE i.base_total_minor END) base_minor
+    FROM finance_journals rj WHERE rj.company_id=i.company_id AND rj.source_type='reversal'
+      AND rj.source_id=j.id AND rj.status IN ('posted','reversed') AND rj.entry_date<=h.as_of
+      AND i.source_type='opening_import'
+  ) opening_reversal ON true
+  LEFT JOIN LATERAL (
+    SELECT SUM(p.amount_minor) transaction_minor,
+      SUM((SELECT COALESCE(SUM(CASE WHEN i.kind='receivable' THEN l.base_debit_minor-l.base_credit_minor ELSE l.base_credit_minor-l.base_debit_minor END),0)
+        FROM finance_journal_lines l WHERE (l.journal_id=pj.id OR l.journal_id=rfj.id) AND l.account_id=a.id)) base_minor
+    FROM finance_refund_obligations o JOIN finance_refund_instructions ri ON ri.obligation_id=o.id
+    JOIN finance_payments p ON p.id=ri.payment_id AND p.company_id=i.company_id
+    JOIN finance_journals pj ON pj.id=p.journal_id AND pj.company_id=i.company_id
+    LEFT JOIN finance_journals rfj ON rfj.id=ri.fx_journal_id AND rfj.company_id=i.company_id AND rfj.status IN ('posted','reversed') AND rfj.entry_date<=h.as_of
+    WHERE o.invoice_id=i.id AND pj.status IN ('posted','reversed') AND pj.entry_date<=h.as_of
+  ) refunds ON true
+  LEFT JOIN LATERAL (
+    SELECT SUM(l.adjustment_minor) base_minor FROM finance_fx_revaluation_lines l
+    JOIN finance_fx_revaluation_runs r ON r.id=l.run_id AND r.company_id=i.company_id
+    JOIN finance_periods rp ON rp.id=r.period_id
+    WHERE l.invoice_id=i.id AND r.status='posted' AND rp.end_date<=h.as_of
+  ) revaluation ON true
+  WHERE COALESCE(j.entry_date,i.invoice_date)<=h.as_of
+    AND (j.status IN ('posted','reversed') OR (j.id IS NULL AND i.status IN ('posted','partially_paid','paid')))
+) SELECT id,invoice_number,invoice_date,due_date,currency,status,historical_outstanding_minor outstanding_minor FROM historical_invoice_balances WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY due_date,id"#;
+const READ_RD_RECORD_HISTORICAL_INVOICES: NativeReadStatement = NativeReadStatement { kind: RD_RECORD_HISTORICAL_INVOICES, sql: SQL_RD_RECORD_HISTORICAL_INVOICES, bind_count: 3, scope: "holding" };
+/// Native successor of the Finance record-details read `finance_rd_record_bank_accounts`.
+pub const RD_RECORD_BANK_ACCOUNTS: &str = "finance_rd_record_bank_accounts";
+const SQL_RD_RECORD_BANK_ACCOUNTS: &str = r#"SELECT a.id,a.name,a.code FROM finance_accounts a WHERE a.company_id=? AND a.chart_id=? AND a.control_kind='bank' AND EXISTS(SELECT 1 FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.account_id=a.id AND j.status IN ('posted','reversed') AND j.entry_date<=?) ORDER BY a.code"#;
+const READ_RD_RECORD_BANK_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: RD_RECORD_BANK_ACCOUNTS, sql: SQL_RD_RECORD_BANK_ACCOUNTS, bind_count: 3, scope: "holding" };
+/// Native successor of the Finance record-details read `finance_rd_expansion_instrument_row`.
+pub const RD_EXPANSION_INSTRUMENT_ROW: &str = "finance_rd_expansion_instrument_row";
+const SQL_RD_EXPANSION_INSTRUMENT_ROW: &str = r#"SELECT r.*,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=r.prepared_by AND p.company_id=r.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked Finance account') prepared_by_name,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=r.reviewed_by AND p.company_id=r.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked Finance account') reviewed_by_name FROM finance_instrument_editions r WHERE r.company_id=? AND r.id=?"#;
+const READ_RD_EXPANSION_INSTRUMENT_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPANSION_INSTRUMENT_ROW, sql: SQL_RD_EXPANSION_INSTRUMENT_ROW, bind_count: 2, scope: "holding" };
+/// Native successor of the Finance record-details read `finance_rd_expansion_instrument_run_row`.
+pub const RD_EXPANSION_INSTRUMENT_RUN_ROW: &str = "finance_rd_expansion_instrument_run_row";
+const SQL_RD_EXPANSION_INSTRUMENT_RUN_ROW: &str = r#"SELECT r.*,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=r.prepared_by AND p.company_id=r.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked Finance account') prepared_by_name,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=r.reviewed_by AND p.company_id=r.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked Finance account') reviewed_by_name FROM finance_instrument_runs r WHERE r.company_id=? AND r.id=?"#;
+const READ_RD_EXPANSION_INSTRUMENT_RUN_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPANSION_INSTRUMENT_RUN_ROW, sql: SQL_RD_EXPANSION_INSTRUMENT_RUN_ROW, bind_count: 2, scope: "holding" };
+/// Native successor of the Finance record-details read `finance_rd_expansion_asset_policy_row`.
+pub const RD_EXPANSION_ASSET_POLICY_ROW: &str = "finance_rd_expansion_asset_policy_row";
+const SQL_RD_EXPANSION_ASSET_POLICY_ROW: &str = r#"SELECT r.*,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=r.prepared_by AND p.company_id=r.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked Finance account') prepared_by_name,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=r.reviewed_by AND p.company_id=r.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked Finance account') reviewed_by_name FROM finance_asset_policy_editions r WHERE r.company_id=? AND r.id=?"#;
+const READ_RD_EXPANSION_ASSET_POLICY_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPANSION_ASSET_POLICY_ROW, sql: SQL_RD_EXPANSION_ASSET_POLICY_ROW, bind_count: 2, scope: "holding" };
+/// Native successor of the Finance record-details read `finance_rd_expansion_asset_policy_run_row`.
+pub const RD_EXPANSION_ASSET_POLICY_RUN_ROW: &str = "finance_rd_expansion_asset_policy_run_row";
+const SQL_RD_EXPANSION_ASSET_POLICY_RUN_ROW: &str = r#"SELECT r.*,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=r.prepared_by AND p.company_id=r.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked Finance account') prepared_by_name,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=r.reviewed_by AND p.company_id=r.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked Finance account') reviewed_by_name FROM finance_asset_policy_runs r WHERE r.company_id=? AND r.id=?"#;
+const READ_RD_EXPANSION_ASSET_POLICY_RUN_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPANSION_ASSET_POLICY_RUN_ROW, sql: SQL_RD_EXPANSION_ASSET_POLICY_RUN_ROW, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4430,6 +4539,14 @@ const READS: &[NativeReadStatement] = &[
     READ_TAX_SIGNATURE_APPROVAL,
     READ_CUSTOMER_PARTY_DIRECTORY,
     READ_CUSTOMER_PARTY,
+    READ_RD_BANK_MATCH_GROUP_ROW,
+    READ_RD_BANK_CSV_MAPPING_ROW,
+    READ_RD_RECORD_HISTORICAL_INVOICES,
+    READ_RD_RECORD_BANK_ACCOUNTS,
+    READ_RD_EXPANSION_INSTRUMENT_ROW,
+    READ_RD_EXPANSION_INSTRUMENT_RUN_ROW,
+    READ_RD_EXPANSION_ASSET_POLICY_ROW,
+    READ_RD_EXPANSION_ASSET_POLICY_RUN_ROW,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5320,7 +5437,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 460);
+        assert_eq!(READS.len(), 468);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

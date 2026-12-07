@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
+import { executeNativeBatch, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -20,6 +21,14 @@ type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: 
 /** Read-kind ids shared with the Rust read registry in `native_finance_read_sql.rs`. */
 export const FINANCE_RD_ASSET_POLICY_ROW = 'finance_rd_asset_policy_row';
 export const FINANCE_RD_ASSET_POLICY_RUNS = 'finance_rd_asset_policy_runs';
+export const FINANCE_RD_BANK_MATCH_GROUP_ROW = 'finance_rd_bank_match_group_row';
+export const FINANCE_RD_BANK_CSV_MAPPING_ROW = 'finance_rd_bank_csv_mapping_row';
+export const FINANCE_RD_RECORD_HISTORICAL_INVOICES = 'finance_rd_record_historical_invoices';
+export const FINANCE_RD_RECORD_BANK_ACCOUNTS = 'finance_rd_record_bank_accounts';
+export const FINANCE_RD_EXPANSION_INSTRUMENT_ROW = 'finance_rd_expansion_instrument_row';
+export const FINANCE_RD_EXPANSION_INSTRUMENT_RUN_ROW = 'finance_rd_expansion_instrument_run_row';
+export const FINANCE_RD_EXPANSION_ASSET_POLICY_ROW = 'finance_rd_expansion_asset_policy_row';
+export const FINANCE_RD_EXPANSION_ASSET_POLICY_RUN_ROW = 'finance_rd_expansion_asset_policy_run_row';
 export const FINANCE_RD_INSTRUMENT_EDITION = 'finance_rd_instrument_edition';
 export const FINANCE_RD_INSTRUMENT_RUNS = 'finance_rd_instrument_runs';
 export const FINANCE_RD_COLLECTION_CASE_ROW = 'finance_rd_collection_case_row';
@@ -475,11 +484,10 @@ export function setNativeFinanceReadTransportForTest(
 async function financePlanStatements(
   kind: string,
   values: readonly unknown[],
-  db: SqlDatabase,
   path: 'command-plan' | 'lock-plan',
   suppliedKey?: string,
   operation?: string,
-): Promise<SqlStatement[]> {
+): Promise<Array<{ sql: string; values: readonly unknown[] }>> {
   const config = configuration();
   const holding = config.holdings[0]!;
   const key = suppliedKey ?? 'fin-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
@@ -525,7 +533,7 @@ async function financePlanStatements(
   if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
   return statements.map((statement: unknown) => {
     if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
-    return db.prepare(statement.sql).bind(...statement.values);
+    return { sql: statement.sql, values: statement.values };
   });
 }
 
@@ -536,7 +544,7 @@ async function financePlan<T>(
   suppliedKey?: string,
   operation?: string,
 ): Promise<SqlResult<T>> {
-  const results = await db.batch<T>(await financePlanStatements(kind, values, db, 'command-plan', suppliedKey, operation));
+  const results = await executeNativeBatch<T>(db, await financePlanStatements(kind, values, 'command-plan', suppliedKey, operation));
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 
@@ -557,7 +565,7 @@ export async function nativeFinanceLock(
   db: SqlDatabase,
 ): Promise<SqlStatement[]> {
   if (!/^finance_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
-  return financePlanStatements(kind, values, db, 'lock-plan');
+  return (await financePlanStatements(kind, values, 'lock-plan')).map(plan => nativeStatement(db, plan));
 }
 
 type FinanceLockContext = { db?: SqlDatabase };
@@ -571,7 +579,7 @@ export function nativeFinanceLockEffect(kind: string, values: readonly unknown[]
   const context: FinanceLockContext = { db };
   const execute = async (): Promise<SqlResult> => {
     if (!context.db) return unavailable();
-    const [result] = await context.db.batch(await financePlanStatements(kind, bound, context.db, 'lock-plan'));
+    const [result] = await executeNativeBatch(context.db, await financePlanStatements(kind, bound, 'lock-plan'));
     return result ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
   };
   const descriptor: FinanceLock = {
