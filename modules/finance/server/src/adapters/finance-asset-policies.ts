@@ -1,6 +1,6 @@
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_ASSET_POLICY_RULE, FINANCE_RD_ASSET_POLICY_MAPPINGS, FINANCE_RD_ASSET_POLICY_POSTED_RUNS, FINANCE_RD_ASSET_POLICY_LEGACY, FINANCE_RD_ASSET_POLICY_WORKSPACE_ASSETS, FINANCE_RD_ASSET_POLICY_WORKSPACE_BOOKS, FINANCE_RD_ASSET_POLICY_DISPOSAL, FINANCE_RD_ASSET_POLICY_GAIN_LOSS, FINANCE_RD_ASSET_POLICY_ASSET, FINANCE_RD_ASSET_POLICY_DISPOSAL_PENDING, FINANCE_RD_ASSET_POLICY_EDITION_ROW, FINANCE_RD_ASSET_POLICY_LEGACY_COUNT, FINANCE_RD_ASSET_POLICY_RUN_PENDING, FINANCE_RD_ASSET_POLICY_OPEN_PERIOD, FINANCE_RD_ASSET_POLICY_RUN_ROW, FINANCE_RD_ASSET_POLICY_EDITION_PENDING, FINANCE_RD_ASSET_POLICY_WORKSPACE_POLICIES, FINANCE_RD_ASSET_POLICY_WORKSPACE_RUNS, FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS, FINANCE_RD_ASSET_POLICY_DISPOSAL_ASSET, FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION, FINANCE_GUARD_ASSET_POLICY_RUN_VERSION } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_ASSET_POLICY_ACCOUNTS, FINANCE_RD_ASSET_POLICY_RULE, FINANCE_RD_ASSET_POLICY_MAPPINGS, FINANCE_RD_ASSET_POLICY_POSTED_RUNS, FINANCE_RD_ASSET_POLICY_LEGACY, FINANCE_RD_ASSET_POLICY_WORKSPACE_ASSETS, FINANCE_RD_ASSET_POLICY_WORKSPACE_BOOKS, FINANCE_RD_ASSET_POLICY_DISPOSAL, FINANCE_RD_ASSET_POLICY_GAIN_LOSS, FINANCE_RD_ASSET_POLICY_ASSET, FINANCE_RD_ASSET_POLICY_DISPOSAL_PENDING, FINANCE_RD_ASSET_POLICY_EDITION_ROW, FINANCE_RD_ASSET_POLICY_LEGACY_COUNT, FINANCE_RD_ASSET_POLICY_RUN_PENDING, FINANCE_RD_ASSET_POLICY_OPEN_PERIOD, FINANCE_RD_ASSET_POLICY_RUN_ROW, FINANCE_RD_ASSET_POLICY_EDITION_PENDING, FINANCE_RD_ASSET_POLICY_WORKSPACE_POLICIES, FINANCE_RD_ASSET_POLICY_WORKSPACE_RUNS, FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS, FINANCE_RD_ASSET_POLICY_DISPOSAL_ASSET, FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION, FINANCE_GUARD_ASSET_POLICY_RUN_VERSION } from './native-finance-read';
 import { assetPolicyRunSchema } from '@erpx/finance-server/domain/due-inputs';
 import "server-only";
 import { z } from "zod";
@@ -51,11 +51,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             const db = read();
             return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_MAPPINGS, [id, account_id, depreciation_account_id, depreciation_expense_account_id], db);
         }, async bookAccounts(companyId: string, accountIds: string[]) {
-            const db = read();
-            return db
-                .prepare(`SELECT a.id,a.version,a.category,a.control_kind,a.currency,c.status chart_status,c.base_currency FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.status='active' AND a.id IN (${accountIds.map(() => "?").join(",")}) ORDER BY a.id`)
-                .bind(companyId, ...accountIds)
-                .all<Row>();
+            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_ACCOUNTS,[companyId,JSON.stringify(accountIds)],read());
         }, async edition(id: string, companyId: string) {
             const db = read();
             return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_EDITION_ROW, [id, companyId], db);

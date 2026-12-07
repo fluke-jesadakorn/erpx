@@ -35,6 +35,7 @@ export const FINANCE_RD_CLEARANCE_INVOICE_DOCUMENT = 'finance_rd_clearance_invoi
 export const FINANCE_RD_CLEARANCE_JOURNAL_DOCUMENT = 'finance_rd_clearance_journal_document';
 export const FINANCE_RD_STARTER_OVERLAPPING_PERIOD = 'finance_rd_starter_overlapping_period';
 export const FINANCE_RD_JOURNAL_CLOSED_PERIOD_COVER = 'finance_rd_journal_closed_period_cover';
+export const FINANCE_RD_ASSET_POLICY_ACCOUNTS = 'finance_rd_asset_policy_accounts';
 export const FINANCE_RD_EXPANSION_INSTRUMENT_ROW = 'finance_rd_expansion_instrument_row';
 export const FINANCE_RD_EXPANSION_INSTRUMENT_RUN_ROW = 'finance_rd_expansion_instrument_run_row';
 export const FINANCE_RD_EXPANSION_ASSET_POLICY_ROW = 'finance_rd_expansion_asset_policy_row';
