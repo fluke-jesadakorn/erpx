@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28866,
+    "revision": 28871,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r30",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T10:55:57.489Z",
-      "heartbeatAt": "2026-12-07T11:14:38.456Z",
-      "expiresAt": "2026-12-07T11:44:38.456Z",
+      "heartbeatAt": "2026-12-07T11:38:23.266Z",
+      "expiresAt": "2026-12-07T12:08:23.266Z",
       "generation": 325,
       "tokenHash": "b2555bd0e45f0eff2b93ee472777d70de7ebe55227045b230c74e2709bd6977e"
     },
@@ -303414,8 +303414,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
-        "lastPushedSha": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
+        "implementedCommit": "5436b6eedea7fe6483f12c19d04ccab31778583c",
+        "lastPushedSha": "5436b6eedea7fe6483f12c19d04ccab31778583c",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303536,19 +303536,37 @@
             "command": "bun run typecheck",
             "result": "passed",
             "note": "TypeScript passes after the collaboration transport fix."
+          },
+          {
+            "sourceSha": "5436b6eedea7fe6483f12c19d04ccab31778583c",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "TypeScript passes with the native Account sign-in/session helpers."
+          },
+          {
+            "sourceSha": "5436b6eedea7fe6483f12c19d04ccab31778583c",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts -t \"portalControlFamily serializes\"",
+            "result": "fail",
+            "note": "SSO start/authorize/callback now complete through the native Account sign-in; the old 404 class is gone. The case now fails later at the shared-preview 503."
+          },
+          {
+            "sourceSha": "5436b6eedea7fe6483f12c19d04ccab31778583c",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "7/68 pass (was 6/68). Remaining: 8 503-to-201 enrollment, 4 CROSS_DATABASE_TRANSACTION, 4 Support read config, 3 503-to-401 + 3 500-to-401 + 3 500-to-200 auth/session cases, 2 people-payroll lock, 2 404-to-200, 2 false assertions."
           }
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "SSO 404 is diagnosed and is not an audience/boundary problem: /sso/start returns 303, and /sso/authorize returns 303 but redirects to /login because tests/support/native-account-sso.ts signs in through createAuth (better-auth cookie prefix) while the native Account handler reads __Secure-erpx-account.session_token. The test then sends the /login Location to /sso/callback, where nativeTestSsoRequest rejects the non-/sso/callback path with 404. Fix: sign in through the native Account route (or map the native cookie) in normalPortalAccount, then verify start/authorize/callback. Remaining suite classes after that: 4 CROSS_DATABASE_TRANSACTION batches (convert to executeWithNativeEffects), 4 Support read config, Inventory company route for the dynamic fixture Company, one Customer Authority read config, and one SQL syntax error near allowed.",
+        "nextAction": "Native Account SSO is fixed in the customer-access fixture: normalPortalAccount and nativeSupportPortalAccount now POST /api/auth/sign-in/email through the native Account transport (with account.issuer='local:credential') and read /api/auth/get-session, so start/authorize/callback complete and the 28-test /sso/start 404 class is gone. Suite is 7/68. Remaining classes: 8 503-to-201 enrollment/signup, 4 CROSS_DATABASE_TRANSACTION (convert the remaining mixed-effect batches to executeWithNativeEffects), 4 Support read config, 3 503-to-401 + 3 500-to-401 + 3 500-to-200 auth/session expectations, 2 people-payroll lock config, 2 404-to-200, 2 false assertions. Next: inspect the shared-preview 503 and the people-payroll/support read transports, then convert the remaining batches.",
         "blocker": "released with work preserved",
         "handoff": {
           "runId": "run-20261207-g5-lead-r30",
           "agentId": "g5-lead",
-          "at": "2026-12-07T11:25:47.190Z",
+          "at": "2026-12-07T11:38:24.965Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "SSO 404 is diagnosed and is not an audience/boundary problem: /sso/start returns 303, and /sso/authorize returns 303 but redirects to /login because tests/support/native-account-sso.ts signs in through createAuth (better-auth cookie prefix) while the native Account handler reads __Secure-erpx-account.session_token. The test then sends the /login Location to /sso/callback, where nativeTestSsoRequest rejects the non-/sso/callback path with 404. Fix: sign in through the native Account route (or map the native cookie) in normalPortalAccount, then verify start/authorize/callback. Remaining suite classes after that: 4 CROSS_DATABASE_TRANSACTION batches (convert to executeWithNativeEffects), 4 Support read config, Inventory company route for the dynamic fixture Company, one Customer Authority read config, and one SQL syntax error near allowed."
+          "nextAction": "Native Account SSO is fixed in the customer-access fixture: normalPortalAccount and nativeSupportPortalAccount now POST /api/auth/sign-in/email through the native Account transport (with account.issuer='local:credential') and read /api/auth/get-session, so start/authorize/callback complete and the 28-test /sso/start 404 class is gone. Suite is 7/68. Remaining classes: 8 503-to-201 enrollment/signup, 4 CROSS_DATABASE_TRANSACTION (convert the remaining mixed-effect batches to executeWithNativeEffects), 4 Support read config, 3 503-to-401 + 3 500-to-401 + 3 500-to-200 auth/session expectations, 2 people-payroll lock config, 2 404-to-200, 2 false assertions. Next: inspect the shared-preview 503 and the people-payroll/support read transports, then convert the remaining batches."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316278,7 +316296,7 @@
       }
     },
     "lastCoordinatorGeneration": 325,
-    "updatedAt": "2026-12-07T11:25:47.199Z",
+    "updatedAt": "2026-12-07T11:38:24.980Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
