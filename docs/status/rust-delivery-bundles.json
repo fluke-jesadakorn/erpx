@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29506,
+    "revision": 29511,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -318374,7 +318374,7 @@
         "owner": "finance",
         "title": "Finance invoice payment version guard",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -318387,22 +318387,53 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261207-g5-lead-r34",
-          "agentId": "g5-qwen-worker",
-          "claimedAt": "2026-12-07T19:07:29.311Z",
-          "heartbeatAt": "2026-12-07T19:07:29.311Z",
-          "expiresAt": "2026-12-07T19:37:29.311Z",
-          "generation": 329
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "1fedb8beca87550f83aaae2d0460c9a7da441d94",
+        "implementedCommit": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3",
+        "lastPushedSha": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.invoice-payment-guard: the invoice-payment version assertion is an owner-planned guard kind. Global static audit 1291 -> 1290."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3",
+            "note": "229 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3",
+            "note": "161 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Register the invoice-payment version guard as a fixed Finance guard kind, switch invoiceEvidenceGuard to nativeFinanceGuard, delete the TS assertion SQL/import, update the guard pin and run the Finance checks/audit, then hand off.",
-        "handoff": null,
+        "nextAction": "Closed at c90cfb1e2: the invoice-payment guard is owner-planned; audit 1291 -> 1290.",
+        "handoff": {
+          "runId": "run-20261207-g5-lead-r34",
+          "agentId": "g5-qwen-worker",
+          "at": "2026-12-07T19:14:23.038Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Register the invoice-payment version guard as a fixed Finance guard kind, switch invoiceEvidenceGuard to nativeFinanceGuard, delete the TS assertion SQL/import, update the guard pin and run the Finance checks/audit, then hand off."
+        },
         "scopeRefinementRequired": false
       }
     ],
@@ -318413,20 +318444,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2652,
-      "migratedPackets": 2192,
+      "migratedPackets": 2193,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2192,
+        "migrated": 2193,
         "blocked": 439,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T19:08:40.274Z",
+    "updatedAt": "2026-12-07T19:16:36.014Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c3377b248bb9dca8564385e1d1e564cbbc9dce05",
