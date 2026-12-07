@@ -1,11 +1,11 @@
 import "server-only";
-import { COMMAND_RECEIPT_EXISTS_SQL } from './finance-read-tail-r15-sql';
 import { randomUUID } from "node:crypto";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
+import {nativeFinanceReadFirst,FINANCE_RD_COMMAND_RECEIPT_EXISTS} from './native-finance-read';
 import {nativeFinanceLock,nativeFinanceLockEffect,FINANCE_LOCK_ASSIGNMENTS_ACTOR_ROWS,FINANCE_LOCK_PAYMENTS_ROWX,FINANCE_LOCK_CHARTS_ROWX,FINANCE_LOCK_PERIODS_ROWX,FINANCE_LOCK_COMPANY_FX_RATES_ROWX} from './native-finance-lock';
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
@@ -117,8 +117,7 @@ export async function withFinancePurchasedCommand<Result>(actor: WorkContext, co
       const sourcePurchases = await command.companyPurchases?.(transaction) ?? [];
       const companies = [...new Set([actor.companyId, ...sourcePurchases.map(scope => scope.companyId)])].sort();
       await transaction.batch(companies.flatMap(company => companyPurchaseReadLocks(transaction, company)));
-      const receipt = await transaction.prepare(COMMAND_RECEIPT_EXISTS_SQL)
-        .bind(command.key, command.operation, actor.userId, actor.companyId).first();
+      const receipt = await nativeFinanceReadFirst(FINANCE_RD_COMMAND_RECEIPT_EXISTS,[command.key,command.operation,actor.userId,actor.companyId],transaction);
       const purpose = receipt ? "history" as const : command.purpose;
       let capability = command.capability ?? "finance.accounting";
       if (command.sharedConfiguration || command.alternativeCapabilities?.length) {

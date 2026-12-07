@@ -1,7 +1,6 @@
 import { tableByIdSql } from './finance-read-tail-r49-sql';
 import { columnByIdSql } from './finance-read-tail-r53-sql';
 import {materializedClockCteSql} from './finance-read-tail-r19-sql';
-import { COMMAND_RECEIPT_EXISTS_SQL } from './finance-read-tail-r15-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead, requireFinanceCurrentAuthority } from "@erpx/finance-server/adapters/purchase-boundary";
 import { financeDueDrafts, financeDueDraftsWorker } from '@erpx/collaboration-server/public/native/native-finance-due-drafts';
 import { financePackageEnforcementMode, holdingPurchaseReadLocks, checkPurchasedCapability } from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -9,7 +8,7 @@ import { purchasedCapabilityPredicate, packageClockSql } from "@erpx/commercial-
 import { flushFinanceDeferredEffects } from "@erpx/finance-server/adapters/finance-transactions";
 import "server-only";
 import {nativeFinanceLockEffect,FINANCE_LOCK_DUE_DRAFTS_ROWU_SKIP} from './native-finance-lock';
-import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_DUE_DRAFT_ROW,FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_DUE_DRAFT_ROW,FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION,FINANCE_RD_COMMAND_RECEIPT_EXISTS} from './native-finance-read';
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -40,7 +39,7 @@ function nativeDue(provided?: SqlDatabase, providedOwned=false) {
     const prepareDue = async <Result>(actor:WorkContext,key:string,operation:string,capability:string,run:(database:SqlDatabase)=>Promise<Result>) => {
       const db=await database();
       if(await financePackageEnforcementMode()!=="disabled"){
-        const prior=await db.prepare(COMMAND_RECEIPT_EXISTS_SQL).bind(key,operation,actor.userId,actor.companyId).first();
+        const prior=await nativeFinanceReadFirst(FINANCE_RD_COMMAND_RECEIPT_EXISTS,[key,operation,actor.userId,actor.companyId],db);
         completions.push({actor,capability,purpose:prior?"history":"settle-existing"});
       }
       return withFinancePurchasedCommand(actor,{key,operation,purpose:"settle-existing",capability},tx=>run(tx??db),db);

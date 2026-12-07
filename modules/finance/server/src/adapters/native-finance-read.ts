@@ -81,6 +81,7 @@ export const FINANCE_RD_ECOMMERCE_CUSTOMER_CANDIDATES = 'finance_rd_ecommerce_cu
 export const FINANCE_RD_PAYROLL_RECOVERY_CHART = 'finance_rd_payroll_recovery_chart';
 export const FINANCE_RD_WORKFLOW_JOURNAL_POSTED_BY = 'finance_rd_workflow_journal_posted_by';
 export const FINANCE_RD_SOURCE_ACCESS_SCOPE = 'finance_rd_source_access_scope';
+export const FINANCE_RD_COMMAND_RECEIPT_EXISTS = 'finance_rd_command_receipt_exists';
 export const FINANCE_GUARD_COMMERCE_INVOICE_VERSION = 'finance_guard_commerce_invoice_version';
 export const FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT = 'finance_guard_commerce_party_credit_limit';
 export const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL = 'finance_guard_owned_reversal_source_journal';

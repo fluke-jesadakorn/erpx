@@ -4323,6 +4323,11 @@ const SQL_FINANCE_RD_SOURCE_ACCESS_SCOPE: &str = r#"SELECT EXISTS(SELECT 1 FROM 
     AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=finance_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=finance_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) finance_scope"#;
 const READ_FINANCE_RD_SOURCE_ACCESS_SCOPE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SOURCE_ACCESS_SCOPE, sql: SQL_FINANCE_RD_SOURCE_ACCESS_SCOPE, bind_count: 6, scope: "holding" };
 
+/// Native successor of the command receipt exists read.
+pub const FINANCE_RD_COMMAND_RECEIPT_EXISTS: &str = "finance_rd_command_receipt_exists";
+const SQL_FINANCE_RD_COMMAND_RECEIPT_EXISTS: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_FINANCE_RD_COMMAND_RECEIPT_EXISTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMMAND_RECEIPT_EXISTS, sql: SQL_FINANCE_RD_COMMAND_RECEIPT_EXISTS, bind_count: 4, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4848,6 +4853,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_PAYROLL_RECOVERY_CHART,
     READ_FINANCE_RD_WORKFLOW_JOURNAL_POSTED_BY,
     READ_FINANCE_RD_SOURCE_ACCESS_SCOPE,
+    READ_FINANCE_RD_COMMAND_RECEIPT_EXISTS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5793,7 +5799,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 524);
+        assert_eq!(READS.len(), 525);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
