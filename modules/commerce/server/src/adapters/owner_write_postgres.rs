@@ -133,6 +133,11 @@ fn bind_all<'q>(
     mut query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
     values: &'q [Value],
 ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+    // Owner writes reuse one SQL text with heterogeneous JSON values (a NULL
+    // approved_by on submit, a text user id on approve). A cached prepared
+    // statement would keep the first execution's parameter types and reject
+    // the later binary encoding, so always prepare the current bind shape.
+    query = query.persistent(false);
     for value in values {
         query = match value {
             Value::String(text) => query.bind(text.as_str()),
@@ -282,6 +287,25 @@ impl OwnerWriteRepository for PgOwnerWrite<'_> {
                 "SELECT request_hash,result_json::jsonb result_json FROM command_receipts WHERE command_id=$1",
             )
             .bind(format!("owner-write:{key}"))
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            let Some(row) = row else { return Ok(None) };
+            Ok(Some(StoredReceipt {
+                request_hash: row.try_get("request_hash")?,
+                result: Some(row.try_get("result_json")?),
+            }))
+        })
+    }
+    fn command_receipt<'a>(
+        &'a mut self,
+        key: &'a str,
+    ) -> OwnerWriteFuture<'a, Option<StoredReceipt>, Self::Error> {
+        Box::pin(async move {
+            self.ready().await?;
+            let row = sqlx::query(
+                "SELECT request_hash,result_json::jsonb result_json FROM command_receipts WHERE command_id=$1",
+            )
+            .bind(key)
             .fetch_optional(&mut *self.connection)
             .await?;
             let Some(row) = row else { return Ok(None) };

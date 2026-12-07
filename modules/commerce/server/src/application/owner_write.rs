@@ -41,6 +41,15 @@ pub trait OwnerWriteRepository: Send {
         &'a mut self,
         key: &'a str,
     ) -> OwnerWriteFuture<'a, Option<StoredReceipt>, Self::Error>;
+    /// Receipt lookup for a write that carries a workflow command. The default
+    /// keeps the owner's ordinary receipt namespace; the Commerce owner stores
+    /// command receipts at the raw idempotency key instead.
+    fn command_receipt<'a>(
+        &'a mut self,
+        key: &'a str,
+    ) -> OwnerWriteFuture<'a, Option<StoredReceipt>, Self::Error> {
+        self.receipt(key)
+    }
     fn ledger<'a>(
         &'a mut self,
         entry: &'a LedgerEntry<'a>,
@@ -72,7 +81,12 @@ pub async fn execute_owner_write<R: OwnerWriteRepository>(
         Some(hash) => hash.to_owned(),
         None => repository.request_hash(&identity(operation, actor_id, raw)).await?,
     };
-    if let Some(receipt) = repository.receipt(key.as_str()).await? {
+    let stored = if write.operation.is_some() {
+        repository.command_receipt(key.as_str()).await?
+    } else {
+        repository.receipt(key.as_str()).await?
+    };
+    if let Some(receipt) = stored {
         if receipt.request_hash != request_hash {
             return Err(BusinessError::new(
                 FailureKind::Conflict,

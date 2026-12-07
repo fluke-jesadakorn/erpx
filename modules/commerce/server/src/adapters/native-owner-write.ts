@@ -46,6 +46,11 @@ export type CommerceOwnerWriteKind =
   | 'settings.initialize' | 'billing-test.document' | 'billing-test.entry' | 'billing-test.line'
   | 'supplier.fulfillment-version' | 'supplier.order-version' | 'supplier.fulfillment-links'
   | 'mfg-existing-posting-confirmation' | 'goods-carrying' | 'order.posted-revision'
+  | 'order.version-bump' | 'order.create' | 'order.lines-create' | 'order.transition' | 'order.convert'
+  | 'order.lines-convert' | 'order.update-parties' | 'order.lines-delete'
+  | 'return.create' | 'return.line' | 'return.lot-allocation' | 'return.reject'
+  | 'return.stock-move' | 'return.approve' | 'return.post'
+  | 'fulfillment.version-guarded' | 'fulfillment.invoice-link'
   | 'product.create' | 'product.update'
   | 'command.receipt';
 

@@ -1,10 +1,12 @@
 import{commercePages,commerceSalesDocuments}from '@erpx/commerce-server/adapters/commerce-pages';
-import { COMMERCE_OWNER_WRITE_NOOP_SQL, nativeCommerceOwnerWrite, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
+import { nativeCommerceOwnerWrite, nativeOwnerStatement, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
 import { nativeWarehouseSave } from "@erpx/commerce-server/adapters/native-wave2";
 import { ApiError as NativeApiError } from "@erpx/platform-runtime-server/public/http";
-async function nativeOrder(kind: any, values: readonly unknown[], recordId: string, key: string, actorId: string, companyId: string) {
-  try { await nativeCommerceOwnerWrite(kind, values, recordId, actorId, key, companyId); }
-  catch (error) { if (error instanceof NativeCommerceOwnerWriteError) throw new NativeApiError(error.status, error.code, error.message); throw error; }
+/** Lazy owner write: the native command runs when the caller reaches this step,
+ * after every earlier guard assertion, never while the steps are assembled. */
+function nativeOrderStatement(kind: Parameters<typeof nativeOwnerStatement>[0], values: readonly unknown[], recordId: string, key: string, actorId: string, companyId: string): SqlStatement {
+  const statement = nativeOwnerStatement(kind, values, recordId, actorId, key, companyId);
+  return { ...statement, async run<T>() { try { return await statement.run<T>(); } catch (error) { if (error instanceof NativeCommerceOwnerWriteError) throw new NativeApiError(error.status, error.code, error.message); throw error; } } };
 }
 export{commercePages,commerceSalesDocuments};
 
@@ -149,7 +151,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         prepareCommerceOrders1: async (facts: {
             now: number;
             id: string;
-        }) => { await nativeOrder('order.version-bump', [facts.now, facts.id], facts.id, `commerce:owner-write:order.version-bump:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('order.version-bump', [facts.now, facts.id], facts.id, `commerce:owner-write:order.version-bump:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         readCommerceFulfillments2: facts => commerceFinanceJoinedFacts(db).readCommerceFulfillments2(facts),
         readCommerceFulfillmentLines1: (facts: {
             lineId: string;
@@ -190,7 +192,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             userId: string;
             now: number;
             now2: number;
-        }) => { await nativeOrder('return.create', [facts.id, facts.companyId, facts.branch_id, facts.order_id, facts.fulfillmentId, facts.invoice_id, facts.kind, facts.number, facts.date, facts.reason, facts.subtotal, facts.tax, facts.total, facts.userId, facts.now, facts.now2], facts.id, `commerce:owner-write:return.create:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('return.create', [facts.id, facts.companyId, facts.branch_id, facts.order_id, facts.fulfillmentId, facts.invoice_id, facts.kind, facts.number, facts.date, facts.reason, facts.subtotal, facts.tax, facts.total, facts.userId, facts.now, facts.now2], facts.id, `commerce:owner-write:return.create:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         prepareCommerceReturnLines1: async (facts: {
             returnLineId: string;
             id: string;
@@ -205,7 +207,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             fact10: string | number | null;
             fact11: string | number | null;
             expectedSubtotal: string | number | null;
-        }) => { await nativeOrder('return.line', [facts.returnLineId, facts.id, facts.id2, facts.product_id, facts.quantity, facts.returnValue, facts.returnSubtotal, facts.returnTax, facts.index, facts.condition, facts.fact10, facts.fact11, facts.expectedSubtotal], facts.returnLineId, `commerce:owner-write:return.line:${facts.returnLineId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('return.line', [facts.returnLineId, facts.id, facts.id2, facts.product_id, facts.quantity, facts.returnValue, facts.returnSubtotal, facts.returnTax, facts.index, facts.condition, facts.fact10, facts.fact11, facts.expectedSubtotal], facts.returnLineId, `commerce:owner-write:return.line:${facts.returnLineId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         prepareCommerceReturnLotAllocations1: async (facts: {
             id: string;
             returnLineId: string;
@@ -216,18 +218,18 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             snapshotQuantity: number;
             snapshotValue: number;
             snapshotVersion: number;
-        }) => { await nativeOrder('return.lot-allocation', [facts.id, facts.returnLineId, facts.fulfillmentAllocationId, facts.lotId, facts.quantity, facts.value, facts.snapshotQuantity, facts.snapshotValue, facts.snapshotVersion], facts.id, `commerce:owner-write:return.lot-allocation:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('return.lot-allocation', [facts.id, facts.returnLineId, facts.fulfillmentAllocationId, facts.lotId, facts.quantity, facts.value, facts.snapshotQuantity, facts.snapshotValue, facts.snapshotVersion], facts.id, `commerce:owner-write:return.lot-allocation:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         prepareCommerceFulfillments1: async (facts: {
             fulfillmentId: string;
             expectedVersion: number;
-        }) => { await nativeOrder('fulfillment.version-guarded', [facts.fulfillmentId, facts.expectedVersion], facts.fulfillmentId, `commerce:owner-write:fulfillment.version-guarded:${facts.fulfillmentId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('fulfillment.version-guarded', [facts.fulfillmentId, facts.expectedVersion], facts.fulfillmentId, `commerce:owner-write:fulfillment.version-guarded:${facts.fulfillmentId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         readCommerceReturns2: facts => commerceFinanceJoinedFacts(db).readCommerceReturns2(facts),
         prepareCommerceReturns2: async (facts: {
             userId: string;
             reason: string;
             fact2: number;
             returnId: string;
-        }) => { await nativeOrder('return.reject', [facts.userId, facts.reason, facts.fact2, facts.returnId], facts.returnId, `commerce:owner-write:return.reject:${facts.returnId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('return.reject', [facts.userId, facts.reason, facts.fact2, facts.returnId], facts.returnId, `commerce:owner-write:return.reject:${facts.returnId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         readCommerceFulfillments3: facts => commerceFinanceJoinedFacts(db).readCommerceFulfillments3(facts),
         readFinanceJournalLines1: facts => CommerceFinanceFacts(db).readFinanceJournalLines1(facts),
         readCommerceReturnLines3: async (facts: {
@@ -257,7 +259,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             fact5: string | number | null;
             return_date: string | number | null;
             now: number;
-        }) => { await nativeOrder('return.stock-move', [facts.fact0, facts.returnId, facts.warehouse_id, facts.product_id, facts.fact4, facts.fact5, facts.return_date, facts.now], facts.fact0, `commerce:owner-write:return.stock-move:${facts.fact0}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('return.stock-move', [facts.fact0, facts.returnId, facts.warehouse_id, facts.product_id, facts.fact4, facts.fact5, facts.return_date, facts.now], facts.fact0, `commerce:owner-write:return.stock-move:${facts.fact0}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         readCommerceReturnLotAllocations4: facts => commerceInventoryJoinedFacts(db).readCommerceReturnLotAllocations4(facts),
         prepareInventoryLotBalances1: facts => CommerceInventoryFacts(db).prepareInventoryLotBalances1(facts),
         prepareInventoryLots1: facts => CommerceInventoryFacts(db).prepareInventoryLots1(facts),
@@ -272,7 +274,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             fact4: string | null;
             now: number;
             returnId: string;
-        }) => { await nativeOrder('return.approve', [facts.userId, facts.stockJournal, facts.creditJournal, facts.baseCreditMinor, facts.fact4, facts.now, facts.returnId], facts.returnId, `commerce:owner-write:return.approve:${facts.returnId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('return.approve', [facts.userId, facts.stockJournal, facts.creditJournal, facts.baseCreditMinor, facts.fact4, facts.now, facts.returnId], facts.returnId, `commerce:owner-write:return.approve:${facts.returnId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         readCommerceReturns3: facts => commerceFinanceJoinedFacts(db).readCommerceReturns3(facts),
         readFinanceJournalLines2: facts => CommerceFinanceFacts(db).readFinanceJournalLines2(facts),
         readFinanceCharts1: facts => CommerceFinanceFacts(db).readFinanceCharts1(facts),
@@ -288,7 +290,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             fact5: string | null;
             now: number;
             returnId: string;
-        }) => { await nativeOrder('return.post', [facts.credited, facts.refund, facts.carried, facts.baseCreditedMinor, facts.baseRefundMinor, facts.fact5, facts.now, facts.returnId], facts.returnId, `commerce:owner-write:return.post:${facts.returnId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('return.post', [facts.credited, facts.refund, facts.carried, facts.baseCreditedMinor, facts.baseRefundMinor, facts.fact5, facts.now, facts.returnId], facts.returnId, `commerce:owner-write:return.post:${facts.returnId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         prepareFinanceRefundObligations1: facts => CommerceFinanceFacts(db).prepareFinanceRefundObligations1(facts),
         readEmployeeRequests1: (facts: {
             companyId: string;
@@ -322,10 +324,10 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             fact11: 0 | 1;
             now: number;
             record: string;
-        }) => { await nativeOrder('order.update-parties', [facts.partyId, facts.warehouseId, facts.branch_id, facts.orderDate, facts.dueDate, facts.note, facts.subtotal, facts.tax, facts.fact8, facts.fact9, facts.fact10, facts.fact11, facts.now, facts.record], facts.record, `commerce:owner-write:order.update-parties:${facts.record}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('order.update-parties', [facts.partyId, facts.warehouseId, facts.branch_id, facts.orderDate, facts.dueDate, facts.note, facts.subtotal, facts.tax, facts.fact8, facts.fact9, facts.fact10, facts.fact11, facts.now, facts.record], facts.record, `commerce:owner-write:order.update-parties:${facts.record}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         prepareCommerceOrderLines1: async (facts: {
             record: string;
-        }) => { await nativeOrder('order.lines-delete', [facts.record], facts.record, `commerce:owner-write:order.lines-delete:${facts.record}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('order.lines-delete', [facts.record], facts.record, `commerce:owner-write:order.lines-delete:${facts.record}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         prepareCommerceOrders3: async (facts: {
             record: string;
             companyId: string;
@@ -348,7 +350,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             userId: string;
             now: number;
             now2: number;
-        }) => { await nativeOrder('order.create', [facts.record, facts.companyId, facts.branch_id, facts.departmentId, facts.kind, facts.kind, facts.companyId, facts.orderDate, facts.fact5, facts.partyId, facts.warehouseId, facts.currency, facts.orderDate, facts.dueDate, facts.note, facts.subtotal, facts.tax, facts.fact14, facts.fact15, facts.fact16, facts.fact17, facts.userId, facts.now, facts.now2], facts.record, `commerce:owner-write:order.create:${facts.record}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('order.create', [facts.record, facts.companyId, facts.branch_id, facts.departmentId, facts.kind, facts.kind, facts.companyId, facts.orderDate, facts.fact5, facts.partyId, facts.warehouseId, facts.currency, facts.orderDate, facts.dueDate, facts.note, facts.subtotal, facts.tax, facts.fact14, facts.fact15, facts.fact16, facts.fact17, facts.userId, facts.now, facts.now2], facts.record, `commerce:owner-write:order.create:${facts.record}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         prepareCommerceOrderLines2: async (facts: {
             id: string;
             record: string;
@@ -363,7 +365,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             listPrice: number;
             discountBps: number;
             itemType: "stock" | "service";
-        }) => { await nativeOrder('order.lines-create', [facts.id, facts.record, facts.productId, facts.name, facts.qty, facts.price, facts.taxBps, facts.subtotal, facts.tax, facts.index, facts.listPrice, facts.discountBps, facts.itemType], facts.id, `commerce:owner-write:order.lines-create:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('order.lines-create', [facts.id, facts.record, facts.productId, facts.name, facts.qty, facts.price, facts.taxBps, facts.subtotal, facts.tax, facts.index, facts.listPrice, facts.discountBps, facts.itemType], facts.id, `commerce:owner-write:order.lines-create:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         readCommerceFulfillments4: (facts: {
             id: string;
         }) => nativeCommerceReadFirst<Record<string, unknown>>(RD_FULFILLMENT_BY_ORDER, [facts.id], db),
@@ -379,7 +381,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             fact7: boolean;
             fact8: number;
             id: string;
-        }) => { await nativeOrder('order.transition', [facts.state, facts.fact1, facts.fact2, facts.userId, facts.fact4, facts.fact5, facts.fact6, facts.fact7, facts.fact8, facts.id], facts.id, `commerce:owner-write:order.transition:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('order.transition', [facts.state, facts.fact1, facts.fact2, facts.userId, facts.fact4, facts.fact5, facts.fact6, facts.fact7, facts.fact8, facts.id], facts.id, `commerce:owner-write:order.transition:${facts.id}:${facts.state}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         prepareFinanceParties1: facts => CommerceFinanceFacts(db).prepareFinanceParties1(facts),
         prepareCommerceOrders5: async (facts: {
             salesId: string;
@@ -388,12 +390,12 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             fact3: number;
             fact4: number;
             id: string;
-        }) => { await nativeOrder('order.convert', [facts.salesId, facts.fact1, facts.userId, facts.fact3, facts.fact4, facts.id], facts.salesId, `commerce:owner-write:order.convert:${facts.salesId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('order.convert', [facts.salesId, facts.fact1, facts.userId, facts.fact3, facts.fact4, facts.id], facts.salesId, `commerce:owner-write:order.convert:${facts.salesId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         prepareCommerceOrderLines3: async (facts: {
             salesId: string;
             salesId2: string;
             id: string;
-        }) => { await nativeOrder('order.lines-convert', [facts.salesId, facts.salesId2, facts.id], facts.salesId, `commerce:owner-write:order.lines-convert:${facts.salesId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('order.lines-convert', [facts.salesId, facts.salesId2, facts.id], facts.salesId, `commerce:owner-write:order.lines-convert:${facts.salesId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         prepareFinanceJournals1: facts => CommerceFinanceFacts(db).prepareFinanceJournals1(facts),
         prepareFinanceJournalLines1: facts => CommerceFinanceFacts(db).prepareFinanceJournalLines1(facts),
         readAttachments2: facts => CommerceFilesFacts(db).readAttachments2(facts),
@@ -440,7 +442,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         prepareCommerceFulfillments4: async (facts: {
             invoice: string;
             fulfillmentId: string;
-        }) => { await nativeOrder('fulfillment.invoice-link', [facts.invoice, facts.fulfillmentId], facts.fulfillmentId, `commerce:owner-write:fulfillment.invoice-link:${facts.fulfillmentId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
+        }) => nativeOrderStatement('fulfillment.invoice-link', [facts.invoice, facts.fulfillmentId], facts.fulfillmentId, `commerce:owner-write:fulfillment.invoice-link:${facts.fulfillmentId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         readFinanceInvoices1: facts => CommerceFinanceFacts(db).readFinanceInvoices1(facts),
         readCommerceFulfillments6: (facts: {
             source_id: string | number | null;
