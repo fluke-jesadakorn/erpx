@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29631,
+    "revision": 29637,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T19:55:22.727Z",
-      "expiresAt": "2026-12-07T20:25:22.727Z",
+      "heartbeatAt": "2026-12-07T19:59:06.912Z",
+      "expiresAt": "2026-12-07T20:29:06.912Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -319035,6 +319035,68 @@
         "nextAction": "Closed at 6c260a2ed: the performance compensation lock is owner-planned; audit 1272 -> 1271.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.posting-setup-locks",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance manufacturing and POS posting-setup locks",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/manufacturing-posting-setup.ts",
+          "modules/finance/server/src/adapters/pos-posting-setup.ts",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "50c4504f9f30801cb935b39488714bdeee7f85f5",
+        "implementedCommit": "7bd8e945eec6daa4b908df677befe401d26e1725",
+        "lastPushedSha": "7bd8e945eec6daa4b908df677befe401d26e1725",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7bd8e945eec6daa4b908df677befe401d26e1725",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.posting-setup-locks: the shared manufacturing/POS posting-setup SHARE lock is owner-planned. Global static audit 1271 -> 1269."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "7bd8e945eec6daa4b908df677befe401d26e1725"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "7bd8e945eec6daa4b908df677befe401d26e1725",
+            "note": "229 passed, 0 failed; lock registry pin is 92 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "7bd8e945eec6daa4b908df677befe401d26e1725",
+            "note": "165 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7bd8e945eec6daa4b908df677befe401d26e1725"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 7bd8e945e: both posting-setup locks are owner-planned; audit 1271 -> 1269.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -319043,21 +319105,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2659,
-      "migratedPackets": 2219,
+      "totalPackets": 2660,
+      "migratedPackets": 2220,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2219,
+        "migrated": 2220,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T19:58:22.942Z",
+    "updatedAt": "2026-12-07T20:01:42.517Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "6c260a2ed92db58a788ab339867fd45e36380d1b",
