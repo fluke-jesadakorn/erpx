@@ -1,5 +1,6 @@
 import 'server-only';
 import {nativeFinanceReadAll,FINANCE_RD_COMMERCE_POSTING_CHARTS,FINANCE_RD_COMMERCE_POSTING_ACCOUNTS} from './native-finance-read';
+import {nativeFinanceLockEffect,FINANCE_LOCK_COMMERCE_POSTING_SETUP_SHARE} from './native-finance-lock';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
@@ -25,7 +26,7 @@ export async function requireCommercePostingFinanceAuthority(database:SqlDatabas
  await assertProductionModuleEnabled(database,actor.companyId,'procurement');await assertProductionModuleEnabled(database,actor.companyId,'finance');
  return current;
 }
-export function commercePostingFinanceSourceReadLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE finance_charts,finance_accounts,company_money_settings,company_currency_scales IN SHARE MODE')];}
+export function commercePostingFinanceSourceReadLocks(database:SqlDatabase){return [nativeFinanceLockEffect(FINANCE_LOCK_COMMERCE_POSTING_SETUP_SHARE,[],database)];}
 /** Native owner rows stay private; consumers project only explicit choices. */
 export async function commercePostingFinanceReferences(database:SqlDatabase,actor:WorkContext){
  const [charts,accounts]=await Promise.all([

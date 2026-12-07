@@ -2977,9 +2977,9 @@ describe('finance native caller-unit lock plan', () => {
     const http = await readFile(new URL('../../../modules/finance/server/src/adapters/finance_owner_write_http.rs', import.meta.url), 'utf8');
     const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
     const kinds = lockKinds(rust);
-    expect(rust).toContain('assert_eq!(LOCKS.len(), 86);');
-    expect(kinds).toHaveLength(86);
-    expect(new Set(kinds.map(row => row.kind)).size).toBe(86);
+    expect(rust).toContain('assert_eq!(LOCKS.len(), 89);');
+    expect(kinds).toHaveLength(89);
+    expect(new Set(kinds.map(row => row.kind)).size).toBe(89);
     for (const { name, kind } of kinds) {
       expect(kind.startsWith('finance_lock_')).toBe(true);
       expect(name).toBe(kind.toUpperCase());
@@ -3007,6 +3007,9 @@ describe('finance native caller-unit lock plan', () => {
       ['assets-package-obligations.ts', 'LOCK TABLE finance_assets'],
       ['attachment-read-sources.ts', 'LOCK TABLE company_package_grants'],
       ['commerce-facts.ts', 'FOR UPDATE'],
+      ['commerce-posting-setup.ts', 'LOCK TABLE finance_charts,finance_accounts,company_money_settings,company_currency_scales IN SHARE MODE'],
+      ['crm-attachment-sources.ts', 'LOCK TABLE finance_parties IN SHARE ROW EXCLUSIVE MODE'],
+      ['crm-purchase-sources.ts', 'LOCK TABLE finance_parties IN SHARE MODE'],
       ['document-purchases.ts', 'SELECT command_id FROM command_receipts WHERE record_id=?'],
       ['finance-assets.ts', 'SELECT id FROM finance_assets WHERE id=?'],
       ['finance-withholding-remittance.ts', 'SELECT id FROM finance_withholding_packages'],

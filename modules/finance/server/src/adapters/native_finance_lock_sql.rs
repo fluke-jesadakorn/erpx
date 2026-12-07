@@ -98,6 +98,9 @@ pub const FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU: &str = "finance_lock_bank_match_g
 pub const FINANCE_LOCK_BOOK_RULES_ROWU: &str = "finance_lock_book_rules_rowu";
 pub const FINANCE_LOCK_POS_ACCOUNT_BY_ID_ROWS: &str = "finance_lock_pos_account_by_id_rows";
 pub const FINANCE_LOCK_POS_BANK_ACCOUNTS_ROWU: &str = "finance_lock_pos_bank_accounts_rowu";
+pub const FINANCE_LOCK_PARTIES_SHARE: &str = "finance_lock_parties_share";
+pub const FINANCE_LOCK_PARTIES_SRE: &str = "finance_lock_parties_sre";
+pub const FINANCE_LOCK_COMMERCE_POSTING_SETUP_SHARE: &str = "finance_lock_commerce_posting_setup_share";
 
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
@@ -532,6 +535,21 @@ const LOCKS: &[NativeLockStatement] = &[
         sql: r#"LOCK TABLE finance_accounts,finance_charts,finance_parties,finance_sales_defaults IN SHARE MODE"#,
         bind_count: 0,
     },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_PARTIES_SHARE,
+        sql: r#"LOCK TABLE finance_parties IN SHARE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_PARTIES_SRE,
+        sql: r#"LOCK TABLE finance_parties IN SHARE ROW EXCLUSIVE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_COMMERCE_POSTING_SETUP_SHARE,
+        sql: r#"LOCK TABLE finance_charts,finance_accounts,company_money_settings,company_currency_scales IN SHARE MODE"#,
+        bind_count: 0,
+    },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -544,7 +562,7 @@ mod tests {
 
     #[test]
     fn lock_registry_is_closed_and_unique() {
-        assert_eq!(LOCKS.len(), 86);
+        assert_eq!(LOCKS.len(), 89);
         let mut kinds = std::collections::BTreeSet::new();
         for lock in LOCKS {
             assert!(lock.kind.starts_with("finance_lock_"), "{}", lock.kind);
