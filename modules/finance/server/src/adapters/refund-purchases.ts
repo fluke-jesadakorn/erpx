@@ -1,5 +1,6 @@
 import "server-only";
-import {nativeFinanceLock,FINANCE_LOCK_PARTIES_PAYMENTS_SHARE,FINANCE_LOCK_REFUND_OBLIGATIONS_SRE} from './native-finance-lock';
+import {nativeFinanceLock,nativeFinanceLockEffect,FINANCE_LOCK_PARTIES_PAYMENTS_SHARE,FINANCE_LOCK_REFUND_OBLIGATIONS_SRE,FINANCE_LOCK_REFUND_INSTRUCTIONS_SHARE} from './native-finance-lock';
+import {nativeFinanceReadAll,FINANCE_RD_REFUND_INSTRUCTIONS,FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS} from './native-finance-read';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -17,7 +18,7 @@ type Operation="finance.refund.approve"|"finance.refund.prepare"|"finance.refund
 async function source(database:SqlDatabase,actor:WorkContext,target:Target,lock=false){
  if(target.type==="obligation")return {ids:[target.id],links:[] as {id:string;obligation_id:string}[]};
  const ids=[...new Set(target.ids)].sort();if(!ids.length)return {ids:[],links:[] as {id:string;obligation_id:string}[]};
- const links=(await database.prepare(`SELECT id,obligation_id FROM finance_refund_instructions WHERE company_id=? AND id IN (${ids.map(()=>"?").join(',')}) ORDER BY id${lock?" FOR SHARE":""}`).bind(actor.companyId,...ids).all<{id:string;obligation_id:string}>()).results;
+ const links=lock?(await nativeFinanceLockEffect(FINANCE_LOCK_REFUND_INSTRUCTIONS_SHARE,[actor.companyId,JSON.stringify(ids)],database).all<{id:string;obligation_id:string}>()).results:(await nativeFinanceReadAll<{id:string;obligation_id:string}>(FINANCE_RD_REFUND_INSTRUCTIONS,[actor.companyId,JSON.stringify(ids)],database)).results;
  if(links.length!==ids.length)throw new ApiError(404,"REFUND_INSTRUCTION_NOT_FOUND","The actual refund instruction is unavailable in this Company.");
  return {ids:[...new Set(links.map(row=>row.obligation_id))].sort(),links};
 }
@@ -26,7 +27,7 @@ export async function withRefundPurchasedRead<Result>(actor:WorkContext,target:T
  if(await financePackageEnforcementMode()==="disabled")return run(database);
  let resolved=await source(database,actor,target);
  if(recoverExport&&target.type==="instructions"&&target.ids.length===1){
-  const linked=(await database.prepare("SELECT sibling.id FROM finance_refund_instructions current JOIN finance_refund_instructions sibling ON sibling.export_command_id=current.export_command_id AND sibling.company_id=current.company_id WHERE current.id=? AND current.company_id=? ORDER BY sibling.id").bind(target.ids[0],actor.companyId).all<{id:string}>()).results;
+  const linked=(await nativeFinanceReadAll<{id:string}>(FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS,[target.ids[0],actor.companyId],database)).results;
   if(linked.length)resolved=await source(database,actor,{type:"instructions",ids:linked.map(row=>row.id)});
  }
  for(const id of resolved.ids)await requireFinanceDocumentHistory(database,actor,"refund",id);

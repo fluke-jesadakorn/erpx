@@ -4211,6 +4211,14 @@ pub const FINANCE_RD_ACCRUAL_RUN_ROWS: &str = "finance_rd_accrual_run_rows";
 const SQL_FINANCE_RD_ACCRUAL_RUN_ROWS: &str = "SELECT r.*,s.description FROM finance_accrual_schedule_runs r JOIN finance_accrual_schedules s ON s.id=r.schedule_id WHERE r.company_id=? ORDER BY r.period_start DESC,r.id DESC LIMIT 200";
 const READ_FINANCE_RD_ACCRUAL_RUN_ROWS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ACCRUAL_RUN_ROWS, sql: SQL_FINANCE_RD_ACCRUAL_RUN_ROWS, bind_count: 1, scope: "holding" };
 
+/// Native successors of the refund instruction reads.
+pub const FINANCE_RD_REFUND_INSTRUCTIONS: &str = "finance_rd_refund_instructions";
+const SQL_FINANCE_RD_REFUND_INSTRUCTIONS: &str = "SELECT id,obligation_id FROM finance_refund_instructions WHERE company_id=? AND id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY id";
+const READ_FINANCE_RD_REFUND_INSTRUCTIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_INSTRUCTIONS, sql: SQL_FINANCE_RD_REFUND_INSTRUCTIONS, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS: &str = "finance_rd_refund_instruction_siblings";
+const SQL_FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS: &str = "SELECT sibling.id FROM finance_refund_instructions current JOIN finance_refund_instructions sibling ON sibling.export_command_id=current.export_command_id AND sibling.company_id=current.company_id WHERE current.id=? AND current.company_id=? ORDER BY sibling.id";
+const READ_FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS, sql: SQL_FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4708,6 +4716,8 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_EXPENSE_POSTING_SETUP_STATE,
     READ_FINANCE_RD_ACCRUAL_SCHEDULE_ROWS,
     READ_FINANCE_RD_ACCRUAL_RUN_ROWS,
+    READ_FINANCE_RD_REFUND_INSTRUCTIONS,
+    READ_FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5648,7 +5658,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 496);
+        assert_eq!(READS.len(), 498);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
