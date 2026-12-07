@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28789,
+    "revision": 28807,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r25",
+      "runId": "run-20261207-g5-lead-r27",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-07T05:52:22.974Z",
-      "heartbeatAt": "2026-12-07T05:52:22.974Z",
-      "expiresAt": "2026-12-07T06:22:22.976Z",
-      "generation": 320,
-      "tokenHash": "c4b0e29acf69735b482195e448822a894b2ce6844e13d65c453a61597d6af17a"
+      "startedAt": "2026-12-07T08:29:57.765Z",
+      "heartbeatAt": "2026-12-07T08:37:58.650Z",
+      "expiresAt": "2026-12-07T09:07:58.650Z",
+      "generation": 322,
+      "tokenHash": "960bcc0c352927e9b0e6d1a817b815290221c85fdba195918def3bb8e62434e9"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-06T03:10:00Z",
@@ -9443,7 +9443,7 @@
         "id": "G5",
         "title": "Hand off native migration",
         "planRef": "docs/production-plan.md#rust-migration-current",
-        "status": "pending",
+        "status": "in_progress",
         "successCriteria": "Inventory, native binding/retirement, current-source checks, environment and pushed checkpoints agree; acceptance is deferred.",
         "acceptance": false,
         "category": "migration"
@@ -296814,7 +296814,7 @@
       {
         "goalId": "G4",
         "owner": "inventory",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [
           "retire.inventory.stock-transit-legacy-mutations"
         ],
@@ -296822,13 +296822,34 @@
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "c1343a59ae178e70e0c11991df134f1179ae4dd9",
+        "lastPushedSha": "c1343a59ae178e70e0c11991df134f1179ae4dd9",
+        "checks": [
+          {
+            "sourceSha": "c1343a59ae178e70e0c11991df134f1179ae4dd9",
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "before": 3,
+            "after": 0,
+            "note": "The three retained transit SELECTs (scoped header, transit list, transit lines) moved to the native INVENTORY_RD_TRANSIT_* plans at c1343a59a; modules/inventory/server/src/adapters/inventory-transit.ts now carries no SQL (only nativeInventoryReadFirst/nativeInventoryReadAll)."
+          },
+          {
+            "sourceSha": "c1343a59ae178e70e0c11991df134f1179ae4dd9",
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "note": "118 passed; 0 failed; 0 ignored. Includes adapters::native_command_sql::tests::retired_ts_read_plans_match_owner_literals."
+          },
+          {
+            "sourceSha": "c1343a59ae178e70e0c11991df134f1179ae4dd9",
+            "command": "bun scripts/testing/test.ts unit tests/unit/inventory/native-inventory-transit-reads.test.ts",
+            "result": "passed",
+            "note": "5/5 passed. Native transit list/scoped/lines/detail-lots/event read oracle."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "scopeRefinementRequired": true,
+        "scopeRefinementRequired": false,
         "id": "retire.inventory.stock-transit-legacy-reads",
         "title": "Migrate three retained Stock Transit list and detail SQL callsites",
         "kind": "migration",
@@ -296838,7 +296859,8 @@
         "resources": [
           "prepare:stock-transit-legacy-reads"
         ],
-        "nextAction": "After mounted Finance and Sales retirements, implement native Stock Transit list first. Match transfer number, due-date ordering and uncapped list query in the real schema, with transaction-bound purchase history and IAM candidate counts. Move Supply GET and SSR plus Work items before removing the list prepare site. Follow with scoped header and lines; keep mixed-method catch-alls until GET and POST parity."
+        "nextAction": "Migrated at c1343a59a: native INVENTORY_RD_TRANSIT_* reads verified (cargo 118/118, unit 5/5) and retirement before=3 after=0. Retained-legacy removal assigned by retire.inventory.stock-transit-legacy-mutations is closed.",
+        "scope": "Verify the three retained Stock Transit SELECTs (scoped header, transit list, transit lines) moved to the native INVENTORY_RD_TRANSIT_* plans in c1343a59a, that modules/inventory/server/src/adapters/inventory-transit.ts now carries no SQL, and that the GET/SSR/Work consumers still resolve through it; then close the retained-legacy removal assigned by retire.inventory.stock-transit-legacy-mutations (removalCondition: native real list/detail and scope proof through GET and SSR)."
       },
       {
         "goalId": "G4",
@@ -297156,7 +297178,7 @@
       {
         "goalId": "G4",
         "owner": "finance",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [
           "retire.finance.stock-transit-mutation-sql",
           "retire.inventory.stock-transit-legacy-reads"
@@ -297165,9 +297187,30 @@
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+        "lastPushedSha": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+        "checks": [
+          {
+            "sourceSha": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "note": "Both Stock Transit Finance lookup prepare sites (postingPeriods, lossAccounts) moved to nativeFinanceReadAll over FINANCE_RD_TRANSIT_OPEN_PERIODS / FINANCE_RD_TRANSIT_LOSS_ACCOUNTS at 440f4ad65; inventory-transit-sources.ts carries no SQL."
+          },
+          {
+            "sourceSha": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "note": "229 passed; 0 failed; 0 ignored."
+          },
+          {
+            "sourceSha": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+            "command": "bun scripts/testing/test.ts unit tests/unit/finance/native-finance-read-plan.test.ts",
+            "result": "passed",
+            "note": "156/156 passed. Native Finance read-plan oracle covers the transit periods/accounts plans."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -297181,7 +297224,7 @@
         "resources": [
           "lane:transit-finance-read-sql"
         ],
-        "nextAction": "Move the posting-period and loss-account reads to the native Stock Transit GET/SSR boundary, verify selected Company and chart, then delete both TS prepare sites."
+        "nextAction": "Migrated at 440f4ad65: both Stock Transit Finance lookups native (FINANCE_RD_TRANSIT_OPEN_PERIODS/LOSS_ACCOUNTS); cargo 229/229, unit 156/156; retirement before=2 after=0."
       },
       {
         "goalId": "G4",
@@ -315978,16 +316021,23 @@
         "resources": [
           "lane:cutover.pms.imports-post-write"
         ],
-        "status": "pending",
+        "status": "blocked",
         "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Measured at d0ac0194b: /api/v1/holdings/{holdingSlug}/pms/imports is a split cutover. The GET read is already native - modules/pms/server/src/adapters/import_batches_http.rs:211 mounts get(import_batches) on exactly that path and scripts/local/native-api-paths.json already carries {method:GET,path:pms/imports}. The POST write is still TypeScript: modules/pms/ui/src/lib/import-command.ts:97 posts {action,input} to source.api, which the workplace presenters set to /api/v1{base}/pms/imports, and the two retained route files (apps/pms/.../pms/imports/route.ts, 3L re-export; modules/pms/ui/.../pms/imports/route.ts, 21L) decode the action enum and call previewPmsImport / approvePmsImport / applyPmsImport from @erpx/pms-server/public/pms/import. The native write backend already exists and is a superset: modules/pms/server/src/domain/pms_import.rs:27 PmsImportCommandKind covers Preview, Approve, Balance, Document, Property and Applied, and modules/pms/server/src/adapters/pms_import_http.rs:286 mounts post(command) on /api/v1/holdings/{holding_slug}/pms/import-command decoding {command,facts}. So the slice is: give the native pms/imports path a POST handler that accepts the retained {action,input} body and dispatches to the same PmsImportHttpBackend, register {method:POST,path:pms/imports} in scripts/local/native-api-paths.json, repoint modules/pms/ui/src/lib/import-command.ts at the native contract, then delete both route files in the same commit and record retirement:next-routes with after < before. Do not delete the route files before the native POST answers, and do not weaken the origin, Idempotency-Key or work-context checks the retained handler enforces. Verify with the PMS import screen flow and the import_batches_http tests, not by asserting on the route count alone.",
-        "handoff": null
+        "blocker": "Recovery: Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
+        "nextAction": "Blocked at 81e9cf384: native import commands are write executors, not the full flows this route serves. modules/pms/server/src/domain/pms_import.rs:268 requires reportJson as an input fact for preview; modules/pms/server/src/application/pms_import.rs:308 returns only {id,state,version}; native approve/applied take only {userId,openingJournalId,now,id}/{now,id} with no simulate, verifyOpening, independence or permission checks. The preview report (errors/counts/totals/canApprove) and the approve/apply simulate + finance verifyOpening + multi-write orchestration live only in modules/pms/server/src/application/import.ts:151-382, outside this task's allowedPaths. modules/pms/ui/src/lib/import-command.ts:51-70 validReceipt requires that report and the hash-derived batch id, so deleting the two route files now would drop those business rules and break parity. Prerequisite: a native preview-report + approve/apply orchestration slice in modules/pms/server/src/application/pms_import.rs and the domain/sqlx adapter, or an allowedPaths expansion that includes it; only then can this slice add the POST route, repoint the client and delete both route files.",
+        "handoff": {
+          "runId": "run-20261207-g5-lead-r26",
+          "agentId": "g5-lead",
+          "at": "2026-12-07T08:29:57.765Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
+          "nextAction": "Measured at d0ac0194b: /api/v1/holdings/{holdingSlug}/pms/imports is a split cutover. The GET read is already native - modules/pms/server/src/adapters/import_batches_http.rs:211 mounts get(import_batches) on exactly that path and scripts/local/native-api-paths.json already carries {method:GET,path:pms/imports}. The POST write is still TypeScript: modules/pms/ui/src/lib/import-command.ts:97 posts {action,input} to source.api, which the workplace presenters set to /api/v1{base}/pms/imports, and the two retained route files (apps/pms/.../pms/imports/route.ts, 3L re-export; modules/pms/ui/.../pms/imports/route.ts, 21L) decode the action enum and call previewPmsImport / approvePmsImport / applyPmsImport from @erpx/pms-server/public/pms/import. The native write backend already exists and is a superset: modules/pms/server/src/domain/pms_import.rs:27 PmsImportCommandKind covers Preview, Approve, Balance, Document, Property and Applied, and modules/pms/server/src/adapters/pms_import_http.rs:286 mounts post(command) on /api/v1/holdings/{holding_slug}/pms/import-command decoding {command,facts}. So the slice is: give the native pms/imports path a POST handler that accepts the retained {action,input} body and dispatches to the same PmsImportHttpBackend, register {method:POST,path:pms/imports} in scripts/local/native-api-paths.json, repoint modules/pms/ui/src/lib/import-command.ts at the native contract, then delete both route files in the same commit and record retirement:next-routes with after < before. Do not delete the route files before the native POST answers, and do not weaken the origin, Idempotency-Key or work-context checks the retained handler enforces. Verify with the PMS import screen flow and the import_batches_http tests, not by asserting on the route count alone."
+        }
       }
     ],
     "migrationProgress": {
@@ -315997,20 +316047,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2635,
-      "migratedPackets": 2061,
+      "migratedPackets": 2063,
       "statusCounts": {
-        "pending": 16,
+        "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 8,
         "integrating": 0,
-        "migrated": 2061,
-        "blocked": 550,
+        "migrated": 2063,
+        "blocked": 551,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 320,
-    "updatedAt": "2026-12-07T05:52:23.498Z",
+    "lastCoordinatorGeneration": 322,
+    "updatedAt": "2026-12-07T08:38:37.857Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -316018,10 +316068,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r24",
-      "runId": "run-20261207-g5-lead-r25",
-      "at": "2026-12-07T05:52:22.976Z",
-      "reason": "g5-lead lease run-20261207-g5-lead-r24 expired at 05:25:17Z while the same lead was measuring the Next route retirement inventory; no other lead, run or writer touched this checkout. WIP reviewed: both parity fixes are committed and pushed (064ca8c97 owner-write RETURNING, 39fb1f98e Organization transport, ledger closure d0ac0194b), no task is claimed, and the unrelated procurement/opencode.json/consumption-facts WIP of other writers is untouched. Previous run stopped: no process holds that run id.",
+      "previousRunId": "run-20261207-g5-lead-r26",
+      "runId": "run-20261207-g5-lead-r27",
+      "at": "2026-12-07T08:29:57.766Z",
+      "reason": "Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
