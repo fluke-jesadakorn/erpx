@@ -318938,9 +318938,9 @@
     "updatedAt": "2026-12-07T19:50:20.515Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "f745ba93553c9986cc7a60d1348b49543b885844",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched f745ba93553c9986cc7a60d1348b49543b885844 before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue; this round reconciled nineteen more zero-residual retire bindings and landed f745ba935 (Finance asset-policy account list). The strict audit fell 1282 -> 1281 with executeCommand 0. Finance lib 229/229, read-plan 163/163; typecheck passes. Migrated 2281, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 1281 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "a263e96fb25f66029e8db46c73c6585e656d7ff5",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched a263e96fb25f66029e8db46c73c6585e656d7ff5 before the final docs/ledger commit.",
+      "summary": "Bounded owner slices continue; this round reconciled nineteen more zero-residual retire bindings and landed a263e96fb (Finance instrument account list). The strict audit fell 1281 -> 1280 with executeCommand 0. Finance lib 229/229, read-plan 164/164; typecheck passes. Migrated 2282, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 1280 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -318950,10 +318950,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1281 at f745ba935 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at f745ba935.",
-        "typecheck": "bun run typecheck exit 0 at f745ba935.",
-        "finance": "cargo check/test -p erpx-finance-server: 229/229; native read-plan suite 163/163; read registry 479 kinds.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1280 at a263e96fb (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at a263e96fb.",
+        "typecheck": "bun run typecheck exit 0 at a263e96fb.",
+        "finance": "cargo check/test -p erpx-finance-server: 229/229; native read-plan suite 164/164; read registry 480 kinds.",
         "identity_access": "Earlier checks remain: lib 197/197 (one env-dependent PostgreSQL test filtered), Control plan 19/19, targeted retirement suites 52/52."
       }
     },
@@ -318965,7 +318965,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "f745ba93553c9986cc7a60d1348b49543b885844",
+    "lastPushedSha": "a263e96fb25f66029e8db46c73c6585e656d7ff5",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -319034,5 +319034,5 @@
       }
     ]
   },
-  "lastPushedSha": "f745ba93553c9986cc7a60d1348b49543b885844"
+  "lastPushedSha": "a263e96fb25f66029e8db46c73c6585e656d7ff5"
 }
