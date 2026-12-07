@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28831,
+    "revision": 28838,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r27",
+      "runId": "run-20261207-g5-lead-r28",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-07T08:29:57.765Z",
-      "heartbeatAt": "2026-12-07T09:22:23.003Z",
-      "expiresAt": "2026-12-07T09:52:23.003Z",
-      "generation": 322,
-      "tokenHash": "960bcc0c352927e9b0e6d1a817b815290221c85fdba195918def3bb8e62434e9"
+      "startedAt": "2026-12-07T10:19:31.900Z",
+      "heartbeatAt": "2026-12-07T10:19:54.096Z",
+      "expiresAt": "2026-12-07T10:49:54.096Z",
+      "generation": 323,
+      "tokenHash": "5ab2b2f0b2fd59ade88494b7ec75b34ab389bb40c369ab74afa241e58ba2e466"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-06T03:10:00Z",
@@ -303371,7 +303371,7 @@
         "owner": "customer_authority",
         "title": "Move Customer Access Sales reviews workspace purchase projection to Rust and retire fallback",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [
           "cutover.customer_authority.ssr-merged-detail"
         ],
@@ -303399,17 +303399,10 @@
         "resources": [
           "lane:customer-authority-ssr-workspace"
         ],
-        "claim": {
-          "runId": "run-20261207-g5-lead-r27",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-07T09:40:03.401Z",
-          "heartbeatAt": "2026-12-07T09:40:03.401Z",
-          "expiresAt": "2026-12-07T10:10:03.401Z",
-          "generation": 322
-        },
+        "claim": null,
         "baseSha": null,
-        "implementedCommit": "88a149235c4f8b857153b35184587dca0405a6fb",
-        "lastPushedSha": "88a149235c4f8b857153b35184587dca0405a6fb",
+        "implementedCommit": "aff78e7263bf174204c4295de96742cd7552c9c1",
+        "lastPushedSha": "aff78e7263bf174204c4295de96742cd7552c9c1",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303434,19 +303427,55 @@
             "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
             "result": "fail",
             "note": "68/68 fail at beforeEach saveMaster with NativeCommerceOwnerWriteError (native Commerce service unavailable). Reproduced identically with these four files stashed, so pre-existing and not caused by this change."
+          },
+          {
+            "sourceSha": "aff78e7263bf174204c4295de96742cd7552c9c1",
+            "command": "cargo build --locked -p erpx-platform-composition --no-default-features --features private-development-api --bin erpx-server",
+            "result": "passed",
+            "note": "Clean native server build after restoring the debug instrumentation."
+          },
+          {
+            "sourceSha": "aff78e7263bf174204c4295de96742cd7552c9c1",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "tsc --noEmit and the tests tsconfig pass with the lazy native order statements."
+          },
+          {
+            "sourceSha": "aff78e7263bf174204c4295de96742cd7552c9c1",
+            "command": "cargo test --locked -p erpx-commerce-server --no-default-features",
+            "result": "passed",
+            "note": "Commerce crate unit tests 4/4 pass; the Postgres integration binaries require ERPX_TEST_ADMIN_URL and were not run."
+          },
+          {
+            "sourceSha": "aff78e7263bf174204c4295de96742cd7552c9c1",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts -t \"issues a tenant-token\"",
+            "result": "passed",
+            "note": "The first customer-access case passes through the native Commerce command path (saveMaster, saveOrder, submit, approve) after the receipt, lazy-write and bind fixes."
+          },
+          {
+            "sourceSha": "aff78e7263bf174204c4295de96742cd7552c9c1",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "2/68 pass. Remaining failures are outside this slice: 21 need the unmounted Customer Authority wave3 planner/config, 28 need the normal Portal SSO start route, 1 needs the dynamic fixture Company on the Inventory company route, 2 need the Customer 360 native read config, 1 control migration drift."
+          },
+          {
+            "sourceSha": "aff78e7263bf174204c4295de96742cd7552c9c1",
+            "command": "bun scripts/testing/test.ts integration tests/integration/shared.commerce/commerce-directory.test.ts",
+            "result": "fail",
+            "note": "9/11 still fail with CROSS_DATABASE_TRANSACTION in purchase-boundary requireCurrent: TransactionDatabase.batch rejects native workflow assertion descriptors. Reproduced with 9 occurrences before this change, so pre-existing."
           }
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Make the 17 Commerce prepare* native owner writes lazy: they currently call await nativeOrder(...) while building steps, so order.create/order.transition etc. commit before the version and product guards run and command_assertions_ok_check fails (reproduced in shared.commerce/commerce-directory too). Return nativeOwnerStatement(...) instead, preserving the NativeCommerceOwnerWriteError -> ApiError mapping, then rerun the customer-access and commerce-directory suites before marking migrated.",
-        "blocker": null,
+        "nextAction": "Native Commerce command path is now correct: app/owner_write.rs looks command receipts up at the raw idempotency key (OwnerWriteRepository::command_receipt, Commerce override) while ordinary writes keep owner-write:{key}; owner_write_postgres.rs decodes result_json::jsonb from the TEXT column and always prepares the current bind shape (persistent(false)) so submit-null/approve-text binds cannot reuse incompatible prepared types; commerce.ts turns all 17 prepare* eager await nativeOrder calls into lazy nativeOwnerStatement descriptors so order guards run before their writes; order.transition keys are state-scoped. The first customer-access case passes end to end. The remaining 66/68 failures are not in this slice: (1) 21 need the Customer Authority wave3 planner mounted/published (platform/composition/src/customer_authority_wave3.rs is not even a declared module, no harness publishes ERPX_NATIVE_CUSTOMER_AUTHORITY_WAVE3_CONFIG); (2) 28 need the normal Portal SSO /sso/start route in native-account-sso.ts; (3) 1 needs the dynamic expenseFixture Company on the Inventory company route (the proxy publishes acme-co only); (4) 2 need the Customer 360 native read config; (5) 1 is control-migration drift. Separately, shared.commerce/commerce-directory still fails 9/11 with CROSS_DATABASE_TRANSACTION because TransactionDatabase.batch rejects native workflow assertion descriptors in purchase-boundary requireCurrent; this is pre-existing. Next actionable slice: add pub mod customer_authority_wave3 plus a plan-only CustomerAuthorityWave3Executor, mount browser+company routers in private_development_api.rs, publish ERPX_NATIVE_CUSTOMER_AUTHORITY_WAVE3_CONFIG in tests/support/native-account-sso.ts with systemCompanyId=acme-co, then rerun the customer-access suite.",
+        "blocker": "released with work preserved",
         "handoff": {
-          "runId": "run-20261207-g5-lead-r27",
+          "runId": "run-20261207-g5-lead-r28",
           "agentId": "g5-lead",
-          "at": "2026-12-07T09:40:02.305Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-07T10:19:49.138Z",
+          "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Finish the native Commerce command receipt fix: execute_owner_write now looks up command receipts through OwnerWriteRepository::command_receipt (Commerce binds the raw idempotency key, matching the ledger row it inserts) while ordinary owner writes keep owner-write:{key}. Rebuild erpx-server with --no-default-features --features private-development-api, rerun tests/integration/customer_authority/customer-access.test.ts, then retire the remaining TS customerAccessWorkspace fallback and mark migrated."
+          "nextAction": "Native Commerce command path is now correct: app/owner_write.rs looks command receipts up at the raw idempotency key (OwnerWriteRepository::command_receipt, Commerce override) while ordinary writes keep owner-write:{key}; owner_write_postgres.rs decodes result_json::jsonb from the TEXT column and always prepares the current bind shape (persistent(false)) so submit-null/approve-text binds cannot reuse incompatible prepared types; commerce.ts turns all 17 prepare* eager await nativeOrder calls into lazy nativeOwnerStatement descriptors so order guards run before their writes; order.transition keys are state-scoped. The first customer-access case passes end to end. The remaining 66/68 failures are not in this slice: (1) 21 need the Customer Authority wave3 planner mounted/published (platform/composition/src/customer_authority_wave3.rs is not even a declared module, no harness publishes ERPX_NATIVE_CUSTOMER_AUTHORITY_WAVE3_CONFIG); (2) 28 need the normal Portal SSO /sso/start route in native-account-sso.ts; (3) 1 needs the dynamic expenseFixture Company on the Inventory company route (the proxy publishes acme-co only); (4) 2 need the Customer 360 native read config; (5) 1 is control-migration drift. Separately, shared.commerce/commerce-directory still fails 9/11 with CROSS_DATABASE_TRANSACTION because TransactionDatabase.batch rejects native workflow assertion descriptors in purchase-boundary requireCurrent; this is pre-existing. Next actionable slice: add pub mod customer_authority_wave3 plus a plan-only CustomerAuthorityWave3Executor, mount browser+company routers in private_development_api.rs, publish ERPX_NATIVE_CUSTOMER_AUTHORITY_WAVE3_CONFIG in tests/support/native-account-sso.ts with systemCompanyId=acme-co, then rerun the customer-access suite."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316109,17 +316138,17 @@
       "migratedPackets": 2063,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 8,
         "integrating": 0,
         "migrated": 2063,
-        "blocked": 552,
+        "blocked": 553,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 322,
-    "updatedAt": "2026-12-07T09:40:03.408Z",
+    "lastCoordinatorGeneration": 323,
+    "updatedAt": "2026-12-07T10:19:54.102Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -316127,10 +316156,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r26",
-      "runId": "run-20261207-g5-lead-r27",
-      "at": "2026-12-07T08:29:57.766Z",
-      "reason": "Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
+      "previousRunId": "run-20261207-g5-lead-r27",
+      "runId": "run-20261207-g5-lead-r28",
+      "at": "2026-12-07T10:19:31.901Z",
+      "reason": "Lease expired during the long native Commerce verification run; reviewed WIP, removed all debug instrumentation, committed and pushed the fixes at aff78e726, and confirmed no parallel lead.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
