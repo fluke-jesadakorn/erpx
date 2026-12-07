@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29619,
+    "revision": 29625,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T19:47:52.433Z",
-      "expiresAt": "2026-12-07T20:17:52.433Z",
+      "heartbeatAt": "2026-12-07T19:51:03.592Z",
+      "expiresAt": "2026-12-07T20:21:03.592Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -318913,6 +318913,67 @@
         "nextAction": "Closed at a263e96fb: the instrument account list is owner-planned; audit 1281 -> 1280.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.accounting-profile-sites",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance accounting profile reads and guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/accounting-profiles.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "fe464b7b4e30fdb6de322f2531fafa12e4e7cc81",
+        "implementedCommit": "f73bcdb60bbe1753419639e63d9f26e7c2ab5b49",
+        "lastPushedSha": "f73bcdb60bbe1753419639e63d9f26e7c2ab5b49",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f73bcdb60bbe1753419639e63d9f26e7c2ab5b49",
+            "before": 8,
+            "after": 0,
+            "note": "Scoped to retire.finance.accounting-profile-sites: three reads and three guards are owner-planned; the two repeated guard sites reuse them. Global static audit 1280 -> 1272."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "f73bcdb60bbe1753419639e63d9f26e7c2ab5b49"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "f73bcdb60bbe1753419639e63d9f26e7c2ab5b49",
+            "note": "229 passed, 0 failed; read registry pin is 483 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "f73bcdb60bbe1753419639e63d9f26e7c2ab5b49",
+            "note": "165 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f73bcdb60bbe1753419639e63d9f26e7c2ab5b49"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at f73bcdb60: accounting profile reads/guards are owner-planned; audit 1280 -> 1272.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -318921,21 +318982,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2657,
-      "migratedPackets": 2217,
+      "totalPackets": 2658,
+      "migratedPackets": 2218,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2217,
+        "migrated": 2218,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T19:50:20.515Z",
+    "updatedAt": "2026-12-07T19:54:38.650Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a263e96fb25f66029e8db46c73c6585e656d7ff5",
