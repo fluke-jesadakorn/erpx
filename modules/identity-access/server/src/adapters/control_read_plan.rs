@@ -416,6 +416,9 @@ pub const PC_ORGANIZATION_CHANGE_ASSIGNMENT_ACTIVE: &str = "pc_organization_chan
 pub const SQL_ORGANIZATION_CHANGE_ASSIGNMENT_ACTIVE: &str = "SELECT 1 FROM assignments a JOIN (SELECT \"id\", \"kind\", \"slug\", \"display_name\", \"parent_id\", \"company_id\", \"branch_id\", \"status\", \"hierarchy_revision\" FROM organization_nodes) c ON c.id=a.company_id AND c.status='active' WHERE a.id=? AND a.user_id=? AND a.company_id=? AND a.role=? AND a.scope_kind='holding' AND a.revoked_at IS NULL AND iam_role_allows(a.role,a.company_id,'organization.manage') AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
 pub const PC_LOCK_IAM_REVIEWS_SHARE: &str = "pc_lock_iam_reviews_share";
 pub const SQL_LOCK_IAM_REVIEWS_SHARE: &str = "LOCK TABLE iam_reviews IN SHARE MODE";
+pub const PC_CURRENT_ASSIGNMENT_POLICY: &str = "pc_current_assignment_policy";
+pub const SQL_CURRENT_ASSIGNMENT_POLICY: &str = "SELECT a.role,a.modules_json, COALESCE((SELECT v.permissions_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=a.role AND r.company_id IN ('*',a.company_id) AND r.status='active' ORDER BY (r.company_id=a.company_id) DESC LIMIT 1),'[]'::jsonb)::text role_permissions, COALESCE((SELECT jsonb_agg(p.id) FROM iam_permissions p WHERE iam_role_allows(a.role,a.company_id,p.id)),'[]'::jsonb)::text permissions FROM assignments a WHERE a.id=? AND a.company_id=? AND a.user_id=? AND a.role=? AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?) AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=? OR a.scope_kind='department' AND a.scope_node_id=?) FOR SHARE OF a";
+
 
 
 /// Fixed IAM probe, row-lock and caller-unit transaction statements. Lock and
@@ -929,6 +932,19 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             &[Bind::Text, Bind::Text, Bind::Text, Bind::Text],
         ),
         PC_LOCK_IAM_REVIEWS_SHARE => (SQL_LOCK_IAM_REVIEWS_SHARE, &[]),
+        PC_CURRENT_ASSIGNMENT_POLICY => (
+            SQL_CURRENT_ASSIGNMENT_POLICY,
+            &[
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Int,
+                Bind::Int,
+                Bind::TextOrNull,
+                Bind::TextOrNull,
+            ],
+        ),
         PC_RETIREMENT_CLEARANCE_OWNER => (
             SQL_RETIREMENT_CLEARANCE_OWNER,
             &[
@@ -2224,6 +2240,20 @@ mod tests {
                 ],
             ),
             (PC_LOCK_IAM_REVIEWS_SHARE, SQL_LOCK_IAM_REVIEWS_SHARE, vec![]),
+            (
+                PC_CURRENT_ASSIGNMENT_POLICY,
+                SQL_CURRENT_ASSIGNMENT_POLICY,
+                vec![
+                    Value::from("assignment-1"),
+                    Value::from("company-1"),
+                    Value::from("user-1"),
+                    Value::from("role-1"),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from("branch-1"),
+                    Value::from("department-1"),
+                ],
+            ),
         ];
         for (kind, sql, values) in cases {
             let planned = plan(kind, values).unwrap();
