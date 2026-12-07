@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28858,
+    "revision": 28866,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r30",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T10:55:57.489Z",
-      "heartbeatAt": "2026-12-07T11:12:27.049Z",
-      "expiresAt": "2026-12-07T11:42:27.049Z",
+      "heartbeatAt": "2026-12-07T11:14:38.456Z",
+      "expiresAt": "2026-12-07T11:44:38.456Z",
       "generation": 325,
       "tokenHash": "b2555bd0e45f0eff2b93ee472777d70de7ebe55227045b230c74e2709bd6977e"
     },
@@ -303414,8 +303414,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "bdcaba0314d8506c3541bf2f3ad2ee4c438d38cc",
-        "lastPushedSha": "bdcaba0314d8506c3541bf2f3ad2ee4c438d38cc",
+        "implementedCommit": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
+        "lastPushedSha": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303500,19 +303500,55 @@
             "command": "bun run typecheck",
             "result": "fail",
             "note": "Blocked by the concurrent collaboration writer's uncommitted WIP: native-customer-portal-notification.ts sends orderId while nativeNotificationStatement's input type still declares only order_id. Our committed files typecheck; the error is outside this commit."
+          },
+          {
+            "sourceSha": "bdcaba0314d8506c3541bf2f3ad2ee4c438d38cc",
+            "command": "cargo build --locked -p erpx-platform-composition --no-default-features --features private-development-api --bin erpx-server",
+            "result": "passed",
+            "note": "Clean native server build after mounting the Customer Authority wave3 planner/read transports and the Customer 360 read boundary."
+          },
+          {
+            "sourceSha": "bdcaba0314d8506c3541bf2f3ad2ee4c438d38cc",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts -t \"issues a tenant-token\"",
+            "result": "passed",
+            "note": "The first customer-access case still passes through the native Commerce, Customer Authority wave3 and Customer 360 read paths."
+          },
+          {
+            "sourceSha": "bdcaba0314d8506c3541bf2f3ad2ee4c438d38cc",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "5/68 pass (was 2/68). Remaining: 28 Portal SSO /sso/start 404, 4 Sign in to continue on the holding notification route, 4 CROSS_DATABASE_TRANSACTION in other mixed-effect batches, 4 Support read config, 1 Inventory company route, 1 Customer Authority read config, 1 SQL syntax error near allowed, 1 notification request invalid."
+          },
+          {
+            "sourceSha": "bdcaba0314d8506c3541bf2f3ad2ee4c438d38cc",
+            "command": "bun run typecheck",
+            "result": "fail",
+            "note": "Blocked by the concurrent collaboration writer's uncommitted WIP: native-customer-portal-notification.ts sends orderId while nativeNotificationStatement's input type still declares only order_id. Our committed files typecheck; the error is outside this commit."
+          },
+          {
+            "sourceSha": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "6/68 pass after the customer-portal notification transport fix. SSO diagnosis: start 303, authorize 303 but redirects to /login because the test createAuth cookie is not the native __Secure-erpx-account.session_token; the test then sends /login as /sso/callback and gets 404. Remaining: 4 CROSS_DATABASE_TRANSACTION, 4 Support read config, Inventory company target, one Customer Authority read config, one SQL syntax error."
+          },
+          {
+            "sourceSha": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "TypeScript passes after the collaboration transport fix."
           }
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Customer Authority wave3 and the Customer 360 read transport are now mounted and exercised: platform/composition/src/lib.rs declares customer_authority_wave3; a plan-only CustomerAuthorityWave3Planner resolves the owner statements; the browser and company routers are merged in private_development_api.rs with a single-company default for runtime-created Companies; the company route is allowed on the loopback boundary; the customer-360/read-plan POST is allowed on Holding hosts; the test proxy publishes ERPX_NATIVE_CUSTOMER_AUTHORITY_WAVE3_CONFIG, ERPX_NATIVE_CUSTOMER_360_READ_CONFIG and ERPX_NATIVE_CUSTOMER_AUTHORITY_READ_CONFIG, rewrites the implicit proxy Host to the Origin host for Holding routes, and aliases the expense fixture 'test' slug to the manifest h001 slug. The owner read-plan body also accepts the shared `now` envelope field, and the Customer 360 evidence commit executes mixed native guards/steps through executeWithNativeEffects instead of TransactionDatabase.batch. The first customer-access case passes and the suite moved 2/68 -> 5/68. Remaining blockers: (1) 28 tests fail at normal Portal SSO /sso/start 404; the read-only helper was interrupted by the local server shutting down, so this is still undiagnosed. (2) 4 tests fail with 'Sign in to continue' because native-customer-portal-notification.ts still posts customer_portal notices to the holding browser route; the owner-side company system planner now supports customer_portal and returns 200, and the transport must send the camelCase orderId field to it (not order_id). That transport is currently claimed and edited by the concurrent collaboration writer (cutover.collaboration.customer-portal-notification-bind). (3) 4 CROSS_DATABASE_TRANSACTION failures remain in other mixed-effect batches that still call TransactionDatabase.batch with native workflow descriptors; use executeWithNativeEffects. (4) Support read config, Inventory company target for the dynamic fixture Company, and one Customer Authority read config/test remain. Next actionable slice: finish the collaboration transport (orderId + company system route), then diagnose the SSO start bootstrap/origin 404, then convert the remaining mixed-effect batches.",
+        "nextAction": "SSO 404 is diagnosed and is not an audience/boundary problem: /sso/start returns 303, and /sso/authorize returns 303 but redirects to /login because tests/support/native-account-sso.ts signs in through createAuth (better-auth cookie prefix) while the native Account handler reads __Secure-erpx-account.session_token. The test then sends the /login Location to /sso/callback, where nativeTestSsoRequest rejects the non-/sso/callback path with 404. Fix: sign in through the native Account route (or map the native cookie) in normalPortalAccount, then verify start/authorize/callback. Remaining suite classes after that: 4 CROSS_DATABASE_TRANSACTION batches (convert to executeWithNativeEffects), 4 Support read config, Inventory company route for the dynamic fixture Company, one Customer Authority read config, and one SQL syntax error near allowed.",
         "blocker": "released with work preserved",
         "handoff": {
           "runId": "run-20261207-g5-lead-r30",
           "agentId": "g5-lead",
-          "at": "2026-12-07T11:12:27.946Z",
+          "at": "2026-12-07T11:25:47.190Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Customer Authority wave3 and the Customer 360 read transport are now mounted and exercised: platform/composition/src/lib.rs declares customer_authority_wave3; a plan-only CustomerAuthorityWave3Planner resolves the owner statements; the browser and company routers are merged in private_development_api.rs with a single-company default for runtime-created Companies; the company route is allowed on the loopback boundary; the customer-360/read-plan POST is allowed on Holding hosts; the test proxy publishes ERPX_NATIVE_CUSTOMER_AUTHORITY_WAVE3_CONFIG, ERPX_NATIVE_CUSTOMER_360_READ_CONFIG and ERPX_NATIVE_CUSTOMER_AUTHORITY_READ_CONFIG, rewrites the implicit proxy Host to the Origin host for Holding routes, and aliases the expense fixture 'test' slug to the manifest h001 slug. The owner read-plan body also accepts the shared `now` envelope field, and the Customer 360 evidence commit executes mixed native guards/steps through executeWithNativeEffects instead of TransactionDatabase.batch. The first customer-access case passes and the suite moved 2/68 -> 5/68. Remaining blockers: (1) 28 tests fail at normal Portal SSO /sso/start 404; the read-only helper was interrupted by the local server shutting down, so this is still undiagnosed. (2) 4 tests fail with 'Sign in to continue' because native-customer-portal-notification.ts still posts customer_portal notices to the holding browser route; the owner-side company system planner now supports customer_portal and returns 200, and the transport must send the camelCase orderId field to it (not order_id). That transport is currently claimed and edited by the concurrent collaboration writer (cutover.collaboration.customer-portal-notification-bind). (3) 4 CROSS_DATABASE_TRANSACTION failures remain in other mixed-effect batches that still call TransactionDatabase.batch with native workflow descriptors; use executeWithNativeEffects. (4) Support read config, Inventory company target for the dynamic fixture Company, and one Customer Authority read config/test remain. Next actionable slice: finish the collaboration transport (orderId + company system route), then diagnose the SSO start bootstrap/origin 404, then convert the remaining mixed-effect batches."
+          "nextAction": "SSO 404 is diagnosed and is not an audience/boundary problem: /sso/start returns 303, and /sso/authorize returns 303 but redirects to /login because tests/support/native-account-sso.ts signs in through createAuth (better-auth cookie prefix) while the native Account handler reads __Secure-erpx-account.session_token. The test then sends the /login Location to /sso/callback, where nativeTestSsoRequest rejects the non-/sso/callback path with 404. Fix: sign in through the native Account route (or map the native cookie) in normalPortalAccount, then verify start/authorize/callback. Remaining suite classes after that: 4 CROSS_DATABASE_TRANSACTION batches (convert to executeWithNativeEffects), 4 Support read config, Inventory company route for the dynamic fixture Company, one Customer Authority read config, and one SQL syntax error near allowed."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316176,27 +316212,48 @@
         "dependsOn": [],
         "requiredPorts": [],
         "allowedPaths": [
-          "modules/collaboration/server/src/adapters/native-customer-portal-notification.ts"
+          "modules/collaboration/server/src/adapters/native-customer-portal-notification.ts",
+          "modules/collaboration/server/src/adapters/native-notification-statement.ts",
+          "modules/collaboration/server/src/adapters/notification_statement_http.rs"
         ],
         "resources": [
           "lane:collaboration-customer-portal-notification"
         ],
-        "status": "blocked",
+        "status": "ready_for_integration",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
+        "lastPushedSha": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
+        "checks": [
+          {
+            "sourceSha": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "TypeScript and tests tsconfig pass with the camelCase orderId and company system route."
+          },
+          {
+            "sourceSha": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts -t \"binds authenticated portal evidence\"",
+            "result": "passed",
+            "note": "The evidence case now plans the customer_portal notice on the company system route and commits the manifest."
+          },
+          {
+            "sourceSha": "8ecc0ae43c94c5a9d000d72f72bf67f6a4048bb4",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "6/68 pass (was 5/68). Remaining failures are outside this transport: 28 SSO authorize -> /login because the test's createAuth cookie is not the native __Secure-erpx-account.session_token, 4 CROSS_DATABASE_TRANSACTION, 4 Support read, Inventory/Customer Authority read configs and one SQL syntax error."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": "released with work preserved",
-        "nextAction": "Superseded by the cutover.customer_authority.ssr-workspace slice: NotificationStatementInput uses serde rename_all=camelCase, so the wire field is orderId, not order_id. The transport now sends orderId and the customer-portal notice is planned through the company system route. Do not revert to the snake_case wire field.",
+        "nextAction": "Customer portal notices now use the camelCase orderId and the company system route, where plan_customer_portal_notification_statement returns the fixed staff-notification SQL for the caller unit. Verified by the evidence case and typecheck; integrate with the next customer-access suite pass.",
         "handoff": {
           "runId": "run-20261207-g5-lead-r30",
           "agentId": "g5-lead",
-          "at": "2026-12-07T11:07:01.020Z",
-          "previousStatus": "blocked",
+          "at": "2026-12-07T11:25:29.677Z",
+          "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Superseded by the cutover.customer_authority.ssr-workspace slice: NotificationStatementInput uses serde rename_all=camelCase, so the wire field is orderId, not order_id. The transport now sends orderId and the customer-portal notice is planned through the company system route. Do not revert to the snake_case wire field."
+          "nextAction": "Customer portal notices now use the camelCase orderId and the company system route, where plan_customer_portal_notification_statement returns the fixed staff-notification SQL for the caller unit. Verified by the evidence case and typecheck; integrate with the next customer-access suite pass."
         },
         "scopeRefinementRequired": false
       }
@@ -316212,16 +316269,16 @@
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
-        "ready_for_integration": 8,
+        "ready_for_integration": 9,
         "integrating": 0,
         "migrated": 2063,
-        "blocked": 554,
+        "blocked": 553,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 325,
-    "updatedAt": "2026-12-07T11:12:27.952Z",
+    "updatedAt": "2026-12-07T11:25:47.199Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
