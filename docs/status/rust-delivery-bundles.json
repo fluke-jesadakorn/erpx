@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28787,
+    "revision": 28789,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r24",
+      "runId": "run-20261207-g5-lead-r25",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-07T04:32:27.639Z",
-      "heartbeatAt": "2026-12-07T04:55:17.081Z",
-      "expiresAt": "2026-12-07T05:25:17.081Z",
-      "generation": 319,
-      "tokenHash": "910deba504d04ec926088aa6a0f1cce5f264806ba320842b1ea8b12b8f02f69b"
+      "startedAt": "2026-12-07T05:52:22.974Z",
+      "heartbeatAt": "2026-12-07T05:52:22.974Z",
+      "expiresAt": "2026-12-07T06:22:22.976Z",
+      "generation": 320,
+      "tokenHash": "c4b0e29acf69735b482195e448822a894b2ce6844e13d65c453a61597d6af17a"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-06T03:10:00Z",
@@ -315956,6 +315956,38 @@
         "blocker": null,
         "nextAction": "identity_access.throttle.integration is 2 failed / 0 passed for a fixture-wiring reason, not the RETURNING defect that fix.identity_access.owner-write-returning-parity fixed. The suite declares only the CONTROL_DB postgres slot (tests/catalogue/suite-manifest.json, id identity_access.throttle.integration), and scripts/testing/test.ts:215 turns on ERPX_NATIVE_ACCOUNT_TEST_PROXY only for suites whose id starts with legal. plus identity_access.product-sso.integration and customer_authority.customer-access.integration. So the test resolves ERPX_NATIVE_IDENTITY_WRITE_CONFIG from .env.local (privateBaseUrl http://127.0.0.1:3197, a long-running dev native service) while its oracle reads the disposable erpx_test_<10hex>_control_db that tests/support/runtime-env.ts created from ERPX_TEST_ADMIN_URL: the native counter write lands in a different database, so the attempt read-back can never see it. Forcing ERPX_NATIVE_ACCOUNT_TEST_PROXY=1 does not fix it either: tests/support/native-account-sso.ts:323 dereferences holdings[0].id and startNativeAccountSsoProxy cannot build a holdings list from a suite with no H001/H002/H003 slots, so setupDatabases throws TypeError: Cannot read properties of undefined (reading 'id') and both tests are skipped. Decide between (a) declaring the holding slots the proxy needs for this suite and joining it to the proxy cohort, or (b) giving the suite its own loopback native fixture bound to CONTROL_DB; do not weaken the oracle by dropping the read-back assertion at iam-throttle.test.ts:17 or :28. Re-run with ERPX_NODE_BIN/ERPX_BUN_BIN exported and the shell NOT sourcing .env.local, then record the counts.",
         "handoff": null
+      },
+      {
+        "id": "cutover.pms.imports-post-write",
+        "goalId": "G5",
+        "owner": "pms",
+        "workflowIds": [],
+        "kind": "migration",
+        "title": "Move the PMS import write onto the native owner so the two retained pms/imports route files can be retired",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/pms/server/src/adapters/import_batches_http.rs",
+          "modules/pms/server/src/adapters/pms_import_http.rs",
+          "platform/composition/src/pms_import_http.rs",
+          "scripts/local/native-api-paths.json",
+          "apps/pms/src/app/api/v1/holdings/[holdingSlug]/pms/imports/route.ts",
+          "modules/pms/ui/src/routes/api/v1/holdings/[holdingSlug]/pms/imports/route.ts",
+          "modules/pms/ui/src/lib/import-command.ts"
+        ],
+        "resources": [
+          "lane:cutover.pms.imports-post-write"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Measured at d0ac0194b: /api/v1/holdings/{holdingSlug}/pms/imports is a split cutover. The GET read is already native - modules/pms/server/src/adapters/import_batches_http.rs:211 mounts get(import_batches) on exactly that path and scripts/local/native-api-paths.json already carries {method:GET,path:pms/imports}. The POST write is still TypeScript: modules/pms/ui/src/lib/import-command.ts:97 posts {action,input} to source.api, which the workplace presenters set to /api/v1{base}/pms/imports, and the two retained route files (apps/pms/.../pms/imports/route.ts, 3L re-export; modules/pms/ui/.../pms/imports/route.ts, 21L) decode the action enum and call previewPmsImport / approvePmsImport / applyPmsImport from @erpx/pms-server/public/pms/import. The native write backend already exists and is a superset: modules/pms/server/src/domain/pms_import.rs:27 PmsImportCommandKind covers Preview, Approve, Balance, Document, Property and Applied, and modules/pms/server/src/adapters/pms_import_http.rs:286 mounts post(command) on /api/v1/holdings/{holding_slug}/pms/import-command decoding {command,facts}. So the slice is: give the native pms/imports path a POST handler that accepts the retained {action,input} body and dispatches to the same PmsImportHttpBackend, register {method:POST,path:pms/imports} in scripts/local/native-api-paths.json, repoint modules/pms/ui/src/lib/import-command.ts at the native contract, then delete both route files in the same commit and record retirement:next-routes with after < before. Do not delete the route files before the native POST answers, and do not weaken the origin, Idempotency-Key or work-context checks the retained handler enforces. Verify with the PMS import screen flow and the import_batches_http tests, not by asserting on the route count alone.",
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -315964,10 +315996,10 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2634,
+      "totalPackets": 2635,
       "migratedPackets": 2061,
       "statusCounts": {
-        "pending": 15,
+        "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 8,
         "integrating": 0,
@@ -315977,8 +316009,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 319,
-    "updatedAt": "2026-12-07T04:56:24.668Z",
+    "lastCoordinatorGeneration": 320,
+    "updatedAt": "2026-12-07T05:52:23.498Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -315986,10 +316018,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r23",
-      "runId": "run-20261207-g5-lead-r24",
-      "at": "2026-12-07T04:32:27.640Z",
-      "reason": "g5-lead lease run-20261207-g5-lead-r23 expired at 04:11:07Z while the same lead was clearing the SSD cache at the user's request; no other lead, run or writer touched this checkout. WIP reviewed: the fix.identity_access.owner-write-returning-parity implementation is committed and pushed at 064ca8c972157dcb619099a9ac1e6800feab947c, the only uncommitted change is that task's own claim, and the unrelated procurement/opencode.json/consumption-facts WIP of other writers is untouched. Previous run stopped: no process holds that run id.",
+      "previousRunId": "run-20261207-g5-lead-r24",
+      "runId": "run-20261207-g5-lead-r25",
+      "at": "2026-12-07T05:52:22.976Z",
+      "reason": "g5-lead lease run-20261207-g5-lead-r24 expired at 05:25:17Z while the same lead was measuring the Next route retirement inventory; no other lead, run or writer touched this checkout. WIP reviewed: both parity fixes are committed and pushed (064ca8c97 owner-write RETURNING, 39fb1f98e Organization transport, ledger closure d0ac0194b), no task is claimed, and the unrelated procurement/opencode.json/consumption-facts WIP of other writers is untouched. Previous run stopped: no process holds that run id.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
