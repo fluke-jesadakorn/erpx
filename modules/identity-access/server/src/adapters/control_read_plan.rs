@@ -198,6 +198,7 @@ pub const PC_BETA_INVITER_GUARD: &str = "pc_beta_inviter_guard";
 pub const PC_BETA_REVIEWED_PARENT_GUARD: &str = "pc_beta_reviewed_parent_guard";
 pub const PC_SAME_PERSON_PROBE: &str = "pc_same_person_probe";
 pub const PC_ASSIGNMENT_VERSION_BY_COMPANY_USER: &str = "pc_assignment_version_by_company_user";
+pub const PC_EXECUTIVE_CONNECTION_SELECTED_GRANT: &str = "pc_executive_connection_selected_grant";
 pub const PC_USER_EXTENDED_NAME_EMAIL: &str = "pc_user_extended_name_email";
 pub const PC_ROLE_ALLOWS_QUERY: &str = "pc_role_allows_query";
 pub const PC_IAM_PUBLISHED_ROLE: &str = "pc_iam_published_role";
@@ -622,6 +623,8 @@ pub const SQL_BETA_REVIEWED_PARENT_GUARD: &str =
 pub const SQL_SAME_PERSON_PROBE: &str = "SELECT iam_same_person(?,?,?) same";
 pub const SQL_ASSIGNMENT_VERSION_BY_COMPANY_USER: &str =
     "SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=?";
+pub const SQL_EXECUTIVE_CONNECTION_SELECTED_GRANT: &str =
+    "SELECT id,role,version,scope_kind,scope_node_id,branch_id,modules_json,valid_until FROM assignments WHERE id=? AND company_id=? AND user_id=?";
 pub const SQL_USER_EXTENDED_NAME_EMAIL: &str =
     "SELECT id,name,email,\"updatedAt\" FROM \"user\" WHERE id=?";
 pub const SQL_ROLE_ALLOWS_QUERY: &str = "SELECT 1 WHERE iam_role_allows(?,?,?)";
@@ -1303,6 +1306,10 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_ASSIGNMENT_VERSION_BY_COMPANY_USER => (
             SQL_ASSIGNMENT_VERSION_BY_COMPANY_USER,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_EXECUTIVE_CONNECTION_SELECTED_GRANT => (
+            SQL_EXECUTIVE_CONNECTION_SELECTED_GRANT,
             &[Bind::Text, Bind::Text, Bind::Text],
         ),
         PC_USER_EXTENDED_NAME_EMAIL => (SQL_USER_EXTENDED_NAME_EMAIL, &[Bind::Text]),
@@ -2791,7 +2798,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 17] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 18] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -2805,6 +2812,7 @@ mod tests {
             (PC_BETA_REVIEWED_PARENT_GUARD, SQL_BETA_REVIEWED_PARENT_GUARD, "fed6b50435d46dea1650eb384dcb5c4ad85e960ecdeda9458e948ba867b9a240", 58, vec![Value::from("a1"), Value::from(1_700_000_000_000_i64), Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
             (PC_SAME_PERSON_PROBE, SQL_SAME_PERSON_PROBE, "89d25802d187f38145e4d5f333b8c38a937a9f8db32e3236028dcb52bfb2361e", 34, vec![Value::from("u1"), Value::from("u2"), Value::from("c1")]),
             (PC_ASSIGNMENT_VERSION_BY_COMPANY_USER, SQL_ASSIGNMENT_VERSION_BY_COMPANY_USER, "79779c97d2fc6af808b3a726b504e12d476c6f05bab79ee40fe64d54f9df2ea0", 73, vec![Value::from("a1"), Value::from("u1"), Value::from("c1")]),
+            (PC_EXECUTIVE_CONNECTION_SELECTED_GRANT, SQL_EXECUTIVE_CONNECTION_SELECTED_GRANT, "678ee0c4c5c7249e70894b2e09d82d3f393ef1029a9acb778f844f85a6ed8153", 141, vec![Value::from("a1"), Value::from("c1"), Value::from("u1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

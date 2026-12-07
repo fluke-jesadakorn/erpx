@@ -204,6 +204,7 @@ export const PC_BETA_INVITER_GUARD = 'pc_beta_inviter_guard';
 export const PC_BETA_REVIEWED_PARENT_GUARD = 'pc_beta_reviewed_parent_guard';
 export const PC_SAME_PERSON_PROBE = 'pc_same_person_probe';
 export const PC_ASSIGNMENT_VERSION_BY_COMPANY_USER = 'pc_assignment_version_by_company_user';
+export const PC_EXECUTIVE_CONNECTION_SELECTED_GRANT = 'pc_executive_connection_selected_grant';
 export const PC_USER_EXTENDED_NAME_EMAIL = 'pc_user_extended_name_email';
 export const PC_ROLE_ALLOWS_QUERY = 'pc_role_allows_query';
 export const PC_IAM_PUBLISHED_ROLE = 'pc_iam_published_role';
