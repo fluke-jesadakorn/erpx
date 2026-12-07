@@ -55,6 +55,7 @@ export const FINANCE_RD_ACCRUAL_SCHEDULE_ROWS = 'finance_rd_accrual_schedule_row
 export const FINANCE_RD_ACCRUAL_RUN_ROWS = 'finance_rd_accrual_run_rows';
 export const FINANCE_GUARD_COMMERCE_INVOICE_VERSION = 'finance_guard_commerce_invoice_version';
 export const FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT = 'finance_guard_commerce_party_credit_limit';
+export const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL = 'finance_guard_owned_reversal_source_journal';
 export const FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION = 'finance_guard_payroll_other_bank_statement_version';
 export const FINANCE_GUARD_ACCOUNTING_PROFILE_ACTIVE_THB_CHART = 'finance_guard_accounting_profile_active_thb_chart';
 export const FINANCE_GUARD_ACCOUNTING_PROFILE_NO_APPROVED = 'finance_guard_accounting_profile_no_approved';

@@ -580,7 +580,7 @@ describe('finance read-tail r15 byte-identical SQL dedupe', () => {
 const R16_GUARD_LITERAL = "EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?)";
 const R16_IDS_LITERAL = "SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=?";
 const R16_GROUPS: [string, string, string, string[]][] = [
-  ['OPEN_PERIOD_GUARD_SQL', OPEN_PERIOD_GUARD_SQL, R16_GUARD_LITERAL, ['journal-planning.ts', 'finance-owned-reversal.ts']],
+  ['OPEN_PERIOD_GUARD_SQL', OPEN_PERIOD_GUARD_SQL, R16_GUARD_LITERAL, ['journal-planning.ts']],
   ['OPEN_PERIOD_IDS_SQL', OPEN_PERIOD_IDS_SQL, R16_IDS_LITERAL, ['finance-withholding-remittance.ts', 'pms-hospitality-setup-facts.ts', 'inventory-consumption-sources.ts', 'payroll-owner-facts.ts', 'inventory-counts-sources.ts']],
 ];
 
@@ -798,7 +798,6 @@ const R20_GUARDS: [string, string, string][] = [
   ['finance-tax-identities.ts', 'finance_tax_identities', 'draft'],
   ['finance-reporting.ts', 'finance_year_closings', 'draft'],
   ['finance-reporting.ts', 'finance_statement_packages', 'draft'],
-  ['finance-owned-reversal.ts', 'finance_journals', 'posted'],
   ['finance-invoice-lines.ts', 'finance_accounts', 'active'],
   ['finance-business-contracts.ts', 'finance_recognition_runs', 'posted'],
   ['finance-business-contracts.ts', 'finance_recognition_runs', 'draft'],
@@ -823,8 +822,8 @@ const R20_AGGS: [string, string, string, string][] = [
 ];
 
 describe('finance read-tail r20 byte-identical SQL dedupe', () => {
-  it('renders all 15 status/version guards byte-identically with no lock text', () => {
-    expect(R20_GUARDS).toHaveLength(15);
+  it('renders all 14 status/version guards byte-identically with no lock text', () => {
+    expect(R20_GUARDS).toHaveLength(14);
     for (const [, table, status] of R20_GUARDS) {
       const rendered = idCompanyStatusVersionGuard(table, status);
       expect(rendered).toBe(R20_GUARD_TEMPLATE(table, status));
@@ -846,7 +845,7 @@ describe('finance read-tail r20 byte-identical SQL dedupe', () => {
     expect(shared.split('SELECT ').length - 1).toBe(2);
   });
 
-  it('backs all 15 guard sites with the helper and no inline literal', async () => {
+  it('backs all 14 guard sites with the helper and no inline literal', async () => {
     let calls = 0;
     for (const file of new Set(R20_GUARDS.map(([f]) => f))) {
       const text = await readFile(new URL(`../../../modules/finance/server/src/adapters/${file}`, import.meta.url), 'utf8');
@@ -858,7 +857,7 @@ describe('finance read-tail r20 byte-identical SQL dedupe', () => {
       }
       calls += (text.match(/idCompanyStatusVersionGuard\(/g) ?? []).length;
     }
-    expect(calls).toBe(15);
+    expect(calls).toBe(14);
   });
 
   it('backs the 12 company-only plus 3 variant jsonb_agg sites with the helper and keeps COALESCE outside', async () => {
@@ -3415,6 +3414,21 @@ describe('finance accrual register reads', () => {
     const legacy = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-read-tail-r42-sql.ts', import.meta.url), 'utf8');
     expect(legacy).not.toContain('accrualScheduleRowsSql');
     expect(legacy).not.toContain('accrualRunRowsSql');
+  });
+});
+
+describe('finance owned journal reversal guards', () => {
+  it('registers the source journal guard and reuses the period-open guard', async () => {
+    const rust = await readFile(new URL('../../../modules/finance/server/src/adapters/native_finance_read_sql.rs', import.meta.url), 'utf8');
+    expect(rust).toContain('pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal"');
+    expect(rust).toContain("EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)");
+    expect(rust).toContain('GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL,');
+    const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-owned-reversal.ts', import.meta.url), 'utf8');
+    expect(adapter).toContain('nativeFinanceGuard(FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, key, "source-journal"');
+    expect(adapter).toContain('nativeFinanceGuard(FINANCE_GUARD_PERIOD_OPEN_DATES, key, "reversal-period"');
+    expect(adapter).not.toContain('assertion(');
+    expect(adapter).not.toContain('idCompanyStatusVersionGuard');
+    expect(adapter).not.toContain('OPEN_PERIOD_GUARD_SQL');
   });
 });
 
