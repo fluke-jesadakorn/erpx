@@ -416,7 +416,7 @@ export function nativePpGuard(kind: string, key: string, step: string, values: r
   const context: { companyId?: string; now?: number; db?: SqlDatabase } = {};
   const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const config = configuration();
-    const companyId = context.companyId ?? '';
+    const companyId = context.companyId || config.holdings[0]?.companyId || '';
     if (!identifier(kind) || !/^[A-Za-z0-9:_.-]{8,180}$/.test(key) || !identifier(step)) return unavailable();
     const holding = config.holdings.find(item => item.companyId === companyId);
     if (!holding) return unavailable();
