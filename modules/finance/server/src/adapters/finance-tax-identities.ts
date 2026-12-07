@@ -1,6 +1,4 @@
-import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import {withFinanceConfigurationCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
 import { createTaxIdentities } from '@erpx/finance-server/application/tax-identities';
 import type { TaxProjection } from '@erpx/finance-server/domain/tax-identities';
 import { taxSignatureMetadata, taxSignatureGuard, taxSignatureWorkspace } from '@erpx/files-server/public/finance-tax-signatures';
@@ -9,7 +7,6 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { thaiFinanceTaxPack } from "@erpx/finance-ui/lib/thai-finance-tax-pack";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import { nativeFinanceCommit } from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -19,7 +16,8 @@ import { attachmentContent } from "@erpx/files-server/public/attachments/service
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 export { taxIdentitySchema, taxIdentityDecisionSchema, type TaxIdentity } from '@erpx/finance-server/domain/tax-identities';
 import { taxIdentitySchema, taxIdentityDecisionSchema, type TaxIdentity } from '@erpx/finance-server/domain/tax-identities';
-import {FINANCE_GUARD_TAX_IDENTITY_ACTIVE_PARTY,FINANCE_GUARD_TAX_IDENTITY_APPROVED_VERSION,FINANCE_GUARD_TAX_IDENTITY_DRAFT_VERSION,FINANCE_GUARD_TAX_IDENTITY_ONE_CURRENT,FINANCE_GUARD_TAX_IDENTITY_PREVIOUS,FINANCE_RD_TAX_IDENTITY_ACTIVE_PARTY,FINANCE_RD_TAX_IDENTITY_LIST,FINANCE_RD_TAX_IDENTITY_PARTY_LIST,FINANCE_RD_TAX_IDENTITY_PREDECESSOR,FINANCE_RD_TAX_IDENTITY_REVIEWED,FINANCE_RD_TAX_IDENTITY_ROW,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_GUARD_TAX_IDENTITY_ACTIVE_PARTY,FINANCE_GUARD_TAX_IDENTITY_APPROVED_VERSION,FINANCE_GUARD_TAX_IDENTITY_DRAFT_VERSION,FINANCE_GUARD_TAX_IDENTITY_ONE_CURRENT,FINANCE_GUARD_TAX_IDENTITY_PREVIOUS,FINANCE_RD_TAX_IDENTITY_ACTIVE_PARTY,FINANCE_RD_TAX_IDENTITY_LIST,FINANCE_RD_TAX_IDENTITY_PARTY_LIST,FINANCE_RD_TAX_IDENTITY_PREDECESSOR,FINANCE_RD_TAX_IDENTITY_REVIEWED,FINANCE_RD_TAX_IDENTITY_ROW,FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {nativeFinanceLockEffect,FINANCE_LOCK_ADVISORY_XACT_HASHED} from './native-finance-lock';
 export function requireCompanyTaxAuthority(actor: WorkContext, permission: "finance.read" | "finance.write" | "finance.approve" | "finance.pay") { return identityService().requireCompanyTaxAuthority(actor, permission); }
 export function taxSourceDigest(value: unknown) { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
 export async function prepareTaxIdentity(actor: WorkContext, input: z.input<typeof taxIdentitySchema>, commandId: string, existingId?: string) { return withFinanceConfigurationCommand(actor,{key:commandId,operation:existingId?"finance.tax-identity.edit":"finance.tax-identity.prepare",purpose:existingId?"settle-existing":"new-work"},tx=>identityService(tx).prepareTaxIdentity(actor,input,commandId,existingId)); }
@@ -45,8 +43,8 @@ function identityService(provided?: SqlDatabase) {
             const supersede = input.action === "approve" && Boolean(row.previous_identity_id);
             const decision = [status, actor.userId, input.reason, now, signature?.linkId ?? null, signature?.sha256 ?? null, signature?.mediaType ?? null, signature?.dataUri ?? null, now, id];
             return nativeFinanceCommit(write, actor, commandId, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1, signatureSha256: signature?.sha256 ?? null }, supersede ? 'collab_finance_tax_identity_approve' : 'collab_finance_tax_identity_decide', supersede ? [now, row.previous_identity_id, ...decision] : decision, [
-                write.prepare(FINANCE_ADVISORY_XACT_LOCK_SQL).bind(`finance-taxpayer:${actor.companyId}`),
-                assertion(write, commandId, "identity", idCompanyStatusVersionGuard("finance_tax_identities", "draft"), [id, actor.companyId, input.expectedVersion]), ...guards,
+                nativeFinanceLockEffect(FINANCE_LOCK_ADVISORY_XACT_HASHED,[`finance-taxpayer:${actor.companyId}`],write),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION, commandId, "identity", [id, actor.companyId, input.expectedVersion]), ...guards,
                 ...(input.action === "approve" ? [
                     ...(row.previous_identity_id ? [nativeFinanceGuard(FINANCE_GUARD_TAX_IDENTITY_PREVIOUS, commandId, "previous", [row.previous_identity_id, actor.companyId, row.party_id])] : []),
                     nativeFinanceGuard(FINANCE_GUARD_TAX_IDENTITY_ONE_CURRENT, commandId, "one-current", [actor.companyId, row.party_id]),

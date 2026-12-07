@@ -448,7 +448,6 @@ describe('finance posting-prerequisites SQL dedupe', () => {
 
 const ADVISORY_LOCK_SQL = 'SELECT pg_advisory_xact_lock(hashtextextended(?,0))';
 const ADVISORY_LOCK_CALL_SITES = [
-  'finance-tax-identities.ts',
   'finance-thai-documents.ts', 'finance-withholding-remittance.ts', 'finance-withholding.ts',
 ];
 
@@ -795,7 +794,6 @@ const R20_GUARDS: [string, string, string][] = [
   ['finance-withholding-remittance.ts', 'finance_withholding_packages', 'draft'],
   ['finance-withholding-remittance.ts', 'finance_withholding_packages', 'approved'],
   ['finance-thai-documents.ts', 'finance_thai_document_changes', 'draft'],
-  ['finance-tax-identities.ts', 'finance_tax_identities', 'draft'],
   ['finance-reporting.ts', 'finance_year_closings', 'draft'],
   ['finance-reporting.ts', 'finance_statement_packages', 'draft'],
   ['finance-invoice-lines.ts', 'finance_accounts', 'active'],
@@ -822,8 +820,8 @@ const R20_AGGS: [string, string, string, string][] = [
 ];
 
 describe('finance read-tail r20 byte-identical SQL dedupe', () => {
-  it('renders all 14 status/version guards byte-identically with no lock text', () => {
-    expect(R20_GUARDS).toHaveLength(14);
+  it('renders all 13 status/version guards byte-identically with no lock text', () => {
+    expect(R20_GUARDS).toHaveLength(13);
     for (const [, table, status] of R20_GUARDS) {
       const rendered = idCompanyStatusVersionGuard(table, status);
       expect(rendered).toBe(R20_GUARD_TEMPLATE(table, status));
@@ -845,7 +843,7 @@ describe('finance read-tail r20 byte-identical SQL dedupe', () => {
     expect(shared.split('SELECT ').length - 1).toBe(2);
   });
 
-  it('backs all 14 guard sites with the helper and no inline literal', async () => {
+  it('backs all 13 guard sites with the helper and no inline literal', async () => {
     let calls = 0;
     for (const file of new Set(R20_GUARDS.map(([f]) => f))) {
       const text = await readFile(new URL(`../../../modules/finance/server/src/adapters/${file}`, import.meta.url), 'utf8');
@@ -857,7 +855,7 @@ describe('finance read-tail r20 byte-identical SQL dedupe', () => {
       }
       calls += (text.match(/idCompanyStatusVersionGuard\(/g) ?? []).length;
     }
-    expect(calls).toBe(14);
+    expect(calls).toBe(13);
   });
 
   it('backs the 12 company-only plus 3 variant jsonb_agg sites with the helper and keeps COALESCE outside', async () => {
@@ -2160,14 +2158,14 @@ describe('finance native tax-identity read family cutover', () => {
     for (const [, sql] of FAMILY) {
       expect(adapter.split(sql).length - 1).toBe(0);
     }
-    expect(adapter.match(/nativeFinanceGuard\(/g)?.length).toBe(5);
+    expect(adapter.match(/nativeFinanceGuard\(/g)?.length).toBe(6);
     expect(adapter).toContain('FINANCE_GUARD_TAX_IDENTITY_ACTIVE_PARTY');
     expect(adapter).toContain('FINANCE_GUARD_TAX_IDENTITY_APPROVED_VERSION');
     expect(adapter.match(/\.prepare\(["']SELECT/g)?.length ?? 0).toBe(0);
     // The remaining version guard is owner-local TS and executes inside the
     // caller's command transaction, not as an HTTP read.
-    expect(adapter.match(/assertion\(/g)?.length).toBe(1);
-    expect(adapter).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(adapter).not.toContain('assertion(');
+    expect(adapter).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(adapter).toContain('thaiFinanceTaxPack.version');
   });
 });
@@ -3447,6 +3445,21 @@ describe('finance refund instruction reads', () => {
     expect(adapter).toContain('nativeFinanceReadAll<{id:string}>(FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS');
     expect(adapter).not.toContain('ids.map(()=>"?")');
     expect(adapter).not.toContain('FOR SHARE":""');
+  });
+});
+
+describe('finance tax identity decision guards', () => {
+  it('registers the status/version guard and reuses the advisory xact lock', async () => {
+    const rust = await readFile(new URL('../../../modules/finance/server/src/adapters/native_finance_read_sql.rs', import.meta.url), 'utf8');
+    expect(rust).toContain('pub const FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: &str = "finance_guard_tax_identity_status_version"');
+    expect(rust).toContain("EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='draft' AND version=?)");
+    expect(rust).toContain('GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION,');
+    const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-tax-identities.ts', import.meta.url), 'utf8');
+    expect(adapter).toContain('nativeFinanceGuard(FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION, commandId, "identity"');
+    expect(adapter).toContain('nativeFinanceLockEffect(FINANCE_LOCK_ADVISORY_XACT_HASHED');
+    expect(adapter).not.toContain('assertion(');
+    expect(adapter).not.toContain('idCompanyStatusVersionGuard');
+    expect(adapter).not.toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
   });
 });
 
