@@ -22,6 +22,8 @@ pub const PC_FINANCE_SETUP_INDEPENDENT: &str = "pc_finance_setup_independent";
 pub const PC_PEOPLE_ACCESS_IDENTITIES: &str = "pc_people_access_identities";
 pub const PC_PEOPLE_ACCESS_HIERARCHIES: &str = "pc_people_access_hierarchies";
 pub const PC_LOCK_IAM_PERMISSIONS_SHARE: &str = "pc_lock_iam_permissions_share";
+pub const PC_ACCESS_DIAGNOSIS_NODE: &str = "pc_access_diagnosis_node";
+pub const PC_ACCESS_DIAGNOSIS_PARENT: &str = "pc_access_diagnosis_parent";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -229,6 +231,10 @@ pub const SQL_PEOPLE_ACCESS_IDENTITIES: &str =
 pub const SQL_PEOPLE_ACCESS_HIERARCHIES: &str =
     "SELECT h.* FROM iam_directory_hierarchies h JOIN iam_connections c ON c.id=h.connection_id WHERE c.company_id=?";
 pub const SQL_LOCK_IAM_PERMISSIONS_SHARE: &str = "LOCK TABLE iam_permissions IN SHARE MODE";
+pub const SQL_ACCESS_DIAGNOSIS_NODE: &str = r#"SELECT n.id,n.parent_id,n.company_id,n.status FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n WHERE n.kind=? AND n.slug=?
+            AND (?::text IS NULL OR n.kind='branch' OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b WHERE b.id=n.branch_id AND b.slug=?))
+            AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=n.company_id AND (a.scope_kind='holding' OR a.scope_node_id=n.id OR a.scope_node_id=n.branch_id OR (n.kind='branch' AND a.branch_id=n.id))) LIMIT 1"#;
+pub const SQL_ACCESS_DIAGNOSIS_PARENT: &str = r#"SELECT id,parent_id,company_id,status FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=? AND company_id=?"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -757,6 +763,11 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_PEOPLE_ACCESS_IDENTITIES => (SQL_PEOPLE_ACCESS_IDENTITIES, &[Bind::Text]),
         PC_PEOPLE_ACCESS_HIERARCHIES => (SQL_PEOPLE_ACCESS_HIERARCHIES, &[Bind::Text]),
         PC_LOCK_IAM_PERMISSIONS_SHARE => (SQL_LOCK_IAM_PERMISSIONS_SHARE, &[]),
+        PC_ACCESS_DIAGNOSIS_NODE => (
+            SQL_ACCESS_DIAGNOSIS_NODE,
+            &[Bind::Text, Bind::Text, Bind::TextOrNull, Bind::Text, Bind::Text],
+        ),
+        PC_ACCESS_DIAGNOSIS_PARENT => (SQL_ACCESS_DIAGNOSIS_PARENT, &[Bind::Text, Bind::Text]),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -2827,7 +2838,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 24] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 26] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -2848,6 +2859,8 @@ mod tests {
             (PC_PEOPLE_ACCESS_IDENTITIES, SQL_PEOPLE_ACCESS_IDENTITIES, "51c7579aeea80460a039b6bf0471cf64ac0fcfa021e0c4e30f70c9fc89a96eba", 192, vec![Value::from("c1")]),
             (PC_PEOPLE_ACCESS_HIERARCHIES, SQL_PEOPLE_ACCESS_HIERARCHIES, "88c5d6195c190914dc14513d3e3a299a4e49cff672aaa6ba02f37fcc08236cb5", 111, vec![Value::from("c1")]),
             (PC_LOCK_IAM_PERMISSIONS_SHARE, SQL_LOCK_IAM_PERMISSIONS_SHARE, "90eb76dace61b1ff11e6def0b1a4551985c3dbc852db4f90eaed20de6cc72383", 40, vec![]),
+            (PC_ACCESS_DIAGNOSIS_NODE, SQL_ACCESS_DIAGNOSIS_NODE, "9188105b65e163495da3f20ab01ca80360a837cb774de4093e8683f93fa8d354", 714, vec![Value::from("branch"), Value::from("s1"), Value::from("b1"), Value::from("b1"), Value::from("u1")]),
+            (PC_ACCESS_DIAGNOSIS_PARENT, SQL_ACCESS_DIAGNOSIS_PARENT, "47e287868a56d41c7eab99c251c8e1b25332ca86920c02f98d77580fa3eef25e", 231, vec![Value::from("n1"), Value::from("c1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

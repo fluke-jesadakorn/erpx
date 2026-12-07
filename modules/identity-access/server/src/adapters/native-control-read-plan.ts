@@ -23,6 +23,8 @@ export const PC_FINANCE_SETUP_INDEPENDENT = 'pc_finance_setup_independent';
 export const PC_PEOPLE_ACCESS_IDENTITIES = 'pc_people_access_identities';
 export const PC_PEOPLE_ACCESS_HIERARCHIES = 'pc_people_access_hierarchies';
 export const PC_LOCK_IAM_PERMISSIONS_SHARE = 'pc_lock_iam_permissions_share';
+export const PC_ACCESS_DIAGNOSIS_NODE = 'pc_access_diagnosis_node';
+export const PC_ACCESS_DIAGNOSIS_PARENT = 'pc_access_diagnosis_parent';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -449,6 +451,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_PEOPLE_ACCESS_IDENTITIES]: ['text'],
   [PC_PEOPLE_ACCESS_HIERARCHIES]: ['text'],
   [PC_LOCK_IAM_PERMISSIONS_SHARE]: [],
+  [PC_ACCESS_DIAGNOSIS_NODE]: ['text', 'text', 'text-or-null', 'text', 'text'],
+  [PC_ACCESS_DIAGNOSIS_PARENT]: ['text', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -641,7 +645,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_FINANCE_SETUP_INDEPENDENT]: '309c6329eb4c3d34e22b8005a3d50a127867a184b6a77be5ade339b0d1b98002',
   [PC_PEOPLE_ACCESS_IDENTITIES]: '51c7579aeea80460a039b6bf0471cf64ac0fcfa021e0c4e30f70c9fc89a96eba',
   [PC_PEOPLE_ACCESS_HIERARCHIES]: '88c5d6195c190914dc14513d3e3a299a4e49cff672aaa6ba02f37fcc08236cb5',
-  [PC_LOCK_IAM_PERMISSIONS_SHARE]: '90eb76dace61b1ff11e6def0b1a4551985c3dbc852db4f90eaed20de6cc72383',
+  [PC_LOCK_IAM_PERMISSIONS_SHARE]: '90eb76dace61b1ff11e6def0b1a4551985c3dbc852db4f90eaed20de6cc72383',  [PC_ACCESS_DIAGNOSIS_NODE]: '9188105b65e163495da3f20ab01ca80360a837cb774de4093e8683f93fa8d354',
+  [PC_ACCESS_DIAGNOSIS_PARENT]: '47e287868a56d41c7eab99c251c8e1b25332ca86920c02f98d77580fa3eef25e',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
