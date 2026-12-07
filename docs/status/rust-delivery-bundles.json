@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29155,
+    "revision": 29160,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -317175,6 +317175,75 @@
         "nextAction": "Closed at 37d3e0de7: the warehouse record-detail read is owner-planned; audit 1312 -> 1311.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity_access.fixed-holding-reads",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity Access fixed holding reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/profile-membership.ts",
+          "modules/identity-access/server/src/adapters/workflow-flow-routing-facts.ts",
+          "modules/identity-access/server/src/adapters/beta-access.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "7eac0aa4016e2a3923a149db6325fc042a0549e8",
+        "implementedCommit": "159fb8c713741e70beca8b418c40a205f49da57b",
+        "lastPushedSha": "159fb8c713741e70beca8b418c40a205f49da57b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "159fb8c713741e70beca8b418c40a205f49da57b",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.identity_access.fixed-holding-reads: profile-membership, flow-routing members and beta-access policy are owner-planned Control read kinds. Global static audit 1308 -> 1305."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "159fb8c713741e70beca8b418c40a205f49da57b"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib -- --skip reads_profile_and_missing_preference_defaults",
+            "result": "passed",
+            "sourceSha": "159fb8c713741e70beca8b418c40a205f49da57b",
+            "note": "197 passed, 0 failed, 7 ignored, 1 filtered. The filtered Postgres test requires ERPX_TEST_ADMIN_URL and is unrelated to this slice."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib control_read_plan",
+            "result": "passed",
+            "sourceSha": "159fb8c713741e70beca8b418c40a205f49da57b",
+            "note": "19 passed, 0 failed; includes the pinned byte and bind-count checks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/read-tail-r31-dedupe.test.ts tests/unit/identity_access/read-tail-r36-dedupe.test.ts tests/unit/identity_access/read-tail-r36-native-retirement.test.ts tests/unit/identity_access/read-tail-r43-dedupe.test.ts tests/unit/identity_access/read-tail-r45-dedupe.test.ts",
+            "result": "passed",
+            "sourceSha": "159fb8c713741e70beca8b418c40a205f49da57b",
+            "note": "52 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "159fb8c713741e70beca8b418c40a205f49da57b"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 159fb8c71: three fixed holding reads are owner-planned; audit 1308 -> 1305.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -317183,21 +317252,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2642,
-      "migratedPackets": 2109,
+      "totalPackets": 2643,
+      "migratedPackets": 2110,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2109,
+        "migrated": 2110,
         "blocked": 513,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T17:47:40.754Z",
+    "updatedAt": "2026-12-07T17:53:49.162Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "94e0d91a70758458e1a49737bf19499e09188441",
