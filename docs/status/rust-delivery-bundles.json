@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28779,
+    "revision": 28783,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r23",
+      "runId": "run-20261207-g5-lead-r24",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-07T01:44:26.988Z",
-      "heartbeatAt": "2026-12-07T03:41:07.641Z",
-      "expiresAt": "2026-12-07T04:11:07.641Z",
-      "generation": 318,
-      "tokenHash": "a538c4b579d7749c4acf714942300b263cc886cce8f5ef45d47fa8df3e521d8b"
+      "startedAt": "2026-12-07T04:32:27.639Z",
+      "heartbeatAt": "2026-12-07T04:32:27.639Z",
+      "expiresAt": "2026-12-07T05:02:27.640Z",
+      "generation": 319,
+      "tokenHash": "910deba504d04ec926088aa6a0f1cce5f264806ba320842b1ea8b12b8f02f69b"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-06T03:10:00Z",
@@ -9443,7 +9443,7 @@
         "id": "G5",
         "title": "Hand off native migration",
         "planRef": "docs/production-plan.md#rust-migration-current",
-        "status": "in_progress",
+        "status": "pending",
         "successCriteria": "Inventory, native binding/retirement, current-source checks, environment and pushed checkpoints agree; acceptance is deferred.",
         "acceptance": false,
         "category": "migration"
@@ -315843,23 +315843,48 @@
         "resources": [
           "lane:fix.identity_access.owner-write-returning-parity"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261207-g5-lead-r23",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-07T03:33:40.133Z",
-          "heartbeatAt": "2026-12-07T03:41:07.641Z",
-          "expiresAt": "2026-12-07T04:11:07.641Z",
-          "generation": 318
-        },
+        "status": "done",
+        "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "064ca8c972157dcb619099a9ac1e6800feab947c",
+        "lastPushedSha": "064ca8c972157dcb619099a9ac1e6800feab947c",
+        "checks": [
+          {
+            "command": "cargo.test.erpx-identity-access-server.lib",
+            "result": "pass",
+            "sourceSha": "064ca8c972157dcb619099a9ac1e6800feab947c",
+            "note": "197 passed / 0 failed / 7 ignored, up from the 193 recorded before this slice. The four new tests are returning_scan_reads_only_real_clauses, returning_scan_matches_every_registry_statement, every_legacy_first_caller_kind_yields_rows and returning_wrapper_keeps_the_statement_and_adds_json_rows. The registry test walks every KINDS and GENERATED_KINDS statement and proves the quote-aware scan agrees with a plain lowercase substring search AND that every detected clause is the statement's final clause, so a false positive would be rejected by PostgreSQL instead of silently wrapping a plain write."
+          },
+          {
+            "command": "typecheck",
+            "result": "pass",
+            "sourceSha": "064ca8c972157dcb619099a9ac1e6800feab947c",
+            "note": "bun run typecheck (tsc --noEmit and tsc --noEmit --project tests/config/tsconfig.json) exits 0 with zero errors after the nativeIdentityWrite return type gained `returning: unknown[]` and nativePrepare().first()/.all() read it."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "partial",
+            "sourceSha": "064ca8c972157dcb619099a9ac1e6800feab947c",
+            "note": "72 passed / 4 failed, improved from 65 passed / 11 failed at e3360e8a8 (.scratch/dev/repair/psso-returning.txt). All eight 429 IAM_RATE_LIMIT failures cleared, which is the end-to-end proof that the wrapped statement returns the RETURNING attempts scalar: those tests drive iamThrottle through the ephemeral private-api composition spawned by tests/support/native-account-sso.ts, so the new code path executed for real. The four remaining failures are outside this task's paths and belong to fix.organization.private-api-company-owner-write-target: three are 404 Not found from the Organization company owner-write target (product-sso-auth.test.ts:548, :617, :642) and one is the stale-render expectation at product-sso-auth.test.ts:282 (expected 409, got 200)."
+          },
+          {
+            "command": "identity_access.throttle.integration",
+            "result": "fail",
+            "sourceSha": "064ca8c972157dcb619099a9ac1e6800feab947c",
+            "note": "Still 2 failed / 0 passed, but no longer for the reason this task fixes. The suite declares only the CONTROL_DB postgres slot and scripts/testing/test.ts:215 enables ERPX_NATIVE_ACCOUNT_TEST_PROXY only for legal.*, identity_access.product-sso.integration and customer_authority.customer-access.integration, so the test resolves ERPX_NATIVE_IDENTITY_WRITE_CONFIG from .env.local (http://127.0.0.1:3197) while its oracle reads the disposable erpx_test_<10hex>_control_db the runner created. Forcing ERPX_NATIVE_ACCOUNT_TEST_PROXY=1 does not help: tests/support/native-account-sso.ts:323 dereferences holdings[0].id and the proxy cannot build a holdings list from a suite with no H001/H002/H003 slots. Recorded as fix.identity_access.throttle-suite-native-fixture-wiring; both candidate files are outside this task's allowedPaths and changing the oracle would weaken it."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "The native identity owner-write transport executes the owner statement with sqlx query(...).execute() in modules/identity-access/server/src/adapters/identity_write.rs and keeps only rows_affected(), so OwnerWriteOutcome { kind, rows } cannot carry a RETURNING payload; identity_write_http.rs bounded() serialises that outcome verbatim and native-identity-write.ts first() returns null by construction. Every TypeScript caller that reads a RETURNING value therefore fails closed: adapters/throttle.ts:14 always sees attempts=null and assertThrottleAllowance(null, limit) throws 429 IAM_RATE_LIMIT (tests/integration/identity_access/iam-throttle.test.ts is 2/2 red, and 8 of the 11 remaining identity_access.product-sso.integration failures), adapters/account-recovery.ts:53 (w_b56d93903546) and adapters/invitation-delivery.ts:21 (w_44ab5b3afcae) never receive a claimed delivery job, and adapters/account-access.ts:41 (w_ab23e7e4dc0e) never sees the requeued id. Eleven generated kinds in adapters/identity_write_generated.rs carry RETURNING. Give the outcome an optional RETURNING payload and surface it through the HTTP reply and nativePrepare().first()/.all(); sqlx 0.9 hides PgColumn.name and PgValueRef fields as pub(crate), so decode generically (for example wrap the statement in a CTE and select to_jsonb(row.*) into a single json column) rather than hand-editing the generated registry. Keep every existing assertion strict, re-run tests/integration/identity_access/iam-throttle.test.ts and the identity_access.product-sso.integration pair, and record the counts.",
-        "handoff": null
+        "nextAction": "Done at 064ca8c97 (pushed to origin/codex/rust-backend-migration): the native identity owner-write outcome now carries the RETURNING rows its TypeScript callers read, proven by the eight 429 IAM_RATE_LIMIT failures clearing in identity_access.product-sso.integration (65/11 -> 72/4) and by 197/0 cargo lib tests including four new registry-scan tests. Two follow-ups are recorded and neither is in this task's paths: fix.organization.private-api-company-owner-write-target owns the three remaining 404 failures plus the stale-render 200-vs-409 at product-sso-auth.test.ts:282, and fix.identity_access.throttle-suite-native-fixture-wiring owns the iam-throttle suite, which cannot reach a native server bound to its disposable CONTROL_DB because scripts/testing/test.ts:215 excludes it from the native-account-proxy cohort and the suite declares no holding slots.",
+        "handoff": {
+          "runId": "run-20261207-g5-lead-r23",
+          "agentId": "g5-lead",
+          "at": "2026-12-07T04:32:27.639Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: g5-lead lease run-20261207-g5-lead-r23 expired at 04:11:07Z while the same lead was clearing the SSD cache at the user's request; no other lead, run or writer touched this checkout. WIP reviewed: the fix.identity_access.owner-write-returning-parity implementation is committed and pushed at 064ca8c972157dcb619099a9ac1e6800feab947c, the only uncommitted change is that task's own claim, and the unrelated procurement/opencode.json/consumption-facts WIP of other writers is untouched. Previous run stopped: no process holds that run id.",
+          "nextAction": "The native identity owner-write transport executes the owner statement with sqlx query(...).execute() in modules/identity-access/server/src/adapters/identity_write.rs and keeps only rows_affected(), so OwnerWriteOutcome { kind, rows } cannot carry a RETURNING payload; identity_write_http.rs bounded() serialises that outcome verbatim and native-identity-write.ts first() returns null by construction. Every TypeScript caller that reads a RETURNING value therefore fails closed: adapters/throttle.ts:14 always sees attempts=null and assertThrottleAllowance(null, limit) throws 429 IAM_RATE_LIMIT (tests/integration/identity_access/iam-throttle.test.ts is 2/2 red, and 8 of the 11 remaining identity_access.product-sso.integration failures), adapters/account-recovery.ts:53 (w_b56d93903546) and adapters/invitation-delivery.ts:21 (w_44ab5b3afcae) never receive a claimed delivery job, and adapters/account-access.ts:41 (w_ab23e7e4dc0e) never sees the requeued id. Eleven generated kinds in adapters/identity_write_generated.rs carry RETURNING. Give the outcome an optional RETURNING payload and surface it through the HTTP reply and nativePrepare().first()/.all(); sqlx 0.9 hides PgColumn.name and PgValueRef fields as pub(crate), so decode generically (for example wrap the statement in a CTE and select to_jsonb(row.*) into a single json column) rather than hand-editing the generated registry. Keep every existing assertion strict, re-run tests/integration/identity_access/iam-throttle.test.ts and the identity_access.product-sso.integration pair, and record the counts."
+        }
       },
       {
         "id": "fix.organization.private-api-company-owner-write-target",
@@ -315888,6 +315913,36 @@
         "blocker": null,
         "nextAction": "Three identity_access.product-sso.integration failures are 404 Not found from modules/organization/server/src/adapters/native-organization-owner-write.ts:63 posting /api/v1/companies/{companyId}/organization/owner-write in statement mode, reached through modules/identity-access/server/src/adapters/admin-workspace.ts:61 adminWorkRoleChoices. Root cause: platform/composition/src/private_development_api.rs:5217 fills organization_owner_write_company_pools (inserted at :5536, mounted at :9000) inside `for company in companies`, but the loop is gated on config.finance_journal_reads, and the ephemeral configuration written by tests/support/native-account-sso.ts:165 registers financeJournalReads (and operationsCompanies) for the single fixture company 'acme-co' only. The Company the Admin discovery flow actually uses therefore has no Organization owner-write company target and the route answers 404. Either register the discovery Company in the test configuration or stop gating the Organization company target on the finance read scope, then re-run tests/integration/identity_access/product-sso-auth.test.ts and record the counts. Note tests/support/native-account-sso.ts is also the sole allowedPath of coordination.g4.account-profile-native-transport; do not hold both claims at once.",
         "handoff": null
+      },
+      {
+        "id": "fix.identity_access.throttle-suite-native-fixture-wiring",
+        "goalId": "G5",
+        "owner": "identity_access",
+        "workflowIds": [],
+        "kind": "coordination",
+        "title": "The identity_access throttle suite cannot reach a native owner-write server bound to its own disposable Control database",
+        "dependsOn": [
+          "fix.identity_access.owner-write-returning-parity"
+        ],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "scripts/testing/test.ts",
+          "tests/integration/identity_access/iam-throttle.test.ts",
+          "tests/catalogue/suite-manifest.json"
+        ],
+        "resources": [
+          "lane:fix.identity_access.throttle-suite-native-fixture-wiring"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "identity_access.throttle.integration is 2 failed / 0 passed for a fixture-wiring reason, not the RETURNING defect that fix.identity_access.owner-write-returning-parity fixed. The suite declares only the CONTROL_DB postgres slot (tests/catalogue/suite-manifest.json, id identity_access.throttle.integration), and scripts/testing/test.ts:215 turns on ERPX_NATIVE_ACCOUNT_TEST_PROXY only for suites whose id starts with legal. plus identity_access.product-sso.integration and customer_authority.customer-access.integration. So the test resolves ERPX_NATIVE_IDENTITY_WRITE_CONFIG from .env.local (privateBaseUrl http://127.0.0.1:3197, a long-running dev native service) while its oracle reads the disposable erpx_test_<10hex>_control_db that tests/support/runtime-env.ts created from ERPX_TEST_ADMIN_URL: the native counter write lands in a different database, so the attempt read-back can never see it. Forcing ERPX_NATIVE_ACCOUNT_TEST_PROXY=1 does not fix it either: tests/support/native-account-sso.ts:323 dereferences holdings[0].id and startNativeAccountSsoProxy cannot build a holdings list from a suite with no H001/H002/H003 slots, so setupDatabases throws TypeError: Cannot read properties of undefined (reading 'id') and both tests are skipped. Decide between (a) declaring the holding slots the proxy needs for this suite and joining it to the proxy cohort, or (b) giving the suite its own loopback native fixture bound to CONTROL_DB; do not weaken the oracle by dropping the read-back assertion at iam-throttle.test.ts:17 or :28. Re-run with ERPX_NODE_BIN/ERPX_BUN_BIN exported and the shell NOT sourcing .env.local, then record the counts.",
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -315909,8 +315964,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 318,
-    "updatedAt": "2026-12-07T03:41:07.651Z",
+    "lastCoordinatorGeneration": 319,
+    "updatedAt": "2026-12-07T04:32:49.840Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -315918,10 +315973,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r22",
-      "runId": "run-20261207-g5-lead-r23",
-      "at": "2026-12-07T01:44:26.990Z",
-      "reason": "Lease r22 expired between slices; no task claimed. Continuing G5 lead with the Account preferences public route cutover after WIP review.",
+      "previousRunId": "run-20261207-g5-lead-r23",
+      "runId": "run-20261207-g5-lead-r24",
+      "at": "2026-12-07T04:32:27.640Z",
+      "reason": "g5-lead lease run-20261207-g5-lead-r23 expired at 04:11:07Z while the same lead was clearing the SSD cache at the user's request; no other lead, run or writer touched this checkout. WIP reviewed: the fix.identity_access.owner-write-returning-parity implementation is committed and pushed at 064ca8c972157dcb619099a9ac1e6800feab947c, the only uncommitted change is that task's own claim, and the unrelated procurement/opencode.json/consumption-facts WIP of other writers is untouched. Previous run stopped: no process holds that run id.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
