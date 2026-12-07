@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29724,
+    "revision": 29730,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T20:55:47.871Z",
-      "expiresAt": "2026-12-07T21:25:47.871Z",
+      "heartbeatAt": "2026-12-07T20:58:07.249Z",
+      "expiresAt": "2026-12-07T21:28:07.249Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -320040,6 +320040,67 @@
         "nextAction": "Closed at 01706d468: both posting-preview reads are owner-planned; audit 1245 -> 1243.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.company-money-scales",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance company money currency scale reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/company-money.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "ef9af70e51214f292d8cbbc8459a773c0ca8309d",
+        "implementedCommit": "be6e8add2538ea1a5d20a85f9154963464b43f2a",
+        "lastPushedSha": "be6e8add2538ea1a5d20a85f9154963464b43f2a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "be6e8add2538ea1a5d20a85f9154963464b43f2a",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.company-money-scales: the all-currency and JSON-array currency scale reads are owner-planned. Global static audit 1243 -> 1241."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "be6e8add2538ea1a5d20a85f9154963464b43f2a"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "be6e8add2538ea1a5d20a85f9154963464b43f2a",
+            "note": "229 passed, 0 failed; read registry pin is 493 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "be6e8add2538ea1a5d20a85f9154963464b43f2a",
+            "note": "173 passed, 0 failed; Finance TS SELECT total is 1110."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "be6e8add2538ea1a5d20a85f9154963464b43f2a"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at be6e8add2: both currency scale reads are owner-planned; audit 1243 -> 1241.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -320048,21 +320109,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2675,
-      "migratedPackets": 2235,
+      "totalPackets": 2676,
+      "migratedPackets": 2236,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2235,
+        "migrated": 2236,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T20:57:41.280Z",
+    "updatedAt": "2026-12-07T20:59:50.312Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "01706d468ddb1d492eb1c9d156027090d2c09234",
