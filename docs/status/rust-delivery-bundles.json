@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29139,
+    "revision": 29144,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -317037,6 +317037,67 @@
         "nextAction": "Closed at 008b43043: both candidate reads are owner-planned; audit 1314 -> 1313.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.supplier-bill-draft-guard",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance supplier-bill draft-void guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/supplier-bill-draft-void.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "fb4f49625ab24bcd1527930f6de6cb951f28adcd",
+        "implementedCommit": "7392b6326033115bd3bacc30b98704829121fed5",
+        "lastPushedSha": "7392b6326033115bd3bacc30b98704829121fed5",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7392b6326033115bd3bacc30b98704829121fed5",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.supplier-bill-draft-guard: the TS assertion SQL is replaced by a fixed owner guard kind. Global static audit 1313 -> 1312."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "7392b6326033115bd3bacc30b98704829121fed5"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "7392b6326033115bd3bacc30b98704829121fed5",
+            "note": "229 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "7392b6326033115bd3bacc30b98704829121fed5",
+            "note": "157 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7392b6326033115bd3bacc30b98704829121fed5"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 7392b6326: the supplier-bill draft-void guard is owner-planned; audit 1313 -> 1312.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -317045,21 +317106,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2640,
-      "migratedPackets": 2106,
+      "totalPackets": 2641,
+      "migratedPackets": 2107,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2106,
+        "migrated": 2107,
         "blocked": 514,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T17:35:18.670Z",
+    "updatedAt": "2026-12-07T17:38:10.766Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "139b4d34953c24e473e17b5c0ce0557a4e584a65",
