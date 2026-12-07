@@ -1,6 +1,5 @@
-import {FINANCE_RD_INVOICE_PAYMENT_NATIVE_MARKER,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_INVOICE_PAYMENT_NATIVE_MARKER,FINANCE_GUARD_INVOICE_PAYMENT_VERSION,nativeFinanceReadFirst,nativeFinanceGuard} from './native-finance-read';
 import {rejectNativeServiceInvoicePaymentEvidence} from './native-service-invoice-payment-evidence';
-import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {getInvoice} from '@erpx/finance-server/public/finance-invoice-read';
@@ -9,7 +8,6 @@ import {createNativeFlowReader}from '@erpx/workflow-server/public/flow-reader';
 // workflow branch has no additional History or decoration step.
 const invoiceFlow=createNativeFlowReader('invoice',{requireHistory:async()=>{},decorate:view=>view});
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { expenseAuthoritySnapshot } from "@erpx/people-payroll-server/public/expense-routing";
 
 export async function invoicePaymentOwner(db:SqlDatabase,actor:WorkContext,id:string,editable=false) {
@@ -29,5 +27,5 @@ export async function invoicePaymentOwner(db:SqlDatabase,actor:WorkContext,id:st
 export async function invoiceEvidenceGuard(db:SqlDatabase,actor:WorkContext,id:string,key:string){
   const authority=await expenseAuthoritySnapshot(db,actor.companyId);
   const invoice=await invoicePaymentOwner(db,actor,id,true);
-  return {invoice,guards:[authority.guard(key,"invoice-payment-authority"),assertion(db,key,"invoice-payment-version",INVOICE_EXISTS_PREFIX + " AND version=? AND status IN ('posted','partially_paid'))",[id,actor.companyId,invoice.version])]};
+  return {invoice,guards:[authority.guard(key,"invoice-payment-authority"),nativeFinanceGuard(FINANCE_GUARD_INVOICE_PAYMENT_VERSION,key,"invoice-payment-version",[id,actor.companyId,invoice.version])]};
 }

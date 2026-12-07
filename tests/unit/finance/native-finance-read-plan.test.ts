@@ -1330,7 +1330,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
       'pos-core-facts.ts',
       'journal-planning.ts', 'finance-billing-corrections.ts',
       'finance-business-contracts.ts', 'finance-invoice-lines.ts', 'finance-thai-documents.ts',
-      'hospitality-tax-documents.ts', 'invoice-payment-evidence.ts', 'service-payment-purchases.ts',
+      'hospitality-tax-documents.ts', 'service-payment-purchases.ts',
       'document-purchases.ts', 'manufacturing-initial-stock-journal-sources.ts',
       'pos-initial-stock-journal-sources.ts', 'service-initial-stock-journal-sources.ts',
     ];
@@ -3154,6 +3154,21 @@ describe('finance clearance document reads', () => {
     const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/clearance-document-sources.ts', import.meta.url), 'utf8');
     expect(adapter).not.toContain('.prepare(');
     expect(adapter).toContain('nativeFinanceReadFirst');
+  });
+});
+
+describe('finance invoice payment version guard', () => {
+  it('registers the fixed guard and delegates the adapter assertion', async () => {
+    const rust = await readFile(new URL('../../../modules/finance/server/src/adapters/native_finance_read_sql.rs', import.meta.url), 'utf8');
+    expect(rust).toContain('pub const FINANCE_GUARD_INVOICE_PAYMENT_VERSION: &str = "finance_guard_invoice_payment_version"');
+    expect(rust).toContain("EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND version=? AND status IN ('posted','partially_paid'))");
+    expect(rust).toContain('GUARD_FINANCE_GUARD_INVOICE_PAYMENT_VERSION,');
+    const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
+    expect(bridge).toContain("export const FINANCE_GUARD_INVOICE_PAYMENT_VERSION = 'finance_guard_invoice_payment_version'");
+    const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/invoice-payment-evidence.ts', import.meta.url), 'utf8');
+    expect(adapter).toContain('nativeFinanceGuard(FINANCE_GUARD_INVOICE_PAYMENT_VERSION');
+    expect(adapter).not.toContain('INVOICE_EXISTS_PREFIX');
+    expect(adapter).not.toContain('assertion(');
   });
 });
 

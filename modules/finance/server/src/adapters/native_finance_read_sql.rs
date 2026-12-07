@@ -5005,6 +5005,10 @@ const READ_TAX_SIGNATURE_APPROVAL: NativeReadStatement = NativeReadStatement { k
 pub const FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED: &str = "finance_guard_supplier_bill_draft_unposted";
 const GUARD_FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED, condition: r#"EXISTS(SELECT 1 FROM finance_invoices i WHERE i.id=? AND i.company_id=? AND i.status='draft' AND i.version=? AND i.journal_id IS NULL AND i.source_type='commerce_fulfillment' AND NOT EXISTS(SELECT 1 FROM finance_allocations WHERE invoice_id=i.id) AND NOT EXISTS(SELECT 1 FROM (SELECT "id","match_id","fulfillment_id","captured_version","active" FROM procurement_bill_match_receipts) br JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note","completion_kind","completion_note" FROM commerce_fulfillments) f ON f.id=br.fulfillment_id WHERE br.match_id=? AND f.invoice_id IS DISTINCT FROM i.id))"#, bind_count: 4 };
 
+/// Native successor of the invoice-payment version guard.
+pub const FINANCE_GUARD_INVOICE_PAYMENT_VERSION: &str = "finance_guard_invoice_payment_version";
+const GUARD_FINANCE_GUARD_INVOICE_PAYMENT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVOICE_PAYMENT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND version=? AND status IN ('posted','partially_paid'))", bind_count: 3 };
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -5158,6 +5162,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_COMMERCE_RETURN_BALANCED,
     GUARD_FINANCE_GUARD_COMMERCE_PAYMENT_SLIP_CHECKSUM,
     GUARD_FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED,
+    GUARD_FINANCE_GUARD_INVOICE_PAYMENT_VERSION,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
