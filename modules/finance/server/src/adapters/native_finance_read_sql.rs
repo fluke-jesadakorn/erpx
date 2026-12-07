@@ -4224,6 +4224,23 @@ pub const FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE: &str = "finance_rd_legal_in
 const SQL_FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE: &str = r#"SELECT jsonb_build_object('invoice',to_jsonb(i),'journal',to_jsonb(j),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY to_jsonb(l)::text) FROM finance_invoice_line_versions l WHERE l.invoice_id=i.id),'allocations',(SELECT jsonb_agg(to_jsonb(a) ORDER BY to_jsonb(a)::text) FROM finance_allocations a WHERE a.invoice_id=i.id AND a.company_id=i.company_id))::text image FROM finance_invoices i LEFT JOIN finance_journals j ON j.id=i.journal_id AND j.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.kind='payable'"#;
 const READ_FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE, sql: SQL_FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE, bind_count: 2, scope: "holding" };
 
+/// Native successors of the refund bank evidence reads.
+pub const FINANCE_RD_REFUND_OBLIGATION_EVIDENCE: &str = "finance_rd_refund_obligation_evidence";
+const SQL_FINANCE_RD_REFUND_OBLIGATION_EVIDENCE: &str = r#"SELECT o.*,COALESCE(r.number,c.number) return_number FROM finance_refund_obligations o LEFT JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r ON r.id=o.return_id AND r.company_id=o.company_id LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id WHERE o.id=? AND o.company_id=?"#;
+const READ_FINANCE_RD_REFUND_OBLIGATION_EVIDENCE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_OBLIGATION_EVIDENCE, sql: SQL_FINANCE_RD_REFUND_OBLIGATION_EVIDENCE, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS: &str = "finance_rd_refund_reference_money_settings";
+const SQL_FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS: &str = "SELECT to_jsonb(r)::text image FROM company_money_settings r WHERE r.company_id=? ORDER BY to_jsonb(r)::text";
+const READ_FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS, sql: SQL_FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES: &str = "finance_rd_refund_reference_currency_scales";
+const SQL_FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES: &str = "SELECT to_jsonb(r)::text image FROM company_currency_scales r WHERE r.company_id=? ORDER BY to_jsonb(r)::text";
+const READ_FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES, sql: SQL_FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_REFUND_REFERENCE_FX_RATES: &str = "finance_rd_refund_reference_fx_rates";
+const SQL_FINANCE_RD_REFUND_REFERENCE_FX_RATES: &str = "SELECT to_jsonb(r)::text image FROM company_fx_rates r WHERE r.company_id=? ORDER BY to_jsonb(r)::text";
+const READ_FINANCE_RD_REFUND_REFERENCE_FX_RATES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_REFERENCE_FX_RATES, sql: SQL_FINANCE_RD_REFUND_REFERENCE_FX_RATES, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_REFUND_REFERENCE_BOOK_RULES: &str = "finance_rd_refund_reference_book_rules";
+const SQL_FINANCE_RD_REFUND_REFERENCE_BOOK_RULES: &str = "SELECT to_jsonb(r)::text image FROM finance_book_rules r WHERE r.company_id=? ORDER BY to_jsonb(r)::text";
+const READ_FINANCE_RD_REFUND_REFERENCE_BOOK_RULES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_REFERENCE_BOOK_RULES, sql: SQL_FINANCE_RD_REFUND_REFERENCE_BOOK_RULES, bind_count: 1, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4724,6 +4741,11 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_REFUND_INSTRUCTIONS,
     READ_FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS,
     READ_FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE,
+    READ_FINANCE_RD_REFUND_OBLIGATION_EVIDENCE,
+    READ_FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS,
+    READ_FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES,
+    READ_FINANCE_RD_REFUND_REFERENCE_FX_RATES,
+    READ_FINANCE_RD_REFUND_REFERENCE_BOOK_RULES,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5669,7 +5691,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 499);
+        assert_eq!(READS.len(), 504);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

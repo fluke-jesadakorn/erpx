@@ -4,7 +4,6 @@ import {createHash} from 'node:crypto';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
 import {financeCsvRows} from '@erpx/finance-ui/lib/finance-csv';
 import {minorToDecimal} from '@erpx/finance-ui/lib/finance-money';
-import {financeOwnedSnapshotSources as commerceSnapshotSources} from '@erpx/commerce-server/public/finance-owned-snapshot-sources';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
@@ -23,7 +22,7 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/adapters/finance
 import {csvCell,createRefundPolicy,type Row} from '@erpx/finance-server/domain/refunds';
 import {validateRefundBankEvidenceInput,type RefundBankEvidenceInput,type RefundBankEvidenceFacts} from '@erpx/finance-server/domain/refund-bank-evidence';
 import type {BankImportInput,FinanceBankPorts} from '@erpx/finance-server/application/bank';
-import {FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,FINANCE_RD_REFUND_BANK_CHART_ROW,FINANCE_RD_REFUND_BANK_DUPLICATE_MARKER,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_IMPORT_REPLAY,FINANCE_RD_REFUND_BANK_INSTRUCTION_MARKER,FINANCE_RD_REFUND_BANK_MAPPINGS,FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION,FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_CONFIRM_REPLAY,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
+import {FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,FINANCE_RD_REFUND_BANK_CHART_ROW,FINANCE_RD_REFUND_BANK_DUPLICATE_MARKER,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_IMPORT_REPLAY,FINANCE_RD_REFUND_BANK_INSTRUCTION_MARKER,FINANCE_RD_REFUND_BANK_MAPPINGS,FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION,FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_CONFIRM_REPLAY,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_REFUND_OBLIGATION_EVIDENCE,FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS,FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES,FINANCE_RD_REFUND_REFERENCE_FX_RATES,FINANCE_RD_REFUND_REFERENCE_BOOK_RULES,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new ApiError(409,'REFUND_BANK_EVIDENCE_SOURCE_CHANGED','The original refund instruction or its exact bank evidence changed. Review the original owner workflow.');
@@ -43,7 +42,7 @@ const csvHeaders=['instruction_id','source_return','direction','date','currency'
 async function source(database:SqlDatabase,actor:WorkContext,id:string):Promise<Source>{
  const row=await nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_INSTRUCTION_POINT,[id,actor.companyId],database);
  if(!row)throw new ApiError(404,'REFUND_INSTRUCTION_NOT_FOUND','The actual refund instruction is unavailable in this Company.');
- const owner=await database.prepare(`SELECT o.*,COALESCE(r.number,c.number) return_number FROM finance_refund_obligations o LEFT ${commerceSnapshotSources().refunds_commerce_returns_r_join} ON r.id=o.return_id AND r.company_id=o.company_id LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id WHERE o.id=? AND o.company_id=?`).bind(row.obligation_id,actor.companyId).first<Row>();
+ const owner=await nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_OBLIGATION_EVIDENCE,[row.obligation_id,actor.companyId],database);
  if(!owner)throw new ApiError(404,'REFUND_NOT_FOUND','The original refund obligation is unavailable.');
  const [account,chart,receipt]=await Promise.all([
   nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,[row.cash_account_id,actor.companyId],database),
@@ -88,8 +87,8 @@ async function retained(database:SqlDatabase,actor:WorkContext,original:Source,b
  return {row:{...t,bank_account:s.bank_account} as Row,statement:s as Row,fingerprint:digest([marker,statementImage(s as Row),rowImage(t as Row)])};
 }
 async function referenceImage(database:SqlDatabase,actor:WorkContext){
- const tables=['company_money_settings','company_currency_scales','company_fx_rates','finance_book_rules'] as const;
- const rows=await Promise.all(tables.map(async table=>(await database.prepare(`SELECT to_jsonb(r)::text image FROM ${table} r WHERE r.company_id=? ORDER BY to_jsonb(r)::text`).bind(actor.companyId).all<{image:string}>()).results)),mappings=(await nativeFinanceReadAll<{image:string}>(FINANCE_RD_REFUND_BANK_MAPPINGS,[actor.companyId],database)).results;return digest([...rows,mappings]);
+ const tables=[FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS,FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES,FINANCE_RD_REFUND_REFERENCE_FX_RATES,FINANCE_RD_REFUND_REFERENCE_BOOK_RULES];
+ const rows=await Promise.all(tables.map(async kind=>(await nativeFinanceReadAll<{image:string}>(kind,[actor.companyId],database)).results)),mappings=(await nativeFinanceReadAll<{image:string}>(FINANCE_RD_REFUND_BANK_MAPPINGS,[actor.companyId],database)).results;return digest([...rows,mappings]);
 }
 async function authority(database:SqlDatabase,actor:WorkContext,purpose:'read'|'pay'|'import',capability:string){
  requirePermission(actor,'finance.read');if(purpose!=='read'){requirePermission(actor,'finance.pay');if(purpose==='import')requirePermission(actor,'finance.write');if(actor.scope.kind!=='holding'||actor.branchId||actor.departmentId)throw new ApiError(403,'COMPANY_TREASURY_REQUIRED','Use the current Company Treasury assignment for this exact instruction.');}
