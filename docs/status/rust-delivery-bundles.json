@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29422,
+    "revision": 29427,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -318154,7 +318154,7 @@
         "owner": "finance",
         "title": "Finance clearance document reads",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -318167,22 +318167,53 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261207-g5-lead-r34",
-          "agentId": "g5-qwen-worker",
-          "claimedAt": "2026-12-07T18:46:55.556Z",
-          "heartbeatAt": "2026-12-07T18:46:55.556Z",
-          "expiresAt": "2026-12-07T19:16:55.556Z",
-          "generation": 329
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "a65a209fbe8776f094c52fc97e88b5bb8dc3ddc8",
+        "implementedCommit": "c3377b248bb9dca8564385e1d1e564cbbc9dce05",
+        "lastPushedSha": "c3377b248bb9dca8564385e1d1e564cbbc9dce05",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c3377b248bb9dca8564385e1d1e564cbbc9dce05",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.clearance-document-reads: the invoice/journal clearance document reads are owner-planned. Global static audit 1292 -> 1291."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "c3377b248bb9dca8564385e1d1e564cbbc9dce05"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "c3377b248bb9dca8564385e1d1e564cbbc9dce05",
+            "note": "229 passed, 0 failed; read registry pin is 476 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "c3377b248bb9dca8564385e1d1e564cbbc9dce05",
+            "note": "160 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c3377b248bb9dca8564385e1d1e564cbbc9dce05"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Register the invoice and journal clearance document reads as two owner-planned Finance kinds, switch clearanceFinanceDocument to nativeFinanceReadFirst, delete the TS SQL, update the read-plan pins and run the Finance checks/audit, then hand off.",
-        "handoff": null,
+        "nextAction": "Closed at c3377b248: both clearance document reads are owner-planned; audit 1292 -> 1291.",
+        "handoff": {
+          "runId": "run-20261207-g5-lead-r34",
+          "agentId": "g5-qwen-worker",
+          "at": "2026-12-07T19:03:27.834Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Register the invoice and journal clearance document reads as two owner-planned Finance kinds, switch clearanceFinanceDocument to nativeFinanceReadFirst, delete the TS SQL, update the read-plan pins and run the Finance checks/audit, then hand off."
+        },
         "scopeRefinementRequired": false
       }
     ],
@@ -318193,20 +318224,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2651,
-      "migratedPackets": 2172,
+      "migratedPackets": 2173,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2172,
+        "migrated": 2173,
         "blocked": 458,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T18:48:08.438Z",
+    "updatedAt": "2026-12-07T19:05:27.587Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "dcb8420b2648da156ba4690eecae4a65ed84b832",
