@@ -371,6 +371,7 @@ export async function nativePpLedger(
   if (!holding || !identifier(key)) return unavailable();
   const headers = target(config, holding);
   headers['idempotency-key'] = key;
+  headers['x-erpx-context-company'] = holding.companyId;
   if (actor) {
     headers['x-erpx-context-user'] = actor.userId;
     headers['x-erpx-context-assignment'] = actor.assignmentId;

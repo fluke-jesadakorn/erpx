@@ -205,13 +205,13 @@ pub const RD_PORTAL_PURCHASE_WITNESS_STAFF: &str = "customer_authority_rd_portal
 pub const RD_PORTAL_PURCHASE_WITNESS_EXTERNAL: &str = "customer_authority_rd_portal_purchase_witness_external";
 
 const SQL_RD_PORTAL_PURCHASE_WITNESS_STAFF: &str = concat!(
-    "SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.version,o.state)::text ",
+    "SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.version,o.state)::text witness ",
     " FROM customer_access_bindings b JOIN (", commerce_orders!(), ") o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote') ",
     " WHERE b.id=$1 AND b.company_id=$2 AND ($3::text IS NULL OR o.branch_id=$4) AND ($5::text IS NULL OR o.department_id=$6)",
 );
 
 const SQL_RD_PORTAL_PURCHASE_WITNESS_EXTERNAL: &str = concat!(
-    "SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.version,o.state,i.binding_id,i.user_id,i.email,i.bound_at)::text ",
+    "SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.version,o.state,i.binding_id,i.user_id,i.email,i.bound_at)::text witness ",
     " FROM customer_access_bindings b JOIN (", commerce_orders!(), ") o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote') AND o.state IN ('confirmed','converted','partially_fulfilled','fulfilled') ",
     " JOIN customer_access_identities i ON i.binding_id=b.id AND i.user_id=$1 AND i.email=$2 ",
     " WHERE b.id=$3 AND b.company_id=$4 AND b.status='approved' AND b.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND b.email=$5",

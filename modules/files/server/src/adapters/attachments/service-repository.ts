@@ -320,7 +320,7 @@ export function repository(db: SqlDatabase) {
             linkId: string;
             userId: string;
             arg6: number;
-        }) => { return nativeWrite('SR_013', [facts.arg1, facts.companyId, facts.attachment_id, facts.linkId, facts.userId, facts.arg6, facts.attachment_id]).run(); },
+        }) => { return nativeWrite('SR_013', [facts.arg1, facts.companyId, facts.attachment_id, facts.linkId, facts.userId, facts.arg6, facts.attachment_id]).withContext({db}).run(); },
         readAttachmentLinks42: (facts: {
             linkId: string;
             companyId: string;
@@ -335,7 +335,7 @@ export function repository(db: SqlDatabase) {
             userId: string;
             variant: "original" | "preview";
             arg7: number;
-        }) => { return nativeWrite('SR_014', [facts.arg1, facts.companyId, facts.attachment_id, facts.linkId, facts.userId, facts.variant, facts.arg7]).run(); },
+        }) => { return nativeWrite('SR_014', [facts.arg1, facts.companyId, facts.attachment_id, facts.linkId, facts.userId, facts.variant, facts.arg7]).withContext({db}).run(); },
         writeAttachmentAccessEvents44: (facts: {
             arg1: string;
             companyId: string;
@@ -345,7 +345,7 @@ export function repository(db: SqlDatabase) {
             variant: "original" | "preview";
             arg7: string;
             arg8: number;
-        }) => { return nativeWrite('SR_015', [facts.arg1, facts.companyId, facts.attachment_id, facts.linkId, facts.userId, facts.variant, facts.arg7, facts.arg8]).run(); },
+        }) => { return nativeWrite('SR_015', [facts.arg1, facts.companyId, facts.attachment_id, facts.linkId, facts.userId, facts.variant, facts.arg7, facts.arg8]).withContext({db}).run(); },
         lock49: (facts: {
             arg1: string;
         }) => { return advisory(facts.arg1); },

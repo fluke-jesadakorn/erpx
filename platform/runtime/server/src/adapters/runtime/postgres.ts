@@ -389,6 +389,13 @@ export function transactionDatabase(client: PoolClient): SqlDatabase {
   return new TransactionDatabase(client);
 }
 
+/** True for a `PostgresDatabase.transaction` callback unit. Such units cannot
+ * begin a nested transaction, but they are already the fresh owned unit that
+ * owner guards require. */
+export function isOwnedTransactionDatabase(database: SqlDatabase): boolean {
+  return transactionOwners.has(database);
+}
+
 class TransactionDatabase implements SqlDatabase {
   constructor(readonly pool: PoolClient, readonly pipelineBatches = false) {}
   prepare(sql: string) { return new Statement(this, sql); }

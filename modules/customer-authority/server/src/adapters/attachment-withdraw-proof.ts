@@ -5,6 +5,7 @@ import {
   type SqlDatabase,
 } from '@erpx/platform-runtime-server/public/runtime/types';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { isOwnedTransactionDatabase } from '@erpx/platform-runtime-server/adapters/runtime/postgres';
 import { CA_RD_PORTAL_IDENTITY_CURRENT, CA_RD_PORTAL_WITHDRAW_LINK, nativePortalReadFirst } from './native-owner-read';
 
 /** Stable owner scope a Customer Authority proof grants for one Files withdraw.
@@ -106,7 +107,7 @@ export async function portalAttachmentWithdrawProof(
   actor: WorkContext,
   linkId: string,
 ): Promise<PortalAttachmentWithdrawProof> {
-  if (!isTransactionalSqlDatabase(database))
+  if (!isTransactionalSqlDatabase(database) && !isOwnedTransactionDatabase(database))
     throw new ApiError(
       503,
       'CUSTOMER_PORTAL_ATTACHMENT_TRANSACTION_REQUIRED',

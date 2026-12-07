@@ -237,6 +237,22 @@ async fn bounded_body(request: Request) -> Result<NativeCommand, BusinessError> 
     Ok(command)
 }
 
+/// Lock plans are fixed `LOCK TABLE` statements and legitimately bind no
+/// positional values; parse them with the same bounds but allow an empty set.
+async fn bounded_lock_body(request: Request) -> Result<NativeCommand, BusinessError> {
+    if request.uri().query().is_some() {
+        return Err(invalid());
+    }
+    let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+        .await
+        .map_err(|_| invalid())?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+    if !value.is_object() {
+        return Err(invalid());
+    }
+    NativeCommand::parse_read(&value)
+}
+
 async fn command(
     State(state): State<Arc<AppState>>,
     Path(slug): Path<String>,
@@ -571,7 +587,7 @@ async fn lock_plan(
     let result = async {
         let target = target(&state, &headers, &slug)?;
         let key = mutation_key(&headers)?;
-        let command = bounded_body(request).await?;
+        let command = bounded_lock_body(request).await?;
         if !command.kind.starts_with("pp_lock_") {
             return Err(invalid());
         }
@@ -603,7 +619,7 @@ async fn company_lock_plan(
         let backend = state.companies.get(&company_id).ok_or_else(missing)?.clone();
         let headers = request.headers().clone();
         let key = mutation_key(&headers)?;
-        let command = bounded_body(request).await?;
+        let command = bounded_lock_body(request).await?;
         if !command.kind.starts_with("pp_lock_") {
             return Err(invalid());
         }
@@ -893,6 +909,35 @@ mod tests {
         assert_eq!(
             probe.seen.lock().unwrap().as_slice(),
             &[("lock:pp_lock_engagement".to_owned(), "pp-key-0004".to_owned())]
+        );
+    }
+
+    #[tokio::test]
+    async fn lock_plan_admits_table_locks_without_binds() {
+        let probe = Arc::new(Probe::default());
+        let state = state(NativeCommandHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: probe.clone(),
+        });
+        let response = lock_plan(
+            State(state.clone()),
+            Path("acme".into()),
+            post(
+                Some("https://acme.example.test"),
+                Some("pp-key-0005"),
+                r#"{"kind":"pp_lock_table_queued_authority","values":[],"now":1}"#,
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::OK);
+        assert_eq!(
+            probe.seen.lock().unwrap().as_slice(),
+            &[(
+                "lock:pp_lock_table_queued_authority".to_owned(),
+                "pp-key-0005".to_owned()
+            )]
         );
     }
 

@@ -284,6 +284,11 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
         if (target.pathname.startsWith('/api/v1/holdings/test/') && headers.host === HOLDING_HOSTS.h001) {
           target.pathname = target.pathname.replace('/api/v1/holdings/test/', '/api/v1/holdings/acme/');
         }
+        // Portal attachment commands arrive from a product host with the
+        // fixture Holding slug; the native route registers the manifest slug.
+        if (target.pathname.startsWith('/api/customer-portal/test/')) {
+          target.pathname = target.pathname.replace('/api/customer-portal/test/', '/api/customer-portal/acme/');
+        }
         // Product hosts reach Holding-scoped owner routes with the product Host;
         // the fixture maps every product to the first Holding.
         if (PRODUCT_HOSTS.some(([, host]) => host === headers.host) && target.pathname.startsWith('/api/v1/holdings/')) {
@@ -554,6 +559,15 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
       holdings: attachmentHoldings,
     });
   }
+  process.env.ERPX_NATIVE_PRIVATE_FILE_DENIAL_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    timeoutMs: 10_000,
+    holdings: holdings.map(slot => ({
+      origin: `https://${HOLDING_HOSTS[slot.id]}`,
+      holdingId: slot.id,
+      holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+    })),
+  });
 }
 
 /** Stops the proxy and the native test API. Safe to call repeatedly. */

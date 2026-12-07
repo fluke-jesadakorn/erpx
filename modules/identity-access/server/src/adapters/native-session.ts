@@ -1,5 +1,6 @@
 import 'server-only';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
+import {requestPublicOrigin} from '@erpx/manage-erpx-server/public/public-origin';
 import { createNativeSessionClient, NativeSessionReadError, type NativeSessionClientConfiguration, type NativeSessionRead } from '@erpx/platform-native-sdk/session';
 import type { IdentitySession } from '@erpx/identity-access-server/domain/authorization';
 
@@ -51,4 +52,4 @@ export function createIdentitySessionAuthenticator(
  };
 }
 
-export function sessionFromRequest(request:Request){return createIdentitySessionAuthenticator()(undefined,request.headers);}
+export function sessionFromRequest(request:Request){return createIdentitySessionAuthenticator()(requestPublicOrigin(request),request.headers);}

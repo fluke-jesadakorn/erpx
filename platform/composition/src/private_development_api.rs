@@ -7268,9 +7268,23 @@ async fn assemble_checked(
                         host: holding.host.clone(),
                         holding_slug: holding.registration.slug.clone(),
                         origin: format!("https://{}", holding.host),
-                        backend: files_backend,
+                        backend: files_backend.clone(),
                     },
                 );
+                #[cfg(feature = "existing-business")]
+                if let Some(portal) = config.policy.products.iter().find(|product| {
+                    product.holding_id == holding.registration.holding_id
+                        && product.audience == "portal"
+                }) {
+                    portal_attachment_targets.push(
+                        erpx_files_server::public::portal_attachment_http::PortalAttachmentHttpTarget {
+                            host: portal.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            origin: portal.origin.clone(),
+                            backend: files_backend,
+                        },
+                    );
+                }
                 let people_payroll_backend =
                     Arc::new(crate::people_payroll::PeoplePayrollBackend::new(
                         config.policy.clone(),
