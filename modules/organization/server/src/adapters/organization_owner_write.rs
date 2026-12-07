@@ -303,6 +303,9 @@ pub const STAFF_SETTINGS_GUARD_HEAD_VERSION: &str = "staff_settings_guard_head_v
 pub const FRONT_COMPANY_BRANCH_SLUG: &str = "front_company_branch_slug";
 pub const FRONT_COMPANY_DEPARTMENT_SLUG: &str = "front_company_department_slug";
 pub const FRONT_COMPANY_ACTOR_SLUG: &str = "front_company_actor_slug";
+/// Fixed Commerce warehouse record-detail read used by the Organization
+/// record-details adapter; the Commerce projection is expanded here verbatim.
+pub const RECORD_DETAILS_COMMERCE_WAREHOUSE: &str = "record_details_commerce_warehouse";
 
 // -- profile-media-command ----------------------------------------------------
 pub const PROFILE_MEDIA_UPLOAD_AVATAR: &str = "profile_media_upload_avatar";
@@ -707,6 +710,7 @@ pub const KINDS: &[&str] = &[
     FRONT_COMPANY_BRANCH_SLUG,
     FRONT_COMPANY_DEPARTMENT_SLUG,
     FRONT_COMPANY_ACTOR_SLUG,
+    RECORD_DETAILS_COMMERCE_WAREHOUSE,
     PROFILE_MEDIA_UPLOAD_AVATAR,
     PROFILE_MEDIA_UPLOAD_COVER,
     PROFILE_MEDIA_UPDATE_AVATAR,
@@ -1347,6 +1351,9 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         FRONT_COMPANY_DEPARTMENT_SLUG => {
             "SELECT slug FROM organization_nodes WHERE company_id=? AND kind='department' AND slug=? AND branch_id IS NULL AND status='active'"
+        }
+        RECORD_DETAILS_COMMERCE_WAREHOUSE => {
+            r#"SELECT w.*,b.display_name branch_name FROM (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w JOIN organization_nodes b ON b.id=w.branch_id WHERE w.id=? AND w.company_id=? AND (?::text IS NULL OR w.branch_id=?)"#
         }
         FRONT_COMPANY_ACTOR_SLUG => {
             "SELECT slug FROM organization_nodes WHERE id=? AND company_id=? AND kind='company' AND status='active'"
@@ -2301,6 +2308,7 @@ mod tests {
             (FRONT_COMPANY_BRANCH_SLUG, 2),
             (FRONT_COMPANY_DEPARTMENT_SLUG, 2),
             (FRONT_COMPANY_ACTOR_SLUG, 2),
+            (RECORD_DETAILS_COMMERCE_WAREHOUSE, 4),
         ];
         for (kind, expected) in kinds {
             assert!(supported(kind), "read kind must be allow listed: {kind}");
