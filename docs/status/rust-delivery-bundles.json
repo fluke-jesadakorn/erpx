@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28762,
+    "revision": 28774,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r22",
+      "runId": "run-20261207-g5-lead-r23",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-07T00:41:36.834Z",
-      "heartbeatAt": "2026-12-07T00:41:36.834Z",
-      "expiresAt": "2026-12-07T01:11:36.835Z",
-      "generation": 317,
-      "tokenHash": "82a06760c649d9c6bcefdbe5ac8dd84b6191ca91e49157b132026e76117c1fe6"
+      "startedAt": "2026-12-07T01:44:26.988Z",
+      "heartbeatAt": "2026-12-07T02:54:23.082Z",
+      "expiresAt": "2026-12-07T03:24:23.082Z",
+      "generation": 318,
+      "tokenHash": "a538c4b579d7749c4acf714942300b263cc886cce8f5ef45d47fa8df3e521d8b"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-06T03:10:00Z",
@@ -274811,17 +274811,23 @@
             "command": "identity_access.product-sso.integration",
             "result": "failed",
             "note": "3 passed and 72 failed; widespread older SSO/auth fixture errors including native configuration 503. Replacement calls the same SDK as deleted wrapper."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "fail",
+            "sourceSha": "3b6461c45a4fe32d26bbe086773fb6a2396c76d3",
+            "note": "Re-measured at e3360e8a8 after rebuilding target/debug/erpx-server with --features private-development-api (the prior binary was built by a default-feature cargo test --workspace run, so the private-api --test-config arm behind #[cfg(feature = \"private-field-api\")] at platform/composition/src/main.rs:71 was absent and every spawned test server died with NATIVE_ACCOUNT_TEST_SERVER_EXITED): 65 passed / 11 failed, up from the recorded 3 passed / 72 failed. The 11 remaining are native-transport parity defects, not fixture drift, and none are in this task's allowedPaths. (1) Eight failures are 429 IAM_RATE_LIMIT raised at modules/identity-access/server/src/adapters/throttle.ts:20. Root cause: nativePrepare(\"w_a2e9726082b9\").first() always returns null, because modules/identity-access/server/src/adapters/identity_write.rs execute() runs the owner statement with sqlx query(...).execute() and keeps only rows_affected(), so the RETURNING attempts scalar is discarded; OwnerWriteOutcome { kind, rows } has no field for it, identity_write_http.rs bounded() serialises that outcome verbatim, and native-identity-write.ts:137 first() returns null by construction. assertThrottleAllowance(null, limit) therefore always throws. The same defect silently breaks every other .first() caller of the transport: account-recovery.ts:53 (w_b56d93903546 recovery job claim), invitation-delivery.ts:21 (w_44ab5b3afcae invitation job claim) and account-access.ts:41 (w_ab23e7e4dc0e). tests/integration/identity_access/iam-throttle.test.ts is 2/2 red for the identical reason. (2) Three failures are 404 Not found from modules/organization/server/src/adapters/native-organization-owner-write.ts:63 posting /api/v1/companies/{companyId}/organization/owner-write in statement mode, reached through modules/identity-access/server/src/adapters/admin-workspace.ts:61 adminWorkRoleChoices; the ephemeral private-api test composition does not register that Company target for the Organization owner-write router mounted at organization_owner_write_http.rs:338. (3) One failure is expected 409 got 200 at tests/integration/identity_access/product-sso-auth.test.ts:282. Next slice: give the native identity owner-write outcome a RETURNING payload (11 generated kinds carry RETURNING; PgColumn.name is pub(crate) in sqlx 0.9 so a generic decode needs a per-kind returning shape or a to_jsonb CTE wrapper), then register the Organization Company target in the private-api test composition."
           }
         ],
         "retainedLegacy": [],
         "blocker": "released with work preserved",
         "handoff": {
-          "runId": "run-20261203-g5",
-          "agentId": "codex-lead",
-          "at": "2026-12-03T01:49:10.833Z",
-          "previousStatus": "integrating",
+          "runId": "run-20261207-g5-lead-r23",
+          "agentId": "g5-lead",
+          "at": "2026-12-07T02:48:33.502Z",
+          "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Pushed 3b6461c45 and three routes absent. Exact native and gateway passed; broader Product SSO integration is red and needs scoped fixture reconciliation."
+          "nextAction": "Three account/security Next route files are already absent at HEAD and the cutover flags are complete, but the identity_access.product-sso.integration gate is still red at 65 passed / 11 failed after rebuilding target/debug/erpx-server with --features private-development-api. Blocked on two native-transport parity defects outside this task's allowedPaths: the identity owner-write outcome drops every RETURNING payload (throttle.ts always 429s; recovery/invitation job claims never return a row) and the private-api test composition registers no Organization Company target for /api/v1/companies/{id}/organization/owner-write. See the recorded check for the exact files and line numbers."
         },
         "scopeRefinementRequired": false,
         "id": "cutover.identity.account-routes",
@@ -274845,7 +274851,7 @@
           "owner:identity_access",
           "route:account"
         ],
-        "nextAction": "Pushed 3b6461c45 and three routes absent. Exact native and gateway passed; broader Product SSO integration is red and needs scoped fixture reconciliation.",
+        "nextAction": "Three account/security Next route files are already absent at HEAD and the cutover flags are complete, but the identity_access.product-sso.integration gate is still red at 65 passed / 11 failed after rebuilding target/debug/erpx-server with --features private-development-api. Blocked on two native-transport parity defects outside this task's allowedPaths: the identity owner-write outcome drops every RETURNING payload (throttle.ts always 429s; recovery/invitation job claims never return a row) and the private-api test composition registers no Organization Company target for /api/v1/companies/{id}/organization/owner-write. See the recorded check for the exact files and line numbers.",
         "cutover": {
           "clientParity": true,
           "routeAuthority": true,
@@ -315163,7 +315169,7 @@
         "owner": "runtime",
         "title": "Stop sourcing .env.local in the shell before integration runs; 43 JSON-valued native config variables are corrupted",
         "kind": "coordination",
-        "status": "pending",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -315173,7 +315179,14 @@
         "resources": [
           "lane:coordination.integration-env-sourcing-method"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261207-g5-lead-r23",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-07T02:55:40.358Z",
+          "heartbeatAt": "2026-12-07T02:55:40.358Z",
+          "expiresAt": "2026-12-07T03:25:40.358Z",
+          "generation": 318
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -315798,6 +315811,64 @@
           "nextAction": "Every owner package lives at modules/<owner>/server, three levels below the repository, while platform/composition lives two levels down. Eighteen test oracles in twelve owner crates still resolve the repository root as CARGO_MANIFEST_DIR joined with \"../..\", so their spawned Node/Bun oracles run with current_dir set to modules/ and then join repo-relative paths such as modules/assets/server/src/adapters/assets.ts, which resolve to the nonexistent modules/modules/... Two failures are already reproduced: tests/integration/identity_access/rust-effective-authority-postgres.test.rs:329-332 sales_recipient_scoped_current_assignment_is_transaction_bound fails on assert!(oracle.status.success()), and tests/integration/maintenance/rust-maintenance-read-postgres.test.rs:524-527 retirement_work_matches_real_assets_typescript_guard fails with 'actual Assets guard oracle unavailable'. Both suites only became observable after fix.support.effective-authority-migration-root-depth repaired the migration root at f636f6e08; before that they failed earlier for a different reason. The same wrong-depth join appears at the other sixteen listed sites. Confirm each site really is a repository-root resolution before changing it - some current_dir values may be intentional - then correct the depth to ../../.. and keep every oracle assertion strict. Crate-to-directory mapping was verified from the Cargo.toml name= fields: erpx-assets-server, erpx-commercial-server, erpx-finance-server, erpx-identity-access-server, erpx-inventory-server, erpx-learning-server, erpx-maintenance-server, erpx-organization-server, erpx-people-payroll-server, erpx-procurement-server, erpx-sales-server and erpx-workflow-server are all modules/<owner>/server; erpx-platform-composition is platform/composition and its ../.. joins are correct and must not be touched. Verify by running the registered suite for every changed file plus the workspace include_str! and depth scan."
         },
         "nextAction": "Closed at e121f9e84. Root-depth resolution repaired in all 18 owner-crate oracles; identity_access.rust-effective-authority-postgres went 0/35 to 35/0 and 10 of the 18 suites are fully green. The remaining 8 suites fail for pre-existing reasons measured against the 1332199bc baseline, not for depth. Next: work the TS backend cutover packets."
+      },
+      {
+        "id": "fix.identity_access.owner-write-returning-parity",
+        "goalId": "G5",
+        "owner": "identity_access",
+        "workflowIds": [],
+        "kind": "coordination",
+        "title": "Native identity owner-write outcome carries the RETURNING payload its TypeScript callers read",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/identity_write.rs",
+          "modules/identity-access/server/src/adapters/identity_write_http.rs",
+          "modules/identity-access/server/src/adapters/native-identity-write.ts",
+          "modules/identity-access/server/src/public/native-identity-write.ts",
+          "tests/integration/identity_access/iam-throttle.test.ts"
+        ],
+        "resources": [
+          "lane:fix.identity_access.owner-write-returning-parity"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "The native identity owner-write transport executes the owner statement with sqlx query(...).execute() in modules/identity-access/server/src/adapters/identity_write.rs and keeps only rows_affected(), so OwnerWriteOutcome { kind, rows } cannot carry a RETURNING payload; identity_write_http.rs bounded() serialises that outcome verbatim and native-identity-write.ts first() returns null by construction. Every TypeScript caller that reads a RETURNING value therefore fails closed: adapters/throttle.ts:14 always sees attempts=null and assertThrottleAllowance(null, limit) throws 429 IAM_RATE_LIMIT (tests/integration/identity_access/iam-throttle.test.ts is 2/2 red, and 8 of the 11 remaining identity_access.product-sso.integration failures), adapters/account-recovery.ts:53 (w_b56d93903546) and adapters/invitation-delivery.ts:21 (w_44ab5b3afcae) never receive a claimed delivery job, and adapters/account-access.ts:41 (w_ab23e7e4dc0e) never sees the requeued id. Eleven generated kinds in adapters/identity_write_generated.rs carry RETURNING. Give the outcome an optional RETURNING payload and surface it through the HTTP reply and nativePrepare().first()/.all(); sqlx 0.9 hides PgColumn.name and PgValueRef fields as pub(crate), so decode generically (for example wrap the statement in a CTE and select to_jsonb(row.*) into a single json column) rather than hand-editing the generated registry. Keep every existing assertion strict, re-run tests/integration/identity_access/iam-throttle.test.ts and the identity_access.product-sso.integration pair, and record the counts.",
+        "handoff": null
+      },
+      {
+        "id": "fix.organization.private-api-company-owner-write-target",
+        "goalId": "G5",
+        "owner": "organization",
+        "workflowIds": [],
+        "kind": "coordination",
+        "title": "Ephemeral private-api test configuration registers the Company the Organization owner-write company route needs",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "tests/support/native-account-sso.ts",
+          "platform/composition/src/private_development_api.rs",
+          "tests/integration/identity_access/product-sso-auth.test.ts"
+        ],
+        "resources": [
+          "lane:fix.organization.private-api-company-owner-write-target"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Three identity_access.product-sso.integration failures are 404 Not found from modules/organization/server/src/adapters/native-organization-owner-write.ts:63 posting /api/v1/companies/{companyId}/organization/owner-write in statement mode, reached through modules/identity-access/server/src/adapters/admin-workspace.ts:61 adminWorkRoleChoices. Root cause: platform/composition/src/private_development_api.rs:5217 fills organization_owner_write_company_pools (inserted at :5536, mounted at :9000) inside `for company in companies`, but the loop is gated on config.finance_journal_reads, and the ephemeral configuration written by tests/support/native-account-sso.ts:165 registers financeJournalReads (and operationsCompanies) for the single fixture company 'acme-co' only. The Company the Admin discovery flow actually uses therefore has no Organization owner-write company target and the route answers 404. Either register the discovery Company in the test configuration or stop gating the Organization company target on the finance read scope, then re-run tests/integration/identity_access/product-sso-auth.test.ts and record the counts. Note tests/support/native-account-sso.ts is also the sole allowedPath of coordination.g4.account-profile-native-transport; do not hold both claims at once.",
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -315819,8 +315890,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 317,
-    "updatedAt": "2026-12-07T00:41:42.551Z",
+    "lastCoordinatorGeneration": 318,
+    "updatedAt": "2026-12-07T02:55:40.365Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -315828,10 +315899,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r21",
-      "runId": "run-20261207-g5-lead-r22",
-      "at": "2026-12-07T00:41:36.835Z",
-      "reason": "Expired lease on run-20261207-g5-lead-r21 while the 18-suite depth verification sweep was running. The work it protected is complete and committed as e121f9e84 and pushed to origin/codex/rust-backend-migration.",
+      "previousRunId": "run-20261207-g5-lead-r22",
+      "runId": "run-20261207-g5-lead-r23",
+      "at": "2026-12-07T01:44:26.990Z",
+      "reason": "Lease r22 expired between slices; no task claimed. Continuing G5 lead with the Account preferences public route cutover after WIP review.",
       "wipReviewed": true,
       "previousRunStopped": true
     },

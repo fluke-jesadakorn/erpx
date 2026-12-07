@@ -446,6 +446,19 @@ G5 requires all inventoried backend capabilities across 41 owners/seven surfaces
 
 At the end, reuse and leave the authorized development gateway detached on 3100 with pinned runtimes and ignored private logs/PIDs; keep private production 3101 and PostgreSQL 5432 available. Inspect listener ownership before starting/restarting anything, never use or stop 3000/3001/8080, never restart retired 5433/5435, and do not touch staging 3103/hosts/databases. Verify local gateway health, public retired Console health and private production health return 200, retired Console root remains generic404, and the affected exact Holding development page responds as observed through normal authentication. Record the actual URLs/statuses and any login blocker. No Tunnel/deployment change is implied. The final handoff names completed tasks, retained/deferred scope, check limitations, current claims/resources, next ready task, local/remote SHA and environment results so any AI can resume without repeating or taking another worker's work.
 
+### Integration run environment sourcing (mandatory)
+
+Never source `.env.local` into the shell before a migration check. `set -a && . ./.env.local && set +a` is a zsh/POSIX word-splitting pattern, not a dotenv loader: it strips the double quotes that carry 43 of the `ERPX_NATIVE_*_CONFIG` JSON documents, so every one of them reaches its parser as `{privateBaseUrl:http://127.0.0.1:3197,…}` and is rejected as an invalid or unavailable native configuration. Bun already loads `.env.local` itself, so the correct invocation is the plain one below.
+
+```bash
+export PATH="$HOME/.nvm/versions/node/v26.11.1/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export ERPX_NODE_BIN="$HOME/.nvm/versions/node/v26.11.1/bin/node" ERPX_BUN_BIN="$HOME/.bun/bin/bun"
+export ERPX_TEST_ADMIN_URL="$(grep '^ERPX_TEST_ADMIN_URL=' .env.local | cut -d= -f2-)"
+bun scripts/testing/test.ts integration <registered-file>
+```
+
+Measured at `e3360e8a8` over all 95 `ERPX_NATIVE_*_CONFIG` variables, comparing each file value with the value the shell actually exports: unsourced leaves **1** invalid JSON document and corrupts **0**; sourced strips **2,256** double quotes, changes all 95 values and leaves **44** invalid JSON documents — **43** of them valid in the file and broken only by the sourcing step. The same suite therefore reads 25 passed / 1 failed unsourced and 21 passed / 5 failed sourced (`tests/integration/files/rust-attachment-scan-postgres.test.rs`), which is why earlier sourced evidence for `files.rust-attachment-scan-postgres` and every other native-backed suite is suspect. Re-run any recorded check whose evidence was produced with the shell sourced before reusing it as migration proof; keep the historical record and add the corrected measurement beside it.
+
 ## Historical, superseded multi-agent native migration execution — 2026-11-05
 
 The user directed the native migration to close all 41 owners/206 catalogue workflows as fast as possible with one primary agent plus six Beam Free subagents (four owners, one reviewer, one verification; seven total, no further spawning), pushed directly to `origin/codex/rust-backend-migration` without PRs. The main checkout now runs detached at the pushed candidate; `development` is untouched. All roles use `opencode/beam-free` (verified via the models catalogue; cost 0; no paid fallback, no key printing, no probe requests). On HTTP 429 the six roles stay open but requests pause per the provider `Retry-After`/reset; where absent, backoff 30→60→120→300 seconds plus jitter; quota exhaustion waits for reset. No limit evasion, no extra spawning.
