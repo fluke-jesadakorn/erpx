@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28893,
+    "revision": 28897,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r30",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T10:55:57.489Z",
-      "heartbeatAt": "2026-12-07T12:32:00.239Z",
-      "expiresAt": "2026-12-07T13:02:00.239Z",
+      "heartbeatAt": "2026-12-07T12:48:36.407Z",
+      "expiresAt": "2026-12-07T13:18:36.407Z",
       "generation": 325,
       "tokenHash": "b2555bd0e45f0eff2b93ee472777d70de7ebe55227045b230c74e2709bd6977e"
     },
@@ -303415,8 +303415,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "0fd6d30d8b64ce42136cf583e7f33e367b8b9c6a",
-        "lastPushedSha": "0fd6d30d8b64ce42136cf583e7f33e367b8b9c6a",
+        "implementedCommit": "3718af81a4997b131ae395ecb40906de5286a4fa",
+        "lastPushedSha": "3718af81a4997b131ae395ecb40906de5286a4fa",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303603,19 +303603,37 @@
             "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
             "result": "fail",
             "note": "26/68 pass (was 21/68). The three portal sign-out 404 cases now pass through the native /api/auth/sign-out route. Remaining: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 CUSTOMER_SHARED_FILE_READ_CHANGED, 2 notification request, 2 false assertions, 2 people-payroll bind mismatches, 2 binding changed, 2 500-to-401, 2 409-to-200."
+          },
+          {
+            "sourceSha": "3718af81a4997b131ae395ecb40906de5286a4fa",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "TypeScript passes; the system notification transport keeps its snake_case input type and converts to camelCase on the wire."
+          },
+          {
+            "sourceSha": "3718af81a4997b131ae395ecb40906de5286a4fa",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "29/68 pass (was 26/68). The customer_portal_action notification planner removed the 'Review the notification request' class. Remaining: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 CUSTOMER_SHARED_FILE_READ_CHANGED, 2 people-payroll bind mismatches, 2 binding changed, 2 500-to-401, 2 409-to-200, 2 404-to-401."
+          },
+          {
+            "sourceSha": "3718af81a4997b131ae395ecb40906de5286a4fa",
+            "command": "bun -e 'import {audit} from \"./scripts/testing/ts-sql-execution-audit\"; console.log(audit().length)'",
+            "result": "fail",
+            "note": "Strict TypeScript SQL audit still reports 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19, projects 18, procurement 15, manufacturing 14, operations 14). G4/G5 strict-SQL gate is not met."
           }
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Customer-access suite is 26/68 (from 21/68). Fixed the 3 portal sign-out 404s: productSignOut only accepts /api/auth/sign-out, so the test now posts there instead of /sso/sign-out. Remaining classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 CUSTOMER_SHARED_FILE_READ_CHANGED, 2 'Review the notification request', 2 false assertions, 2 people-payroll bind mismatches, 2 binding changed, 2 500-to-401, 2 409-to-200. Next: inspect the shared-preview changed guard and the notification-request stack, then the people-payroll bind set; after the suite, run the strict TS SQL audit and retirement gates on the pushed candidate.",
+        "nextAction": "Customer-access suite is 29/68. Closed this slice: customer_portal_action now has a pure owner planner (plan_customer_portal_action_statement) dispatched by SystemNotificationBackend; the system notification transport already converts snake_case keys to camelCase, so the 'Review the notification request' class is gone. Strict TS SQL audit was run on the pushed candidate and still reports 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19, projects 18, procurement 15, manufacturing 14, operations 14), so G4/G5 cannot close. Remaining suite classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 CUSTOMER_SHARED_FILE_READ_CHANGED, 2 people-payroll bind mismatches, 2 binding changed, 2 500-to-401, 2 409-to-200, 2 404-to-401. Next: apply the helper's shared-preview root cause when it completes, then reduce the strict SQL findings before claiming G4/G5.",
         "blocker": "released with work preserved",
         "handoff": {
           "runId": "run-20261207-g5-lead-r30",
           "agentId": "g5-lead",
-          "at": "2026-12-07T12:32:01.941Z",
+          "at": "2026-12-07T12:49:03.233Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Customer-access suite is 26/68 (from 21/68). Fixed the 3 portal sign-out 404s: productSignOut only accepts /api/auth/sign-out, so the test now posts there instead of /sso/sign-out. Remaining classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 CUSTOMER_SHARED_FILE_READ_CHANGED, 2 'Review the notification request', 2 false assertions, 2 people-payroll bind mismatches, 2 binding changed, 2 500-to-401, 2 409-to-200. Next: inspect the shared-preview changed guard and the notification-request stack, then the people-payroll bind set; after the suite, run the strict TS SQL audit and retirement gates on the pushed candidate."
+          "nextAction": "Customer-access suite is 29/68. Closed this slice: customer_portal_action now has a pure owner planner (plan_customer_portal_action_statement) dispatched by SystemNotificationBackend; the system notification transport already converts snake_case keys to camelCase, so the 'Review the notification request' class is gone. Strict TS SQL audit was run on the pushed candidate and still reports 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19, projects 18, procurement 15, manufacturing 14, operations 14), so G4/G5 cannot close. Remaining suite classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 CUSTOMER_SHARED_FILE_READ_CHANGED, 2 people-payroll bind mismatches, 2 binding changed, 2 500-to-401, 2 409-to-200, 2 404-to-401. Next: apply the helper's shared-preview root cause when it completes, then reduce the strict SQL findings before claiming G4/G5."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316345,7 +316363,7 @@
       }
     },
     "lastCoordinatorGeneration": 325,
-    "updatedAt": "2026-12-07T12:32:01.957Z",
+    "updatedAt": "2026-12-07T12:49:03.245Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
