@@ -3,6 +3,7 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
+import {nativeFinanceLockEffect,FINANCE_LOCK_POSTING_SETUP_READ_SHARE} from './native-finance-lock';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {salesGoodsPostingFinanceState,validateSalesGoodsPostingFinanceState} from '@erpx/finance-server/adapters/sales-goods-posting-setup';
 import type {ManufacturingPostingSetupInput} from '@erpx/commerce-server/public/manufacturing-posting-setup';
@@ -24,7 +25,7 @@ export {salesGoodsPostingFinanceSourceLocks as manufacturingPostingFinanceHistor
 
 export {commercePostingFinanceReferences as manufacturingPostingFinanceReferences} from '@erpx/finance-server/adapters/commerce-posting-setup';
 /** Current shared reader order; only Finance-owned sources are declared here. */
-export function manufacturingPostingFinanceReadLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE finance_charts,finance_accounts,finance_sales_defaults,finance_periods,finance_book_postings,finance_invoices,finance_invoice_line_versions,finance_allocations,finance_payments,finance_payment_reversals,finance_customer_receipts,finance_journals,finance_journal_lines,finance_financial_events,company_money_settings,company_currency_scales,company_fx_rates,money_transaction_snapshots IN SHARE MODE')];}
+export function manufacturingPostingFinanceReadLocks(database:SqlDatabase){return [nativeFinanceLockEffect(FINANCE_LOCK_POSTING_SETUP_READ_SHARE,[],database)];}
 export async function validateManufacturingPostingFinanceState(database:SqlDatabase,actor:WorkContext,input:ManufacturingPostingSetupInput,requiresApprovedDefaults:boolean){
  await validateSalesGoodsPostingFinanceState(database,actor,input,requiresApprovedDefaults);const state=await salesGoodsPostingFinanceState(database,actor);
  if(state.references.charts.find(chart=>chart.id===input.chartId)?.base_currency!=='THB')throw new ApiError(422,'MANUFACTURING_CURRENCY_ADAPTER','The original production accounting adapter requires a THB functional chart.');

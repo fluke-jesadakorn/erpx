@@ -2976,9 +2976,9 @@ describe('finance native caller-unit lock plan', () => {
     const http = await readFile(new URL('../../../modules/finance/server/src/adapters/finance_owner_write_http.rs', import.meta.url), 'utf8');
     const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
     const kinds = lockKinds(rust);
-    expect(rust).toContain('assert_eq!(LOCKS.len(), 91);');
-    expect(kinds).toHaveLength(91);
-    expect(new Set(kinds.map(row => row.kind)).size).toBe(91);
+    expect(rust).toContain('assert_eq!(LOCKS.len(), 92);');
+    expect(kinds).toHaveLength(92);
+    expect(new Set(kinds.map(row => row.kind)).size).toBe(92);
     for (const { name, kind } of kinds) {
       expect(kind.startsWith('finance_lock_')).toBe(true);
       expect(name).toBe(kind.toUpperCase());
@@ -3001,6 +3001,8 @@ describe('finance native caller-unit lock plan', () => {
       ['assets-settlement-sources.ts', 'LOCK TABLE finance_assets'],
       ['finance-books.ts', 'FINANCE_ADVISORY_XACT_LOCK_SQL'],
       ['performance-compensation-sources.ts', 'LOCK TABLE money_transaction_snapshots,company_fx_rates'],
+      ['manufacturing-posting-setup.ts', 'LOCK TABLE finance_charts,finance_accounts,finance_sales_defaults,finance_periods'],
+      ['pos-posting-setup.ts', 'LOCK TABLE finance_charts,finance_accounts,finance_sales_defaults,finance_periods'],
       ['finance-planning.ts', 'FINANCE_ADVISORY_XACT_LOCK_SQL'],
       ['sales-editor-sources.ts', 'LOCK TABLE finance_accounts'],
       ['talent-hire-settlement-sources.ts', 'LOCK TABLE money_transaction_snapshots'],
