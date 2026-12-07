@@ -74,8 +74,7 @@ export async function CustomerSupportView({ actor, base, query }: { actor: WorkC
 }
 export async function CustomerReviewsView({ actor, base, query }: { actor: WorkContext; base: string; query: HubQuery }) {
   const review = queryValue(query, "review", "identity"), creating = query.new === "1";
-  const nativeAccess = review === "access" ? await nativeCustomerAccessWorkspace(actor) : undefined;
-  const data = review === "duplicates" ? await customerDuplicateWorkspace(actor) : review === "access" ? (nativeAccess as Awaited<ReturnType<typeof customerAccessWorkspace>> | undefined) ?? await customerAccessWorkspace(actor) : await customerIdentityWorkspace(actor);
+  const data = review === "duplicates" ? await customerDuplicateWorkspace(actor) : review === "access" ? await nativeCustomerAccessWorkspace(actor) : await customerIdentityWorkspace(actor);
   const canCreate = "canCreate" in data ? data.canCreate : true, status = queryValue(query, "status", "pending"), search = queryValue(query, "q").toLowerCase();
   const items = data.rows.filter(row => (!status || row.status === status) && (!search || `${"customer_name" in row ? row.customer_name : ""} ${"left_name" in row ? row.left_name : ""} ${"right_name" in row ? row.right_name : ""} ${"number" in row ? row.number : ""} ${"email" in row ? row.email : ""}`.toLowerCase().includes(search))), rows = hubPage(items, query);
   const route = review === "access" ? "customer-access" : review === "duplicates" ? "customer-duplicates" : "customer-identity";

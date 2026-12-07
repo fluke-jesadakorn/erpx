@@ -79,6 +79,7 @@ export type NativeCustomerAccessSource = Readonly<{
 export type NativeCustomerAccessWorkspace = Readonly<{
   rows: NativeCustomerAccessRow[];
   sources: NativeCustomerAccessSource[];
+  purchase?: NativeCustomerAccessPurchase;
 }>;
 
 export type NativeCustomerAccessEvent = Readonly<{
@@ -281,7 +282,10 @@ const read = (value: unknown): value is NativeCustomerAccessRead =>
   trimmed(value.projection_version, 1, 200);
 
 function workspace(value: unknown, actor: NativeCustomerAccessPageContext): NativeCustomerAccessWorkspace {
-  if (!exact(value, ['rows', 'sources'])) return failure('NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID');
+  if (!record(value)) return failure('NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID');
+  const keys = ['rows', 'sources'];
+  if (Object.hasOwn(value, 'purchase')) keys.push('purchase');
+  if (!exact(value, keys)) return failure('NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID');
   if (
     !Array.isArray(value.rows) ||
     value.rows.length > 200 ||
@@ -304,6 +308,17 @@ function workspace(value: unknown, actor: NativeCustomerAccessPageContext): Nati
   const sourceIds = new Set<string>();
   for (const item of value.sources) {
     if (!sourceIds.add(item.id)) return failure('NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID');
+  }
+  if (keys.includes('purchase')) {
+    const purchase = value.purchase;
+    if (
+      !exact(purchase, ['newWork', 'settleExisting', 'history', 'revision']) ||
+      typeof purchase.newWork !== 'boolean' ||
+      typeof purchase.settleExisting !== 'boolean' ||
+      purchase.history !== true ||
+      !trimmed(purchase.revision, 1, 200)
+    )
+      return failure('NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID');
   }
   return value as unknown as NativeCustomerAccessWorkspace;
 }

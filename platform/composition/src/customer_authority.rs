@@ -245,9 +245,47 @@ impl<C: Clock + Send + Sync + 'static> CustomerAuthorityService<C> {
                         }
                         current.require_permission("commerce.read")?;
                         let actor = access_actor(current)?;
-                        let now = clock.now().get();
+                        let now = clock.now();
+                        let now_ms = now.get();
                         let mut repository = PgCustomerAccess::new(connection);
-                        let data = access_workspace(&mut repository, &actor, now).await?;
+                        let mut data = access_workspace(&mut repository, &actor, now_ms).await?;
+                        let mode = public_detail_package_mode()?;
+                        if mode != PackageEnforcementMode::Disabled {
+                            require_public_detail_release(connection, &company).await?;
+                            let catalogue = current_package_catalogue()?;
+                            let access = PgCapabilityDecisionReader::new(
+                                company.clone(), connection, &catalogue,
+                            )
+                            .access("sales.portal", mode, now)
+                            .await?;
+                            if !access.history {
+                                return Err(BusinessError::new(
+                                    FailureKind::Forbidden,
+                                    access.codes.history.as_code(),
+                                    "This package does not permit the requested work.",
+                                ).into());
+                            }
+                            let object = data.as_object_mut().ok_or_else(unavailable)?;
+                            if let Some(rows) = object.get_mut("rows").and_then(Value::as_array_mut) {
+                                for row in rows {
+                                    let Some(row) = row.as_object_mut() else { continue };
+                                    let can_review = row.get("canReview").and_then(Value::as_bool).unwrap_or(false);
+                                    let can_revoke = row.get("canRevoke").and_then(Value::as_bool).unwrap_or(false);
+                                    row.insert("canReview".into(), Value::Bool(can_review && access.new_work));
+                                    row.insert("canReject".into(), Value::Bool(can_review && access.settle_existing));
+                                    row.insert("canRevoke".into(), Value::Bool(can_revoke && access.settle_existing));
+                                }
+                            }
+                            if !access.new_work {
+                                object.insert("sources".into(), Value::Array(Vec::new()));
+                            }
+                            object.insert("purchase".into(), serde_json::json!({
+                                "newWork": access.new_work,
+                                "settleExisting": access.settle_existing,
+                                "history": access.history,
+                                "revision": access.revision,
+                            }));
+                        }
                         Ok(CustomerAccessHttpResponse {
                             data,
                             context: context(current),

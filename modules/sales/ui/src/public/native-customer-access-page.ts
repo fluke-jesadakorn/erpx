@@ -1,8 +1,6 @@
 import 'server-only';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { holdingResources } from '@erpx/platform-runtime-server/public/runtime';
-import { customerAccessPurchaseControls, requireCustomerAccessPurchasedRead } from '@erpx/customer-authority-server/public/portal-purchases';
 import {
   createNativeCustomerAccessClient,
   nativeCustomerAccessAvailable,
@@ -83,12 +81,6 @@ function configurationRequired() {
   );
 }
 
-async function purchasePreflight(actor: WorkContext) {
-  const write = (await holdingResources(actor.holdingId)).write;
-  await requireCustomerAccessPurchasedRead(write, actor);
-  return customerAccessPurchaseControls(write, actor);
-}
-
 function readInput(actor: NativeCustomerAccessPageContext): NativeCustomerAccessReadInput {
   return {
     holdingSlug: actor.holdingSlug,
@@ -104,17 +96,15 @@ function readInput(actor: NativeCustomerAccessPageContext): NativeCustomerAccess
  */
 export async function nativeCustomerAccessWorkspace(
   actor: WorkContext,
-): Promise<NativeCustomerAccessWorkspace | undefined> {
+): Promise<NativeCustomerAccessWorkspace> {
   const native = client();
-  if (!native) return undefined;
+  if (!native) throw configurationRequired();
   const context = nativeCustomerAccessPageContext(actor);
   const input = readInput(context);
-  const purchase = await purchasePreflight(actor);
   try {
-    const workspace = await createNextNativeCustomerAccessReader()((incoming, signal) =>
+    return await createNextNativeCustomerAccessReader()((incoming, signal) =>
       native.workspace(incoming, context, input, signal),
-    );
-    return (purchase ? { ...workspace, purchase } : workspace) as NativeCustomerAccessWorkspace;
+    ) as NativeCustomerAccessWorkspace;
   } catch (error) {
     const failure = nativeCustomerAccessFailure(error);
     if (failure) throw new ApiError(failure.status, failure.code, failure.message);
