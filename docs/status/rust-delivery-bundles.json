@@ -316935,12 +316935,20 @@
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T17:20:09.685Z",
+    "updatedAt": "2026-12-07T17:25:00Z",
     "handoff": {
-      "fromRun": "run-20261128-route",
-      "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration contained 9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc when this closure evidence was recorded",
-      "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
+      "fromRun": "run-20261207-g5-lead-r34",
+      "verifiedPushedCheckpoint": "73c8c62126f9c0ea311bbd15a48f69a88774a003",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 73c8c62126f9c0ea311bbd15a48f69a88774a003 on 2026-12-07T17:25:00Z",
+      "summary": "Adopted the authorized g5-lead (opencode-go/deepseek-v4.1-flash) plus one g5-qwen-worker (sushi/Qwen4-35B-A3B-Sushi-STQ-3bpw) policy in AGENTS.md, the active plan, coordinationPolicy/agentGoalTemplate/sliceProcedure and opencode.json. Milestone 50fc7776a moved the Finance record-detail row, historical-invoice, bank-account and expansion-reviewer reads to owner-planned Rust kinds and removed the last five TypeScript sites in that packet. Forty zero-residual retire.* bindings were reconciled at ac1e0d837/316e1546f after proving their allowedPaths have no static TypeScript SQL. The strict audit is 1317 (814 json-renderer, 468 literal, 35 sql-value) with executeCommand 0; 433 retire.* tasks remain open and 546 tasks are blocked. G4/audit.runtime stays closed at the task level; G5/integration.final remains open. A1 acceptance, staging and production traffic remain deferred.",
+      "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
+      "blockers": [
+        "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
+        "G5 ledger: 433 retire.* tasks and 546 blocked migration/integration tasks remain; integration.final requires every non-acceptance task terminal.",
+        "Worker: the first bounded g5-qwen-worker slice (retire.finance.single-read-facts) was stopped after 7 minutes without edits because the eight sites mix LOCK TABLE, guards and cross-owner dynamic fragments; the claim was released with no WIP.",
+        "Audit.runtime task is migrated at e4524a510; reopening it would duplicate the per-owner retire.* queue."
+      ],
+      "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed."
     },
     "lastRecovery": {
       "previousRunId": "run-20261207-g5-lead-r33",
@@ -316950,7 +316958,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
+    "lastPushedSha": "73c8c62126f9c0ea311bbd15a48f69a88774a003",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -317019,5 +317027,5 @@
       }
     ]
   },
-  "lastPushedSha": "9d5a09a44a1e740d75a958f5ad1c31fbcc4e91d0"
+  "lastPushedSha": "73c8c62126f9c0ea311bbd15a48f69a88774a003"
 }
