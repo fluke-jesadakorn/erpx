@@ -41,6 +41,7 @@ export const FINANCE_RD_ACCOUNTING_PROFILE_ACTIVE_CHART = 'finance_rd_accounting
 export const FINANCE_RD_ACCOUNTING_PROFILE_ROW = 'finance_rd_accounting_profile_row';
 export const FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS = 'finance_rd_accounting_profile_chart_exists';
 export const FINANCE_RD_BANK_TRANSACTION_STATEMENT = 'finance_rd_bank_transaction_statement';
+export const FINANCE_RD_PAYROLL_FINAL_PAY_CANCELLATION_MONEY = 'finance_rd_payroll_final_pay_cancellation_money';
 export const FINANCE_GUARD_ACCOUNTING_PROFILE_ACTIVE_THB_CHART = 'finance_guard_accounting_profile_active_thb_chart';
 export const FINANCE_GUARD_ACCOUNTING_PROFILE_NO_APPROVED = 'finance_guard_accounting_profile_no_approved';
 export const FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION = 'finance_guard_accounting_profile_draft_version';
