@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28817,
+    "revision": 28823,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r27",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T08:29:57.765Z",
-      "heartbeatAt": "2026-12-07T08:37:58.650Z",
-      "expiresAt": "2026-12-07T09:07:58.650Z",
+      "heartbeatAt": "2026-12-07T09:02:42.458Z",
+      "expiresAt": "2026-12-07T09:32:42.458Z",
       "generation": 322,
       "tokenHash": "960bcc0c352927e9b0e6d1a817b815290221c85fdba195918def3bb8e62434e9"
     },
@@ -303379,12 +303379,17 @@
         "workflowIds": [],
         "allowedPaths": [
           "platform/composition/src/customer_authority.rs",
+          "platform/composition/src/commerce_owner_write.rs",
+          "platform/runtime/server/src/adapters/postgres/mod.rs",
+          "modules/commerce/server/src/adapters/owner_write_postgres.rs",
           "modules/customer-authority/server/src/adapters/access.ts",
           "modules/customer-authority/server/src/public/customer-access.ts",
           "modules/sales/ui/src/public/native-customer-access.ts",
           "modules/sales/ui/src/public/native-customer-access-page.ts",
           "modules/sales/ui/src/components/customers/customer-views.tsx",
           "modules/customer-360/ui/src/components/customer-access-console.tsx",
+          "tests/support/native-account-sso.ts",
+          "tests/support/runtime-env.ts",
           "tests/unit/customer_authority/native-customer-access-transport.test.ts",
           "tests/integration/customer_authority/customer-access.test.ts"
         ],
@@ -303393,8 +303398,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "6e3839e5782007667a5e1b91a915c73903329df4",
-        "lastPushedSha": "6e3839e5782007667a5e1b91a915c73903329df4",
+        "implementedCommit": "88a149235c4f8b857153b35184587dca0405a6fb",
+        "lastPushedSha": "88a149235c4f8b857153b35184587dca0405a6fb",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303423,15 +303428,15 @@
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Implemented at 6e3839e57: native customer_authority.rs::workspace now applies the same public_detail_package_mode + PgCapabilityDecisionReader sales.portal gating as detail (canReview/newWork, canReject/canReview+settleExisting, canRevoke/settleExisting, sources empty when !newWork, purchase object), and native-customer-access-page.ts no longer runs purchasePreflight; customer-views.tsx uses nativeCustomerAccessWorkspace only. cargo check, bun run typecheck and the 18/18 transport unit suite pass. The customer-access integration suite fails 68/68 at beforeEach saveMaster with NativeCommerceOwnerWriteError (native Commerce service unavailable) and reproduces identically with these changes stashed, so it is pre-existing. Next: repair the native Commerce owner-write fixture/proxy, run the integration suite, retire the remaining TS customerAccessWorkspace fallback (still used by the integration test and customer-access-console type), then mark migrated.",
+        "nextAction": "Decode fix landed at 88a149235: modules/commerce/server/src/adapters/owner_write_postgres.rs now reads command_receipts.result_json::jsonb (the column is TEXT per migrations/postgres/holding-read/0003_work_projection_ledger.sql:11), so the earlier ColumnDecode is gone. The suite now fails with IDEMPOTENCY_CONFLICT (This command was already used for a different Commerce write): saveMaster writes its business effect with the command key (owner-write:{key}) and then executeCommand writes the command receipt at key, but execute_owner_write receipt lookup (owner-write:{key}) finds the business effect receipt with a different request hash. Next: make execute_owner_write compute the command_id before the receipt check and look it up at key for command writes (write.operation.is_some()), or skip the owner-write receipt check for the command.receipt kind; then rerun the suite and mark migrated.",
         "blocker": "released with work preserved",
         "handoff": {
           "runId": "run-20261207-g5-lead-r27",
           "agentId": "g5-lead",
-          "at": "2026-12-07T08:52:57.517Z",
+          "at": "2026-12-07T09:15:26.650Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Implemented at 6e3839e57: native customer_authority.rs::workspace now applies the same public_detail_package_mode + PgCapabilityDecisionReader sales.portal gating as detail (canReview/newWork, canReject/canReview+settleExisting, canRevoke/settleExisting, sources empty when !newWork, purchase object), and native-customer-access-page.ts no longer runs purchasePreflight; customer-views.tsx uses nativeCustomerAccessWorkspace only. cargo check, bun run typecheck and the 18/18 transport unit suite pass. The customer-access integration suite fails 68/68 at beforeEach saveMaster with NativeCommerceOwnerWriteError (native Commerce service unavailable) and reproduces identically with these changes stashed, so it is pre-existing. Next: repair the native Commerce owner-write fixture/proxy, run the integration suite, retire the remaining TS customerAccessWorkspace fallback (still used by the integration test and customer-access-console type), then mark migrated."
+          "nextAction": "Decode fix landed at 88a149235: modules/commerce/server/src/adapters/owner_write_postgres.rs now reads command_receipts.result_json::jsonb (the column is TEXT per migrations/postgres/holding-read/0003_work_projection_ledger.sql:11), so the earlier ColumnDecode is gone. The suite now fails with IDEMPOTENCY_CONFLICT (This command was already used for a different Commerce write): saveMaster writes its business effect with the command key (owner-write:{key}) and then executeCommand writes the command receipt at key, but execute_owner_write receipt lookup (owner-write:{key}) finds the business effect receipt with a different request hash. Next: make execute_owner_write compute the command_id before the receipt check and look it up at key for command writes (write.operation.is_some()), or skip the owner-write receipt check for the command.receipt kind; then rerun the suite and mark migrated."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316104,7 +316109,7 @@
       }
     },
     "lastCoordinatorGeneration": 322,
-    "updatedAt": "2026-12-07T08:52:57.523Z",
+    "updatedAt": "2026-12-07T09:15:26.656Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
