@@ -733,7 +733,6 @@
 @source "../../../../modules/customer-authority/server/src/public/customer-duplicates.ts";
 @source "../../../../modules/customer-authority/server/src/public/customer-identity-changes.ts";
 @source "../../../../modules/customer-authority/server/src/public/executive-metric-projections.ts";
-@source "../../../../modules/customer-authority/server/src/public/portal-purchases.ts";
 @source "../../../../modules/customer-authority/ui/src/components/portal-support-response-editor.tsx";
 @source "../../../../modules/customer-authority/ui/src/lib/sales-review-counts.ts";
 @source "../../../../modules/ecommerce/server/src/adapters/attachment-purchases.ts";
