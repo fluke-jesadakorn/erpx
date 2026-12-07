@@ -30,6 +30,8 @@ pub const PC_PROJECT_CURRENT_AUTHORITY: &str = "pc_project_current_authority";
 pub const PC_PROJECT_CURRENT_WORK_AUTHORITY: &str = "pc_project_current_work_authority";
 pub const PC_LEGAL_EVIDENCE_SAME_PERSON: &str = "pc_legal_evidence_same_person";
 pub const PC_RECORDS_ASSIGNMENT_EXISTS: &str = "pc_records_assignment_exists";
+pub const PC_AGENT_ASSIGNMENT_PROBE: &str = "pc_agent_assignment_probe";
+pub const PC_PAYROLL_ACTIVE_GRANT: &str = "pc_payroll_active_grant";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -247,6 +249,8 @@ pub const SQL_PROJECT_CURRENT_AUTHORITY: &str = "SELECT 1 FROM assignments WHERE
 pub const SQL_PROJECT_CURRENT_WORK_AUTHORITY: &str = "SELECT 1 FROM assignments WHERE id=? AND company_id=? AND user_id=? AND role=? AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?)";
 pub const SQL_LEGAL_EVIDENCE_SAME_PERSON: &str = "SELECT 1 WHERE iam_same_person(?,?,?)";
 pub const SQL_RECORDS_ASSIGNMENT_EXISTS: &str = "SELECT 1 AS ok FROM assignments WHERE user_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? LIMIT 1";
+pub const SQL_AGENT_ASSIGNMENT_PROBE: &str = r#"EXISTS(SELECT 1 FROM assignments WHERE id=? AND user_id=? AND company_id=? AND role=? AND (?::bigint IS NULL OR version=?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?)"#;
+pub const SQL_PAYROLL_ACTIVE_GRANT: &str = "SELECT 1 FROM assignments a WHERE a.id=? AND a.company_id=? AND a.user_id=? AND a.role=? AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?) AND iam_role_allows(a.role,a.company_id,?) AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=? OR a.scope_kind='department' AND a.scope_node_id=?)";
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -797,6 +801,14 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_RECORDS_ASSIGNMENT_EXISTS => (
             SQL_RECORDS_ASSIGNMENT_EXISTS,
             &[Bind::Text, Bind::Int, Bind::Int],
+        ),
+        PC_AGENT_ASSIGNMENT_PROBE => (
+            SQL_AGENT_ASSIGNMENT_PROBE,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::IntOrNull, Bind::Int, Bind::Int],
+        ),
+        PC_PAYROLL_ACTIVE_GRANT => (
+            SQL_PAYROLL_ACTIVE_GRANT,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::Text, Bind::TextOrNull, Bind::TextOrNull],
         ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
@@ -2868,7 +2880,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 32] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 34] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -2897,6 +2909,8 @@ mod tests {
             (PC_PROJECT_CURRENT_WORK_AUTHORITY, SQL_PROJECT_CURRENT_WORK_AUTHORITY, "7ff186351f08dadff93119e861a7ef5d56cacb64f7ababcc75c62a3be36f3599", 157, vec![Value::from("a1"), Value::from("c1"), Value::from("u1"), Value::from("r1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_LEGAL_EVIDENCE_SAME_PERSON, SQL_LEGAL_EVIDENCE_SAME_PERSON, "90460b5ee1e2bb08047feeaf525a5bee3fa5f6c20629143ba6da6a3201602d77", 37, vec![Value::from("a1"), Value::from("a2"), Value::from("c1")]),
             (PC_RECORDS_ASSIGNMENT_EXISTS, SQL_RECORDS_ASSIGNMENT_EXISTS, "1d79c9a95205458d56351cefccfdbe43674a81771864b66d79f65fdf5d609869", 114, vec![Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_AGENT_ASSIGNMENT_PROBE, SQL_AGENT_ASSIGNMENT_PROBE, "f16ec583a906653769a58f02e643701c5126056318ca56c818272c310a63f352", 373, vec![Value::from("a1"), Value::from("u1"), Value::from("c1"), Value::from("r1"), Value::from(1_i64), Value::from(1_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_PAYROLL_ACTIVE_GRANT, SQL_PAYROLL_ACTIVE_GRANT, "167d30d9f5dce4e989b547b80e66ecde097551a7d7e568ff3cd420331200c0fe", 343, vec![Value::from("a1"), Value::from("c1"), Value::from("u1"), Value::from("r1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("payroll.read"), Value::from("b1"), Value::from("d1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

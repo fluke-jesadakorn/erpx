@@ -31,6 +31,8 @@ export const PC_PROJECT_CURRENT_AUTHORITY = 'pc_project_current_authority';
 export const PC_PROJECT_CURRENT_WORK_AUTHORITY = 'pc_project_current_work_authority';
 export const PC_LEGAL_EVIDENCE_SAME_PERSON = 'pc_legal_evidence_same_person';
 export const PC_RECORDS_ASSIGNMENT_EXISTS = 'pc_records_assignment_exists';
+export const PC_AGENT_ASSIGNMENT_PROBE = 'pc_agent_assignment_probe';
+export const PC_PAYROLL_ACTIVE_GRANT = 'pc_payroll_active_grant';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -465,6 +467,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_PROJECT_CURRENT_WORK_AUTHORITY]: ['text', 'text', 'text', 'text', 'int', 'int'],
   [PC_LEGAL_EVIDENCE_SAME_PERSON]: ['text', 'text', 'text'],
   [PC_RECORDS_ASSIGNMENT_EXISTS]: ['text', 'int', 'int'],
+  [PC_AGENT_ASSIGNMENT_PROBE]: ['text', 'text', 'text', 'text', 'int-or-null', 'int-or-null', 'int', 'int'],
+  [PC_PAYROLL_ACTIVE_GRANT]: ['text', 'text', 'text', 'text', 'int', 'int', 'text', 'text-or-null', 'text-or-null'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -665,6 +669,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_PROJECT_CURRENT_WORK_AUTHORITY]: '7ff186351f08dadff93119e861a7ef5d56cacb64f7ababcc75c62a3be36f3599',
   [PC_LEGAL_EVIDENCE_SAME_PERSON]: '90460b5ee1e2bb08047feeaf525a5bee3fa5f6c20629143ba6da6a3201602d77',
   [PC_RECORDS_ASSIGNMENT_EXISTS]: '1d79c9a95205458d56351cefccfdbe43674a81771864b66d79f65fdf5d609869',
+  [PC_AGENT_ASSIGNMENT_PROBE]: 'f16ec583a906653769a58f02e643701c5126056318ca56c818272c310a63f352',
+  [PC_PAYROLL_ACTIVE_GRANT]: '167d30d9f5dce4e989b547b80e66ecde097551a7d7e568ff3cd420331200c0fe',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
