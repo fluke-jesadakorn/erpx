@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29754,
+    "revision": 29760,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:09:17.161Z",
-      "expiresAt": "2026-12-07T21:39:17.161Z",
+      "heartbeatAt": "2026-12-07T21:11:43.027Z",
+      "expiresAt": "2026-12-07T21:41:43.027Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -320355,6 +320355,68 @@
         "nextAction": "Closed at 52108464e: both refund instruction reads are owner-planned; audit 1235 -> 1233.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.tax-identity-decision-guards",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance tax identity decision lock and status guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-tax-identities.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "9c3a98b83c26fa917369632be73951a4bd891427",
+        "implementedCommit": "8d9213d84e9d32c84322cf2f06dabd6929dd3803",
+        "lastPushedSha": "8d9213d84e9d32c84322cf2f06dabd6929dd3803",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d9213d84e9d32c84322cf2f06dabd6929dd3803",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.tax-identity-decision-guards: the status/version guard is owner-planned and the advisory lock reuses FINANCE_LOCK_ADVISORY_XACT_HASHED. Global static audit 1233 -> 1231."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "8d9213d84e9d32c84322cf2f06dabd6929dd3803"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "8d9213d84e9d32c84322cf2f06dabd6929dd3803",
+            "note": "229 passed, 0 failed; read registry pin is 498 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "8d9213d84e9d32c84322cf2f06dabd6929dd3803",
+            "note": "178 passed, 0 failed; Finance TS SELECT total is 1089."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8d9213d84e9d32c84322cf2f06dabd6929dd3803"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 8d9213d84: both tax identity decision effects are owner-planned; audit 1233 -> 1231.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -320363,21 +320425,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2680,
-      "migratedPackets": 2240,
+      "totalPackets": 2681,
+      "migratedPackets": 2241,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2240,
+        "migrated": 2241,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:11:19.461Z",
+    "updatedAt": "2026-12-07T21:14:36.821Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "52108464e1caf11fe96783213af6c984e73bfec2",
