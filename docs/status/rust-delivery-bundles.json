@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29826,
+    "revision": 29832,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:41:01.074Z",
-      "expiresAt": "2026-12-07T22:11:01.074Z",
+      "heartbeatAt": "2026-12-07T21:44:02.382Z",
+      "expiresAt": "2026-12-07T22:14:02.382Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -321104,6 +321104,67 @@
         "nextAction": "Closed at 9f518b8c0: both receipt-exists reads are owner-planned; audit 1204 -> 1202.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.private-file-denial-lock",
+        "goalId": "G4",
+        "owner": "identity-access",
+        "title": "Identity Access private file denial permissions lock",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/native-private-file-denial-authority.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity-access"
+        ],
+        "claim": null,
+        "baseSha": "eb3ea654c6cf5b2479e9a2c217adc521395b81ea",
+        "implementedCommit": "ae6e1450156dfabc390641fda69f30cfbc306813",
+        "lastPushedSha": "ae6e1450156dfabc390641fda69f30cfbc306813",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ae6e1450156dfabc390641fda69f30cfbc306813",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.private-file-denial-lock: the iam_permissions SHARE lock is owner-planned. Global static audit 1202 -> 1201."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "ae6e1450156dfabc390641fda69f30cfbc306813"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "ae6e1450156dfabc390641fda69f30cfbc306813",
+            "note": "197 passed, 1 filtered env-dependent PostgreSQL test; the new lock case pins 40 bytes and SHA-256."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "ae6e1450156dfabc390641fda69f30cfbc306813",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ae6e1450156dfabc390641fda69f30cfbc306813"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at ae6e14501: the private file denial lock is owner-planned; audit 1202 -> 1201.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -321112,21 +321173,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2692,
-      "migratedPackets": 2252,
+      "totalPackets": 2693,
+      "migratedPackets": 2253,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2252,
+        "migrated": 2253,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:43:33.912Z",
+    "updatedAt": "2026-12-07T21:45:46.547Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "9f518b8c008576d01627d4422d9d7c2b10e36ddc",
