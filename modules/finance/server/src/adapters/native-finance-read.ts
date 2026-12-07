@@ -761,6 +761,7 @@ export const FINANCE_GUARD_INTERCOMPANY_VERSION = 'finance_guard_intercompany_ve
 export const FINANCE_GUARD_MARKETING_POSTED_EXPENSE = 'finance_guard_marketing_posted_expense';
 export const FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION = 'finance_guard_group_ownership_draft_version';
 export const FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION = 'finance_guard_due_draft_schedule_version';
+export const FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED = 'finance_guard_supplier_bill_draft_unposted';
 
 /** r12 fixed native Finance read and guard kinds. */
 export const FINANCE_RD_ASSET_OPTIONS_ACCOUNTS = 'finance_rd_asset_options_accounts';

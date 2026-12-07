@@ -1161,7 +1161,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -1365,7 +1365,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -1409,7 +1409,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -1455,7 +1455,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -1501,7 +1501,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -1582,7 +1582,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -1633,7 +1633,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -1712,7 +1712,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -1768,7 +1768,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -1872,7 +1872,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -1985,7 +1985,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -2104,7 +2104,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(1133);
+    expect(total).toBe(1130);
   });
 });
 
@@ -3071,3 +3071,18 @@ describe('finance customer 360 prerequisites', () => {
     expect(publicWrapper).toContain("../adapters/customer-parties");
   });
 });
+
+describe('finance supplier-bill draft-void guard', () => {
+  it('registers the fixed unposted guard and delegates the TypeScript assertion', async () => {
+    const rust = await readFile(new URL('../../../modules/finance/server/src/adapters/native_finance_read_sql.rs', import.meta.url), 'utf8');
+    expect(rust).toContain('pub const FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED: &str = "finance_guard_supplier_bill_draft_unposted"');
+    expect(rust).toContain('GUARD_FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED,');
+    const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
+    expect(bridge).toContain("export const FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED = 'finance_guard_supplier_bill_draft_unposted'");
+    const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/supplier-bill-draft-void.ts', import.meta.url), 'utf8');
+    expect(adapter).toContain('FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED');
+    expect(adapter).not.toContain('assertion(');
+    expect(adapter).not.toContain('EXISTS(SELECT 1 FROM finance_invoices');
+  });
+});
+
