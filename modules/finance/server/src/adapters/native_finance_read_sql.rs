@@ -4219,6 +4219,11 @@ pub const FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS: &str = "finance_rd_refund_inst
 const SQL_FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS: &str = "SELECT sibling.id FROM finance_refund_instructions current JOIN finance_refund_instructions sibling ON sibling.export_command_id=current.export_command_id AND sibling.company_id=current.company_id WHERE current.id=? AND current.company_id=? ORDER BY sibling.id";
 const READ_FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS, sql: SQL_FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS, bind_count: 2, scope: "holding" };
 
+/// Native successor of the legal invoice attachment image read.
+pub const FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE: &str = "finance_rd_legal_invoice_attachment_image";
+const SQL_FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE: &str = r#"SELECT jsonb_build_object('invoice',to_jsonb(i),'journal',to_jsonb(j),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY to_jsonb(l)::text) FROM finance_invoice_line_versions l WHERE l.invoice_id=i.id),'allocations',(SELECT jsonb_agg(to_jsonb(a) ORDER BY to_jsonb(a)::text) FROM finance_allocations a WHERE a.invoice_id=i.id AND a.company_id=i.company_id))::text image FROM finance_invoices i LEFT JOIN finance_journals j ON j.id=i.journal_id AND j.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.kind='payable'"#;
+const READ_FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE, sql: SQL_FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4718,6 +4723,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_ACCRUAL_RUN_ROWS,
     READ_FINANCE_RD_REFUND_INSTRUCTIONS,
     READ_FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS,
+    READ_FINANCE_RD_LEGAL_INVOICE_ATTACHMENT_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5663,7 +5669,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 498);
+        assert_eq!(READS.len(), 499);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
