@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28774,
+    "revision": 28776,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r23",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T01:44:26.988Z",
-      "heartbeatAt": "2026-12-07T02:54:23.082Z",
-      "expiresAt": "2026-12-07T03:24:23.082Z",
+      "heartbeatAt": "2026-12-07T03:04:51.452Z",
+      "expiresAt": "2026-12-07T03:34:51.452Z",
       "generation": 318,
       "tokenHash": "a538c4b579d7749c4acf714942300b263cc886cce8f5ef45d47fa8df3e521d8b"
     },
@@ -315169,7 +315169,7 @@
         "owner": "runtime",
         "title": "Stop sourcing .env.local in the shell before integration runs; 43 JSON-valued native config variables are corrupted",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -315179,22 +315179,34 @@
         "resources": [
           "lane:coordination.integration-env-sourcing-method"
         ],
-        "claim": {
-          "runId": "run-20261207-g5-lead-r23",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-07T02:55:40.358Z",
-          "heartbeatAt": "2026-12-07T02:55:40.358Z",
-          "expiresAt": "2026-12-07T03:25:40.358Z",
-          "generation": 318
-        },
+        "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "55fd932e875cce803b11bf1ca362f9e5b879a889",
+        "lastPushedSha": "55fd932e875cce803b11bf1ca362f9e5b879a889",
+        "checks": [
+          {
+            "command": "coordination.integration-env-sourcing",
+            "result": "pass",
+            "sourceSha": "55fd932e875cce803b11bf1ca362f9e5b879a889",
+            "note": "Proved and recorded the corrected integration invocation. Deterministic comparison of all 95 ERPX_NATIVE_*_CONFIG variables in .env.local against the values the shell actually exports (.scratch/dev/repair/envcorrupt.ts, output .scratch/dev/repair/envcorrupt-unsourced.json and .scratch/dev/repair/envcorrupt-sourced.json): unsourced (Bun loads .env.local itself) leaves 1 invalid JSON document and corrupts 0 variables that are valid in the file; `set -a; . ./.env.local; set +a` changes all 95 values, strips 2,256 double quotes and leaves 44 invalid JSON documents, 43 of them valid in the file and broken only by sourcing. A single variable confirms the mechanism: ERPX_NATIVE_RUNTIME_CONTROL_PLANE_CONFIG is 154 bytes and parses with privateBaseUrl resolved when unsourced, but 134 bytes and `JSON Parse error: Expected '}'` when sourced (.scratch/dev/repair/envproof.ts). Suite-level reproduction at 55fd932e8 with tests/integration/files/rust-attachment-scan-postgres.test.rs: 25 passed / 1 failed unsourced (.scratch/dev/repair/envsrc-unsourced.txt) versus 21 passed / 5 failed sourced (.scratch/dev/repair/envsrc-sourced.txt), the extra four being lock/deadlock assertions that depend on the native configuration the sourced shell destroyed. The only remaining unsourced failure, actual_legacy_cleanup_never_deletes_field_source_bytes at line 568, is pre-existing and unrelated to sourcing. Correction recorded as a new mandatory subsection in docs/production-plan.md#rust-migration-current with the exact command block."
+          },
+          {
+            "command": "docs:check",
+            "result": "pass",
+            "sourceSha": "55fd932e875cce803b11bf1ca362f9e5b879a889",
+            "note": "295 Markdown files inventoried; 1673 local references, 99 historical source objects, 213 ledger files, scenario sources and generated artifacts checked."
+          },
+          {
+            "command": "structure:check",
+            "result": "pass",
+            "sourceSha": "55fd932e875cce803b11bf1ca362f9e5b879a889",
+            "note": "Repository layout passed: test lanes/owners, providers and support categories."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Integration evidence recorded with `set -a && . ./.env.local && set +a` is suspect. That zsh pattern does not preserve quotes, so the 43 JSON-shaped variables in .env.local every one of them an ERPX_NATIVE_*_CONFIG document arrive stripped to `{privateBaseUrl:http://127.0.0.1:3197,...}`, which every native config parser rejects with its UNAVAILABLE/CONFIG_INVALID 503. Reproduced on 2026-12-07: files.rust-attachment-scan-postgres is 22 passed / 4 failed when sourced and 25 passed / 1 failed when the shell is left alone, because Bun already loads .env.local itself. Prove it with `bun -e \"...process.env.ERPX_NATIVE_RUNTIME_CONTROL_PLANE_CONFIG...\"` under both invocations, then record the corrected invocation (`bun scripts/testing/test.ts integration <file>` with only ERPX_NODE_BIN and ERPX_BUN_BIN exported, no sourcing) in docs/production-plan.md#rust-migration-current, and re-run the integration suites whose recorded checks used the sourcing pattern before trusting their pass counts."
+        "nextAction": "Done. docs/production-plan.md#rust-migration-current now carries a mandatory 'Integration run environment sourcing' subsection at 55fd932e8 with the plain (unsourced) command block and the measured 1-vs-44 invalid-document delta. Any future lead must run integration suites without sourcing .env.local, and must re-run recorded checks whose evidence was produced with the shell sourced before reusing them as migration proof. Next: claim fix.identity_access.owner-write-returning-parity, whose native owner-write outcome drops every RETURNING payload and is the root cause of the always-429 iamThrottle path."
       },
       {
         "id": "fix.composition.bank-workspace-required-features",
@@ -315891,7 +315903,7 @@
       }
     },
     "lastCoordinatorGeneration": 318,
-    "updatedAt": "2026-12-07T02:55:40.365Z",
+    "updatedAt": "2026-12-07T03:04:51.943Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
