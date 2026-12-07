@@ -30,6 +30,7 @@ export const FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES = 'finance_rd_customer_aut
 export const FINANCE_RD_POLICY_SUPPLIER_BILL_DESCRIPTOR = 'finance_rd_policy_supplier_bill_descriptor';
 export const FINANCE_RD_PAYROLL_PAYSLIP_POSTING = 'finance_rd_payroll_payslip_posting';
 export const FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS = 'finance_rd_production_command_accounts';
+export const FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT = 'finance_rd_legacy_attachment_invoice_payment';
 export const FINANCE_RD_EXPANSION_INSTRUMENT_ROW = 'finance_rd_expansion_instrument_row';
 export const FINANCE_RD_EXPANSION_INSTRUMENT_RUN_ROW = 'finance_rd_expansion_instrument_run_row';
 export const FINANCE_RD_EXPANSION_ASSET_POLICY_ROW = 'finance_rd_expansion_asset_policy_row';

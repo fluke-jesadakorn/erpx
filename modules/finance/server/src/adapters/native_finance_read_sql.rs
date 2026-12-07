@@ -4102,6 +4102,12 @@ pub const FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS: &str = "finance_rd_production_
 const SQL_FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS: &str = "SELECT a.id,a.code,a.name,a.chart_id,a.category FROM finance_accounts a JOIN commerce_settings s ON s.chart_id=a.chart_id WHERE a.company_id=? AND s.company_id=? AND a.status='active' AND a.control_kind='none' ORDER BY a.code";
 const READ_FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS, sql: SQL_FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS, bind_count: 2, scope: "holding" };
 
+/// Native successor of the legacy attachment scope read for `invoice_payment`.
+/// Same literal and `[id]` binds as the retired TypeScript descriptor SQL.
+pub const FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT: &str = "finance_rd_legacy_attachment_invoice_payment";
+const SQL_FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT: &str = "SELECT company_id,NULL branch_id,NULL department_id,version FROM finance_invoices WHERE id=?";
+const READ_FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT, sql: SQL_FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT, bind_count: 1, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4576,6 +4582,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_POLICY_SUPPLIER_BILL_DESCRIPTOR,
     READ_FINANCE_RD_PAYROLL_PAYSLIP_POSTING,
     READ_FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS,
+    READ_FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5471,7 +5478,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 473);
+        assert_eq!(READS.len(), 474);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
