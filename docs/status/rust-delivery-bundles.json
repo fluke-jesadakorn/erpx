@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29127,
+    "revision": 29128,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T17:06:38.204Z",
-      "expiresAt": "2026-12-07T17:36:38.204Z",
+      "heartbeatAt": "2026-12-07T17:23:25.577Z",
+      "expiresAt": "2026-12-07T17:53:25.577Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -316935,11 +316935,11 @@
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T17:25:00Z",
+    "updatedAt": "2026-12-07T17:23:25.586Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "73c8c62126f9c0ea311bbd15a48f69a88774a003",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 73c8c62126f9c0ea311bbd15a48f69a88774a003 on 2026-12-07T17:25:00Z",
+      "verifiedPushedCheckpoint": "139b4d34953c24e473e17b5c0ce0557a4e584a65",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 139b4d34953c24e473e17b5c0ce0557a4e584a65 on 2026-12-07T17:30:00Z; the code candidate is 73c8c62126f9c0ea311bbd15a48f69a88774a003 and the ledger-only handoff follows it.",
       "summary": "Adopted the authorized g5-lead (opencode-go/deepseek-v4.1-flash) plus one g5-qwen-worker (sushi/Qwen4-35B-A3B-Sushi-STQ-3bpw) policy in AGENTS.md, the active plan, coordinationPolicy/agentGoalTemplate/sliceProcedure and opencode.json. Milestone 50fc7776a moved the Finance record-detail row, historical-invoice, bank-account and expansion-reviewer reads to owner-planned Rust kinds and removed the last five TypeScript sites in that packet. Forty zero-residual retire.* bindings were reconciled at ac1e0d837/316e1546f after proving their allowedPaths have no static TypeScript SQL. The strict audit is 1317 (814 json-renderer, 468 literal, 35 sql-value) with executeCommand 0; 433 retire.* tasks remain open and 546 tasks are blocked. G4/audit.runtime stays closed at the task level; G5/integration.final remains open. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
@@ -316948,7 +316948,13 @@
         "Worker: the first bounded g5-qwen-worker slice (retire.finance.single-read-facts) was stopped after 7 minutes without edits because the eight sites mix LOCK TABLE, guards and cross-owner dynamic fragments; the claim was released with no WIP.",
         "Audit.runtime task is migrated at e4524a510; reopening it would duplicate the per-owner retire.* queue."
       ],
-      "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed."
+      "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
+      "checks": {
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1317 at 139b4d349 (814 json-renderer, 468 literal, 35 sql-value); --check exits non-zero because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 139b4d349.",
+        "typecheck": "bun run typecheck exit 0 at 139b4d349.",
+        "financeSlice": "cargo check -p erpx-finance-server, cargo test -p erpx-finance-server --lib 229/229, record-projection 23/23 and typecheck passed at 50fc7776a."
+      }
     },
     "lastRecovery": {
       "previousRunId": "run-20261207-g5-lead-r33",
@@ -316958,7 +316964,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "73c8c62126f9c0ea311bbd15a48f69a88774a003",
+    "lastPushedSha": "139b4d34953c24e473e17b5c0ce0557a4e584a65",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -317027,5 +317033,5 @@
       }
     ]
   },
-  "lastPushedSha": "73c8c62126f9c0ea311bbd15a48f69a88774a003"
+  "lastPushedSha": "139b4d34953c24e473e17b5c0ce0557a4e584a65"
 }
