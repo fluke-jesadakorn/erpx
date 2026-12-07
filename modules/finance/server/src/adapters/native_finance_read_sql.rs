@@ -4197,6 +4197,12 @@ pub const FINANCE_RD_MONEY_SCALES_IN: &str = "finance_rd_money_scales_in";
 const SQL_FINANCE_RD_MONEY_SCALES_IN: &str = "SELECT currency,scale FROM company_currency_scales WHERE company_id=? AND currency IN (SELECT jsonb_array_elements_text(?::jsonb))";
 const READ_FINANCE_RD_MONEY_SCALES_IN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_MONEY_SCALES_IN, sql: SQL_FINANCE_RD_MONEY_SCALES_IN, bind_count: 2, scope: "holding" };
 
+/// Native successor of the Finance expense posting setup state read.
+pub const FINANCE_RD_EXPENSE_POSTING_SETUP_STATE: &str = "finance_rd_expense_posting_setup_state";
+const SQL_FINANCE_RD_EXPENSE_POSTING_SETUP_STATE: &str = r#"WITH scope AS(SELECT ?::text company_id),claims AS MATERIALIZED(SELECT e.* FROM (SELECT id,company_id,invoice_id,journal_id,reversal_journal_id FROM finance_expenses) e,scope WHERE e.company_id=scope.company_id),invoices AS MATERIALIZED(SELECT i.* FROM finance_invoices i,scope WHERE i.company_id=scope.company_id AND (i.source_type='expense_claim' OR EXISTS(SELECT 1 FROM claims e WHERE e.invoice_id=i.id))),primary_journals AS MATERIALIZED(SELECT j.* FROM finance_journals j,scope WHERE j.company_id=scope.company_id AND (j.source_type IN('expense_claim','expense_claim_reversal') OR EXISTS(SELECT 1 FROM claims e WHERE e.journal_id=j.id OR e.reversal_journal_id=j.id) OR EXISTS(SELECT 1 FROM invoices i WHERE i.journal_id=j.id))),books AS MATERIALIZED(SELECT b.* FROM finance_book_postings b JOIN primary_journals j ON j.id=b.primary_journal_id,scope WHERE b.company_id=scope.company_id),journals AS MATERIALIZED(SELECT j.* FROM finance_journals j,scope WHERE j.company_id=scope.company_id AND (EXISTS(SELECT 1 FROM primary_journals p WHERE p.id=j.id) OR EXISTS(SELECT 1 FROM books b WHERE b.secondary_journal_id=j.id)))
+  SELECT EXISTS(SELECT 1 FROM invoices WHERE journal_id IS NOT NULL OR status NOT IN('draft','void')) OR EXISTS(SELECT 1 FROM primary_journals WHERE status IN('posted','reversed')) economics,jsonb_build_array((SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM invoices i),(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id) FROM journals j),(SELECT jsonb_agg(to_jsonb(b) ORDER BY b.primary_journal_id,b.secondary_journal_id) FROM books b),(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.journal_id,l.id) FROM finance_journal_lines l JOIN journals j ON j.id=l.journal_id))::text image"#;
+const READ_FINANCE_RD_EXPENSE_POSTING_SETUP_STATE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXPENSE_POSTING_SETUP_STATE, sql: SQL_FINANCE_RD_EXPENSE_POSTING_SETUP_STATE, bind_count: 1, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4691,6 +4697,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_DOC_PREVIEW_CUSTOMER,
     READ_FINANCE_RD_MONEY_SCALES,
     READ_FINANCE_RD_MONEY_SCALES_IN,
+    READ_FINANCE_RD_EXPENSE_POSTING_SETUP_STATE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5626,7 +5633,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 493);
+        assert_eq!(READS.len(), 494);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

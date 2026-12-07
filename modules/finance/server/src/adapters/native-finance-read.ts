@@ -50,6 +50,7 @@ export const FINANCE_RD_DOC_PREVIEW_INVOICE = 'finance_rd_doc_preview_invoice';
 export const FINANCE_RD_DOC_PREVIEW_CUSTOMER = 'finance_rd_doc_preview_customer';
 export const FINANCE_RD_MONEY_SCALES = 'finance_rd_money_scales';
 export const FINANCE_RD_MONEY_SCALES_IN = 'finance_rd_money_scales_in';
+export const FINANCE_RD_EXPENSE_POSTING_SETUP_STATE = 'finance_rd_expense_posting_setup_state';
 export const FINANCE_GUARD_COMMERCE_INVOICE_VERSION = 'finance_guard_commerce_invoice_version';
 export const FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT = 'finance_guard_commerce_party_credit_limit';
 export const FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION = 'finance_guard_payroll_other_bank_statement_version';
