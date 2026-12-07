@@ -428,6 +428,11 @@ pub const PC_ACCESS_REVIEW_ALERT_AUTHORITY: &str = "pc_access_review_alert_autho
 pub const SQL_ACCESS_REVIEW_ALERT_AUTHORITY: &str = "SELECT 1 FROM iam_access_review_campaigns c JOIN assignments a ON a.company_id=c.company_id AND a.user_id=? WHERE c.id=? AND c.company_id=? AND a.scope_kind='holding' AND a.revoked_at IS NULL AND iam_assignment_active(a.id,?) AND iam_role_allows(a.role,a.company_id,'iam.review') LIMIT 1";
 pub const PC_INVITATION_REVIEW_STATUS: &str = "pc_invitation_review_status";
 pub const SQL_INVITATION_REVIEW_STATUS: &str = "SELECT status FROM iam_reviews WHERE kind='invitation.authorize' AND payload->>'invitationId'=? ORDER BY created_at DESC LIMIT 1";
+pub const PC_DIRECTORY_FIELD_STATE: &str = "pc_directory_field_state";
+pub const SQL_DIRECTORY_FIELD_STATE: &str = "SELECT s.*,c.version connection_version FROM people_directory_state s JOIN iam_connections c ON c.id=s.connection_id WHERE s.connection_id=? AND s.company_id=? AND c.status='active'";
+pub const PC_DIRECTORY_FIELD_IDENTITIES: &str = "pc_directory_field_identities";
+pub const SQL_DIRECTORY_FIELD_IDENTITIES: &str = "SELECT i.* FROM iam_identities i WHERE i.connection_id=? AND i.company_id=? AND i.user_id IS NOT NULL AND people_person_user($2,$3,i.user_id) AND EXISTS(SELECT 1 FROM iam_members m WHERE m.company_id=i.company_id AND m.user_id=i.user_id AND m.identity_id=i.id AND m.status='active')";
+
 
 
 
@@ -985,6 +990,11 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             &[Bind::Text, Bind::Text, Bind::Text, Bind::Int],
         ),
         PC_INVITATION_REVIEW_STATUS => (SQL_INVITATION_REVIEW_STATUS, &[Bind::Text]),
+        PC_DIRECTORY_FIELD_STATE => (SQL_DIRECTORY_FIELD_STATE, &[Bind::Text, Bind::Text]),
+        PC_DIRECTORY_FIELD_IDENTITIES => (
+            SQL_DIRECTORY_FIELD_IDENTITIES,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
         PC_RETIREMENT_CLEARANCE_OWNER => (
             SQL_RETIREMENT_CLEARANCE_OWNER,
             &[
@@ -2346,6 +2356,16 @@ mod tests {
                 PC_INVITATION_REVIEW_STATUS,
                 SQL_INVITATION_REVIEW_STATUS,
                 vec![Value::from("invitation-1")],
+            ),
+            (
+                PC_DIRECTORY_FIELD_STATE,
+                SQL_DIRECTORY_FIELD_STATE,
+                vec![Value::from("connection-1"), Value::from("company-1")],
+            ),
+            (
+                PC_DIRECTORY_FIELD_IDENTITIES,
+                SQL_DIRECTORY_FIELD_IDENTITIES,
+                vec![Value::from("connection-1"), Value::from("company-1"), Value::from("person-1")],
             ),
         ];
         for (kind, sql, values) in cases {
