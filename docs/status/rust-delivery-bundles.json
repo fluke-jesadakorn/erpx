@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29760,
+    "revision": 29766,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:11:43.027Z",
-      "expiresAt": "2026-12-07T21:41:43.027Z",
+      "heartbeatAt": "2026-12-07T21:15:00.795Z",
+      "expiresAt": "2026-12-07T21:45:00.795Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -320417,6 +320417,69 @@
         "nextAction": "Closed at 8d9213d84: both tax identity decision effects are owner-planned; audit 1233 -> 1231.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.legal-attachment-read-sources",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance legal invoice attachment source lock and image",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/legal-attachment-read-sources.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "0cecd106effbe730e82fc70a00f73076ae68e67f",
+        "implementedCommit": "923727c116a794b44a7d1f6f30cf70603d717d14",
+        "lastPushedSha": "923727c116a794b44a7d1f6f30cf70603d717d14",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "923727c116a794b44a7d1f6f30cf70603d717d14",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.legal-attachment-read-sources: the legal invoice attachment lock and image read are owner-planned. Global static audit 1231 -> 1229."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "923727c116a794b44a7d1f6f30cf70603d717d14"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "923727c116a794b44a7d1f6f30cf70603d717d14",
+            "note": "229 passed, 0 failed; read registry pin is 499 kinds and lock registry pin is 96 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "923727c116a794b44a7d1f6f30cf70603d717d14",
+            "note": "179 passed, 0 failed; Finance TS SELECT total is 1086."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "923727c116a794b44a7d1f6f30cf70603d717d14"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 923727c11: both legal invoice attachment sources are owner-planned; audit 1231 -> 1229.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -320425,21 +320488,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2681,
-      "migratedPackets": 2241,
+      "totalPackets": 2682,
+      "migratedPackets": 2242,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2241,
+        "migrated": 2242,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:14:36.821Z",
+    "updatedAt": "2026-12-07T21:16:48.539Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "8d9213d84e9d32c84322cf2f06dabd6929dd3803",
