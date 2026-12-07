@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29784,
+    "revision": 29790,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:21:53.395Z",
-      "expiresAt": "2026-12-07T21:51:53.395Z",
+      "heartbeatAt": "2026-12-07T21:24:55.946Z",
+      "expiresAt": "2026-12-07T21:54:55.946Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -320667,6 +320667,67 @@
         "nextAction": "Closed at 91bfc1aa1: both commerce attachment sources are owner-planned; audit 1225 -> 1223.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.payroll-owner-account-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance payroll owner account and posting reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/payroll-owner-facts.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "d75bd8fd983eec55ff429eb4f76b7de734650801",
+        "implementedCommit": "ef7891fa269d84a30e8fb3b2a3df23e233d0222d",
+        "lastPushedSha": "ef7891fa269d84a30e8fb3b2a3df23e233d0222d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ef7891fa269d84a30e8fb3b2a3df23e233d0222d",
+            "before": 6,
+            "after": 0,
+            "note": "Scoped to retire.finance.payroll-owner-account-reads: the six payroll owner account/posting reads are owner-planned. Global static audit 1223 -> 1217."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "ef7891fa269d84a30e8fb3b2a3df23e233d0222d"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "ef7891fa269d84a30e8fb3b2a3df23e233d0222d",
+            "note": "229 passed, 0 failed; read registry pin is 512 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "ef7891fa269d84a30e8fb3b2a3df23e233d0222d",
+            "note": "183 passed, 0 failed; Finance TS SELECT total is 1064."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ef7891fa269d84a30e8fb3b2a3df23e233d0222d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at ef7891fa2: the six payroll owner reads are owner-planned; audit 1223 -> 1217.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -320675,21 +320736,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2685,
-      "migratedPackets": 2245,
+      "totalPackets": 2686,
+      "migratedPackets": 2246,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2245,
+        "migrated": 2246,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:24:32.057Z",
+    "updatedAt": "2026-12-07T21:28:03.780Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "91bfc1aa1ceb0bd58ce2dba1a6a4cf7fc654e20d",
