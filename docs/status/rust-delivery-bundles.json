@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28783,
+    "revision": 28786,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r24",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T04:32:27.639Z",
-      "heartbeatAt": "2026-12-07T04:32:27.639Z",
-      "expiresAt": "2026-12-07T05:02:27.640Z",
+      "heartbeatAt": "2026-12-07T04:55:17.081Z",
+      "expiresAt": "2026-12-07T05:25:17.081Z",
       "generation": 319,
       "tokenHash": "910deba504d04ec926088aa6a0f1cce5f264806ba320842b1ea8b12b8f02f69b"
     },
@@ -9443,7 +9443,7 @@
         "id": "G5",
         "title": "Hand off native migration",
         "planRef": "docs/production-plan.md#rust-migration-current",
-        "status": "pending",
+        "status": "in_progress",
         "successCriteria": "Inventory, native binding/retirement, current-source checks, environment and pushed checkpoints agree; acceptance is deferred.",
         "acceptance": false,
         "category": "migration"
@@ -315903,8 +315903,15 @@
         "resources": [
           "lane:fix.organization.private-api-company-owner-write-target"
         ],
-        "status": "pending",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261207-g5-lead-r24",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-07T04:43:32.302Z",
+          "heartbeatAt": "2026-12-07T04:55:17.081Z",
+          "expiresAt": "2026-12-07T05:25:17.081Z",
+          "generation": 319
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -315965,7 +315972,7 @@
       }
     },
     "lastCoordinatorGeneration": 319,
-    "updatedAt": "2026-12-07T04:32:49.840Z",
+    "updatedAt": "2026-12-07T04:55:17.087Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",

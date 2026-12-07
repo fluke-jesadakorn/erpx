@@ -372,6 +372,19 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
       holdingId: slot.id,
     })),
   });
+  // The Organization owner-write company router is the only native path for a
+  // product-company read. Without this transport `productCompany` keeps the
+  // development service from the ambient environment, which has no target for
+  // the Company this fixture creates at runtime and answers 404.
+  process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    timeoutMs: 10_000,
+    holdings: holdings.map(slot => ({
+      holdingId: slot.id,
+      holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+      origin: `https://${HOLDING_HOSTS[slot.id]}`,
+    })),
+  });
   process.env.ERPX_NATIVE_FILES_CONFIG = JSON.stringify({
     privateBaseUrl: proxyBaseUrl,
     timeoutMs: 10_000,
