@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28758,
+    "revision": 28762,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r21",
+      "runId": "run-20261207-g5-lead-r22",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-06T19:57:51.158Z",
-      "heartbeatAt": "2026-12-06T23:53:05.388Z",
-      "expiresAt": "2026-12-07T00:23:05.388Z",
-      "generation": 316,
-      "tokenHash": "13860424b2664bcaa02a6e822c38eb7fcecb7b1a3eccdc5d656e4020e784c637"
+      "startedAt": "2026-12-07T00:41:36.834Z",
+      "heartbeatAt": "2026-12-07T00:41:36.834Z",
+      "expiresAt": "2026-12-07T01:11:36.835Z",
+      "generation": 317,
+      "tokenHash": "82a06760c649d9c6bcefdbe5ac8dd84b6191ca91e49157b132026e76117c1fe6"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-06T03:10:00Z",
@@ -315616,7 +315616,7 @@
         "owner": "runtime",
         "title": "Eighteen owner-package test oracles resolve the repository root two levels up from CARGO_MANIFEST_DIR",
         "kind": "coordination",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -315645,13 +315645,159 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+        "lastPushedSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+        "checks": [
+          {
+            "command": "bun .scratch/dev/repair/depth-audit.ts",
+            "note": "Before the repair this reported 27 unresolvable root joins across 18 files. After it reports missing targets: 0.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "cargo test --workspace --no-run",
+            "note": "Exit 0, zero error lines: every one of the 2498 catalogued targets still compiles after the depth repair.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun run typecheck",
+            "note": "tsc --noEmit plus tests/config/tsconfig.json, exit 0.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun run structure:check",
+            "note": "Repository layout passed: test lanes/owners, providers and support categories.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/identity_access/rust-effective-authority-postgres.test.rs",
+            "note": "Was 0 passed / 35 failed with MIGRATION_ROOT_UNAVAILABLE for every case. Now 35 passed, 0 failed. This is the suite that motivated the repair.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/commercial/rust-purchase-postgres.test.rs",
+            "note": "30 passed, 0 failed.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/identity_access/rust-portal-private-session-lease-postgres.test.rs",
+            "note": "7 passed, 0 failed. Exercises the rebased ../../../scripts/testing/fixtures join, not a ../.. root join.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/identity_access/rust-release-reviewers-postgres.test.rs",
+            "note": "3 passed, 0 failed.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/learning/rust-learning-postgres.test.rs",
+            "note": "15 passed, 0 failed.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/organization/rust-journal-flow-department-postgres.test.rs",
+            "note": "2 passed, 0 failed.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/people_payroll/rust-identity-facts-postgres.test.rs",
+            "note": "20 passed, 0 failed.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/procurement/rust-rfq-transition-stage.test.rs",
+            "note": "5 passed, 0 failed.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/procurement/rust-supplier-promise-command-postgres.test.rs",
+            "note": "12 passed, 0 failed.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/workflow/rust-rfq-command-receipt-postgres.test.rs",
+            "note": "1 passed, 0 failed.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/assets/rust-asset-register-postgres.test.rs",
+            "note": "Improved by this repair from 22 passed / 3 failed at 1332199bc to 23 passed / 2 failed. The two survivors are NOT depth defects: both spawn a Bun oracle against modules/assets/server/src/adapters/purchases.ts, which now delegates to nativeAssetsReadFirst and throws ASSETS_NATIVE_READ_UNAVAILABLE 503 without a live native read service. Recorded as a separate stale-oracle defect.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "partial"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/commercial/rust-portal-purchase-postgres.test.rs",
+            "note": "Improved from 1 passed / 4 failed at 1332199bc to 3 passed / 2 failed. The two survivors are pre-existing TypeScript-authority oracles, not depth defects.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "partial"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/people_payroll/rust-workflow-projection-source-postgres.test.rs",
+            "note": "Improved from 1 passed / 2 failed at 1332199bc to 2 passed / 1 failed. The survivor is a pre-existing stale oracle.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "partial"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/finance/rust-sales-order-credit-postgres.test.rs",
+            "note": "2 passed / 2 failed, unchanged from the 1332199bc baseline. Pre-existing stale oracles, outside this defect class.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "partial"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/inventory/rust-consumption-planning-postgres.test.rs",
+            "note": "22 passed / 4 failed, unchanged from baseline. Survivors are module-resolution and retired-authority defects, not depth.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "partial"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/inventory/rust-stock-receipt-postgres.test.rs",
+            "note": "23 passed / 28 failed, unchanged from baseline. Pre-existing, unrelated to root depth.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "partial"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/maintenance/rust-maintenance-read-postgres.test.rs",
+            "note": "7 passed / 1 failed, unchanged from baseline. The survivor scrapes two TypeScript authorities that no longer exist at HEAD; carried as its own task, not a depth defect.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "partial"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration tests/integration/sales/rust-sales-price-lists-postgres.test.rs",
+            "note": "5 passed / 2 failed, unchanged from baseline. Pre-existing stale oracles.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "partial"
+          },
+          {
+            "command": "git diff 1332199bc..e121f9e84 -- tests/integration",
+            "note": "Scope guard: 18 files, 34 insertions, 34 deletions. Only join(\"../..\") and join(\"../../..\") root anchors plus two wrong-base joins changed; no assertion, fixture or production code was weakened.",
+            "sourceSha": "e121f9e8467b943e6ded713ae86c0609e79f4da9",
+            "result": "pass"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
-        "nextAction": "Every owner package lives at modules/<owner>/server, three levels below the repository, while platform/composition lives two levels down. Eighteen test oracles in twelve owner crates still resolve the repository root as CARGO_MANIFEST_DIR joined with \"../..\", so their spawned Node/Bun oracles run with current_dir set to modules/ and then join repo-relative paths such as modules/assets/server/src/adapters/assets.ts, which resolve to the nonexistent modules/modules/... Two failures are already reproduced: tests/integration/identity_access/rust-effective-authority-postgres.test.rs:329-332 sales_recipient_scoped_current_assignment_is_transaction_bound fails on assert!(oracle.status.success()), and tests/integration/maintenance/rust-maintenance-read-postgres.test.rs:524-527 retirement_work_matches_real_assets_typescript_guard fails with 'actual Assets guard oracle unavailable'. Both suites only became observable after fix.support.effective-authority-migration-root-depth repaired the migration root at f636f6e08; before that they failed earlier for a different reason. The same wrong-depth join appears at the other sixteen listed sites. Confirm each site really is a repository-root resolution before changing it - some current_dir values may be intentional - then correct the depth to ../../.. and keep every oracle assertion strict. Crate-to-directory mapping was verified from the Cargo.toml name= fields: erpx-assets-server, erpx-commercial-server, erpx-finance-server, erpx-identity-access-server, erpx-inventory-server, erpx-learning-server, erpx-maintenance-server, erpx-organization-server, erpx-people-payroll-server, erpx-procurement-server, erpx-sales-server and erpx-workflow-server are all modules/<owner>/server; erpx-platform-composition is platform/composition and its ../.. joins are correct and must not be touched. Verify by running the registered suite for every changed file plus the workspace include_str! and depth scan."
+        "handoff": {
+          "runId": "run-20261207-g5-lead-r21",
+          "agentId": "g5-lead",
+          "at": "2026-12-07T00:41:36.833Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Expired lease on run-20261207-g5-lead-r21 while the 18-suite depth verification sweep was running. The work it protected is complete and committed as e121f9e84 and pushed to origin/codex/rust-backend-migration.",
+          "nextAction": "Every owner package lives at modules/<owner>/server, three levels below the repository, while platform/composition lives two levels down. Eighteen test oracles in twelve owner crates still resolve the repository root as CARGO_MANIFEST_DIR joined with \"../..\", so their spawned Node/Bun oracles run with current_dir set to modules/ and then join repo-relative paths such as modules/assets/server/src/adapters/assets.ts, which resolve to the nonexistent modules/modules/... Two failures are already reproduced: tests/integration/identity_access/rust-effective-authority-postgres.test.rs:329-332 sales_recipient_scoped_current_assignment_is_transaction_bound fails on assert!(oracle.status.success()), and tests/integration/maintenance/rust-maintenance-read-postgres.test.rs:524-527 retirement_work_matches_real_assets_typescript_guard fails with 'actual Assets guard oracle unavailable'. Both suites only became observable after fix.support.effective-authority-migration-root-depth repaired the migration root at f636f6e08; before that they failed earlier for a different reason. The same wrong-depth join appears at the other sixteen listed sites. Confirm each site really is a repository-root resolution before changing it - some current_dir values may be intentional - then correct the depth to ../../.. and keep every oracle assertion strict. Crate-to-directory mapping was verified from the Cargo.toml name= fields: erpx-assets-server, erpx-commercial-server, erpx-finance-server, erpx-identity-access-server, erpx-inventory-server, erpx-learning-server, erpx-maintenance-server, erpx-organization-server, erpx-people-payroll-server, erpx-procurement-server, erpx-sales-server and erpx-workflow-server are all modules/<owner>/server; erpx-platform-composition is platform/composition and its ../.. joins are correct and must not be touched. Verify by running the registered suite for every changed file plus the workspace include_str! and depth scan."
+        },
+        "nextAction": "Closed at e121f9e84. Root-depth resolution repaired in all 18 owner-crate oracles; identity_access.rust-effective-authority-postgres went 0/35 to 35/0 and 10 of the 18 suites are fully green. The remaining 8 suites fail for pre-existing reasons measured against the 1332199bc baseline, not for depth. Next: work the TS backend cutover packets."
       }
     ],
     "migrationProgress": {
@@ -315673,8 +315819,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 316,
-    "updatedAt": "2026-12-06T23:54:07.782Z",
+    "lastCoordinatorGeneration": 317,
+    "updatedAt": "2026-12-07T00:41:42.551Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -315682,10 +315828,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r20",
-      "runId": "run-20261207-g5-lead-r21",
-      "at": "2026-12-06T19:57:51.159Z",
-      "reason": "g5-lead lease lapsed mid-slice; collaboration lane repair WIP reviewed in full (72 files/601 tests green, cargo 284 passed) and carried forward",
+      "previousRunId": "run-20261207-g5-lead-r21",
+      "runId": "run-20261207-g5-lead-r22",
+      "at": "2026-12-07T00:41:36.835Z",
+      "reason": "Expired lease on run-20261207-g5-lead-r21 while the 18-suite depth verification sweep was running. The work it protected is complete and committed as e121f9e84 and pushed to origin/codex/rust-backend-migration.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
