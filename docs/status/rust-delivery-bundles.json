@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29123,
+    "revision": 29127,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -316838,7 +316838,7 @@
         "owner": "finance",
         "title": "Finance single-statement fact reads",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -316859,22 +316859,59 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261207-g5-lead-r34",
-          "agentId": "g5-qwen-worker",
-          "claimedAt": "2026-12-07T17:10:58.593Z",
-          "heartbeatAt": "2026-12-07T17:10:58.593Z",
-          "expiresAt": "2026-12-07T17:40:58.593Z",
-          "generation": 329
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "released with work preserved",
         "nextAction": "Move the eight single-statement Finance fact reads to owner-planned native read kinds, delete the TypeScript SQL, run the Finance lib/read-plan checks and the scoped strict audit, then hand off to the lead.",
-        "handoff": null,
+        "handoff": {
+          "runId": "run-20261207-g5-lead-r34",
+          "agentId": "g5-qwen-worker",
+          "at": "2026-12-07T17:19:32.683Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Move the eight single-statement Finance fact reads to owner-planned native read kinds, delete the TypeScript SQL, run the Finance lib/read-plan checks and the scoped strict audit, then hand off to the lead."
+        },
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.front-company-brand",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization front-company brand read",
+        "kind": "migration",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/front-company-facts.ts",
+          "modules/organization/server/src/adapters/organization_owner_write.rs",
+          "tests/unit/organization/**",
+          "tests/integration/organization/**"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "nextAction": "Add the owner-planned `front_company_brand` statement kind with the exact storefront brand projection, switch `frontCompanyFacts.companyBrand` to `nativeOrgOne`, delete the TypeScript SQL, and run the Organization lib/typecheck/scoped audit checks.",
+        "handoff": {
+          "runId": "run-20261207-g5-lead-r34",
+          "agentId": "g5-qwen-worker",
+          "at": "2026-12-07T17:20:09.675Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Add the owner-planned `front_company_brand` statement kind with the exact storefront brand projection, switch `frontCompanyFacts.companyBrand` to `nativeOrgOne`, delete the TypeScript SQL, and run the Organization lib/typecheck/scoped audit checks."
+        },
         "scopeRefinementRequired": false
       }
     ],
@@ -316884,21 +316921,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2637,
+      "totalPackets": 2638,
       "migratedPackets": 2104,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
         "migrated": 2104,
-        "blocked": 512,
+        "blocked": 514,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T17:15:27.243Z",
+    "updatedAt": "2026-12-07T17:20:09.685Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
