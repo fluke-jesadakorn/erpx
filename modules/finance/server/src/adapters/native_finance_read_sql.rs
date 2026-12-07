@@ -4087,6 +4087,21 @@ pub const FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES: &str = "finance_rd_customer_
 const SQL_FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES: &str = "SELECT id,name,code,tax_registration,version FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active' AND merged_into_id IS NULL ORDER BY name,id LIMIT 500";
 const READ_FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES, sql: SQL_FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES, bind_count: 1, scope: "holding" };
 
+/// Native successor of the Finance attachment-policy supplier-bill descriptor read.
+pub const FINANCE_RD_POLICY_SUPPLIER_BILL_DESCRIPTOR: &str = "finance_rd_policy_supplier_bill_descriptor";
+const SQL_FINANCE_RD_POLICY_SUPPLIER_BILL_DESCRIPTOR: &str = "SELECT company_id,NULL AS branch_id,NULL AS department_id,version AS version FROM finance_invoices WHERE id=? AND company_id=? AND kind='payable'";
+const READ_FINANCE_RD_POLICY_SUPPLIER_BILL_DESCRIPTOR: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_POLICY_SUPPLIER_BILL_DESCRIPTOR, sql: SQL_FINANCE_RD_POLICY_SUPPLIER_BILL_DESCRIPTOR, bind_count: 2, scope: "holding" };
+/// Native successor of the Finance payroll payslip posting read; the People Payroll
+/// snapshot projections are expanded verbatim.
+pub const FINANCE_RD_PAYROLL_PAYSLIP_POSTING: &str = "finance_rd_payroll_payslip_posting";
+const SQL_FINANCE_RD_PAYROLL_PAYSLIP_POSTING: &str = r#"SELECT p.journal_id,r.version FROM (SELECT "id","run_id","journal_id","created_at","account_mapping_id","account_mapping_version" FROM hr_payroll_postings) p JOIN (SELECT "id","company_id","pay_group_id","country_pack_id","period_start","period_end","pay_date","currency","mode","status","revision","totals_json","input_digest","error_message","version","created_by","approved_by","posted_by","created_at","updated_at","scope_engagement_id","submitted_by","submitted_digest","submitted_at","adjustment_of_run_id" FROM hr_payroll_runs) r ON r.id=p.run_id JOIN finance_journals j ON j.id=p.journal_id WHERE r.id=? AND r.company_id=? AND r.status='posted' AND r.version=? AND j.status='posted'"#;
+const READ_FINANCE_RD_PAYROLL_PAYSLIP_POSTING: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_PAYSLIP_POSTING, sql: SQL_FINANCE_RD_PAYROLL_PAYSLIP_POSTING, bind_count: 3, scope: "holding" };
+/// Native successor of the Finance production-command account read; the Commerce
+/// chart-settings projection is expanded verbatim.
+pub const FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS: &str = "finance_rd_production_command_accounts";
+const SQL_FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS: &str = "SELECT a.id,a.code,a.name,a.chart_id,a.category FROM finance_accounts a JOIN commerce_settings s ON s.chart_id=a.chart_id WHERE a.company_id=? AND s.company_id=? AND a.status='active' AND a.control_kind='none' ORDER BY a.code";
+const READ_FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS, sql: SQL_FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4558,6 +4573,9 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPANSION_ASSET_POLICY_RUN_ROW,
     READ_FINANCE_RD_CUSTOMER_AUTHORITY_IDENTITY,
     READ_FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES,
+    READ_FINANCE_RD_POLICY_SUPPLIER_BILL_DESCRIPTOR,
+    READ_FINANCE_RD_PAYROLL_PAYSLIP_POSTING,
+    READ_FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5453,7 +5471,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 470);
+        assert_eq!(READS.len(), 473);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
