@@ -29,6 +29,8 @@ import {
   PP_LOCK_TABLE_RECEIPTS,
   PP_LOCK_TABLE_RECEIPTS_READ,
   PP_LOCK_TABLE_TALENT_PACKAGE,
+  PP_LOCK_TABLE_BENEFITS_PEOPLE_SOURCE,
+  PP_LOCK_TABLE_TALENT_HIRE_PEOPLE_SOURCE,
   PP_TX_COMMIT,
   PP_TX_REPEATABLE_READ_BEGIN,
   PP_TX_ROLLBACK,
@@ -83,6 +85,8 @@ const locks: Array<{ kind: string; decl: string; sql: string; values: unknown[] 
   { kind: PP_LOCK_TABLE_PROJECT_STARTUP, decl: 'PP_LOCK_TABLE_PROJECT_STARTUP', sql: 'LOCK TABLE people_lifecycle_settings,people_access_packages,people_package_revisions,people_position_packages,people_lifecycle_grants,people_applied_packages,people_access_cutoffs,people_provision_operations,people_provision_grants,hr_compensation_revisions,hr_pay_groups,leave_policy_assignments,leave_policy_versions,leave_policy_rules,leave_types IN SHARE MODE', values: [] },
   { kind: PP_LOCK_TABLE_QUEUED_AUTHORITY, decl: 'PP_LOCK_TABLE_QUEUED_AUTHORITY', sql: 'LOCK TABLE hr_people,hr_engagements,people_access_cutoffs,people_lifecycle_cases,people_lifecycle_grants,people_package_revisions,people_applied_packages,people_provision_operations,people_provision_grants IN SHARE MODE', values: [] },
   { kind: PP_LOCK_TABLE_TALENT_PACKAGE, decl: 'PP_LOCK_TABLE_TALENT_PACKAGE', sql: 'LOCK TABLE hr_people,hr_engagements,hr_compensation_revisions,hr_pay_groups,command_receipts IN SHARE MODE', values: [] },
+  { kind: PP_LOCK_TABLE_BENEFITS_PEOPLE_SOURCE, decl: 'PP_LOCK_TABLE_BENEFITS_PEOPLE_SOURCE', sql: 'LOCK TABLE hr_people,hr_engagements IN SHARE MODE', values: [] },
+  { kind: PP_LOCK_TABLE_TALENT_HIRE_PEOPLE_SOURCE, decl: 'PP_LOCK_TABLE_TALENT_HIRE_PEOPLE_SOURCE', sql: 'LOCK TABLE hr_people,hr_engagements,hr_compensation_revisions,hr_pay_groups IN SHARE ROW EXCLUSIVE MODE', values: [] },
   { kind: PP_TX_SERIALIZABLE_BEGIN, decl: 'PP_TX_SERIALIZABLE_BEGIN', sql: 'BEGIN ISOLATION LEVEL SERIALIZABLE', values: [] },
   { kind: PP_TX_REPEATABLE_READ_BEGIN, decl: 'PP_TX_REPEATABLE_READ_BEGIN', sql: 'BEGIN ISOLATION LEVEL REPEATABLE READ', values: [] },
   { kind: PP_TX_COMMIT, decl: 'PP_TX_COMMIT', sql: 'COMMIT', values: [] },
@@ -114,7 +118,7 @@ describe('People Payroll r68 lock and transaction wave', () => {
       expect(start, lock.kind + ' entry').toBeGreaterThan(-1);
       expect(registry.slice(start, start + 5000), lock.kind + ' binds').toContain(`bind_count: ${lock.values.length},`);
     }
-    expect(registry).toContain('assert_eq!(LOCKS.len(), 61);');
+    expect(registry).toContain('assert_eq!(LOCKS.len(), 63);');
   });
 
   test('each helper plans its kind and executes the returned statement on the caller unit', async () => {
