@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29790,
+    "revision": 29796,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:24:55.946Z",
-      "expiresAt": "2026-12-07T21:54:55.946Z",
+      "heartbeatAt": "2026-12-07T21:28:28.897Z",
+      "expiresAt": "2026-12-07T21:58:28.897Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -320728,6 +320728,73 @@
         "nextAction": "Closed at ef7891fa2: the six payroll owner reads are owner-planned; audit 1223 -> 1217.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.payroll-owner-period-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance payroll owner period and chart reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/payroll-owner-facts.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "ad7035a0e0766a8cb06fa95aa382d7965a73d250",
+        "implementedCommit": "0876fa045309658b7722bdb8dfd0cd6a26b84b14",
+        "lastPushedSha": "0876fa045309658b7722bdb8dfd0cd6a26b84b14",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0876fa045309658b7722bdb8dfd0cd6a26b84b14",
+            "before": 6,
+            "after": 0,
+            "note": "Scoped to retire.finance.payroll-owner-period-reads: the six payroll owner period/chart reads are owner-planned and payroll-owner-facts.ts has no SQL. Global static audit 1217 -> 1211."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "0876fa045309658b7722bdb8dfd0cd6a26b84b14"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "0876fa045309658b7722bdb8dfd0cd6a26b84b14",
+            "note": "229 passed, 0 failed; read registry pin is 518 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "0876fa045309658b7722bdb8dfd0cd6a26b84b14",
+            "note": "183 passed, 0 failed; Finance TS SELECT total is 1064."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r42-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "0876fa045309658b7722bdb8dfd0cd6a26b84b14",
+            "note": "8 passed after removing the retired payroll period call-site assertions."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0876fa045309658b7722bdb8dfd0cd6a26b84b14"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 0876fa045: the six payroll owner period/chart reads are owner-planned; audit 1217 -> 1211.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -320736,21 +320803,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2686,
-      "migratedPackets": 2246,
+      "totalPackets": 2687,
+      "migratedPackets": 2247,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2246,
+        "migrated": 2247,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:28:03.780Z",
+    "updatedAt": "2026-12-07T21:31:16.268Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "ef7891fa269d84a30e8fb3b2a3df23e233d0222d",
