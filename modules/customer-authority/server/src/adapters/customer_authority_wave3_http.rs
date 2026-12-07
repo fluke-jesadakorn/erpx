@@ -57,6 +57,9 @@ pub struct CustomerAuthorityWave3Target {
 struct AppState {
     targets: BTreeMap<(String, String), CustomerAuthorityWave3Target>,
     company_targets: BTreeMap<String, Arc<dyn CustomerAuthorityWave3Backend>>,
+    /// Single-Company deployments also resolve runtime-created Companies whose
+    /// ids are not listed in the startup configuration.
+    default_company: Option<Arc<dyn CustomerAuthorityWave3Backend>>,
 }
 
 fn invalid() -> BusinessError {
@@ -205,7 +208,11 @@ async fn company_write(
 ) -> Response {
     let headers = request.headers().clone();
     let result = async {
-        let backend = state.company_targets.get(&company_id).ok_or_else(missing)?;
+        let backend = state
+            .company_targets
+            .get(&company_id)
+            .or(state.default_company.as_ref())
+            .ok_or_else(missing)?;
         let key = unique_header(&headers, KEY_HEADER.clone())?
             .filter(|value| !value.is_empty() && value.len() <= 200)
             .ok_or_else(invalid)?;
@@ -257,6 +264,7 @@ pub fn customer_authority_wave3_browser_router(
         .with_state(Arc::new(AppState {
             targets: configured,
             company_targets: BTreeMap::new(),
+            default_company: None,
         })))
 }
 
@@ -269,6 +277,11 @@ pub fn customer_authority_wave3_company_router(
             return Err(configuration_invalid());
         }
     }
+    let default_company = if company_targets.len() == 1 {
+        company_targets.values().next().cloned()
+    } else {
+        None
+    };
     Ok(Router::new()
         .route(
             "/api/v1/companies/{company_id}/customer-authority/wave3-command",
@@ -277,6 +290,7 @@ pub fn customer_authority_wave3_company_router(
         .with_state(Arc::new(AppState {
             targets: BTreeMap::new(),
             company_targets,
+            default_company,
         })))
 }
 

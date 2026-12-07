@@ -109,6 +109,11 @@ struct CustomerAccessHttpState {
 struct OwnerReadPlanBody {
     kind: String,
     values: Vec<Value>,
+    /// The caller's clock is carried by the shared plan envelope; reads do not
+    /// bind it, but accepting it keeps the wire contract identical to the
+    /// other owner plan routes.
+    #[serde(default)]
+    now: Option<i64>,
 }
 
 fn missing() -> BusinessError {

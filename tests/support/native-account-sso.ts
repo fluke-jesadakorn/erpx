@@ -272,10 +272,19 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
         const native = await ensureServer();
         const target = new URL(incoming.url ?? '/', native.baseUrl);
         const headers = { ...incoming.headers };
-        // A Host-less client (system/worker routes) reaches the proxy host; the
-        // native boundary compares Host with its own loopback listener. Rewrite
-        // only that implicit host, never a registered Holding host.
-        if (headers.host === `127.0.0.1:${port}`) headers.host = new URL(native.baseUrl).host;
+        // Node fetch cannot set Host, so a Holding route identifies its target
+        // through Origin. Rewrite the implicit proxy host to that registered
+        // host; a Host-less system/worker call keeps the loopback listener.
+        if (process.env.ERPX_NATIVE_ACCOUNT_TEST_DEBUG === '1') console.error('PROXY_BEFORE', incoming.url, headers.host, headers.origin, port, native.baseUrl);
+        if (headers.host === `127.0.0.1:${port}`) {
+          const originHost = (() => { try { return new URL(String(headers.origin)).host; } catch { return undefined; } })();
+          headers.host = originHost ?? new URL(native.baseUrl).host;
+        }
+        // The expense fixture keeps the historical 'test' Holding slug; the
+        // native routes are registered under the manifest slug for h001.
+        if (target.pathname.startsWith('/api/v1/holdings/test/') && headers.host === HOLDING_HOSTS.h001) {
+          target.pathname = target.pathname.replace('/api/v1/holdings/test/', '/api/v1/holdings/acme/');
+        }
         const upstream = httpRequest(
           target,
           { method: incoming.method, headers },
@@ -408,6 +417,16 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
   process.env.ERPX_NATIVE_COLLABORATION_CONFIG = JSON.stringify({
     privateBaseUrl: proxyBaseUrl,
     timeoutMs: 10_000,
+    holdings: [
+      ...holdings.map(slot => ({
+        origin: `https://${HOLDING_HOSTS[slot.id]}`,
+        holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+        holdingId: slot.id,
+      })),
+      // The expense fixture keeps the historical 'test' Holding slug while the
+      // native routes are registered under the manifest slug for h001.
+      { origin: `https://${HOLDING_HOSTS.h001}`, holdingSlug: 'test', holdingId: 'h001' },
+    ],
   });
   process.env.ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG = JSON.stringify({
     privateBaseUrl: proxyBaseUrl,
@@ -439,6 +458,40 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
       holdingId: slot.id,
       holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
       origin: `https://${HOLDING_HOSTS[slot.id]}`,
+    })),
+  });
+  // Customer Authority wf3a13 plans its fixed statement in Rust; the caller
+  // executes it on the fixture Holding unit. Publish the plan-only transport so
+  // the actual Portal projection/evidence calls do not fail closed.
+  process.env.ERPX_NATIVE_CUSTOMER_AUTHORITY_WAVE3_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    timeoutMs: 10_000,
+    systemCompanyId: 'acme-co',
+    holdings: holdings.map(slot => ({
+      holdingId: slot.id,
+      holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+      origin: `https://${HOLDING_HOSTS[slot.id]}`,
+    })),
+  });
+  process.env.ERPX_NATIVE_CUSTOMER_360_READ_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    timeoutMs: 10_000,
+    portalHoldingSlug: firstSlug,
+    holdings: holdings.map(slot => ({
+      holdingId: slot.id,
+      holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+      origin: `https://${HOLDING_HOSTS[slot.id]}`,
+      companyId: 'acme-co',
+    })),
+  });
+  process.env.ERPX_NATIVE_CUSTOMER_AUTHORITY_READ_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    timeoutMs: 10_000,
+    portalHoldingSlug: firstSlug,
+    holdings: holdings.map(slot => ({
+      holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+      origin: `https://${HOLDING_HOSTS[slot.id]}`,
+      companyId: 'acme-co',
     })),
   });
 }

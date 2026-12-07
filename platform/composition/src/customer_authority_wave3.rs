@@ -4,9 +4,9 @@
 //! resolves the validated Company/Holding scope and delegates to a composition
 //! executor that opens the caller's serializable unit.
 use erpx_customer_authority_server::public::customer_authority_wave3::{
-    CustomerAuthorityWave3Backend, CustomerAuthorityWave3Future, CustomerAuthorityWave3Request,
-    CustomerAuthorityWave3Target, customer_authority_wave3_browser_router,
-    customer_authority_wave3_company_router,
+    CustomerAuthorityWave3Backend, CustomerAuthorityWave3Command, CustomerAuthorityWave3Future,
+    CustomerAuthorityWave3Request, CustomerAuthorityWave3Target, plan_customer_authority_wave3,
+    customer_authority_wave3_browser_router, customer_authority_wave3_company_router,
 };
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, Router, header};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -43,6 +43,31 @@ pub trait CustomerAuthorityWave3Executor: Send + Sync {
         now: i64,
         key: &'a str,
     ) -> CustomerAuthorityWave3Future<'a>;
+}
+
+/// Plan-only executor: the owner crate resolves the fixed statement and the
+/// caller executes it inside its own serializable unit. No SQL is accepted from
+/// the wire and this executor never opens a transaction of its own.
+#[derive(Debug, Default)]
+pub struct CustomerAuthorityWave3Planner;
+
+impl CustomerAuthorityWave3Executor for CustomerAuthorityWave3Planner {
+    fn execute<'a>(
+        &'a self,
+        _scope: &'a str,
+        kind: &'a str,
+        values: &'a [Value],
+        now: i64,
+        _key: &'a str,
+    ) -> CustomerAuthorityWave3Future<'a> {
+        Box::pin(async move {
+            plan_customer_authority_wave3(&CustomerAuthorityWave3Command {
+                kind: kind.to_owned(),
+                values: values.to_vec(),
+                now,
+            })
+        })
+    }
 }
 
 pub struct CustomerAuthorityWave3BackendAdapter {

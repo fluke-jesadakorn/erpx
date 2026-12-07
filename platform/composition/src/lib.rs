@@ -142,6 +142,8 @@ pub mod customer_360_notes;
 #[cfg(feature = "existing-business")]
 pub mod customer_authority;
 #[cfg(feature = "existing-business")]
+pub mod customer_authority_wave3;
+#[cfg(feature = "existing-business")]
 pub mod customer_portal_invitation_worker;
 #[cfg(feature = "position-gpo-connector")]
 pub mod directory_operation_worker;

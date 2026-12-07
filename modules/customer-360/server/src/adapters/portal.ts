@@ -11,6 +11,7 @@ import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/
 import { notifyCustomerPortalStaff } from "@erpx/collaboration-server/public/native/native-customer-portal-notification";
 import { customerPortalWorkContext } from "@erpx/customer-360-server/domain/portal";
 import { auditCustomerPortalCommand, enqueueCustomerPortalCommand, clearCustomerPortalAssertions } from "@erpx/workflow-server/public/customer-portal-events";
+import { executeWithNativeEffects } from "@erpx/workflow-server/public/native-workflow-evidence";
 import { createCustomerPortalApplication, type PortalRepository } from "@erpx/customer-360-server/application/portal";
 import type { CustomerPortalSessionActor, PortalActionRow } from "@erpx/customer-360-server/domain/portal";
 import { customerPortalAttachmentSession, customerPortalSharedFiles } from "@erpx/customer-360-server/adapters/portal-attachments";
@@ -65,7 +66,7 @@ function portalRepository(db: SqlDatabase,owned=false,assertRequestAuthority?:()
     evidence: async (command, actor) => {
       const { input, binding, key, id, now } = command;
       const prepared = await prepareAttachmentBinding(db, actor, { attachmentSetIds: input.attachmentSetIds, bindingContract: { targetType: "customer_access_binding", bindingType: "customer_portal_support_request", contexts: [{ purposeKey: "customer_support_evidence", componentKind: "action", componentRef: "request_support" }] }, targetId: binding.binding_id, expectedTargetVersion: Number(binding.binding_version), commandId: key, bindingId: id });
-      return { manifest: prepared.manifest, commit: async () => { await db.batch([...prepared.guards, ...(await prepareCustomerPortalEvidenceChange(db, { now, bindingId: binding.binding_id, companyId: binding.company_id, version: Number(binding.binding_version), actorId: actor.userId, key })), ...prepared.steps, await clearCustomerPortalAssertions(db, key, binding.company_id)]); } };
+      return { manifest: prepared.manifest, commit: async () => { const evidence = await prepareCustomerPortalEvidenceChange(db, { now, bindingId: binding.binding_id, companyId: binding.company_id, version: Number(binding.binding_version), actorId: actor.userId, key }); await executeWithNativeEffects(db, [...prepared.guards, ...evidence, ...prepared.steps, await clearCustomerPortalAssertions(db, key, binding.company_id)], { db, companyId: binding.company_id, key, now }); } };
     },
     record: async (command, evidence) => {
       const { id, input, binding, actor, key, requestHash, now } = command;

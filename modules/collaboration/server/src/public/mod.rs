@@ -107,6 +107,7 @@ pub mod notification_statement {
         company_acceptance_result_statement,
         company_acceptance_reviewer_statement, crm_lead_notification_statement,
         customer_portal_action_statement, customer_portal_notification_statement,
+        plan_customer_portal_notification_statement,
         customer_receipt_statement, doc_attachment_record_statement, doc_derivative_statement,
         doc_storage_ledger_statement, expense_draft_write_statement,
         expense_revoke_attachment_statement, expense_withdraw_event_statement,

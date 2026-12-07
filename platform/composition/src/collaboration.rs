@@ -55,7 +55,7 @@ use erpx_collaboration_server::public::notification_statement::{
     collaboration_org_team_statement, company_acceptance_result_statement,
     company_acceptance_reviewer_statement, crm_lead_notification_statement,
     customer_portal_action_statement, customer_portal_notification_statement,
-    customer_receipt_statement, doc_attachment_record_statement, doc_derivative_statement,
+    plan_customer_portal_notification_statement, customer_receipt_statement, doc_attachment_record_statement, doc_derivative_statement,
     doc_storage_ledger_statement, expense_draft_write_statement,
     expense_revoke_attachment_statement, expense_withdraw_event_statement,
     expense_withdraw_link_statement, explicit_notification_statement,
@@ -5531,6 +5531,9 @@ impl StatementBackend for SystemNotificationBackend {
                     &company,
                     &request.input,
                 );
+            }
+            if request.input.kind.as_deref() == Some("customer_portal") {
+                return plan_customer_portal_notification_statement(&company, &request.input);
             }
             if request.input.kind.as_deref() == Some("workflow_notification") {
                 return plan_workflow_notification_statement(&company, &request.input);

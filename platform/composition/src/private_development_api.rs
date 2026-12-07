@@ -8442,6 +8442,52 @@ async fn assemble_checked(
             );
         }
         #[cfg(feature = "existing-business")]
+        {
+            // Customer Authority wf3a13 is a plan-only owner slice: the native
+            // route returns the fixed statement and the caller's unit executes
+            // it. Mount it for every registered Holding and every configured
+            // operations Company.
+            let planner: Arc<dyn crate::customer_authority_wave3::CustomerAuthorityWave3Executor> =
+                Arc::new(crate::customer_authority_wave3::CustomerAuthorityWave3Planner);
+            let wave3_targets = config
+                .holdings
+                .iter()
+                .map(|holding| {
+                    (
+                        holding.host.clone(),
+                        holding.registration.slug.clone(),
+                        format!("https://{}", holding.host),
+                    )
+                })
+                .collect::<Vec<_>>();
+            let wave3_companies = config
+                .operations_companies
+                .values()
+                .flatten()
+                .map(|company| company.as_str().to_owned())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>();
+            if !wave3_targets.is_empty() {
+                router = router.merge(
+                    crate::customer_authority_wave3::customer_authority_wave3_browser(
+                        planner.clone(),
+                        wave3_targets,
+                    )
+                    .map_err(|_| "PRIVATE_API_CUSTOMER_AUTHORITY_WAVE3_CONFIGURATION_INVALID")?,
+                );
+            }
+            if !wave3_companies.is_empty() {
+                router = router.merge(
+                    crate::customer_authority_wave3::customer_authority_wave3_company(
+                        planner,
+                        wave3_companies,
+                    )
+                    .map_err(|_| "PRIVATE_API_CUSTOMER_AUTHORITY_WAVE3_CONFIGURATION_INVALID")?,
+                );
+            }
+        }
+        #[cfg(feature = "existing-business")]
         if !config.holdings.is_empty() {
             router = router.merge(
                 erpx_platform_runtime_server::public::control_plane_read_port::control_plane_read_router(
@@ -11724,6 +11770,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             && (path.ends_with("/native-command")
                 || path.ends_with("/collaboration/native-command")
                 || path.ends_with("/workflow/wave3-command")
+                || path.ends_with("/customer-authority/wave3-command")
                 || path.ends_with("/collaboration/notification-statement")
                 || finance_expansion
                 || path.ends_with("/finance/owner-write")
@@ -15100,6 +15147,8 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             || field_files
             || field_attachment
             || field_attachment_bind)
+        || request.method() == axum::http::Method::POST
+            && request.uri().path().ends_with("/customer-360/read-plan")
         || request.method() == axum::http::Method::GET
         || request.method() == axum::http::Method::HEAD;
     if !allowed {

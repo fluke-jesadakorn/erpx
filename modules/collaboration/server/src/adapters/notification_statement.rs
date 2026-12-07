@@ -2599,12 +2599,23 @@ pub async fn customer_portal_notification_statement(
     input: &NotificationStatementInput,
 ) -> Result<NotificationStatement, Error> {
     ready(connection, company).await?;
+    plan_customer_portal_notification_statement(company, input).map_err(Into::into)
+}
+
+/// Pure planner for the customer-portal notice. The SQL is fixed and the
+/// caller executes it on its own unit; the system route holds no browser
+/// WorkContext, so the serializable-unit assertion stays on the executing
+/// caller rather than on this plan request.
+pub fn plan_customer_portal_notification_statement(
+    company: &CompanyId,
+    input: &NotificationStatementInput,
+) -> Result<NotificationStatement, BusinessError> {
     if input.company_id != company.as_str()
         || input.message.is_empty()
         || input.now <= 0
         || input.order_id.as_deref().unwrap_or("").is_empty()
     {
-        return Err(invalid().into());
+        return Err(invalid());
     }
     let sql = "INSERT INTO staff_notifications(id,company_id,user_id,record_type,\
  record_id,record_version,message,created_at) \
