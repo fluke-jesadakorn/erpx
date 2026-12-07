@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28939,
+    "revision": 28942,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -120959,7 +120959,7 @@
         "owner": "finance",
         "title": "Finance record-details caller-unit read plan (asset/invoice kinds)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120979,17 +120979,10 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261207-g5-lead-r34",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-07T16:59:06.959Z",
-          "heartbeatAt": "2026-12-07T16:59:06.959Z",
-          "expiresAt": "2026-12-07T17:29:06.959Z",
-          "generation": 329
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "claim": null,
+        "baseSha": "bff966a31eaf9109e0e1699ac959afca40717475",
+        "implementedCommit": "50fc7776af79410792ff90a264235c9c3c8de94a",
+        "lastPushedSha": "50fc7776af79410792ff90a264235c9c3c8de94a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -121014,11 +121007,41 @@
             "command": "vitest native-finance-read-plan (3) + tsc server-finance",
             "result": "passed",
             "sourceSha": "e021c610d"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "50fc7776af79410792ff90a264235c9c3c8de94a",
+            "before": 5,
+            "after": 0,
+            "note": "Scoped to retire.finance.record-details-read-plan allowedPaths: finance-record-details.ts 3, finance-expansion-records.ts 1, native-finance-read.ts 1. The global static audit moved 1322 -> 1317."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "50fc7776af79410792ff90a264235c9c3c8de94a"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "50fc7776af79410792ff90a264235c9c3c8de94a",
+            "note": "229 passed, 0 failed; includes the 468-kind read registry pin."
+          },
+          {
+            "command": "bun test tests/unit/finance/finance-record-projection-services.test.ts",
+            "result": "passed",
+            "sourceSha": "50fc7776af79410792ff90a264235c9c3c8de94a",
+            "note": "23 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "50fc7776af79410792ff90a264235c9c3c8de94a"
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; mount/config follow-up",
+        "nextAction": "Closed at 50fc7776a: record-detail row, historical-invoice, bank-account and expansion reviewer reads are owner-planned in Rust; no scoped TS SQL remains.",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wY04",
@@ -316491,20 +316514,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2636,
-      "migratedPackets": 2063,
+      "migratedPackets": 2064,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2063,
+        "migrated": 2064,
         "blocked": 552,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T16:59:06.965Z",
+    "updatedAt": "2026-12-07T17:06:17.174Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
