@@ -1,6 +1,5 @@
-import {nativeFinanceLockEffect,FINANCE_LOCK_BOOK_RULES_ROWU} from './native-finance-lock';
+import {nativeFinanceLockEffect,FINANCE_LOCK_BOOK_RULES_ROWU,FINANCE_LOCK_ADVISORY_XACT_HASHED} from './native-finance-lock';
 import { withFinancePurchasedRead, withFinancePurchasedCommand, withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
-import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
 import { FINANCE_RD_BOOK_OPENING_BALANCES, FINANCE_RD_BOOK_SOURCE_POSTED_SINCE, FINANCE_RD_BOOK_SECONDARY_RULE_ACTIVE, FINANCE_RD_BOOK_POSTED_CHART, FINANCE_RD_BOOK_WORKSPACE_RULES, FINANCE_RD_BOOK_WORKSPACE_MAPPINGS, FINANCE_RD_BOOK_WORKSPACE_DEFINITIONS, FINANCE_RD_BOOK_WORKSPACE_VALUES, FINANCE_RD_BOOK_ACTIVE_CHARTS, FINANCE_RD_BOOK_WORKSPACE_ACCOUNTS, FINANCE_RD_BOOK_CHART_PAIR, FINANCE_RD_BOOK_CHAIN, FINANCE_RD_BOOK_PRIMARY_CHART_BY_RULE, FINANCE_RD_BOOK_OPEN_PERIOD, FINANCE_RD_BOOK_ACCOUNTS, FINANCE_RD_BOOK_MAPPING_CHANGED, FINANCE_RD_CONTRACT_WORKSPACE_PERIODS, nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst } from './native-finance-read';
 import { nativeFinanceBooks } from '@erpx/collaboration-server/public/native/native-finance-books';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
@@ -64,10 +63,7 @@ function nativeBookReview(db:SqlDatabase):BookReviewRepository{return {replay:(a
         opening_period_id: string;
         prepared_by: string;
       }>(),
-lockPrimary:async(chartId)=>db
-      .prepare(FINANCE_ADVISORY_XACT_LOCK_SQL)
-      .bind(`finance-book-${chartId}`)
-      .run(),
+lockPrimary:async(chartId)=>nativeFinanceLockEffect(FINANCE_LOCK_ADVISORY_XACT_HASHED,[`finance-book-${chartId}`],db).run(),
 sourcePostedSince:async(chartId,effectiveDate)=>nativeFinanceReadFirst<object>(FINANCE_RD_BOOK_SOURCE_POSTED_SINCE,[chartId,effectiveDate],db),
 alreadyActive:async(chartId)=>nativeFinanceReadFirst<object>(FINANCE_RD_BOOK_SECONDARY_RULE_ACTIVE,[chartId],db),
 targetPosted:async(chartId)=>nativeFinanceReadFirst<object>(FINANCE_RD_BOOK_POSTED_CHART,[chartId],db),

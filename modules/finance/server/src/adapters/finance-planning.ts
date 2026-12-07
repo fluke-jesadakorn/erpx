@@ -2,11 +2,11 @@ import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { PLAN_EDITION_POINT_SQL } from './finance-read-tail-r38-sql';
 import { planEditionPointSql } from './finance-read-tail-r48-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
-import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
 import { ACTIVE_CHART_BASE_CURRENCY_SQL } from "./chart-base-currency-dedupe-sql";
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import {FINANCE_RD_PLAN_ACCOUNTS,FINANCE_RD_PLAN_ACTUAL,FINANCE_RD_PLAN_BANK_ACCOUNT,FINANCE_RD_PLAN_BUDGET_SOURCE,FINANCE_RD_PLAN_CATEGORY,FINANCE_RD_PLAN_DIMENSION,FINANCE_RD_PLAN_EDITIONS,FINANCE_RD_PLAN_EXPORT_ROW,FINANCE_RD_PLAN_LEDGER,FINANCE_RD_PLAN_SNAPSHOTS,FINANCE_RD_PLAN_SOURCE_SNAPSHOT,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
+import {nativeFinanceLockEffect,FINANCE_LOCK_ADVISORY_XACT_HASHED} from './native-finance-lock';
 import type { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -81,10 +81,7 @@ plan:async(actor,id,kind)=>db
 actual:async(actor,chartId,accountId,month,dims)=>nativeFinanceReadScalarFirst<number>(FINANCE_RD_PLAN_ACTUAL, [actor.companyId, chartId, accountId, month, dims], write, 'value'),
 category:async(accountId)=>nativeFinanceReadFirst<{ category: string }>(FINANCE_RD_PLAN_CATEGORY, [accountId], write),
 ledger:async(actor,chartId,endDate)=>(await nativeFinanceReadAll<LedgerLine>(FINANCE_RD_PLAN_LEDGER, [actor.companyId, chartId, endDate], db)).results,
-lockChart:async(chartId)=>db
-      .prepare(FINANCE_ADVISORY_XACT_LOCK_SQL)
-      .bind(`finance-book-${chartId}`)
-      .run(),
+lockChart:async(chartId)=>nativeFinanceLockEffect(FINANCE_LOCK_ADVISORY_XACT_HASHED,[`finance-book-${chartId}`],db).run(),
 snapshotCommit:async(facts)=>{const {actor,id,input,key,op,row,snapshotId,result,sourceHash,csv,exportHash,now}=facts;return nativeFinanceCommit(db, actor, key, op, input, id, row.version, result, 'collab_plan_snapshot', [snapshotId, actor.companyId, id, input.startDate, input.endDate, JSON.stringify(result), sourceHash, actor.userId, now, csv, exportHash]);},
 exportRow:async(actor,id)=>nativeFinanceReadFirst<{result_json:string;export_content:string|null;export_sha256:string|null}>(FINANCE_RD_PLAN_EXPORT_ROW, [id, actor.companyId], write),
 recordRow:async(actor,id)=>write.prepare(PLAN_EDITION_POINT_SQL).bind(id,actor.companyId).first<PlanRow>(),

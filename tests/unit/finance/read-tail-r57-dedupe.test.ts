@@ -100,7 +100,7 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
     expect(starter).toContain('.bind(actor.companyId, end, start)');
     expect(starter).toContain('FINANCE_GUARD_STARTER_CHART_ABSENT');
     // Finance-books keeps its advisory lock; commerce-facts keeps its FOR UPDATE writer.
-    expect(read('finance-books.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(read('finance-books.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(read('commerce-facts.ts')).toContain('FINANCE_LOCK_INVOICE_ROWU');
     // The AI scan tail keeps its native NOT EXISTS proposal guard inline.
     expect(read('finance-ai.ts')).toContain('NOT EXISTS(SELECT 1 FROM finance_ai_proposals p');
@@ -172,8 +172,8 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     walk(srcRoot);
     // 12 head literals collapse into four helpers (-12 literals, +4 declarations: 1718 -> 1710); r58 then 1710 -> 1708; r59 then 1708 -> 1707; r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703.
     expect(CASES).toHaveLength(8);
-    expect(total).toBe(1140);
-    expect(total).toBe(1140);
+    expect(total).toBe(1125);
+    expect(total).toBe(1125);
     expect(total).toBeLessThan(1718);
   });
 });

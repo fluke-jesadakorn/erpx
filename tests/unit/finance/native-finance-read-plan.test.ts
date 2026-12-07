@@ -357,7 +357,7 @@ describe('finance native books read family cutover', () => {
     // assertion stay at the calling adapter; the assertion routes through the
     // native finance_guard_period_open_dates guard instead of TS SQL.
     expect(adapter).toContain('FINANCE_LOCK_BOOK_RULES_ROWU');
-    expect(adapter).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(adapter).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(adapter).toContain(`nativeFinanceGuard('finance_guard_period_open_dates', key, "opening-period", [`);
   });
 });
@@ -451,7 +451,7 @@ describe('finance posting-prerequisites SQL dedupe', () => {
 
 const ADVISORY_LOCK_SQL = 'SELECT pg_advisory_xact_lock(hashtextextended(?,0))';
 const ADVISORY_LOCK_CALL_SITES = [
-  'finance-books.ts', 'finance-planning.ts', 'finance-tax-identities.ts',
+  'finance-tax-identities.ts',
   'finance-thai-documents.ts', 'finance-withholding-remittance.ts', 'finance-withholding.ts',
 ];
 
@@ -2406,7 +2406,7 @@ describe('finance native planning point/list read family cutover', () => {
     // The residual SELECTs are dynamic ledger/journal projections built with
     // caller-supplied fragments; they remain owner-local TypeScript.
     expect(adapter.match(/\.prepare\(["']SELECT/g)?.length ?? 0).toBe(0);
-    expect(adapter).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(adapter).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(adapter).not.toContain('fiscalCloseSourceSql');
   });
 });
@@ -2977,9 +2977,9 @@ describe('finance native caller-unit lock plan', () => {
     const http = await readFile(new URL('../../../modules/finance/server/src/adapters/finance_owner_write_http.rs', import.meta.url), 'utf8');
     const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
     const kinds = lockKinds(rust);
-    expect(rust).toContain('assert_eq!(LOCKS.len(), 89);');
-    expect(kinds).toHaveLength(89);
-    expect(new Set(kinds.map(row => row.kind)).size).toBe(89);
+    expect(rust).toContain('assert_eq!(LOCKS.len(), 90);');
+    expect(kinds).toHaveLength(90);
+    expect(new Set(kinds.map(row => row.kind)).size).toBe(90);
     for (const { name, kind } of kinds) {
       expect(kind.startsWith('finance_lock_')).toBe(true);
       expect(name).toBe(kind.toUpperCase());
@@ -3000,6 +3000,8 @@ describe('finance native caller-unit lock plan', () => {
   it('retires fixed locks while leaving dynamic and caller-owned residuals explicit', async () => {
     const retired: Array<[string, string]> = [
       ['assets-settlement-sources.ts', 'LOCK TABLE finance_assets'],
+      ['finance-books.ts', 'FINANCE_ADVISORY_XACT_LOCK_SQL'],
+      ['finance-planning.ts', 'FINANCE_ADVISORY_XACT_LOCK_SQL'],
       ['sales-editor-sources.ts', 'LOCK TABLE finance_accounts'],
       ['talent-hire-settlement-sources.ts', 'LOCK TABLE money_transaction_snapshots'],
       ['assets-financial-unit.ts', 'LOCK TABLE command_receipts'],
