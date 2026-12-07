@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28904,
+    "revision": 28911,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r30",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T10:55:57.489Z",
-      "heartbeatAt": "2026-12-07T12:50:50.077Z",
-      "expiresAt": "2026-12-07T13:20:50.077Z",
+      "heartbeatAt": "2026-12-07T13:01:13.486Z",
+      "expiresAt": "2026-12-07T13:31:13.486Z",
       "generation": 325,
       "tokenHash": "b2555bd0e45f0eff2b93ee472777d70de7ebe55227045b230c74e2709bd6977e"
     },
@@ -303409,15 +303409,16 @@
           "modules/collaboration/server/src/public/mod.rs",
           "platform/composition/src/collaboration.rs",
           "modules/customer-authority/server/src/adapters/owner_read_sql.rs",
-          "modules/customer-360/server/src/adapters/shared-preview-read.ts"
+          "modules/customer-360/server/src/adapters/shared-preview-read.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-command.ts"
         ],
         "resources": [
           "lane:customer-authority-ssr-workspace"
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "23d6d5ae8f4e9376455a53220d0cf2cefa00d2f6",
-        "lastPushedSha": "23d6d5ae8f4e9376455a53220d0cf2cefa00d2f6",
+        "implementedCommit": "39ff9bc8353c07350fc0b25e6dff7482b5748f7f",
+        "lastPushedSha": "39ff9bc8353c07350fc0b25e6dff7482b5748f7f",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303640,19 +303641,37 @@
             "command": "bun -e 'import {audit} from \"./scripts/testing/ts-sql-execution-audit\"; console.log(audit().length)'",
             "result": "fail",
             "note": "Strict TypeScript SQL audit still 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19). G4/G5 strict-SQL gate is not met."
+          },
+          {
+            "sourceSha": "39ff9bc8353c07350fc0b25e6dff7482b5748f7f",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "TypeScript passes with the people-payroll guard fallback."
+          },
+          {
+            "sourceSha": "39ff9bc8353c07350fc0b25e6dff7482b5748f7f",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "42/68 pass (was 35/68). The projection-core SQL syntax error is fixed (both support subselects now close before ELSE), unblocking the projection family. Remaining: 5 partial property mismatches, 3 503-to-401, 2 people-payroll command 422, 2 binding changed, 2 404-to-401, 1 Inventory unavailable, 1 binding unavailable, 1 control migration drift."
+          },
+          {
+            "sourceSha": "39ff9bc8353c07350fc0b25e6dff7482b5748f7f",
+            "command": "bun -e 'import {audit} from \"./scripts/testing/ts-sql-execution-audit\"; console.log(audit().length)'",
+            "result": "fail",
+            "note": "Strict TypeScript SQL audit still 1322 findings. G4/G5 strict-SQL gate is not met."
           }
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Customer-access suite is 35/68. Fixed the 2 CUSTOMER_SHARED_FILE_READ_CHANGED cases: supportOrderAttachmentSourceImage returns a native JSON object, so the guard now compares JSON.stringify(before) with JSON.stringify(after) instead of object identity. Strict TS SQL audit reran at the same candidate and is still 1322 findings, so G4/G5 remain open. Remaining suite classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 people-payroll bind, 2 binding changed, 2 500-to-401, 2 404-to-401, 1 Inventory unavailable, 1 binding unavailable, 1 SQL syntax error near ELSE. Next: fix the SQL ELSE error and the people-payroll guard company context, then continue reducing the strict SQL findings.",
+        "nextAction": "Customer-access suite is 42/68 (from 35/68). Fixed the projection-core SQL: both customer_portal_support_responses and customer_portal_support_acknowledgements subselects were missing their closing parenthesis before ELSE, so the native projection read now parses and the projection family passes. Added a people-payroll guard fallback to the first configured Holding company when the caller has no context, but the remaining two people-payroll failures are PEOPLE_PAYROLL_NATIVE_COMMAND_INVALID from the command route, not the guard, so the next step is to identify which nativePpCommand kind/body the files attachment path sends. Strict TS SQL audit remains 1322 findings, so G4/G5 stay open. Remaining: 5 partial property mismatches, 3 503-to-401, 2 people-payroll command 422, 2 binding changed, 2 404-to-401, 1 Inventory unavailable, 1 binding unavailable, 1 control migration drift.",
         "blocker": "released with work preserved",
         "handoff": {
           "runId": "run-20261207-g5-lead-r30",
           "agentId": "g5-lead",
-          "at": "2026-12-07T12:59:34.974Z",
+          "at": "2026-12-07T13:07:56.820Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Customer-access suite is 35/68. Fixed the 2 CUSTOMER_SHARED_FILE_READ_CHANGED cases: supportOrderAttachmentSourceImage returns a native JSON object, so the guard now compares JSON.stringify(before) with JSON.stringify(after) instead of object identity. Strict TS SQL audit reran at the same candidate and is still 1322 findings, so G4/G5 remain open. Remaining suite classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 people-payroll bind, 2 binding changed, 2 500-to-401, 2 404-to-401, 1 Inventory unavailable, 1 binding unavailable, 1 SQL syntax error near ELSE. Next: fix the SQL ELSE error and the people-payroll guard company context, then continue reducing the strict SQL findings."
+          "nextAction": "Customer-access suite is 42/68 (from 35/68). Fixed the projection-core SQL: both customer_portal_support_responses and customer_portal_support_acknowledgements subselects were missing their closing parenthesis before ELSE, so the native projection read now parses and the projection family passes. Added a people-payroll guard fallback to the first configured Holding company when the caller has no context, but the remaining two people-payroll failures are PEOPLE_PAYROLL_NATIVE_COMMAND_INVALID from the command route, not the guard, so the next step is to identify which nativePpCommand kind/body the files attachment path sends. Strict TS SQL audit remains 1322 findings, so G4/G5 stay open. Remaining: 5 partial property mismatches, 3 503-to-401, 2 people-payroll command 422, 2 binding changed, 2 404-to-401, 1 Inventory unavailable, 1 binding unavailable, 1 control migration drift."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316382,7 +316401,7 @@
       }
     },
     "lastCoordinatorGeneration": 325,
-    "updatedAt": "2026-12-07T12:59:34.984Z",
+    "updatedAt": "2026-12-07T13:07:56.826Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
