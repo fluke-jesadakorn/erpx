@@ -105,6 +105,7 @@ pub const FINANCE_LOCK_ADVISORY_XACT_HASHED: &str = "finance_lock_advisory_xact_
 pub const FINANCE_LOCK_PERFORMANCE_COMPENSATION_SHARE: &str = "finance_lock_performance_compensation_share";
 pub const FINANCE_LOCK_POSTING_SETUP_READ_SHARE: &str = "finance_lock_posting_setup_read_share";
 pub const FINANCE_LOCK_PAYROLL_FINAL_PAY_JOURNALS_SHARE: &str = "finance_lock_payroll_final_pay_journals_share";
+pub const FINANCE_LOCK_MARKETING_EXPENSE_JOURNALS_SHARE: &str = "finance_lock_marketing_expense_journals_share";
 
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
@@ -574,6 +575,11 @@ const LOCKS: &[NativeLockStatement] = &[
         sql: r#"LOCK TABLE finance_journals IN SHARE MODE"#,
         bind_count: 0,
     },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_MARKETING_EXPENSE_JOURNALS_SHARE,
+        sql: r#"LOCK TABLE finance_journals,finance_journal_lines,finance_accounts IN SHARE MODE"#,
+        bind_count: 0,
+    },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -586,7 +592,7 @@ mod tests {
 
     #[test]
     fn lock_registry_is_closed_and_unique() {
-        assert_eq!(LOCKS.len(), 93);
+        assert_eq!(LOCKS.len(), 94);
         let mut kinds = std::collections::BTreeSet::new();
         for lock in LOCKS {
             assert!(lock.kind.starts_with("finance_lock_"), "{}", lock.kind);

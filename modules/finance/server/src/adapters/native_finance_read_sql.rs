@@ -4160,6 +4160,17 @@ pub const FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE: &str = "finance_rd_payroll_other
 const SQL_FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE: &str = "SELECT (to_jsonb(m)||jsonb_build_object('amount_units',m.amount_units::text,'usd_units',m.usd_units::text))::text image FROM money_transaction_snapshots m WHERE m.company_id=? AND m.source_type='payroll_other_remittance' AND m.source_id=? AND m.amount_kind='paid'";
 const READ_FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE, sql: SQL_FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE, bind_count: 2, scope: "holding" };
 
+/// Native successor of the Finance marketing expense source read.
+pub const FINANCE_RD_MARKETING_EXPENSE_SOURCES: &str = "finance_rd_marketing_expense_sources";
+const SQL_FINANCE_RD_MARKETING_EXPENSE_SOURCES: &str = r#"SELECT l.id source_line_id,j.journal_number,j.entry_date,j.currency,
+   acc.code account_code,acc.name account_name,l.description,l.debit_minor::text debit_minor
+   FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id
+   JOIN finance_accounts acc ON acc.id=l.account_id AND acc.company_id=j.company_id
+   WHERE j.company_id=? AND j.status='posted' AND acc.category='expense' AND l.debit_minor>l.credit_minor
+     AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","campaign_id","journal_line_id","evidence","reviewed_by","created_at" FROM marketing_campaign_costs) c WHERE c.journal_line_id=l.id)
+   ORDER BY j.entry_date DESC,j.journal_number DESC,l.ordinal LIMIT 200"#;
+const READ_FINANCE_RD_MARKETING_EXPENSE_SOURCES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_MARKETING_EXPENSE_SOURCES, sql: SQL_FINANCE_RD_MARKETING_EXPENSE_SOURCES, bind_count: 1, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4647,6 +4658,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_BANK_TRANSACTION_STATEMENT,
     READ_FINANCE_RD_PAYROLL_FINAL_PAY_CANCELLATION_MONEY,
     READ_FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE,
+    READ_FINANCE_RD_MARKETING_EXPENSE_SOURCES,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5563,7 +5575,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 486);
+        assert_eq!(READS.len(), 487);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

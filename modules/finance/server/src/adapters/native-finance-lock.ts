@@ -94,5 +94,6 @@ export const FINANCE_LOCK_ADVISORY_XACT_HASHED = 'finance_lock_advisory_xact_has
 export const FINANCE_LOCK_PERFORMANCE_COMPENSATION_SHARE = 'finance_lock_performance_compensation_share';
 export const FINANCE_LOCK_POSTING_SETUP_READ_SHARE = 'finance_lock_posting_setup_read_share';
 export const FINANCE_LOCK_PAYROLL_FINAL_PAY_JOURNALS_SHARE = 'finance_lock_payroll_final_pay_journals_share';
+export const FINANCE_LOCK_MARKETING_EXPENSE_JOURNALS_SHARE = 'finance_lock_marketing_expense_journals_share';
 
 export { nativeFinanceLock, nativeFinanceLockEffect } from './native-finance-read';
