@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29742,
+    "revision": 29748,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:02:47.194Z",
-      "expiresAt": "2026-12-07T21:32:47.194Z",
+      "heartbeatAt": "2026-12-07T21:06:30.834Z",
+      "expiresAt": "2026-12-07T21:36:30.834Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -320231,6 +320231,67 @@
         "nextAction": "Closed at aed8d9339: both accrual register reads are owner-planned; audit 1239 -> 1237.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.owned-reversal-guards",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance owned journal reversal source and period guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-owned-reversal.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "120561a6fccfc1ff900fcdb5dd79e84d51274b2c",
+        "implementedCommit": "d8af513dd8e20e7c831135341eecafecb4982513",
+        "lastPushedSha": "d8af513dd8e20e7c831135341eecafecb4982513",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d8af513dd8e20e7c831135341eecafecb4982513",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.owned-reversal-guards: the owned-reversal source journal guard is owner-planned and the reversal period reuses FINANCE_GUARD_PERIOD_OPEN_DATES. Global static audit 1237 -> 1235."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "d8af513dd8e20e7c831135341eecafecb4982513"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "d8af513dd8e20e7c831135341eecafecb4982513",
+            "note": "229 passed, 0 failed; read registry pin is 496 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "d8af513dd8e20e7c831135341eecafecb4982513",
+            "note": "176 passed, 0 failed; Finance TS SELECT total is 1091."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d8af513dd8e20e7c831135341eecafecb4982513"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at d8af513dd: both owned reversal guards are owner-planned; audit 1237 -> 1235.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -320239,21 +320300,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2678,
-      "migratedPackets": 2238,
+      "totalPackets": 2679,
+      "migratedPackets": 2239,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2238,
+        "migrated": 2239,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:06:06.487Z",
+    "updatedAt": "2026-12-07T21:08:53.077Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "aed8d9339e925a3c1aed1dde7a36d634872397f2",
