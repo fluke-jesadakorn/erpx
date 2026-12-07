@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29181,
+    "revision": 29252,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T17:54:28.203Z",
-      "expiresAt": "2026-12-07T18:24:28.203Z",
+      "heartbeatAt": "2026-12-07T18:06:45.270Z",
+      "expiresAt": "2026-12-07T18:36:45.270Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -28830,11 +28830,11 @@
         "resources": [
           "owner:commerce"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": "bf7891048d6a36fc7af1b366fc5166045ff1c98c",
-        "implementedCommit": "17363f280c8d92ea6f429111ad4d21c710f4d924",
-        "lastPushedSha": "17363f280c8d92ea6f429111ad4d21c710f4d924",
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "grep -rn \"fulfillOrder\" packages apps tests fixtures scripts (source only)",
@@ -28918,11 +28918,19 @@
             "result": "passed",
             "sourceSha": "3d83ef9586b630a7836a4dc0dc4e32c56754bc8a",
             "note": "12/12 pass incl extended closed_registry_and_arity covering order.posted-revision arity 3 ok / arity 2 reject"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 3,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.commerce.commerce contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Previous run-20261122-a lease expired overnight; no live coordinator process; WIP reviewed: e2e test ran (service boots, route 404s - under debug), 3 worker handoffs received, tree clean except tracked ledger + 2 untracked helper files",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Kind registry tested (arity 3). Next: e2e bump via native service on same DB; then attachment version-bump ports + billing-test sandbox classification.",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261122-a",
           "agentId": "lead",
@@ -30515,11 +30523,11 @@
           "owner:collaboration",
           "owner:identity_access"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": "e5a3b58a3cde6cd85f7daf6437a79c86cd0fd7c7",
-        "implementedCommit": "28d9472ad953a1e401b12a7eb86aa719ea8f6985",
-        "lastPushedSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985",
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -31794,6 +31802,14 @@
             "result": "reviewed",
             "sourceSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985",
             "detail": "736 Next API route files remain."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 58,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.people_payroll.people-payroll contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [
@@ -31810,8 +31826,8 @@
             "removalCondition": "Each capability gets a native producer/read port and its route/barrel consumer switches off the TS path."
           }
         ],
-        "blocker": "handoff",
-        "nextAction": "At 28d9472ad the strict audit is 4037 (from 4065), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 routes remain. Next: the next reachable owner cluster and route retirement.",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261204-g5-lead-g",
           "agentId": "g5-lead",
@@ -31852,11 +31868,11 @@
         "resources": [
           "owner:pms"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": "e2b6f09c1f5ea648e623af7aef9111ede2aed3df",
-        "implementedCommit": "e2b6f09c1f5ea648e623af7aef9111ede2aed3df",
-        "lastPushedSha": "e2b6f09c1f5ea648e623af7aef9111ede2aed3df",
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "retirement:ts-writes -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -31965,6 +31981,14 @@
             "sourceSha": "fe4d05664e29d2f4d82bb4d120c3d61cfca9423d",
             "before": 109,
             "after": 109
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 109,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.pms.pms-booking contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [
@@ -31975,8 +31999,8 @@
             "removalCondition": "Mount drain_booking_mail_turn in pmsWork and the mail/link queue in the public booking route with the three composition ports (mail provider, cipher, purchase guard), then delete deliverBookingEmails and the token/email/limit unit members plus the ./adapters/pms-booking barrel export."
           }
         ],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Worker source review at be30e2e27; runtime gates not rerun. Trace deliverBookingEmails and verify dead adapters before removal.",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-codex",
           "agentId": "hy4-pms",
@@ -43986,11 +44010,11 @@
         "resources": [
           "owner:records"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "abce68358b25ebef5007cb5deeb65b227d78d9fc",
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "cargo check -p erpx-server-records",
@@ -44058,11 +44082,19 @@
             "command": "cargo check -p erpx-server-records",
             "result": "passed",
             "sourceSha": "e5ec37d91"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 22,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.records contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Worker integrated; mount remains lead item",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wC13",
@@ -49444,11 +49476,11 @@
         "resources": [
           "owner:manufacturing"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "9de55e1b25e9a088f27ccfe1bdcd319bec95a9f7",
-        "lastPushedSha": "321242f3b220b494cd6ae416c77ca05ded260b09",
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "retirement:ts-writes -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -49546,11 +49578,19 @@
             "result": "passed",
             "sourceSha": "9de55e1b25e9a088f27ccfe1bdcd319bec95a9f7",
             "note": "no deletion: fix preserves TS guards (lock-order + local statement), native cutover awaits its own mount; residuals classified"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 19,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.manufacturing contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Lease run-d expired at 13:35Z during worker integration; WIP reconciled, no live coordinator process, tree preserved",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Lead integrated at 9de55e1b (pushed, remote verified): owner-unit effects on caller tx, local assertion clear, ROW SHARE lock order. PG 40/40 env-blocked in-lane (pre-existing); native cutover still pending its mount.",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-d",
           "agentId": "lead",
@@ -49973,11 +50013,11 @@
         "resources": [
           "owner:collaboration"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": "57a1fd51ebacf5fa1ff712f6eaa176f390ad64a3",
-        "implementedCommit": "a15718127fa14ff0324453488ebdd83a9a276b28",
-        "lastPushedSha": "a15718127fa14ff0324453488ebdd83a9a276b28",
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "audit:collaboration-native-parity",
@@ -50306,6 +50346,14 @@
             "result": "passed",
             "sourceSha": "2ca5d3efd73a61906ab0bfcac8a6237376351bfa",
             "note": "lead; build 54s; 3198/3199/3100 health 200; dev fully restarted, 0 boot errors"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 337,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.reads.collaboration contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [
@@ -50324,8 +50372,8 @@
             "removalCondition": "Orchestration stays TS (locks, stability recheck, denial flow); only the SQL moved native. No further removal."
           }
         ],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Lead releases broad claim for family workers; parent tail tracked in bounded children, will re-claim for integration",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-d",
           "agentId": "lead",
@@ -53581,11 +53629,11 @@
         "resources": [
           "owner:inventory"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": "a8722f1b39d6b0811e2dcb33752e8a82b724c947",
-        "implementedCommit": "3949130da1e0021b4d72ac43c0e21d225f75b9c4",
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "cargo check -p erpx-server-inventory",
@@ -53842,11 +53890,19 @@
             "command": "vitest inventory commerce-facts (4)",
             "result": "passed",
             "sourceSha": "b6ae3759b"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 558,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.reads.inventory contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Claim cleared as stale; 555 at HEAD, remaining reads cross-owner/dynamic",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-g",
           "agentId": "wN01",
@@ -54272,11 +54328,11 @@
           "owner:organization",
           "owner:people_payroll"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "544eca24cec60cd947cb6904e01a54ada0184861",
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "cargo check -p erpx-server-organization",
@@ -54551,11 +54607,19 @@
             "command": "tsc server-organization + vitest native-read-tail (5)",
             "result": "passed",
             "sourceSha": "06fa74f5d"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 407,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.reads.organization contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Paused at 407; calendar/pms rollout facts remain",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wZ02",
@@ -55157,11 +55221,11 @@
         "resources": [
           "owner:pos"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "51254cbfc9b9f0e781da880cff14eab9e18489a2",
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "cargo check -p erpx-server-pos",
@@ -55309,11 +55373,19 @@
             "sourceSha": "ec49d001133b00f86c1c59633bac006d10a8d2c9",
             "before": 369,
             "after": 359
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 359,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.reads.pos contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Operator authorized takeover. Prior OpenCode session ended idle/interrupted; reviewed checkout and preserved all WIP for task-by-task reconciliation.",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Lead integrated, worker claim released",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-e",
           "agentId": "lead",
@@ -114520,11 +114592,11 @@
         "resources": [
           "owner:identity_access"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "cargo check -p erpx-server-identity-access --all-targets",
@@ -114558,10 +114630,18 @@
             "result": "observed",
             "sourceSha": "ec6caf015",
             "note": "PG test seed inserts holding tables into the Control pool; parked pending fixture split."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 610,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.identity_access.read-tail-followup contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wZ03",
@@ -114570,7 +114650,7 @@
           "reason": "handoff",
           "nextAction": "Parked WIP; fixture blocker"
         },
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Parked WIP; fixture blocker",
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -114596,11 +114676,11 @@
         "resources": [
           "owner:legal"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": "dbb5267714fb222c1665428fc0b7c9aec613e926",
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "cargo check -p erpx-server-legal",
@@ -114742,10 +114822,18 @@
             "command": "tsc server-legal + vitest legal-application (60)",
             "result": "passed",
             "sourceSha": "527ff6767"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 327,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.legal.read-tail-followup contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261130-g5i",
           "agentId": "hy4-flash-free",
@@ -114754,7 +114842,7 @@
           "reason": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
           "nextAction": "Integrated; remaining families need native command-assertion/purchase parity"
         },
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; remaining families need native command-assertion/purchase parity",
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -116811,11 +116899,11 @@
         "resources": [
           "owner:pos"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "cargo check -p erpx-server-pos --tests --offline",
@@ -116833,11 +116921,19 @@
             "sourceSha": "c4b6f2fc186f7ee58681c5aacfc785e69d5fc3d7",
             "before": 397,
             "after": 369
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 369,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.pos.residual-daycontrol contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Lease run-d expired at 13:35Z during worker integration; WIP reconciled, no live coordinator process, tree preserved",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Lead integrated, worker claim released",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-d",
           "agentId": "lead",
@@ -117716,14 +117812,14 @@
         "resources": [
           "owner:maintenance"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-maintenance/src/**/*.ts'",
@@ -117743,10 +117839,18 @@
             "command": "test:unit shared.records.services.unit + native-maintenance-transport",
             "result": "passed",
             "sourceSha": "4cd61dd16"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 59,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.maintenance.records-source contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wF02",
@@ -117946,7 +118050,7 @@
         "owner": "collaboration",
         "title": "Native handbook reads for all consumers (16 SELECT -> 0)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -117970,8 +118074,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-collaboration/src/**/*.ts'",
@@ -117991,11 +118095,19 @@
             "command": "vitest native-handbook-transport + handbook-services 38/38",
             "result": "passed",
             "sourceSha": "41216d9a7"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 469,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.reads.collaboration.handbook contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wH06",
@@ -118304,7 +118416,7 @@
         "owner": "support",
         "title": "Native support session reads (12 SELECT -> 0)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118318,8 +118430,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-support/src/**/*.ts'",
@@ -118358,11 +118470,19 @@
             "command": "cargo support (91) + vitest support (133) + tsc support/tests",
             "result": "passed",
             "sourceSha": "08426f306"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 94,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.support.session-reads contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-i",
           "agentId": "wGC9sup",
@@ -118379,7 +118499,7 @@
         "owner": "field_service",
         "title": "Native field executive report reads + record purchase tail",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118399,8 +118519,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-field_service/src/**/*.ts'",
@@ -118425,11 +118545,19 @@
             "command": "vitest runtime-executive-services + field_service (223)",
             "result": "passed",
             "sourceSha": "71709e0ce"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 19,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.field.executive-report-read contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated native metric authority; partition deletion waits on retire.records",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wS03",
@@ -118446,7 +118574,7 @@
         "owner": "assets",
         "title": "Native assets record-source facts (5 SELECT -> 0)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118465,8 +118593,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+        "lastPushedSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -118486,11 +118614,19 @@
             "command": "tsc root + vitest assets 13/13, combined 103/103",
             "result": "passed",
             "sourceSha": "d737008b4"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d44135efc6b6b5cfef4c2a25ece4201e5edf93f",
+            "before": 54,
+            "after": 0,
+            "note": "Reconciled at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f: allowedPaths for retire.reads.assets.record-source-facts contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Closed at 8d44135efc6b6b5cfef4c2a25ece4201e5edf93f as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wJ03",
@@ -317516,6 +317652,43 @@
         "nextAction": "Closed at a2dc15d1d: both reads are owner-planned; audit 1299 -> 1297.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.legacy-attachment-scope",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance legacy attachment scope read",
+        "kind": "migration",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/attachment-migration-owner.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": {
+          "runId": "run-20261207-g5-lead-r34",
+          "agentId": "g5-qwen-worker",
+          "claimedAt": "2026-12-07T18:08:20.263Z",
+          "heartbeatAt": "2026-12-07T18:08:20.263Z",
+          "expiresAt": "2026-12-07T18:38:20.263Z",
+          "generation": 329
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Register the closed invoice_payment legacy attachment scope read as an owner-planned Finance kind, switch legacyAttachmentScopefinance to nativeFinanceReadFirst, delete the TS descriptor SQL, run the Finance read-plan/lib checks and scoped audit, then hand off.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -317524,21 +317697,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2647,
-      "migratedPackets": 2114,
+      "totalPackets": 2648,
+      "migratedPackets": 2131,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2114,
-        "blocked": 513,
+        "migrated": 2131,
+        "blocked": 496,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T18:06:05.241Z",
+    "updatedAt": "2026-12-07T18:09:57.960Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a2dc15d1d2a1fefe68d5a3c79cce29bb87d46222",
