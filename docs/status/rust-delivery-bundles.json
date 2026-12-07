@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28915,
+    "revision": 28925,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r30",
+      "runId": "run-20261207-g5-lead-r31",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-07T10:55:57.489Z",
-      "heartbeatAt": "2026-12-07T13:11:11.677Z",
-      "expiresAt": "2026-12-07T13:41:11.677Z",
-      "generation": 325,
-      "tokenHash": "b2555bd0e45f0eff2b93ee472777d70de7ebe55227045b230c74e2709bd6977e"
+      "startedAt": "2026-12-07T14:17:02.136Z",
+      "heartbeatAt": "2026-12-07T14:17:02.136Z",
+      "expiresAt": "2026-12-07T14:47:02.137Z",
+      "generation": 326,
+      "tokenHash": "eef976ed39cea1a2d150dfb97a4b1512fbd2024e0d2af2c0bb3eda20fa78ce45"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-06T03:10:00Z",
@@ -303410,15 +303410,20 @@
           "platform/composition/src/collaboration.rs",
           "modules/customer-authority/server/src/adapters/owner_read_sql.rs",
           "modules/customer-360/server/src/adapters/shared-preview-read.ts",
-          "modules/people-payroll/server/src/adapters/native-people-payroll-command.ts"
+          "modules/people-payroll/server/src/adapters/native-people-payroll-command.ts",
+          "modules/people-payroll/server/src/adapters/native_command_http.rs",
+          "modules/customer-authority/server/src/adapters/attachment-purchases.ts",
+          "modules/customer-authority/server/src/adapters/attachment-withdraw-proof.ts",
+          "modules/files/server/src/adapters/attachments/service-repository.ts",
+          "modules/identity-access/server/src/adapters/native-session.ts"
         ],
         "resources": [
           "lane:customer-authority-ssr-workspace"
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "39ff9bc8353c07350fc0b25e6dff7482b5748f7f",
-        "lastPushedSha": "39ff9bc8353c07350fc0b25e6dff7482b5748f7f",
+        "implementedCommit": "d7559028cefb1183a6663217ce673385d51c2bed",
+        "lastPushedSha": "d7559028cefb1183a6663217ce673385d51c2bed",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303659,19 +303664,49 @@
             "command": "bun -e 'import {audit} from \"./scripts/testing/ts-sql-execution-audit\"; console.log(audit().length)'",
             "result": "fail",
             "note": "Strict TypeScript SQL audit still 1322 findings. G4/G5 strict-SQL gate is not met."
+          },
+          {
+            "sourceSha": "d7559028cefb1183a6663217ce673385d51c2bed",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "TypeScript passes for the native witness, access-audit unit, legacy session origin and empty lock-plan changes."
+          },
+          {
+            "sourceSha": "d7559028cefb1183a6663217ce673385d51c2bed",
+            "command": "cargo test --locked -p erpx-people-payroll-server --lib lock_plan",
+            "result": "passed",
+            "note": "Both lock-plan tests pass, including the new empty-bind table lock used by lockQueuedPeopleAuthority."
+          },
+          {
+            "sourceSha": "d7559028cefb1183a6663217ce673385d51c2bed",
+            "command": "cargo build --locked -p erpx-platform-composition --no-default-features --features private-development-api --bin erpx-server",
+            "result": "passed",
+            "note": "Native server builds with the portal product-host attachment target, purchase witness aliases and empty lock-plan parsing."
+          },
+          {
+            "sourceSha": "d7559028cefb1183a6663217ce673385d51c2bed",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "58/68 pass (was 42/68 at 1386d7d57). Fixed: purchase witness column alias plus scalar caller, files/denial/attachment test config scoping, legacy session origin, transactional access audits (SR_013/014/015 caller unit), portal product-host attachment target, projection SQL, people-payroll empty lock plan. Remaining 10: withdraw route returns CUSTOMER_PORTAL_SESSION_REQUIRED instead of SESSION_REVOKED (2), projection expiry accepted-vs-sent (2), add-on assertion (1), Inventory fixture unavailable (1), control migration drift (1), 1052 evidence array count (1), denial audit rollback (1), preference 401 (1)."
+          },
+          {
+            "sourceSha": "d7559028cefb1183a6663217ce673385d51c2bed",
+            "command": "bun -e 'import {audit} from \"./scripts/testing/ts-sql-execution-audit\"; console.log(audit().length)'",
+            "result": "fail",
+            "note": "Strict TypeScript SQL audit still 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19). G4/G5 strict-SQL gate is not met; retirement gates not yet run."
           }
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Customer-access suite is 42/68. The two PEOPLE_PAYROLL_NATIVE_COMMAND_INVALID failures do not originate in nativePpCommand or nativePpPlan (both were instrumented and never fired) and the guard-plan fallback did not change them; the next target is nativePpLedger/nativePpReceipt (command_receipt envelope on the people-payroll command route), then the auth/session, binding and Inventory classes. Strict TS SQL audit remains 1322 findings; G4/G5 stay open. Next: instrument nativePpLedger/receiptFields, rerun the two people-payroll cases, then the full suite.",
+        "nextAction": "Customer-access suite is 58/68 at d7559028c (from 42/68). The fixed classes are recorded in the checks: purchase-witness alias/scalar, test config scoping (files/denial/attachment command), legacy session origin, transactional access audits, portal product-host attachment target, projection SQL and the empty people-payroll lock plan. Remaining 10: (1) portal withdraw native route answers CUSTOMER_PORTAL_SESSION_REQUIRED where the contract expects SESSION_REVOKED after deferred expiry (2 cases); (2) portalProjectionControlExpiry accepted-vs-sent invitation state (2); (3) real Portal add-on assertion; (4) native Inventory fixture unavailable; (5) control migration drift MIGRATION_CHANGED:control:0001_baseline.sql; (6) 1052 evidence upgrade array count 418-vs-419; (7) truthful denial audit rollback; (8) preference 401 after deferred verification loss. Then rerun the strict TS SQL audit (still 1322) and retirement gates on the same pushed candidate. G4/G5 remain open.",
         "blocker": "released with work preserved",
         "handoff": {
-          "runId": "run-20261207-g5-lead-r30",
+          "runId": "run-20261207-g5-lead-r31",
           "agentId": "g5-lead",
-          "at": "2026-12-07T13:11:13.042Z",
+          "at": "2026-12-07T14:17:52.285Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Customer-access suite is 42/68. The two PEOPLE_PAYROLL_NATIVE_COMMAND_INVALID failures do not originate in nativePpCommand or nativePpPlan (both were instrumented and never fired) and the guard-plan fallback did not change them; the next target is nativePpLedger/nativePpReceipt (command_receipt envelope on the people-payroll command route), then the auth/session, binding and Inventory classes. Strict TS SQL audit remains 1322 findings; G4/G5 stay open. Next: instrument nativePpLedger/receiptFields, rerun the two people-payroll cases, then the full suite."
+          "nextAction": "Customer-access suite is 58/68 at d7559028c (from 42/68). The fixed classes are recorded in the checks: purchase-witness alias/scalar, test config scoping (files/denial/attachment command), legacy session origin, transactional access audits, portal product-host attachment target, projection SQL and the empty people-payroll lock plan. Remaining 10: (1) portal withdraw native route answers CUSTOMER_PORTAL_SESSION_REQUIRED where the contract expects SESSION_REVOKED after deferred expiry (2 cases); (2) portalProjectionControlExpiry accepted-vs-sent invitation state (2); (3) real Portal add-on assertion; (4) native Inventory fixture unavailable; (5) control migration drift MIGRATION_CHANGED:control:0001_baseline.sql; (6) 1052 evidence upgrade array count 418-vs-419; (7) truthful denial audit rollback; (8) preference 401 after deferred verification loss. Then rerun the strict TS SQL audit (still 1322) and retirement gates on the same pushed candidate. G4/G5 remain open."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316400,8 +316435,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 325,
-    "updatedAt": "2026-12-07T13:11:13.048Z",
+    "lastCoordinatorGeneration": 326,
+    "updatedAt": "2026-12-07T14:17:52.295Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -316409,10 +316444,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r29",
-      "runId": "run-20261207-g5-lead-r30",
-      "at": "2026-12-07T10:55:57.490Z",
-      "reason": "Operator stopped the live lead session while it was verifying the Customer Authority wave3 planner mount; reviewed WIP (planner mount, boundary allowlist, proxy configs) and preserved it; no parallel lead.",
+      "previousRunId": "run-20261207-g5-lead-r30",
+      "runId": "run-20261207-g5-lead-r31",
+      "at": "2026-12-07T14:17:02.137Z",
+      "reason": "Reviewed the preserved working tree (only our G5 files plus other writers' procurement/inventory/opencode/css WIP) after the r30 lease expired during a long Rust build; continuing the same G5 lead work.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
