@@ -284,6 +284,11 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
         if (target.pathname.startsWith('/api/v1/holdings/test/') && headers.host === HOLDING_HOSTS.h001) {
           target.pathname = target.pathname.replace('/api/v1/holdings/test/', '/api/v1/holdings/acme/');
         }
+        // Product hosts reach Holding-scoped owner routes with the product Host;
+        // the fixture maps every product to the first Holding.
+        if (PRODUCT_HOSTS.some(([, host]) => host === headers.host) && target.pathname.startsWith('/api/v1/holdings/')) {
+          headers.host = HOLDING_HOSTS.h001;
+        }
         const upstream = httpRequest(
           target,
           { method: incoming.method, headers },
@@ -523,6 +528,32 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
       companyId: 'acme-co',
     })),
   });
+  // Portal attachment commands/reads/content resolve the incoming Host against
+  // this envelope. Product hosts share the first Holding in the fixture.
+  const attachmentHoldings = [
+    ...holdings.map(slot => ({
+      origin: `https://${HOLDING_HOSTS[slot.id]}`,
+      holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+      holdingId: slot.id,
+    })),
+    ...PRODUCT_HOSTS.map(([, host]) => ({
+      origin: `https://${host}`,
+      holdingSlug: 'acme',
+      holdingId: 'h001',
+    })),
+  ];
+  for (const name of [
+    'ERPX_NATIVE_ATTACHMENT_READ_CONFIG',
+    'ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG',
+    'ERPX_NATIVE_ATTACHMENT_CONTENT_CONFIG',
+    'ERPX_NATIVE_SUPPORT_ATTACHMENT_CONFIG',
+  ]) {
+    process.env[name] = JSON.stringify({
+      privateBaseUrl: proxyBaseUrl,
+      timeoutMs: 10_000,
+      holdings: attachmentHoldings,
+    });
+  }
 }
 
 /** Stops the proxy and the native test API. Safe to call repeatedly. */
