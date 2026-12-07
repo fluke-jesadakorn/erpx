@@ -1,4 +1,5 @@
 import 'server-only';
+import {planIdentityStatement,PC_LOCK_IAM_PERMISSIONS_SHARE} from './native-control-read-plan';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
@@ -197,7 +198,7 @@ async function nativeWitness(database: SqlDatabase, actor: WorkContext): Promise
 
 /** Preserves the owner's source lease: the native owner supplies the facts. */
 export function privateFileDenialAuthoritySourceLocks(database: SqlDatabase) {
-  return [database.prepare('LOCK TABLE iam_permissions IN SHARE MODE')];
+  return [planIdentityStatement(database,PC_LOCK_IAM_PERMISSIONS_SHARE,[])];
 }
 
 /** Native successor of the deleted TS image query; same owner-facing contract. */
