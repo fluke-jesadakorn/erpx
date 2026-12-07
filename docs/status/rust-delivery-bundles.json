@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29590,
+    "revision": 29595,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -318594,7 +318594,7 @@
         "owner": "finance",
         "title": "Finance advisory transaction locks",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -318608,22 +318608,59 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261207-g5-lead-r34",
-          "agentId": "g5-qwen-worker",
-          "claimedAt": "2026-12-07T19:18:37.310Z",
-          "heartbeatAt": "2026-12-07T19:18:37.310Z",
-          "expiresAt": "2026-12-07T19:48:37.310Z",
-          "generation": 329
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "5f7c1dfa98d204ead5196827dea6f2540a7bd2c5",
+        "implementedCommit": "2f42d30fcf1eb65b6939de235d831cb36bc18b08",
+        "lastPushedSha": "2f42d30fcf1eb65b6939de235d831cb36bc18b08",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2f42d30fcf1eb65b6939de235d831cb36bc18b08",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.advisory-locks: the finance-books and finance-planning advisory lock sites use the owner-planned kind. Global static audit 1290 -> 1288."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "2f42d30fcf1eb65b6939de235d831cb36bc18b08"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "2f42d30fcf1eb65b6939de235d831cb36bc18b08",
+            "note": "229 passed, 0 failed; lock registry pin is 90 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "2f42d30fcf1eb65b6939de235d831cb36bc18b08",
+            "note": "161 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/finance/read-tail-r57-dedupe.test.ts",
+            "result": "passed",
+            "sourceSha": "2f42d30fcf1eb65b6939de235d831cb36bc18b08",
+            "note": "6 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2f42d30fcf1eb65b6939de235d831cb36bc18b08"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Add the exact advisory transaction lock kind, switch finance-books and finance-planning lock helpers to nativeFinanceLockEffect, update the lock registry/test pins, run the Finance checks/audit, then hand off.",
-        "handoff": null,
+        "nextAction": "Closed at 2f42d30fc: both advisory lock sites are owner-planned; audit 1290 -> 1288.",
+        "handoff": {
+          "runId": "run-20261207-g5-lead-r34",
+          "agentId": "g5-qwen-worker",
+          "at": "2026-12-07T19:29:17.494Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Add the exact advisory transaction lock kind, switch finance-books and finance-planning lock helpers to nativeFinanceLockEffect, update the lock registry/test pins, run the Finance checks/audit, then hand off."
+        },
         "scopeRefinementRequired": false
       }
     ],
@@ -318634,20 +318671,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2653,
-      "migratedPackets": 2212,
+      "migratedPackets": 2213,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2212,
+        "migrated": 2213,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T19:19:46.868Z",
+    "updatedAt": "2026-12-07T19:33:16.109Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3",
