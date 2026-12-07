@@ -2,27 +2,108 @@
   "$schema": "https://opencode.ai/config.json",
   "compaction": {
     "auto": true,
+    "prune": true,
     "keep": {
       "tokens": 12000
     },
-    "buffer": "40%"
+    "buffer": "20%"
   },
+  "experimental": {
+    "subagent_depth": 1
+  },
+  "permissions": [
+    {
+      "action": "subagent",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "subagent",
+      "resource": "g5-qwen-worker",
+      "effect": "allow"
+    }
+  ],
   "provider": {
-    "mtplx": {
+    "omlx": {
       "models": {
-        "mtplx-qwen36-35b-a3b-optimized-speed": {
+        "Qwen4-35B-A3B-oQ4e-mtp": {
+          "modelID": "Qwen4-35B-A3B-oQ4e-mtp",
+          "name": "Qwen4 35B A3B (oMLX local)",
+          "settings": {
+            "reasoningEffort": "high"
+          },
           "limit": {
-            "context": 131072,
-            "output": 16384
-          }
-        },
-        "mtplx-qwen36-35b-a3b-optimized-balance": {
-          "limit": {
-            "context": 131072,
-            "output": 16384
+            "context": 200000,
+            "output": 32768
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "off",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            "tools": true,
+            "temperature": true
+          },
+          "compatibility": {
+            "reasoningField": "reasoning_content",
+            "maxTokensField": "max_tokens",
+            "streamUsage": true
           }
         }
       }
+    }
+  },
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "agents": {
+    "g5-qwen-worker": {
+      "description": "Bounded owner-local implementation and consumer-cutover worker for G5. Lead-claimed scope only; no ledger, plan, AGENTS.md, shared composition/gateway/catalogue, root Cargo or Git operations; no nested subagents.",
+      "mode": "subagent",
+      "model": "sushi/Qwen4-35B-A3B-Sushi-STQ-3bpw#high",
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git commit *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git reset *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git checkout *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git stash *",
+          "effect": "deny"
+        }
+      ]
     }
   }
 }

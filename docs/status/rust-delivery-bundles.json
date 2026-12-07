@@ -9291,66 +9291,68 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28937,
+    "revision": 28939,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r33",
+      "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-07T15:34:50.672Z",
-      "heartbeatAt": "2026-12-07T15:34:50.672Z",
-      "expiresAt": "2026-12-07T16:04:50.673Z",
-      "generation": 328,
-      "tokenHash": "45a072c867b7c46f56ef9348674c0902c77e70311c266fc84abe114b4c2f2dc8"
+      "startedAt": "2026-12-07T16:54:24.050Z",
+      "heartbeatAt": "2026-12-07T16:54:24.050Z",
+      "expiresAt": "2026-12-07T17:24:24.050Z",
+      "generation": 329,
+      "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
     "coordinationPolicy": {
-      "updatedAt": "2026-12-06T03:10:00Z",
-      "model": "single-lead",
+      "updatedAt": "2026-12-07T17:00:00Z",
+      "model": "lead-plus-one-bounded-worker",
       "lead": {
         "agentId": "g5-lead",
-        "ownership": "One lead in the central checkout owns coordination, implementation, verification, tracked task updates, shared integration and Git.",
-        "leadModel": "omlx/Qwen4-35B-A3B-oQ4e-mtp",
-        "dispatch": "none",
-        "note": "Goal G5 runs with a single lead. Do not create or dispatch subagents, refill workers, or open a parallel lead or run."
+        "ownership": "One lead in the central checkout owns coordination, shared contracts, review, integration, final checks, tracked task updates and Git.",
+        "leadModel": "opencode-go/deepseek-v4.1-flash",
+        "dispatch": "one active g5-qwen-worker child only",
+        "note": "The lead may implement at most two disjoint slices or shared-port/integration work in addition to review. No parallel lead, extra worktree, worker refill or model switch."
       },
-      "claims": "The lead claims every task for its own lead agent ID before editing, works one slice at a time and edits only the claimed paths and resources.",
+      "worker": {
+        "agentId": "g5-qwen-worker",
+        "model": "sushi/Qwen4-35B-A3B-Sushi-STQ-3bpw",
+        "maxActive": 1,
+        "ownership": "Lead-claimed owner-local implementation, consumer cutover and targeted checks only.",
+        "prohibited": "No ledger/plan/AGENTS.md/shared composition/gateway/catalogue/root Cargo edits; no Git commit/push; no nested subagents; no model switch.",
+        "handoff": "Report base SHA, paths, contracts, checks, blockers and next action; stop after one bounded slice."
+      },
+      "claims": "The lead claims every task for g5-lead before editing and claims the worker task for g5-qwen-worker before dispatch. Work one slice at a time and edit only the claimed paths and resources.",
       "heartbeat": "The lead heartbeats at least every 10 minutes; the lease lasts 30 minutes.",
       "recovery": "An expired lease needs reviewed recovery with a new run ID, --wip-reviewed and --previous-run-stopped; it is never an automatic reassignment.",
-      "git": "The lead alone commits and pushes coherent milestones to origin/codex/rust-backend-migration and verifies the remote SHA.",
-      "preservedHistory": "Target worker counts, model groups, capacity notes and the replacement policy are retired as active policy. The pre-2026-12-06 dated entries stay in the dated evidence below as history.",
+      "git": "The lead alone stages claimed paths, commits and pushes coherent milestones to origin/codex/rust-backend-migration, then verifies the remote SHA.",
+      "preservedHistory": "The 2026-12-06 single-lead policy and the earlier multi-worker roster are retired as active policy and remain dated history. Do not restore them.",
       "retiredPolicy": {
-        "retiredAt": "2026-12-06T03:10:00Z",
-        "targetWorkers": {
-          "min": 8,
-          "max": 9
+        "singleLead20261206": {
+          "retiredAt": "2026-12-07T17:00:00Z",
+          "model": "omlx/Qwen4-35B-A3B-oQ4e-mtp",
+          "dispatch": "none",
+          "note": "Superseded by the authorized lead-plus-one-worker team on 2026-12-07."
         },
-        "modelGroups": {
-          "qwenLocal": {
-            "model": "omlx/Qwen4-35B-A3B-oQ4e-mtp#medium",
-            "minActive": 3,
-            "maxActive": 4
+        "multiWorker20261205": {
+          "retiredAt": "2026-12-06T03:10:00Z",
+          "targetWorkers": {
+            "min": 8,
+            "max": 9
           },
-          "deepseek": {
-            "model": "deepseek-v4.1-flash",
-            "minActive": 5,
-            "maxActive": 8
-          }
-        },
-        "nativeCodexSlots": 4,
-        "replacementRule": "Replace a finished, failed or stopped worker immediately with the same model group when a claimed, non-overlapping task is ready.",
-        "capacityNote": "oMLX Qwen prefill memory guard aborts at ~41.5 GB process usage; DeepSeek was billing-blocked. Both are historical runtime facts, not an active scheduling policy.",
-        "shortfall20261205": {
-          "recordedAt": "2026-12-05T04:20:00Z",
-          "deepseekBlocked": {
-            "slots": 5,
-            "cause": "GCP project level-mark-514506-p9 billing disabled (HTTP 403 BILLING_DISABLED)",
-            "effect": "DeepSeek model group operates at 0 active workers"
+          "modelGroups": {
+            "qwenLocal": {
+              "model": "omlx/Qwen4-35B-A3B-oQ4e-mtp#medium",
+              "minActive": 3,
+              "maxActive": 4
+            },
+            "deepseek": {
+              "model": "deepseek-v4.1-flash",
+              "minActive": 5,
+              "maxActive": 8
+            }
           },
-          "qwenActive": {
-            "slots": 4,
-            "note": "Qwen4 local confirmed responding; only runnable model group while DeepSeek is billing-blocked"
-          },
-          "leadCapacity": "g5-lead continues coordinator duties plus lead-slot work; single-Qwen-session prefill guard respected"
+          "replacementRule": "Replace a finished, failed or stopped worker immediately with the same model group when a claimed, non-overlapping task is ready.",
+          "note": "Historical roster and capacity facts only."
         }
       }
     },
@@ -9385,13 +9387,14 @@
     },
     "agentGoalTemplate": {
       "planRef": "docs/production-plan.md#rust-migration-current",
-      "text": "Follow docs/production-plan.md#rust-migration-current, goal <goalId>, task <taskId>. Read status, validation and handoff. The lead claims the exact write paths/resources for its own lead agent ID before editing only allowedPaths. Complete the slice procedure, record source-bound checks/retained legacy/blockers and an executable nextAction, then integrate, verify the push and close the task. Keep acceptance deferred.",
+      "text": "Follow docs/production-plan.md#rust-migration-current, goal <goalId>, task <taskId>. Read status, validation and handoff. The lead claims the exact write paths/resources for g5-lead before editing only allowedPaths, or claims a bounded task for g5-qwen-worker before dispatch. Workers cannot edit the ledger/plan/AGENTS.md/shared composition/gateway/catalogue/root Cargo or run Git, and cannot spawn nested subagents. Complete the slice procedure, record source-bound checks/retained legacy/blockers and an executable nextAction, then integrate, verify the push and close the task. Keep acceptance deferred.",
       "startupCommands": [
         "bun scripts/testing/rust-migration-work.ts status --json",
         "bun scripts/testing/rust-migration-work.ts validate"
       ],
       "leadAgentId": "g5-lead",
-      "dispatch": "none"
+      "workerAgentId": "g5-qwen-worker",
+      "dispatch": "one active g5-qwen-worker child; no nested subagent"
     },
     "goals": [
       {
@@ -9465,7 +9468,7 @@
       },
       {
         "step": 2,
-        "action": "The lead claims the exact write paths/resources for its own lead agent ID before editing."
+        "action": "The lead claims the exact write paths/resources for g5-lead, or refines and claims a bounded task for g5-qwen-worker before dispatch."
       },
       {
         "step": 3,
@@ -9473,7 +9476,7 @@
       },
       {
         "step": 4,
-        "action": "Implement native owner domain/application/public ports/adapters with existing auth, transaction, replay, audit/outbox and error behavior."
+        "action": "Implement native owner domain/application/public ports/adapters with existing auth, transaction, replay, audit/outbox and error behavior. The worker implements only the claimed owner-local slice; the lead handles shared integration."
       },
       {
         "step": 5,
@@ -9485,7 +9488,7 @@
       },
       {
         "step": 7,
-        "action": "The lead mounts one native writer, switches scoped consumers and retires replaced legacy/runtime edges."
+        "action": "The lead mounts one native writer, switches scoped consumers and retires replaced legacy/runtime edges. The worker reports the consumer cutover and targeted checks; the lead reviews the diff."
       },
       {
         "step": 8,
@@ -9493,7 +9496,7 @@
       },
       {
         "step": 9,
-        "action": "The lead commits/pushes, verifies remote SHA, records nextAction and releases or hands off the claim."
+        "action": "The lead stages only claimed paths, commits/pushes, verifies the remote SHA, records nextAction and releases or hands off the claim. The worker stops after its bounded slice and never commits or pushes."
       }
     ],
     "externalReservations": [
@@ -120956,7 +120959,7 @@
         "owner": "finance",
         "title": "Finance record-details caller-unit read plan (asset/invoice kinds)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120976,7 +120979,14 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261207-g5-lead-r34",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-07T16:59:06.959Z",
+          "heartbeatAt": "2026-12-07T16:59:06.959Z",
+          "expiresAt": "2026-12-07T17:29:06.959Z",
+          "generation": 329
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -121007,7 +121017,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; mount/config follow-up",
         "handoff": {
           "runId": "run-20261123-f",
@@ -316484,17 +316494,17 @@
       "migratedPackets": 2063,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 9,
         "integrating": 0,
         "migrated": 2063,
-        "blocked": 553,
+        "blocked": 552,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 328,
-    "updatedAt": "2026-12-07T15:35:23.529Z",
+    "lastCoordinatorGeneration": 329,
+    "updatedAt": "2026-12-07T16:59:06.965Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -316502,10 +316512,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r32",
-      "runId": "run-20261207-g5-lead-r33",
-      "at": "2026-12-07T15:34:50.674Z",
-      "reason": "Reviewed the working tree after the r32 lease expired during the full suite, Rust rebuilds and SQL audit: only the G5 owner files plus other writers' procurement/inventory/opencode/css WIP remain; continuing the same lead.",
+      "previousRunId": "run-20261207-g5-lead-r33",
+      "runId": "run-20261207-g5-lead-r34",
+      "at": "2026-12-07T16:54:24.051Z",
+      "reason": "New lead session reviewed r33 expiry, current dirty WIP (procurement/inventory/opencode/css preserved) and running dev/private-api; continuing coordination with the authorized lead+worker team.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
