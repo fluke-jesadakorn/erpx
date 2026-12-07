@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29766,
+    "revision": 29772,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:15:00.795Z",
-      "expiresAt": "2026-12-07T21:45:00.795Z",
+      "heartbeatAt": "2026-12-07T21:17:12.920Z",
+      "expiresAt": "2026-12-07T21:47:12.920Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -320480,6 +320480,67 @@
         "nextAction": "Closed at 923727c11: both legal invoice attachment sources are owner-planned; audit 1231 -> 1229.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.refund-bank-evidence-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance refund bank evidence obligation and reference reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/refund-bank-evidence.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "092121b58166281602e5fecd570b0e3b42da4730",
+        "implementedCommit": "7aa5d079d172aeff22f4122b8ce7538cdcc846d6",
+        "lastPushedSha": "7aa5d079d172aeff22f4122b8ce7538cdcc846d6",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7aa5d079d172aeff22f4122b8ce7538cdcc846d6",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.refund-bank-evidence-reads: the obligation read and four fixed reference-table reads are owner-planned. Global static audit 1229 -> 1227."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "7aa5d079d172aeff22f4122b8ce7538cdcc846d6"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "7aa5d079d172aeff22f4122b8ce7538cdcc846d6",
+            "note": "229 passed, 0 failed; read registry pin is 504 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "7aa5d079d172aeff22f4122b8ce7538cdcc846d6",
+            "note": "180 passed, 0 failed; Finance TS SELECT total is 1084."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7aa5d079d172aeff22f4122b8ce7538cdcc846d6"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 7aa5d079d: both refund bank evidence reads are owner-planned; audit 1229 -> 1227.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -320488,21 +320549,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2682,
-      "migratedPackets": 2242,
+      "totalPackets": 2683,
+      "migratedPackets": 2243,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2242,
+        "migrated": 2243,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:16:48.539Z",
+    "updatedAt": "2026-12-07T21:19:08.081Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "923727c116a794b44a7d1f6f30cf70603d717d14",
