@@ -4108,6 +4108,14 @@ pub const FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT: &str = "finance_rd_legac
 const SQL_FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT: &str = "SELECT company_id,NULL branch_id,NULL department_id,version FROM finance_invoices WHERE id=?";
 const READ_FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT, sql: SQL_FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT, bind_count: 1, scope: "holding" };
 
+/// Native successors of the Finance clearance document reads.
+pub const FINANCE_RD_CLEARANCE_INVOICE_DOCUMENT: &str = "finance_rd_clearance_invoice_document";
+const SQL_FINANCE_RD_CLEARANCE_INVOICE_DOCUMENT: &str = "SELECT status status,invoice_number label FROM finance_invoices WHERE id=? AND company_id=?";
+const READ_FINANCE_RD_CLEARANCE_INVOICE_DOCUMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CLEARANCE_INVOICE_DOCUMENT, sql: SQL_FINANCE_RD_CLEARANCE_INVOICE_DOCUMENT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_CLEARANCE_JOURNAL_DOCUMENT: &str = "finance_rd_clearance_journal_document";
+const SQL_FINANCE_RD_CLEARANCE_JOURNAL_DOCUMENT: &str = "SELECT status status,journal_number label FROM finance_journals WHERE id=? AND company_id=?";
+const READ_FINANCE_RD_CLEARANCE_JOURNAL_DOCUMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CLEARANCE_JOURNAL_DOCUMENT, sql: SQL_FINANCE_RD_CLEARANCE_JOURNAL_DOCUMENT, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4583,6 +4591,8 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_PAYROLL_PAYSLIP_POSTING,
     READ_FINANCE_RD_PRODUCTION_COMMAND_ACCOUNTS,
     READ_FINANCE_RD_LEGACY_ATTACHMENT_INVOICE_PAYMENT,
+    READ_FINANCE_RD_CLEARANCE_INVOICE_DOCUMENT,
+    READ_FINANCE_RD_CLEARANCE_JOURNAL_DOCUMENT,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5478,7 +5488,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 474);
+        assert_eq!(READS.len(), 476);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

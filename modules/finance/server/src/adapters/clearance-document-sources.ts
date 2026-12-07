@@ -1,1 +1,3 @@
-import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';export function clearanceFinanceDocument(db:SqlDatabase,companyId:string,id:string,kind:'invoice'|'journal'){const [table,label]=kind==='invoice'?['finance_invoices','invoice_number']:['finance_journals','journal_number'];return db.prepare(`SELECT status status,${label} label FROM ${table} WHERE id=? AND company_id=?`).bind(id,companyId).first<{status:string;label:string}>();}
+import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
+import {nativeFinanceReadFirst,FINANCE_RD_CLEARANCE_INVOICE_DOCUMENT,FINANCE_RD_CLEARANCE_JOURNAL_DOCUMENT} from './native-finance-read';
+export function clearanceFinanceDocument(db:SqlDatabase,companyId:string,id:string,kind:'invoice'|'journal'){return nativeFinanceReadFirst<{status:string;label:string}>(kind==='invoice'?FINANCE_RD_CLEARANCE_INVOICE_DOCUMENT:FINANCE_RD_CLEARANCE_JOURNAL_DOCUMENT,[id,companyId],db);}
