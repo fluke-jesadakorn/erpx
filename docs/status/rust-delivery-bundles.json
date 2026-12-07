@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29128,
+    "revision": 29134,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T17:23:25.577Z",
-      "expiresAt": "2026-12-07T17:53:25.577Z",
+      "heartbeatAt": "2026-12-07T17:25:28.785Z",
+      "expiresAt": "2026-12-07T17:55:28.785Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -316913,6 +316913,69 @@
           "nextAction": "Add the owner-planned `front_company_brand` statement kind with the exact storefront brand projection, switch `frontCompanyFacts.companyBrand` to `nativeOrgOne`, delete the TypeScript SQL, and run the Organization lib/typecheck/scoped audit checks."
         },
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.lock-sources",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance settlement/editor lock sources",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/assets-settlement-sources.ts",
+          "modules/finance/server/src/adapters/sales-editor-sources.ts",
+          "modules/finance/server/src/adapters/talent-hire-settlement-sources.ts",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "cae86939e11cb3e44b8e297c7fb8fe450b1baa19",
+        "implementedCommit": "9ef84d2856b3026756a8605a5704a489a46507e0",
+        "lastPushedSha": "9ef84d2856b3026756a8605a5704a489a46507e0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "9ef84d2856b3026756a8605a5704a489a46507e0",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.lock-sources: assets-settlement-sources.ts, sales-editor-sources.ts and talent-hire-settlement-sources.ts now execute owner-planned lock kinds; the global static audit moved 1317 -> 1314."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "9ef84d2856b3026756a8605a5704a489a46507e0"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "9ef84d2856b3026756a8605a5704a489a46507e0",
+            "note": "229 passed, 0 failed; lock registry pin is 86 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "9ef84d2856b3026756a8605a5704a489a46507e0",
+            "note": "156 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9ef84d2856b3026756a8605a5704a489a46507e0"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 9ef84d285: three lock literals are owner-planned Rust lock kinds; audit 1317 -> 1314.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -316921,21 +316984,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2638,
-      "migratedPackets": 2104,
+      "totalPackets": 2639,
+      "migratedPackets": 2105,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2104,
+        "migrated": 2105,
         "blocked": 514,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T17:23:25.586Z",
+    "updatedAt": "2026-12-07T17:32:32.487Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "139b4d34953c24e473e17b5c0ce0557a4e584a65",
