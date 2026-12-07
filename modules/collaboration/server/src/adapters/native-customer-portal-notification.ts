@@ -20,7 +20,7 @@ export async function notifyCustomerPortalStaff(
       recordVersion: 1,
       message: input.message,
       kind: 'customer_portal',
-      order_id: input.orderId,
+      orderId: input.orderId,
     },
     input.id,
     input.now,

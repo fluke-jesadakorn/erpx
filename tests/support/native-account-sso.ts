@@ -275,7 +275,6 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
         // Node fetch cannot set Host, so a Holding route identifies its target
         // through Origin. Rewrite the implicit proxy host to that registered
         // host; a Host-less system/worker call keeps the loopback listener.
-        if (process.env.ERPX_NATIVE_ACCOUNT_TEST_DEBUG === '1') console.error('PROXY_BEFORE', incoming.url, headers.host, headers.origin, port, native.baseUrl);
         if (headers.host === `127.0.0.1:${port}`) {
           const originHost = (() => { try { return new URL(String(headers.origin)).host; } catch { return undefined; } })();
           headers.host = originHost ?? new URL(native.baseUrl).host;

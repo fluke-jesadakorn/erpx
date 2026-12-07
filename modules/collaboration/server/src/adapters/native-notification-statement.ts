@@ -105,6 +105,7 @@ export async function nativeNotificationStatement(
     audience?: string;
     event?: string;
     order_id?: string;
+    orderId?: string;
     change?: string;
     timestamp?: number;
     post_id?: string;
@@ -128,13 +129,17 @@ export async function nativeNotificationStatement(
   now: number,
 ): Promise<SqlStatement> {
   const config = configuration();
-  const target = config.holdings.find(
-    (holding) => holding.holdingSlug === actor.holdingSlug && holding.holdingId === actor.holdingId,
-  );
-  if (!target) throw new ApiError(503, 'NATIVE_COLLABORATION_AUTHORITY_INVALID', 'The native Collaboration authority is unavailable.');
+  // External customer notices are system statements: the company route
+  // resolves eligible staff on the owner unit and never requires a staff
+  // WorkContext. Every other kind keeps the holding-scoped browser transport.
+  const system = input.kind === 'customer_portal';
+  const target = system
+    ? undefined
+    : config.holdings.find(
+        (holding) => holding.holdingSlug === actor.holdingSlug && holding.holdingId === actor.holdingId,
+      );
+  if (!system && !target) throw new ApiError(503, 'NATIVE_COLLABORATION_AUTHORITY_INVALID', 'The native Collaboration authority is unavailable.');
   const headers = new Headers({
-    host: new URL(target.origin).host,
-    origin: target.origin,
     'content-type': 'application/json',
     'idempotency-key': key,
     'x-erpx-context-company': actor.companyId,
@@ -142,10 +147,14 @@ export async function nativeNotificationStatement(
     'x-erpx-context-revision': String(actor.authority?.revision ?? 0),
     'x-erpx-context-assignment-version': String(actor.authority?.assignmentVersion ?? 0),
   });
+  if (target) {
+    headers.set('host', new URL(target.origin).host);
+    headers.set('origin', target.origin);
+  }
   try {
     const incoming = await requestHeaders();
     const cookie = incoming.get('cookie');
-    if (incoming.get('host') === headers.get('host') && cookie) headers.set('cookie', cookie);
+    if (headers.get('host') !== null && incoming.get('host') === headers.get('host') && cookie) headers.set('cookie', cookie);
   } catch (error) {
     if (!(error instanceof Error && error.message.includes('outside a request scope'))) throw error;
   }
@@ -156,7 +165,9 @@ export async function nativeNotificationStatement(
   try {
     response = await nativeRequest(
       new URL(
-        `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/collaboration/notification-statement`,
+        system
+          ? `/api/v1/companies/${encodeURIComponent(actor.companyId)}/collaboration/notification-statement`
+          : `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/collaboration/notification-statement`,
         config.privateBaseUrl,
       ),
       {
