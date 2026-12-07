@@ -426,6 +426,9 @@ pub const PC_DIRECTORY_ASSIGNMENT_FACTS: &str = "pc_directory_assignment_facts";
 pub const SQL_DIRECTORY_ASSIGNMENT_FACTS: &str = "SELECT 1 FROM assignments a JOIN (SELECT \"id\", \"kind\", \"slug\", \"display_name\", \"parent_id\", \"company_id\", \"branch_id\", \"status\", \"hierarchy_revision\" FROM organization_nodes) c ON c.id=a.company_id AND c.kind='company' AND c.status='active' WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=? AND a.scope_kind=? AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?";
 pub const PC_ACCESS_REVIEW_ALERT_AUTHORITY: &str = "pc_access_review_alert_authority";
 pub const SQL_ACCESS_REVIEW_ALERT_AUTHORITY: &str = "SELECT 1 FROM iam_access_review_campaigns c JOIN assignments a ON a.company_id=c.company_id AND a.user_id=? WHERE c.id=? AND c.company_id=? AND a.scope_kind='holding' AND a.revoked_at IS NULL AND iam_assignment_active(a.id,?) AND iam_role_allows(a.role,a.company_id,'iam.review') LIMIT 1";
+pub const PC_INVITATION_REVIEW_STATUS: &str = "pc_invitation_review_status";
+pub const SQL_INVITATION_REVIEW_STATUS: &str = "SELECT status FROM iam_reviews WHERE kind='invitation.authorize' AND payload->>'invitationId'=? ORDER BY created_at DESC LIMIT 1";
+
 
 
 
@@ -981,6 +984,7 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             SQL_ACCESS_REVIEW_ALERT_AUTHORITY,
             &[Bind::Text, Bind::Text, Bind::Text, Bind::Int],
         ),
+        PC_INVITATION_REVIEW_STATUS => (SQL_INVITATION_REVIEW_STATUS, &[Bind::Text]),
         PC_RETIREMENT_CLEARANCE_OWNER => (
             SQL_RETIREMENT_CLEARANCE_OWNER,
             &[
@@ -2337,6 +2341,11 @@ mod tests {
                     Value::from("company-1"),
                     Value::from(1_700_000_000_000_i64),
                 ],
+            ),
+            (
+                PC_INVITATION_REVIEW_STATUS,
+                SQL_INVITATION_REVIEW_STATUS,
+                vec![Value::from("invitation-1")],
             ),
         ];
         for (kind, sql, values) in cases {

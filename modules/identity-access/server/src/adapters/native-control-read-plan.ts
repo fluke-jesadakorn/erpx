@@ -28,6 +28,7 @@ export const PC_STAFF_TASK_CONFIGURE_GUARD = 'pc_staff_task_configure_guard';
 export const PC_COLLABORATION_HOME_PERSON_GUARD = 'pc_collaboration_home_person_guard';
 export const PC_DIRECTORY_ASSIGNMENT_FACTS = 'pc_directory_assignment_facts';
 export const PC_ACCESS_REVIEW_ALERT_AUTHORITY = 'pc_access_review_alert_authority';
+export const PC_INVITATION_REVIEW_STATUS = 'pc_invitation_review_status';
 export const PC_PROVIDER_CONTEXT = 'pc_provider_context';
 export const PC_WORKSPACE_PREFERENCE = 'pc_workspace_preference';
 export const PC_CONTEXT_RECEIPT = 'pc_context_receipt';
