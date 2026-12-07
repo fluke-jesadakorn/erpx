@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29814,
+    "revision": 29820,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:36:48.069Z",
-      "expiresAt": "2026-12-07T22:06:48.069Z",
+      "heartbeatAt": "2026-12-07T21:38:45.285Z",
+      "expiresAt": "2026-12-07T22:08:45.285Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -320980,6 +320980,67 @@
         "nextAction": "Closed at dacc5eaed: both flow-routing reads are owner-planned; audit 1207 -> 1205.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.source-purchases-scope",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance source access assignment scope read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/source-purchases.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "67de2a2f1f87cd51873074791c45e5cb5d27fb47",
+        "implementedCommit": "e104bf70fa7fd77ed8b1ab5db62c7270499d8114",
+        "lastPushedSha": "e104bf70fa7fd77ed8b1ab5db62c7270499d8114",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e104bf70fa7fd77ed8b1ab5db62c7270499d8114",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.source-purchases-scope: the assignment scope read is owner-planned. Global static audit 1205 -> 1204."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "e104bf70fa7fd77ed8b1ab5db62c7270499d8114"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "e104bf70fa7fd77ed8b1ab5db62c7270499d8114",
+            "note": "229 passed, 0 failed; read registry pin is 524 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "e104bf70fa7fd77ed8b1ab5db62c7270499d8114",
+            "note": "187 passed, 0 failed; Finance TS SELECT total is 1063."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e104bf70fa7fd77ed8b1ab5db62c7270499d8114"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at e104bf70f: the source access scope read is owner-planned; audit 1205 -> 1204.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -320988,21 +321049,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2690,
-      "migratedPackets": 2250,
+      "totalPackets": 2691,
+      "migratedPackets": 2251,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2250,
+        "migrated": 2251,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:38:20.505Z",
+    "updatedAt": "2026-12-07T21:40:31.581Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "dacc5eaedc6bd26ca9cc9cb00bc5795ffcc074b3",
