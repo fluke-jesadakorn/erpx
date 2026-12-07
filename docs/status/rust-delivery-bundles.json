@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29340,
+    "revision": 29343,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -317939,7 +317939,7 @@
         "owner": "finance",
         "title": "Finance party and posting-setup lock sources",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -317954,21 +317954,45 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261207-g5-lead-r34",
-          "agentId": "g5-qwen-worker",
-          "claimedAt": "2026-12-07T18:31:43.519Z",
-          "heartbeatAt": "2026-12-07T18:31:43.519Z",
-          "expiresAt": "2026-12-07T19:01:43.519Z",
-          "generation": 329
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "72524f4d5ec22b347bdb945df63fcd6e89149a19",
+        "implementedCommit": "dcb8420b2648da156ba4690eecae4a65ed84b832",
+        "lastPushedSha": "dcb8420b2648da156ba4690eecae4a65ed84b832",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "dcb8420b2648da156ba4690eecae4a65ed84b832",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.party-posting-locks: the party SHARE, party SHARE ROW EXCLUSIVE and commerce posting-setup four-table SHARE locks are owner-planned. Global static audit 1295 -> 1292. g5-qwen-worker implemented the slice; the lead reviewed the diff and reran the checks."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "dcb8420b2648da156ba4690eecae4a65ed84b832"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "dcb8420b2648da156ba4690eecae4a65ed84b832",
+            "note": "229 passed, 0 failed; lock registry pin is 89 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "dcb8420b2648da156ba4690eecae4a65ed84b832",
+            "note": "159 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "dcb8420b2648da156ba4690eecae4a65ed84b832"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Add exact native lock kinds for the party SHARE, party SHARE ROW EXCLUSIVE and commerce posting-setup four-table SHARE locks, switch the three TS lock helpers to nativeFinanceLockEffect, update the lock registry/test pins, run the Finance lock/read-plan/lib checks and scoped audit, then hand off.",
+        "nextAction": "Closed at dcb8420b2: three fixed locks are owner-planned; audit 1295 -> 1292.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -317980,20 +318004,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2650,
-      "migratedPackets": 2152,
+      "migratedPackets": 2153,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2152,
+        "migrated": 2153,
         "blocked": 477,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T18:32:52.130Z",
+    "updatedAt": "2026-12-07T18:45:01.547Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "f251d97dcaa26e0ddc82d0dd5bf507a9d855c08f",
