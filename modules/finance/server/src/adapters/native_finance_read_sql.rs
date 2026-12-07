@@ -4134,6 +4134,17 @@ pub const FINANCE_RD_INSTRUMENT_ACCOUNTS: &str = "finance_rd_instrument_accounts
 const SQL_FINANCE_RD_INSTRUMENT_ACCOUNTS: &str = "SELECT id,version,currency,category,control_kind FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY id";
 const READ_FINANCE_RD_INSTRUMENT_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INSTRUMENT_ACCOUNTS, sql: SQL_FINANCE_RD_INSTRUMENT_ACCOUNTS, bind_count: 3, scope: "holding" };
 
+/// Native successors of the accounting-profile reads.
+pub const FINANCE_RD_ACCOUNTING_PROFILE_ACTIVE_CHART: &str = "finance_rd_accounting_profile_active_chart";
+const SQL_FINANCE_RD_ACCOUNTING_PROFILE_ACTIVE_CHART: &str = "SELECT base_currency FROM finance_charts WHERE id=? AND company_id=? AND status='active'";
+const READ_FINANCE_RD_ACCOUNTING_PROFILE_ACTIVE_CHART: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ACCOUNTING_PROFILE_ACTIVE_CHART, sql: SQL_FINANCE_RD_ACCOUNTING_PROFILE_ACTIVE_CHART, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ACCOUNTING_PROFILE_ROW: &str = "finance_rd_accounting_profile_row";
+const SQL_FINANCE_RD_ACCOUNTING_PROFILE_ROW: &str = "SELECT * FROM finance_accounting_profiles WHERE id=? AND company_id=?";
+const READ_FINANCE_RD_ACCOUNTING_PROFILE_ROW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ACCOUNTING_PROFILE_ROW, sql: SQL_FINANCE_RD_ACCOUNTING_PROFILE_ROW, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS: &str = "finance_rd_accounting_profile_chart_exists";
+const SQL_FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS: &str = "SELECT 1 FROM finance_charts WHERE id=? AND company_id=?";
+const READ_FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS, sql: SQL_FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4615,6 +4626,9 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_JOURNAL_CLOSED_PERIOD_COVER,
     READ_FINANCE_RD_ASSET_POLICY_ACCOUNTS,
     READ_FINANCE_RD_INSTRUMENT_ACCOUNTS,
+    READ_FINANCE_RD_ACCOUNTING_PROFILE_ACTIVE_CHART,
+    READ_FINANCE_RD_ACCOUNTING_PROFILE_ROW,
+    READ_FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5031,6 +5045,14 @@ const GUARD_FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED: NativeFinanceGuard = Nat
 pub const FINANCE_GUARD_INVOICE_PAYMENT_VERSION: &str = "finance_guard_invoice_payment_version";
 const GUARD_FINANCE_GUARD_INVOICE_PAYMENT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVOICE_PAYMENT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND version=? AND status IN ('posted','partially_paid'))", bind_count: 3 };
 
+/// Native successors of the accounting-profile guards.
+pub const FINANCE_GUARD_ACCOUNTING_PROFILE_ACTIVE_THB_CHART: &str = "finance_guard_accounting_profile_active_thb_chart";
+const GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_ACTIVE_THB_CHART: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACCOUNTING_PROFILE_ACTIVE_THB_CHART, condition: "EXISTS(SELECT 1 FROM finance_charts WHERE id=? AND company_id=? AND status='active' AND base_currency='THB')", bind_count: 2 };
+pub const FINANCE_GUARD_ACCOUNTING_PROFILE_NO_APPROVED: &str = "finance_guard_accounting_profile_no_approved";
+const GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_NO_APPROVED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACCOUNTING_PROFILE_NO_APPROVED, condition: "NOT EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE company_id=? AND status='approved')", bind_count: 1 };
+pub const FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION: &str = "finance_guard_accounting_profile_draft_version";
+const GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE id=? AND company_id=? AND version=? AND status='draft')", bind_count: 3 };
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -5185,6 +5207,9 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_COMMERCE_PAYMENT_SLIP_CHECKSUM,
     GUARD_FINANCE_GUARD_SUPPLIER_BILL_DRAFT_UNPOSTED,
     GUARD_FINANCE_GUARD_INVOICE_PAYMENT_VERSION,
+    GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_ACTIVE_THB_CHART,
+    GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_NO_APPROVED,
+    GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -5515,7 +5540,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 480);
+        assert_eq!(READS.len(), 483);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
