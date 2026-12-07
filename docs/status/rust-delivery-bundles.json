@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29648,
+    "revision": 29654,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T20:02:29.183Z",
-      "expiresAt": "2026-12-07T20:32:29.183Z",
+      "heartbeatAt": "2026-12-07T20:13:50.220Z",
+      "expiresAt": "2026-12-07T20:43:50.220Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -319240,6 +319240,73 @@
         "nextAction": "Closed at a5feba266: the bank transaction statement read is owner-planned and the TS literal is deleted; audit 1267 -> 1265.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.organization-draft-cases",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll organization draft lifecycle cases read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/organization-draft-facts.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "9d42232675ac0f5783a068eb6a3a3cb82762e9ac",
+        "implementedCommit": "2c754c491f68128d53b820ac7ab1fa9cfd68995b",
+        "lastPushedSha": "2c754c491f68128d53b820ac7ab1fa9cfd68995b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2c754c491f68128d53b820ac7ab1fa9cfd68995b",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.organization-draft-cases: the fixed lifecycle-cases read is owner-planned. Global static audit 1265 -> 1264."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "2c754c491f68128d53b820ac7ab1fa9cfd68995b"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "2c754c491f68128d53b820ac7ab1fa9cfd68995b",
+            "note": "287 passed, 0 failed; read registry pin is 312 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "2c754c491f68128d53b820ac7ab1fa9cfd68995b",
+            "note": "5 passed, 0 failed; includes the new draft lifecycle-cases assertion."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "2c754c491f68128d53b820ac7ab1fa9cfd68995b",
+            "note": "r53, r65, r66 and r71 registry/TS-SELECT pins updated to 312 and 833; all pass."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2c754c491f68128d53b820ac7ab1fa9cfd68995b"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 2c754c491: the organization draft lifecycle-cases read is owner-planned; audit 1265 -> 1264.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -319248,21 +319315,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2662,
-      "migratedPackets": 2222,
+      "totalPackets": 2663,
+      "migratedPackets": 2223,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2222,
+        "migrated": 2223,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T20:13:09.578Z",
+    "updatedAt": "2026-12-07T20:19:59.532Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a5feba266b32fec1e6d399bea1d355aa03505059",
