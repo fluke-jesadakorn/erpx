@@ -29,7 +29,9 @@ export async function withCustomerPortalSharedPreviewRead<Result extends {object
   const bytes=await result.object.arrayBuffer();
   await flushFinanceDeferredEffects(database);
   const current=await customerPortalPreviewRow(database,actor,linkId,Date.now()),after=await customerPortalSharedPreviewSource(database,actor,linkId),event=(await customerPortalPreviewReadAudits(database,actor,linkId)).find(item=>item.id===events[0].id);
-  if(JSON.stringify(actor)!==context||!current||current.company_id!==before.companyId||after?.witness!==before.witness||await supportOrderAttachmentSourceImage(database,before.companyId,before.orderId)!==order||await portalPreviewSupportSourceImage(database,before.companyId,before.ticketId)!==ticket||event?.witness!==events[0].witness)throw changed();
+  const orderAfter=await supportOrderAttachmentSourceImage(database,before.companyId,before.orderId),ticketAfter=await portalPreviewSupportSourceImage(database,before.companyId,before.ticketId);
+  const guard={sameActor:JSON.stringify(actor)===context,current:!!current,company:current?.company_id===before.companyId,after:after?.witness===before.witness,order:JSON.stringify(orderAfter)===JSON.stringify(order),ticket:ticketAfter===ticket,event:event?.witness===events[0].witness};
+  if(Object.values(guard).some(value=>!value))throw changed();
   await assertRequestAuthority?.();
   return bufferedAttachmentRead(result,bytes);
  });
