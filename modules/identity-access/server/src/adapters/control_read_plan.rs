@@ -410,6 +410,13 @@ pub const PC_FLOW_ROUTING_MEMBERS: &str = "pc_flow_routing_members";
 pub const SQL_FLOW_ROUTING_MEMBERS: &str = "SELECT DISTINCT a.user_id,COALESCE(p.legal_name,a.user_id) name FROM assignments a LEFT JOIN (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) p ON p.company_id=a.company_id AND p.user_id=a.user_id AND p.merged_into_id IS NULL WHERE a.company_id=? AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?";
 pub const PC_BETA_ACCESS_POLICY: &str = "pc_beta_access_policy";
 pub const SQL_BETA_ACCESS_POLICY: &str = "SELECT 1 FROM (SELECT \"company_id\", \"member_limit\", \"branch_limit\", \"ai_monthly_limit\", \"storage_bytes\", \"created_at\" FROM beta_policy) beta_policy WHERE company_id=?";
+pub const PC_COMMERCIAL_SEAT_CANDIDATES: &str = "pc_commercial_seat_candidates";
+pub const SQL_COMMERCIAL_SEAT_CANDIDATES: &str = "SELECT DISTINCT a.user_id FROM assignments a JOIN iam_roles r ON r.id=a.role AND r.company_id IN ('*',a.company_id) AND r.status='active' JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE a.scope_kind IN ('holding','branch','department') AND a.user_id !~* '^(system:|service:|platform:|bot:)' AND jsonb_array_length(v.permissions_json)>0 AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?)";
+pub const PC_ORGANIZATION_CHANGE_ASSIGNMENT_ACTIVE: &str = "pc_organization_change_assignment_active";
+pub const SQL_ORGANIZATION_CHANGE_ASSIGNMENT_ACTIVE: &str = "SELECT 1 FROM assignments a JOIN (SELECT \"id\", \"kind\", \"slug\", \"display_name\", \"parent_id\", \"company_id\", \"branch_id\", \"status\", \"hierarchy_revision\" FROM organization_nodes) c ON c.id=a.company_id AND c.status='active' WHERE a.id=? AND a.user_id=? AND a.company_id=? AND a.role=? AND a.scope_kind='holding' AND a.revoked_at IS NULL AND iam_role_allows(a.role,a.company_id,'organization.manage') AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
+pub const PC_LOCK_IAM_REVIEWS_SHARE: &str = "pc_lock_iam_reviews_share";
+pub const SQL_LOCK_IAM_REVIEWS_SHARE: &str = "LOCK TABLE iam_reviews IN SHARE MODE";
+
 
 /// Fixed IAM probe, row-lock and caller-unit transaction statements. Lock and
 /// transaction-control bytes stay pinned here; the caller executes each reply on
@@ -916,6 +923,12 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_FLOW_ROUTING_MEMBERS => (SQL_FLOW_ROUTING_MEMBERS, &[Bind::Text, Bind::Int, Bind::Int]),
         PC_BETA_ACCESS_POLICY => (SQL_BETA_ACCESS_POLICY, &[Bind::Text]),
+        PC_COMMERCIAL_SEAT_CANDIDATES => (SQL_COMMERCIAL_SEAT_CANDIDATES, &[Bind::Int, Bind::Int]),
+        PC_ORGANIZATION_CHANGE_ASSIGNMENT_ACTIVE => (
+            SQL_ORGANIZATION_CHANGE_ASSIGNMENT_ACTIVE,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_LOCK_IAM_REVIEWS_SHARE => (SQL_LOCK_IAM_REVIEWS_SHARE, &[]),
         PC_RETIREMENT_CLEARANCE_OWNER => (
             SQL_RETIREMENT_CLEARANCE_OWNER,
             &[
@@ -2195,12 +2208,28 @@ mod tests {
                 SQL_BETA_ACCESS_POLICY,
                 vec![Value::from("company-1")],
             ),
+            (
+                PC_COMMERCIAL_SEAT_CANDIDATES,
+                SQL_COMMERCIAL_SEAT_CANDIDATES,
+                vec![Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)],
+            ),
+            (
+                PC_ORGANIZATION_CHANGE_ASSIGNMENT_ACTIVE,
+                SQL_ORGANIZATION_CHANGE_ASSIGNMENT_ACTIVE,
+                vec![
+                    Value::from("assignment-1"),
+                    Value::from("user-1"),
+                    Value::from("company-1"),
+                    Value::from("role-1"),
+                ],
+            ),
+            (PC_LOCK_IAM_REVIEWS_SHARE, SQL_LOCK_IAM_REVIEWS_SHARE, vec![]),
         ];
         for (kind, sql, values) in cases {
             let planned = plan(kind, values).unwrap();
             assert_eq!(planned.sql, *sql, "{kind}");
             assert_eq!(planned.values.len(), values.len(), "{kind}");
-            assert!(planned.sql.starts_with("SELECT "), "{kind}");
+            assert!(planned.sql.starts_with("SELECT ") || planned.sql.starts_with("LOCK TABLE "), "{kind}");
         }
     }
 
