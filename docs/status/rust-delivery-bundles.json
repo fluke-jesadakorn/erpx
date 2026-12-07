@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29688,
+    "revision": 29694,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T20:37:49.796Z",
-      "expiresAt": "2026-12-07T21:07:49.796Z",
+      "heartbeatAt": "2026-12-07T20:41:47.636Z",
+      "expiresAt": "2026-12-07T21:11:47.636Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -319667,6 +319667,69 @@
         "nextAction": "Closed at 7d185e0f7: the people access read is owner-planned; audit 1257 -> 1256.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.payroll-final-pay-cancellation-sources",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance payroll final-pay cancellation source lock and money image",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/payroll-final-pay-cancellation-sources.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "9c09fe86bb2844824b200a0f1810bba6e16e73ce",
+        "implementedCommit": "0e3763b91d4e2468564fa9b973ea6864f9303be6",
+        "lastPushedSha": "0e3763b91d4e2468564fa9b973ea6864f9303be6",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0e3763b91d4e2468564fa9b973ea6864f9303be6",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.payroll-final-pay-cancellation-sources: the finance_journals SHARE lock and the final-pay cancellation money image read are owner-planned. Global static audit 1256 -> 1254."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "0e3763b91d4e2468564fa9b973ea6864f9303be6"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "0e3763b91d4e2468564fa9b973ea6864f9303be6",
+            "note": "229 passed, 0 failed; read registry pin is 485 kinds and lock registry pin is 93 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "0e3763b91d4e2468564fa9b973ea6864f9303be6",
+            "note": "167 passed, 0 failed; Finance TS SELECT total is 1121."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0e3763b91d4e2468564fa9b973ea6864f9303be6"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 0e3763b91: both final-pay cancellation sources are owner-planned; audit 1256 -> 1254.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -319675,21 +319738,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2669,
-      "migratedPackets": 2229,
+      "totalPackets": 2670,
+      "migratedPackets": 2230,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2229,
+        "migrated": 2230,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T20:41:19.630Z",
+    "updatedAt": "2026-12-07T20:45:16.565Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "7d185e0f773b269f7f0b1ed92437529959fb8a07",
