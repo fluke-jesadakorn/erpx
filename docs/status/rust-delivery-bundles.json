@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29511,
+    "revision": 29590,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T19:06:12.758Z",
-      "expiresAt": "2026-12-07T19:36:12.758Z",
+      "heartbeatAt": "2026-12-07T19:17:20.855Z",
+      "expiresAt": "2026-12-07T19:47:20.855Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -199427,7 +199427,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 29)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -199441,8 +199441,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -199457,11 +199457,19 @@
             "command": "vitest manufacturing r23-r29 + BOM (61) + scoped tsc",
             "result": "passed",
             "sourceSha": "f9186aff9"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 56,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.manufacturing.read-tail-r29 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/manufacturing/server/src/adapters/manufacturing-read-tail-r29-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-a",
           "agentId": "wGCMmfg9",
@@ -199549,7 +199557,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -199563,8 +199571,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-people_payroll/src/**/*.ts'",
@@ -199579,11 +199587,19 @@
             "command": "vitest payroll r39 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "55c9d0b0f"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 1342,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.people_payroll.read-tail-r39 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r39-sources.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-a",
           "agentId": "wGCMppla",
@@ -200275,7 +200291,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -200289,8 +200305,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-people_payroll/src/**/*.ts'",
@@ -200305,11 +200321,19 @@
             "command": "vitest payroll r40 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "467c4db8d"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 1341,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.people_payroll.read-tail-r40 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r40-sources.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-b",
           "agentId": "lead-opencode",
@@ -200397,7 +200421,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -200411,8 +200435,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -200427,11 +200451,19 @@
             "command": "vitest manufacturing r23-r30 (69) + scoped tsc",
             "result": "passed",
             "sourceSha": "32fef46e7"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 55,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.manufacturing.read-tail-r30 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/manufacturing/server/src/adapters/manufacturing-read-tail-r30-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-b",
           "agentId": "lead-opencode",
@@ -200732,7 +200764,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -200746,8 +200778,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -200762,11 +200794,19 @@
             "command": "vitest identity r18-r27 (40) + scoped tsc",
             "result": "passed",
             "sourceSha": "4cf20a375"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 508,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.identity_access.read-tail-r27 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/identity-access/server/src/adapters/read-tail-family-r27.ts (7 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-b",
           "agentId": "wGCMidn7",
@@ -201564,7 +201604,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -201578,8 +201618,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -201594,11 +201634,19 @@
             "command": "vitest manufacturing r23-r31 (69) + scoped tsc",
             "result": "passed",
             "sourceSha": "8dc6fd670"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 53,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.manufacturing.read-tail-r31 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/manufacturing/server/src/adapters/manufacturing-read-tail-r31-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-b",
           "agentId": "wGCMmfgb",
@@ -202928,7 +202976,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -202942,8 +202990,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -202958,11 +203006,19 @@
             "command": "vitest manufacturing r32 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "20a40602c"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 52,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.manufacturing.read-tail-r32 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/manufacturing/server/src/adapters/manufacturing-read-tail-r32-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-b",
           "agentId": "wGCMmfgc",
@@ -202979,7 +203035,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -202993,8 +203049,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -203009,11 +203065,19 @@
             "command": "vitest talent (48) + scoped tsc",
             "result": "passed",
             "sourceSha": "20a3c077a"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 44,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.talent.read-tail-r36 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/talent/server/src/adapters/talent-read-tail-r36-sources.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-b",
           "agentId": "wGCMtal9",
@@ -204170,7 +204234,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -204184,8 +204248,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-people_payroll/src/**/*.ts'",
@@ -204200,11 +204264,19 @@
             "command": "vitest payroll r32-r42 (46) + scoped tsc + 5/5 byte oracle",
             "result": "passed",
             "sourceSha": "15d17a2d9"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 1303,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.people_payroll.read-tail-r42 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r42-sources.ts (3 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wF4a08",
@@ -204221,7 +204293,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -204235,8 +204307,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -204251,11 +204323,19 @@
             "command": "vitest talent r37 (52) + scoped tsc + 14/14 byte oracle",
             "result": "passed",
             "sourceSha": "49714d251"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 39,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.talent.read-tail-r37 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/talent/server/src/adapters/talent-read-tail-r37-sources.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wF4a09",
@@ -205350,7 +205430,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205364,8 +205444,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -205380,11 +205460,19 @@
             "command": "vitest procurement r38+native (25)",
             "result": "passed",
             "sourceSha": "b14d632b9"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 109,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.procurement.read-tail-r38 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/procurement/server/src/adapters/read-tail-r38.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wF4a26",
@@ -205650,7 +205738,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205664,8 +205752,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -205680,11 +205768,19 @@
             "command": "vitest identity r27+r28 (8) + scoped tsc + 16/16 byte oracle",
             "result": "passed",
             "sourceSha": "49714d251"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 499,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.identity_access.read-tail-r28 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/identity-access/server/src/adapters/read-tail-family-r28.ts (7 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wF4a31",
@@ -206050,7 +206146,7 @@
         "owner": "projects",
         "title": "projects TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -206064,8 +206160,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-projects/src/**/*.ts'",
@@ -206080,11 +206176,19 @@
             "command": "vitest projects r23-r32 (43) + scoped tsc + 3/3 byte proof",
             "result": "passed",
             "sourceSha": "f2add6090"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 108,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.projects.read-tail-r32 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/projects/server/src/adapters/read-tail-r32.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wH4b06",
@@ -206515,7 +206619,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -206529,8 +206633,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-people_payroll/src/**/*.ts'",
@@ -206545,11 +206649,19 @@
             "command": "vitest payroll r32-r43 (50) + scoped tsc",
             "result": "passed",
             "sourceSha": "8dfa3bf7d"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 1295,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.people_payroll.read-tail-r43 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r43-sources.ts (5 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wH4b13",
@@ -206921,7 +207033,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -206935,8 +207047,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -206951,11 +207063,19 @@
             "command": "vitest procurement (116) + scoped tsc",
             "result": "passed",
             "sourceSha": "fef735950"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 108,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.procurement.read-tail-r39 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/procurement/server/src/adapters/read-tail-r39.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wH4b20",
@@ -207434,7 +207554,7 @@
         "owner": "identity_access",
         "title": "IAM assignment probe heads",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -207448,8 +207568,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -207464,11 +207584,19 @@
             "command": "vitest identity (49) + scoped tsc + 17/17 byte oracle",
             "result": "passed",
             "sourceSha": "4d12aba6b"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 485,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.identity_access.read-tail-r29 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/identity-access/server/src/adapters/read-tail-family-r29.ts (3 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wH4c02",
@@ -208390,7 +208518,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208404,8 +208532,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -208420,11 +208548,19 @@
             "command": "vitest procurement (187)",
             "result": "passed",
             "sourceSha": "1786e84e5"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 107,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.procurement.read-tail-r40 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/procurement/server/src/adapters/read-tail-r40.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wH4d09",
@@ -209009,7 +209145,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209023,8 +209159,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -209039,11 +209175,19 @@
             "command": "vitest procurement (103) + scoped tsc",
             "result": "passed",
             "sourceSha": "83c7f6ce3"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 106,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.procurement.read-tail-r41 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/procurement/server/src/adapters/read-tail-r41.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wH4f02",
@@ -209752,7 +209896,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209766,8 +209910,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+        "lastPushedSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-people_payroll/src/**/*.ts'",
@@ -209782,11 +209926,19 @@
             "command": "vitest payroll r32-r44 (54) + scoped tsc",
             "result": "passed",
             "sourceSha": "bc2849327"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4",
+            "before": 1272,
+            "after": 0,
+            "note": "Reconciled at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4: allowedPaths for retire.people_payroll.read-tail-r44 contain zero static TypeScript SQL findings; the prior residual was removed by later native owner slices."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r44-sources.ts (4 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": null,
+        "nextAction": "Closed at a5d2783a1dd8c45b2fa786d061fdfe9c097ad0a4 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261124-c",
           "agentId": "wH4f13",
@@ -318435,6 +318587,44 @@
           "nextAction": "Register the invoice-payment version guard as a fixed Finance guard kind, switch invoiceEvidenceGuard to nativeFinanceGuard, delete the TS assertion SQL/import, update the guard pin and run the Finance checks/audit, then hand off."
         },
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.advisory-locks",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance advisory transaction locks",
+        "kind": "migration",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-books.ts",
+          "modules/finance/server/src/adapters/finance-planning.ts",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": {
+          "runId": "run-20261207-g5-lead-r34",
+          "agentId": "g5-qwen-worker",
+          "claimedAt": "2026-12-07T19:18:37.310Z",
+          "heartbeatAt": "2026-12-07T19:18:37.310Z",
+          "expiresAt": "2026-12-07T19:48:37.310Z",
+          "generation": 329
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Add the exact advisory transaction lock kind, switch finance-books and finance-planning lock helpers to nativeFinanceLockEffect, update the lock registry/test pins, run the Finance checks/audit, then hand off.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -318443,21 +318633,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2652,
-      "migratedPackets": 2193,
+      "totalPackets": 2653,
+      "migratedPackets": 2212,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2193,
-        "blocked": 439,
+        "migrated": 2212,
+        "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T19:16:36.014Z",
+    "updatedAt": "2026-12-07T19:19:46.868Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3",
