@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29700,
+    "revision": 29706,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T20:45:40.484Z",
-      "expiresAt": "2026-12-07T21:15:40.484Z",
+      "heartbeatAt": "2026-12-07T20:48:46.311Z",
+      "expiresAt": "2026-12-07T21:18:46.311Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -319793,6 +319793,69 @@
         "nextAction": "Closed at 38c52e035: the money image and bank guard are owner-planned; audit 1254 -> 1251.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.marketing-expense-sources",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance marketing expense sources read and lock",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/marketing-expenses.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "dd157ec21cc5189638b122c2f033e9c94069edb6",
+        "implementedCommit": "a0eebbe3bd64f3fec69f14ff789a7e2c5d08c07f",
+        "lastPushedSha": "a0eebbe3bd64f3fec69f14ff789a7e2c5d08c07f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a0eebbe3bd64f3fec69f14ff789a7e2c5d08c07f",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.marketing-expense-sources: the marketing expense read and the three-table journal SHARE lock are owner-planned. Global static audit 1251 -> 1249."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "a0eebbe3bd64f3fec69f14ff789a7e2c5d08c07f"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "a0eebbe3bd64f3fec69f14ff789a7e2c5d08c07f",
+            "note": "229 passed, 0 failed; read registry pin is 487 kinds and lock registry pin is 94 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "a0eebbe3bd64f3fec69f14ff789a7e2c5d08c07f",
+            "note": "169 passed, 0 failed; Finance TS SELECT total is 1117."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a0eebbe3bd64f3fec69f14ff789a7e2c5d08c07f"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at a0eebbe3b: both marketing expense sources are owner-planned; audit 1251 -> 1249.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -319801,21 +319864,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2671,
-      "migratedPackets": 2231,
+      "totalPackets": 2672,
+      "migratedPackets": 2232,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2231,
+        "migrated": 2232,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T20:48:20.965Z",
+    "updatedAt": "2026-12-07T20:50:43.435Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "38c52e035460a7b84f8e33c2743beb036d750761",
