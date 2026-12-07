@@ -4253,6 +4253,26 @@ const SQL_FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE: &str = r#"WITH invoices AS MATER
  SELECT jsonb_build_object('parties',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM finance_parties p WHERE p.company_id=? AND p.id IN(SELECT jsonb_array_elements_text(?::jsonb))),'invoices',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM invoices i),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM invoices i JOIN finance_invoice_line_versions l ON l.invoice_id=i.id AND l.company_id=i.company_id),'payments',(SELECT jsonb_agg(jsonb_build_object('allocation',to_jsonb(a),'payment',to_jsonb(p)) ORDER BY a.payment_id,a.invoice_id) FROM invoices i JOIN finance_allocations a ON a.invoice_id=i.id LEFT JOIN finance_payments p ON p.id=a.payment_id AND p.company_id=i.company_id),'refunds',(SELECT jsonb_agg(jsonb_build_object('refund',to_jsonb(r),'instructions',(SELECT jsonb_agg(to_jsonb(instruction) ORDER BY instruction.id) FROM finance_refund_instructions instruction WHERE instruction.obligation_id=r.id AND instruction.company_id=r.company_id)) ORDER BY r.id) FROM finance_refund_obligations r WHERE r.company_id=? AND r.invoice_id IN(SELECT id FROM invoices)))::text image,ARRAY(SELECT journal_id FROM invoices WHERE journal_id IS NOT NULL) journal_ids"#;
 const READ_FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE, sql: SQL_FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE, bind_count: 5, scope: "holding" };
 
+/// Native successors of the payroll owner account and posting reads.
+pub const FINANCE_RD_PAYROLL_ACCOUNTS_BY_CHARTS: &str = "finance_rd_payroll_accounts_by_charts";
+const SQL_FINANCE_RD_PAYROLL_ACCOUNTS_BY_CHARTS: &str = "SELECT id,chart_id,code,name,category,currency FROM finance_accounts WHERE company_id=? AND status='active' AND chart_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY code";
+const READ_FINANCE_RD_PAYROLL_ACCOUNTS_BY_CHARTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_ACCOUNTS_BY_CHARTS, sql: SQL_FINANCE_RD_PAYROLL_ACCOUNTS_BY_CHARTS, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_MAPPING_ACCOUNTS: &str = "finance_rd_payroll_mapping_accounts";
+const SQL_FINANCE_RD_PAYROLL_MAPPING_ACCOUNTS: &str = "SELECT id,currency,category FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND id IN (SELECT jsonb_array_elements_text(?::jsonb))";
+const READ_FINANCE_RD_PAYROLL_MAPPING_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_MAPPING_ACCOUNTS, sql: SQL_FINANCE_RD_PAYROLL_MAPPING_ACCOUNTS, bind_count: 3, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_ACCRUAL_ACCOUNTS: &str = "finance_rd_payroll_accrual_accounts";
+const SQL_FINANCE_RD_PAYROLL_ACCRUAL_ACCOUNTS: &str = "SELECT id,category,currency FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND id IN (SELECT jsonb_array_elements_text(?::jsonb))";
+const READ_FINANCE_RD_PAYROLL_ACCRUAL_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_ACCRUAL_ACCOUNTS, sql: SQL_FINANCE_RD_PAYROLL_ACCRUAL_ACCOUNTS, bind_count: 3, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_BATCH_BANK_ACCOUNT: &str = "finance_rd_payroll_batch_bank_account";
+const SQL_FINANCE_RD_PAYROLL_BATCH_BANK_ACCOUNT: &str = "SELECT id FROM finance_accounts WHERE id=? AND company_id=? AND category='asset' AND currency=? AND status='active'";
+const READ_FINANCE_RD_PAYROLL_BATCH_BANK_ACCOUNT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_BATCH_BANK_ACCOUNT, sql: SQL_FINANCE_RD_PAYROLL_BATCH_BANK_ACCOUNT, bind_count: 3, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_BATCH_POSTING: &str = "finance_rd_payroll_batch_posting";
+const SQL_FINANCE_RD_PAYROLL_BATCH_POSTING: &str = "SELECT p.journal_id,j.chart_id,r.pay_date FROM hr_payroll_postings p JOIN hr_payroll_runs r ON r.id=p.run_id JOIN finance_journals j ON j.id=p.journal_id WHERE p.run_id=? AND r.company_id=? AND j.status='posted'";
+const READ_FINANCE_RD_PAYROLL_BATCH_POSTING: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_BATCH_POSTING, sql: SQL_FINANCE_RD_PAYROLL_BATCH_POSTING, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT: &str = "finance_rd_payroll_confirm_bank_account";
+const SQL_FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT: &str = "SELECT id FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category='asset' AND status='active'";
+const READ_FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT, sql: SQL_FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT, bind_count: 4, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4760,6 +4780,12 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_REFUND_REFERENCE_BOOK_RULES,
     READ_FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE,
     READ_FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE,
+    READ_FINANCE_RD_PAYROLL_ACCOUNTS_BY_CHARTS,
+    READ_FINANCE_RD_PAYROLL_MAPPING_ACCOUNTS,
+    READ_FINANCE_RD_PAYROLL_ACCRUAL_ACCOUNTS,
+    READ_FINANCE_RD_PAYROLL_BATCH_BANK_ACCOUNT,
+    READ_FINANCE_RD_PAYROLL_BATCH_POSTING,
+    READ_FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5705,7 +5731,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 506);
+        assert_eq!(READS.len(), 512);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
