@@ -4155,6 +4155,11 @@ pub const FINANCE_RD_PAYROLL_FINAL_PAY_CANCELLATION_MONEY: &str = "finance_rd_pa
 const SQL_FINANCE_RD_PAYROLL_FINAL_PAY_CANCELLATION_MONEY: &str = "SELECT count(*)>0 present,COALESCE(jsonb_agg(to_jsonb(j) ORDER BY j.id),'[]'::jsonb)::text image FROM finance_journals j WHERE j.company_id=? AND j.source_type='payroll' AND j.source_id=?";
 const READ_FINANCE_RD_PAYROLL_FINAL_PAY_CANCELLATION_MONEY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_FINAL_PAY_CANCELLATION_MONEY, sql: SQL_FINANCE_RD_PAYROLL_FINAL_PAY_CANCELLATION_MONEY, bind_count: 2, scope: "holding" };
 
+/// Native successor of the payroll other-remittance money image read.
+pub const FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE: &str = "finance_rd_payroll_other_money_image";
+const SQL_FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE: &str = "SELECT (to_jsonb(m)||jsonb_build_object('amount_units',m.amount_units::text,'usd_units',m.usd_units::text))::text image FROM money_transaction_snapshots m WHERE m.company_id=? AND m.source_type='payroll_other_remittance' AND m.source_id=? AND m.amount_kind='paid'";
+const READ_FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE, sql: SQL_FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4641,6 +4646,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS,
     READ_FINANCE_RD_BANK_TRANSACTION_STATEMENT,
     READ_FINANCE_RD_PAYROLL_FINAL_PAY_CANCELLATION_MONEY,
+    READ_FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5065,6 +5071,10 @@ const GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_NO_APPROVED: NativeFinanceGuard = N
 pub const FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION: &str = "finance_guard_accounting_profile_draft_version";
 const GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE id=? AND company_id=? AND version=? AND status='draft')", bind_count: 3 };
 
+/// Native successor of the payroll other-remittance bank statement version guard.
+pub const FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION: &str = "finance_guard_payroll_other_bank_statement_version";
+const GUARD_FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.external_id=?)", bind_count: 7 };
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -5222,6 +5232,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_ACTIVE_THB_CHART,
     GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_NO_APPROVED,
     GUARD_FINANCE_GUARD_ACCOUNTING_PROFILE_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -5552,7 +5563,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 485);
+        assert_eq!(READS.len(), 486);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

@@ -2,13 +2,11 @@ import { payrollPostPeriodSql } from './finance-read-tail-r42-sql';
 import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
 import { ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL } from './finance-read-tail-r32-sql';
-import { BANK_STATEMENT_VERSION_GUARD_SQL } from './finance-read-tail-r18-sql';
 import {financeSnapshotSources} from "@erpx/people-payroll-server/public/finance-snapshot-sources";
 import { OPEN_PERIOD_LIST_SQL } from './finance-read-tail-r15-sql';
 import { financePayrollOwner } from '@erpx/collaboration-server/public/native/native-finance-payroll-owner';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_BOOK_ACTIVE_CHARTS,FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE,FINANCE_RD_PAYROLL_PAYABLES,FINANCE_RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_BOOK_ACTIVE_CHARTS,FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE,FINANCE_RD_PAYROLL_PAYABLES,FINANCE_RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION,FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION} from './native-finance-read';
 export function payrollFinanceFacts(database: SqlDatabase) {
     return { readPayrollPostingOptionsChartsperiodsmappingsgroups(companyId: string) { return nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_BOOK_ACTIVE_CHARTS,[companyId],database); },
         readPayrollPostingOptionsChartsperiodsmappingsgroups2(companyId: string) { return database.prepare(OPEN_PERIOD_LIST_SQL).bind(companyId).all(); },
@@ -93,6 +91,6 @@ export function payrollFinanceFacts(database: SqlDatabase) {
                 id: string;
             }>();
         },
-        guard216(commandId: string, value: string, id: string, companyId: string, bankVersion: number, bank_account_id: string, currency: string, value2: number, confirmationRef: string) { return assertion(database, commandId, value, BANK_STATEMENT_VERSION_GUARD_SQL, [id, companyId, bankVersion, bank_account_id, currency, value2, confirmationRef]); },
+        guard216(commandId: string, value: string, id: string, companyId: string, bankVersion: number, bank_account_id: string, currency: string, value2: number, confirmationRef: string) { return nativeFinanceGuard(FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION, commandId, value, [id, companyId, bankVersion, bank_account_id, currency, value2, confirmationRef]); },
         stageConfirmPaymentBatchEffect2(id: string, id2: string, bankVersion: number, companyId: string) { return financePayrollOwner(database, companyId).bankMatch({ id, id2, bankVersion }); } };
 }

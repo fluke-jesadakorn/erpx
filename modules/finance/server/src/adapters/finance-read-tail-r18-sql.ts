@@ -9,4 +9,3 @@ export const ACCOUNT_CHART_ID_SQL = "SELECT chart_id FROM finance_accounts WHERE
 export const ALLOCATION_PROJECTION_SQL = 'SELECT "id","company_id","payment_id","invoice_id","amount_minor","created_by","created_at","base_invoice_minor","base_payment_minor","realized_fx_minor" FROM finance_allocations';
 export const PERIOD_DATES_SQL = "SELECT start_date,end_date FROM finance_periods WHERE id=? AND company_id=?";
 export const COLLECTIONS_TOOL_GUARD_SQL = "EXISTS(SELECT 1 FROM finance_company_tools WHERE company_id=? AND tool='collections' AND enabled=1)";
-export const BANK_STATEMENT_VERSION_GUARD_SQL = "EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.external_id=?)";
