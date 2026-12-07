@@ -4293,6 +4293,14 @@ pub const FINANCE_RD_PAYROLL_CONFIRM_PERIODS: &str = "finance_rd_payroll_confirm
 const SQL_FINANCE_RD_PAYROLL_CONFIRM_PERIODS: &str = "SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=?";
 const READ_FINANCE_RD_PAYROLL_CONFIRM_PERIODS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_CONFIRM_PERIODS, sql: SQL_FINANCE_RD_PAYROLL_CONFIRM_PERIODS, bind_count: 3, scope: "holding" };
 
+/// Native successors of the asset disposal source and account chart reads.
+pub const FINANCE_RD_ASSET_DISPOSAL_ASSET_ID: &str = "finance_rd_asset_disposal_asset_id";
+const SQL_FINANCE_RD_ASSET_DISPOSAL_ASSET_ID: &str = "SELECT asset_id FROM finance_asset_disposals WHERE id=? AND company_id=?";
+const READ_FINANCE_RD_ASSET_DISPOSAL_ASSET_ID: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_DISPOSAL_ASSET_ID, sql: SQL_FINANCE_RD_ASSET_DISPOSAL_ASSET_ID, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ACCOUNT_CHART_ID: &str = "finance_rd_account_chart_id";
+const SQL_FINANCE_RD_ACCOUNT_CHART_ID: &str = "SELECT chart_id FROM finance_accounts WHERE id=? AND company_id=?";
+const READ_FINANCE_RD_ACCOUNT_CHART_ID: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ACCOUNT_CHART_ID, sql: SQL_FINANCE_RD_ACCOUNT_CHART_ID, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4812,6 +4820,8 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_PAYROLL_POST_EFFECT,
     READ_FINANCE_RD_PAYROLL_CHART_BASE_CURRENCY,
     READ_FINANCE_RD_PAYROLL_CONFIRM_PERIODS,
+    READ_FINANCE_RD_ASSET_DISPOSAL_ASSET_ID,
+    READ_FINANCE_RD_ACCOUNT_CHART_ID,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5757,7 +5767,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 518);
+        assert_eq!(READS.len(), 520);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
