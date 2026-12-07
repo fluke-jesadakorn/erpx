@@ -1,6 +1,6 @@
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_IAM_AUTH_DIRECTORY_IDENTITY, planIdentityControlRead } from './native-control-read-plan';
+import { PC_IAM_AUTH_DIRECTORY_IDENTITY, planIdentityControlRead ,planIdentityStatement,PC_DIRECTORY_USER_NAME_EMAIL} from './native-control-read-plan';
 import { userAttributeByIdExtendedSql } from './identity-user-projection-family-r21';
 import { createDirectoryUser, createDirectorySignIn, createDirectoryOidcUserInfo } from '@erpx/identity-access-server/application/directory-auth';
 import { directorySubject } from '@erpx/identity-access-server/domain/auth';
@@ -72,7 +72,7 @@ export async function directoryOidcConfig(id: string): Promise<GenericOAuthConfi
         accountSubject: ({ profile }) => directorySubject(connection.provider, profile),
         getUserInfo: async (tokens) => createDirectoryOidcUserInfo({ decode: decodeJwt, bind: async (subject, externalId) => { const { db } = await routedConnection(id), bindings = iamDb(db); return !!await nativePrepare("w_cfbe146d6f66").bind(id, issuer, subject, externalId).first(); }, approved: (externalId) => directoryUser(id, externalId), user: async (userId) => {
                 const env = await runtimeEnv();
-                return env.CONTROL_DB.prepare(userAttributeByIdExtendedSql('name,email')).bind(userId).first<{
+                return planIdentityStatement(env.CONTROL_DB,PC_DIRECTORY_USER_NAME_EMAIL,[userId]).first<{
                     name: string;
                     email: string;
                 }>();

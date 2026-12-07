@@ -25,6 +25,8 @@ export const PC_PEOPLE_ACCESS_HIERARCHIES = 'pc_people_access_hierarchies';
 export const PC_LOCK_IAM_PERMISSIONS_SHARE = 'pc_lock_iam_permissions_share';
 export const PC_ACCESS_DIAGNOSIS_NODE = 'pc_access_diagnosis_node';
 export const PC_ACCESS_DIAGNOSIS_PARENT = 'pc_access_diagnosis_parent';
+export const PC_PROFILE_ACCOUNT_USER = 'pc_profile_account_user';
+export const PC_DIRECTORY_USER_NAME_EMAIL = 'pc_directory_user_name_email';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -453,6 +455,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_LOCK_IAM_PERMISSIONS_SHARE]: [],
   [PC_ACCESS_DIAGNOSIS_NODE]: ['text', 'text', 'text-or-null', 'text', 'text'],
   [PC_ACCESS_DIAGNOSIS_PARENT]: ['text', 'text'],
+  [PC_PROFILE_ACCOUNT_USER]: ['text'],
+  [PC_DIRECTORY_USER_NAME_EMAIL]: ['text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -647,6 +651,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_PEOPLE_ACCESS_HIERARCHIES]: '88c5d6195c190914dc14513d3e3a299a4e49cff672aaa6ba02f37fcc08236cb5',
   [PC_LOCK_IAM_PERMISSIONS_SHARE]: '90eb76dace61b1ff11e6def0b1a4551985c3dbc852db4f90eaed20de6cc72383',  [PC_ACCESS_DIAGNOSIS_NODE]: '9188105b65e163495da3f20ab01ca80360a837cb774de4093e8683f93fa8d354',
   [PC_ACCESS_DIAGNOSIS_PARENT]: '47e287868a56d41c7eab99c251c8e1b25332ca86920c02f98d77580fa3eef25e',
+  [PC_PROFILE_ACCOUNT_USER]: 'be99eebc235f7b1a8e13725db2389aa011eb99decbac70d8127c47c00a51b16f',
+  [PC_DIRECTORY_USER_NAME_EMAIL]: 'f58850391f6b95f7136bdb8efa880c36593d2ba0b7d916ef61cb27b962f25524',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

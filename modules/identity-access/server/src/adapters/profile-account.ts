@@ -1,4 +1,4 @@
 import "server-only";
 import {runtimeEnv} from "../../../../../platform/runtime/server/src/public/runtime";
-import {userAttributeByIdSql} from './identity-user-projection-family-r18';
-export async function memberProfileAccount(userId:string){return (await runtimeEnv()).CONTROL_DB.prepare(userAttributeByIdSql('id,name')).bind(userId).first<{id:string;name:string}>();}
+import {planIdentityStatement,PC_PROFILE_ACCOUNT_USER} from './native-control-read-plan';
+export async function memberProfileAccount(userId:string){return planIdentityStatement((await runtimeEnv()).CONTROL_DB,PC_PROFILE_ACCOUNT_USER,[userId]).first<{id:string;name:string}>();}
