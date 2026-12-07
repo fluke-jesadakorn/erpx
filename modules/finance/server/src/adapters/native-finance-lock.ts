@@ -91,5 +91,6 @@ export const FINANCE_LOCK_PARTIES_SHARE = 'finance_lock_parties_share';
 export const FINANCE_LOCK_PARTIES_SRE = 'finance_lock_parties_sre';
 export const FINANCE_LOCK_COMMERCE_POSTING_SETUP_SHARE = 'finance_lock_commerce_posting_setup_share';
 export const FINANCE_LOCK_ADVISORY_XACT_HASHED = 'finance_lock_advisory_xact_hashed';
+export const FINANCE_LOCK_PERFORMANCE_COMPENSATION_SHARE = 'finance_lock_performance_compensation_share';
 
 export { nativeFinanceLock, nativeFinanceLockEffect } from './native-finance-read';

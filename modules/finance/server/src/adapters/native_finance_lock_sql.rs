@@ -102,6 +102,7 @@ pub const FINANCE_LOCK_PARTIES_SHARE: &str = "finance_lock_parties_share";
 pub const FINANCE_LOCK_PARTIES_SRE: &str = "finance_lock_parties_sre";
 pub const FINANCE_LOCK_COMMERCE_POSTING_SETUP_SHARE: &str = "finance_lock_commerce_posting_setup_share";
 pub const FINANCE_LOCK_ADVISORY_XACT_HASHED: &str = "finance_lock_advisory_xact_hashed";
+pub const FINANCE_LOCK_PERFORMANCE_COMPENSATION_SHARE: &str = "finance_lock_performance_compensation_share";
 
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
@@ -556,6 +557,11 @@ const LOCKS: &[NativeLockStatement] = &[
         sql: r#"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"#,
         bind_count: 1,
     },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_PERFORMANCE_COMPENSATION_SHARE,
+        sql: r#"LOCK TABLE money_transaction_snapshots,company_fx_rates IN SHARE MODE"#,
+        bind_count: 0,
+    },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -568,7 +574,7 @@ mod tests {
 
     #[test]
     fn lock_registry_is_closed_and_unique() {
-        assert_eq!(LOCKS.len(), 90);
+        assert_eq!(LOCKS.len(), 91);
         let mut kinds = std::collections::BTreeSet::new();
         for lock in LOCKS {
             assert!(lock.kind.starts_with("finance_lock_"), "{}", lock.kind);
