@@ -4309,6 +4309,11 @@ pub const FINANCE_RD_PAYROLL_RECOVERY_CHART: &str = "finance_rd_payroll_recovery
 const SQL_FINANCE_RD_PAYROLL_RECOVERY_CHART: &str = "SELECT base_currency FROM finance_charts WHERE id=? AND company_id=? AND status='active'";
 const READ_FINANCE_RD_PAYROLL_RECOVERY_CHART: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_RECOVERY_CHART, sql: SQL_FINANCE_RD_PAYROLL_RECOVERY_CHART, bind_count: 2, scope: "holding" };
 
+/// Native successor of the workflow flow-routing journal posted-by read.
+pub const FINANCE_RD_WORKFLOW_JOURNAL_POSTED_BY: &str = "finance_rd_workflow_journal_posted_by";
+const SQL_FINANCE_RD_WORKFLOW_JOURNAL_POSTED_BY: &str = "SELECT posted_by FROM finance_journals WHERE id=? AND company_id=?";
+const READ_FINANCE_RD_WORKFLOW_JOURNAL_POSTED_BY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_WORKFLOW_JOURNAL_POSTED_BY, sql: SQL_FINANCE_RD_WORKFLOW_JOURNAL_POSTED_BY, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4832,6 +4837,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_ACCOUNT_CHART_ID,
     READ_FINANCE_RD_ECOMMERCE_CUSTOMER_CANDIDATES,
     READ_FINANCE_RD_PAYROLL_RECOVERY_CHART,
+    READ_FINANCE_RD_WORKFLOW_JOURNAL_POSTED_BY,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5777,7 +5783,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 522);
+        assert_eq!(READS.len(), 523);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
