@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28809,
+    "revision": 28817,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -299967,7 +299967,7 @@
         "owner": "files",
         "title": "Cut over ordinary attachment ID content and retire 18 Next files",
         "kind": "migration",
-        "status": "pending",
+        "status": "blocked",
         "dependsOn": [
           "migrate.files.canonical-content-candidates",
           "coordination.g4.files-ordinary-content-browser-wire"
@@ -299980,9 +299980,16 @@
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
-        "scopeRefinementRequired": true,
+        "blocker": "released with work preserved",
+        "handoff": {
+          "runId": "run-20261207-g5-lead-r27",
+          "agentId": "g5-lead",
+          "at": "2026-12-07T08:43:50.906Z",
+          "previousStatus": "blocked",
+          "reason": "released with work preserved",
+          "nextAction": "Measured at 9026241a9: the AttachmentContentAuthority port is blocked on native owner policy-fact reads that do not exist. The TS authority (application/attachments/policy.ts:107 + adapters/attachments/policy.ts:58-127) needs readCurrentAssignment (identity-access, TS-only; no native plan found) plus per-owner descriptors and purchase scopes for commerce, inventory, quality, assets, maintenance, planning, projects, crm, marketing, pos, support, operations, people-payroll, collaboration, legal, organization, brand and records. Only procurement RFQ (native_read_sql.rs:464), manufacturing, benefits and projects have partial native plans. Prerequisite: land the native attachment-policy fact reads per owner, then implement the authority in platform/composition/src/files.rs and dispatch content_by_attachment/content_by_link for every target type before deleting the 18 route files."
+        },
+        "scopeRefinementRequired": false,
         "allowedPaths": [
           "apps/admin/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
           "apps/assets/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
@@ -300002,12 +300009,16 @@
           "apps/supply/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
           "apps/support/src/app/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
           "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
-          "platform/composition/src/files.rs"
+          "platform/composition/src/files.rs",
+          "scripts/local/native-api-paths.json",
+          "tests/unit/files/**",
+          "tests/integration/files/**"
         ],
         "resources": [
           "cutover.files.ordinary-attachment-content"
         ],
-        "nextAction": "Measured at 7f53b6ab6: native GET /attachments/{id}/content is mounted (modules/files/server/src/adapters/attachment_http.rs:761) but FilesBackend::content_by_attachment still uses the trait default content_unavailable() (:214). The ready use case read_canonical_attachment_content (migrate.files.canonical-content-candidates, done at 49dc47f65) needs an AttachmentContentAuthority. The TS authority is modules/files/server/src/application/attachments/policy.ts:107 authorizeAttachmentTarget (current-assignment recheck, portal/sensitive/finance/remaining-operational scopes, CRM/marketing/POS/support/employee/expense/invoice/task/social/brand policies, descriptors map) plus the per-owner purchase scopes in adapters/attachments/policy.ts:127. Next: port that authority into platform/composition/src/files.rs (or a new composition module) off the existing owner readers (brand/messaging/supplier-bill/incident/support-ticket/project) and a HoldingOriginalStore generic reader; wire content_by_attachment to resolve canonical links and dispatch per target; then register {method:GET,path:attachments/{id}/content} in scripts/local/native-api-paths.json and delete the 18 route files after parity. This needs allowedPaths expanded to the composition authority module and the registry."
+        "nextAction": "Measured at 9026241a9: the AttachmentContentAuthority port is blocked on native owner policy-fact reads that do not exist. The TS authority (application/attachments/policy.ts:107 + adapters/attachments/policy.ts:58-127) needs readCurrentAssignment (identity-access, TS-only; no native plan found) plus per-owner descriptors and purchase scopes for commerce, inventory, quality, assets, maintenance, planning, projects, crm, marketing, pos, support, operations, people-payroll, collaboration, legal, organization, brand and records. Only procurement RFQ (native_read_sql.rs:464), manufacturing, benefits and projects have partial native plans. Prerequisite: land the native attachment-policy fact reads per owner, then implement the authority in platform/composition/src/files.rs and dispatch content_by_attachment/content_by_link for every target type before deleting the 18 route files.",
+        "scope": "Implement FilesBackend::content_by_attachment for GET /api/v1/holdings/{holdingSlug}/attachments/{id}/content inside platform/composition/src/files.rs: resolve the Company-scoped canonical attachment links, dispatch each link to the native owner reader (brand, messaging, supplier-bill, incident, support-ticket, project) or the generic AttachmentContentAuthority + HoldingOriginalStore reader, preserve the current variant/page/header contract, register the native route in scripts/local/native-api-paths.json, and delete the 18 Next route files once parity tests pass."
       },
       {
         "id": "migrate.files.bind-generic-workflow",
@@ -303360,7 +303371,7 @@
         "owner": "customer_authority",
         "title": "Move Customer Access Sales reviews workspace purchase projection to Rust and retire fallback",
         "kind": "migration",
-        "status": "pending",
+        "status": "blocked",
         "dependsOn": [
           "cutover.customer_authority.ssr-merged-detail"
         ],
@@ -303382,14 +303393,47 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "6e3839e5782007667a5e1b91a915c73903329df4",
+        "lastPushedSha": "6e3839e5782007667a5e1b91a915c73903329df4",
+        "checks": [
+          {
+            "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "note": "Compiles the native workspace gating (TimestampMillis/i64 split fixed)."
+          },
+          {
+            "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "tsc --noEmit and the tests tsconfig pass after the workspace validator/preflight changes."
+          },
+          {
+            "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/native-customer-access-transport.test.ts",
+            "result": "passed",
+            "note": "18/18 passed (native-customer-access-transport 12/12)."
+          },
+          {
+            "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "68/68 fail at beforeEach saveMaster with NativeCommerceOwnerWriteError (native Commerce service unavailable). Reproduced identically with these four files stashed, so pre-existing and not caused by this change."
+          }
+        ],
         "retainedLegacy": [],
-        "scopeRefinementRequired": true,
-        "nextAction": "Refine exact paths. Use the same native release and purchase policy for workspace, retain native rows and scope, match draining canReview/canReject/canRevoke and sources parity, then remove native wrapper preflight and TypeScript workspace fallback. Work projection and notification bindings have separate callers.",
-        "blocker": null,
-        "handoff": null
+        "scopeRefinementRequired": false,
+        "nextAction": "Implemented at 6e3839e57: native customer_authority.rs::workspace now applies the same public_detail_package_mode + PgCapabilityDecisionReader sales.portal gating as detail (canReview/newWork, canReject/canReview+settleExisting, canRevoke/settleExisting, sources empty when !newWork, purchase object), and native-customer-access-page.ts no longer runs purchasePreflight; customer-views.tsx uses nativeCustomerAccessWorkspace only. cargo check, bun run typecheck and the 18/18 transport unit suite pass. The customer-access integration suite fails 68/68 at beforeEach saveMaster with NativeCommerceOwnerWriteError (native Commerce service unavailable) and reproduces identically with these changes stashed, so it is pre-existing. Next: repair the native Commerce owner-write fixture/proxy, run the integration suite, retire the remaining TS customerAccessWorkspace fallback (still used by the integration test and customer-access-console type), then mark migrated.",
+        "blocker": "released with work preserved",
+        "handoff": {
+          "runId": "run-20261207-g5-lead-r27",
+          "agentId": "g5-lead",
+          "at": "2026-12-07T08:52:57.517Z",
+          "previousStatus": "blocked",
+          "reason": "released with work preserved",
+          "nextAction": "Implemented at 6e3839e57: native customer_authority.rs::workspace now applies the same public_detail_package_mode + PgCapabilityDecisionReader sales.portal gating as detail (canReview/newWork, canReject/canReview+settleExisting, canRevoke/settleExisting, sources empty when !newWork, purchase object), and native-customer-access-page.ts no longer runs purchasePreflight; customer-views.tsx uses nativeCustomerAccessWorkspace only. cargo check, bun run typecheck and the 18/18 transport unit suite pass. The customer-access integration suite fails 68/68 at beforeEach saveMaster with NativeCommerceOwnerWriteError (native Commerce service unavailable) and reproduces identically with these changes stashed, so it is pre-existing. Next: repair the native Commerce owner-write fixture/proxy, run the integration suite, retire the remaining TS customerAccessWorkspace fallback (still used by the integration test and customer-access-console type), then mark migrated."
+        },
+        "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
       {
         "id": "verify.customer_authority.browser-adapter",
@@ -316049,18 +316093,18 @@
       "totalPackets": 2635,
       "migratedPackets": 2063,
       "statusCounts": {
-        "pending": 13,
+        "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 8,
         "integrating": 0,
         "migrated": 2063,
-        "blocked": 551,
+        "blocked": 553,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 322,
-    "updatedAt": "2026-12-07T08:41:27.123Z",
+    "updatedAt": "2026-12-07T08:52:57.523Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
