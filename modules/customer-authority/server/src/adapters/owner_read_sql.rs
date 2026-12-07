@@ -375,17 +375,17 @@ const SQL_PORTAL_PURCHASE_HISTORY: &str = concat!(
     "      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=portal_purchase_scope.company_id AND retained_at<=portal_purchase_clock.now_ms\n",
     "        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-portal' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=portal_purchase_scope.company_id AND starts_at<=portal_purchase_clock.now_ms AND state<>'inactive'\n",
     "      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=portal_purchase_scope.company_id AND retained_at<=portal_purchase_clock.now_ms\n",
-    "        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1)))) allowed",
+    "        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1))))) allowed",
 );
 
 const SQL_PORTAL_PURCHASE_SETTLE_EXISTING: &str = concat!(
     portal_purchase_head!(),
-    "((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=portal_purchase_scope.company_id AND purchase.package_id='sales-portal' AND purchase.package_version=1 AND purchase.starts_at<=portal_purchase_clock.now_ms AND purchase.state<>'inactive') AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=portal_purchase_scope.company_id AND parent.package_id='sales' AND parent.package_version IN (1) AND parent.starts_at<=portal_purchase_clock.now_ms AND parent.state<>'inactive'))) allowed",
+    "((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=portal_purchase_scope.company_id AND purchase.package_id='sales-portal' AND purchase.package_version=1 AND purchase.starts_at<=portal_purchase_clock.now_ms AND purchase.state<>'inactive') AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=portal_purchase_scope.company_id AND parent.package_id='sales' AND parent.package_version IN (1) AND parent.starts_at<=portal_purchase_clock.now_ms AND parent.state<>'inactive')))) allowed",
 );
 
 const SQL_PORTAL_PURCHASE_NEW_WORK: &str = concat!(
     portal_purchase_head!(),
-    "((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=portal_purchase_scope.company_id AND purchase.package_id='sales-portal' AND purchase.package_version=1 AND purchase.starts_at<=portal_purchase_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>portal_purchase_clock.now_ms)) AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=portal_purchase_scope.company_id AND parent.package_id='sales' AND parent.package_version IN (1) AND parent.starts_at<=portal_purchase_clock.now_ms AND parent.state='active' AND (parent.ends_at IS NULL OR parent.ends_at>portal_purchase_clock.now_ms)))) allowed",
+    "((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=portal_purchase_scope.company_id AND purchase.package_id='sales-portal' AND purchase.package_version=1 AND purchase.starts_at<=portal_purchase_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>portal_purchase_clock.now_ms)) AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=portal_purchase_scope.company_id AND parent.package_id='sales' AND parent.package_version IN (1) AND parent.starts_at<=portal_purchase_clock.now_ms AND parent.state='active' AND (parent.ends_at IS NULL OR parent.ends_at>portal_purchase_clock.now_ms))))) allowed",
 );
 
 const READ_PORTAL_PURCHASE_HISTORY: NativeReadStatement = NativeReadStatement {

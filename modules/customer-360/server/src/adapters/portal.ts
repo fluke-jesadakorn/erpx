@@ -54,13 +54,13 @@ function portalRepository(db: SqlDatabase,owned=false,assertRequestAuthority?:()
       const scope={companyId:binding.company_id,capability:'sales.portal',purpose},key=`customer-portal-purchase:${crypto.randomUUID()}`,boundary=purchaseCommandBoundary(db,mode,key,scope)!;
       const release=async()=>{const scope=await nativeC360ReadStatement(RD_COMPANY_SCOPE_PORTAL_RELEASE,[]);if(!await db.prepare(`SELECT ${scheduledFeaturePredicate('portal_release.company_id','customer_authority')} allowed FROM ${scope.sql}`).bind(binding.company_id).first<boolean>('allowed'))throw new ApiError(403,'FEATURE_COMING_SOON','Customer access is not released for this Company.');};
       await release();
-      await checkPurchasedCapability(db,mode,scope);await db.batch(boundary.before);
+      await checkPurchasedCapability(db,mode,scope);await executeWithNativeEffects(db,boundary.before,{db,companyId:binding.company_id,key,now:Date.now()});
       return async()=>{
         await flushFinanceDeferredEffects(db);
         const current=await lockCustomerPortalBinding(db,binding.binding_id,actor.email.toLowerCase());
         if(!current||current.company_id!==binding.company_id||current.order_id!==binding.order_id||current.customer_id!==binding.customer_id||current.email!==binding.email||current.order_version!==binding.order_version||current.state!==binding.state||current.status!=='approved'||Number(current.expires_at)<=Date.now()||!await customerPortalIdentityExists(db,binding.binding_id,actor))throw new ApiError(403,'CUSTOMER_PORTAL_BINDING_UNAVAILABLE','The original customer binding or document changed before commit.');
         await release();
-        const observed=await db.batch([...boundary.after,await nativeClearCommandAssertions(db, binding.company_id, key)]);boundary.observe?.(observed);
+        const observed=await executeWithNativeEffects(db,[...boundary.after,await nativeClearCommandAssertions(db, binding.company_id, key)],{db,companyId:binding.company_id,key,now:Date.now()});boundary.observe?.(observed);
       };
     },
     evidence: async (command, actor) => {
