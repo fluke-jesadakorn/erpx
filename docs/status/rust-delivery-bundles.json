@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29654,
+    "revision": 29659,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -319307,6 +319307,73 @@
         "nextAction": "Closed at 2c754c491: the organization draft lifecycle-cases read is owner-planned; audit 1265 -> 1264.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.placement-current-employees",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll placement current employees read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/people-placement-batch.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "6010c232ec834f315ebaa9111fbd2f31c973a42d",
+        "implementedCommit": "6008fdb698e3f278e2f35f9e62c001b76bca457a",
+        "lastPushedSha": "6008fdb698e3f278e2f35f9e62c001b76bca457a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6008fdb698e3f278e2f35f9e62c001b76bca457a",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.placement-current-employees: the fixed placement current-employees read is owner-planned. Global static audit 1264 -> 1263."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "6008fdb698e3f278e2f35f9e62c001b76bca457a"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "6008fdb698e3f278e2f35f9e62c001b76bca457a",
+            "note": "287 passed, 0 failed; read registry pin is 313 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "6008fdb698e3f278e2f35f9e62c001b76bca457a",
+            "note": "6 passed, 0 failed; includes the new placement read assertion."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "6008fdb698e3f278e2f35f9e62c001b76bca457a",
+            "note": "r53, r65, r66 and r71 registry/TS-SELECT pins updated to 313 and 832; all pass."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6008fdb698e3f278e2f35f9e62c001b76bca457a"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 6008fdb69: the placement current-employees read is owner-planned; audit 1264 -> 1263.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -319315,21 +319382,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2663,
-      "migratedPackets": 2223,
+      "totalPackets": 2664,
+      "migratedPackets": 2224,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2223,
+        "migrated": 2224,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T20:19:59.532Z",
+    "updatedAt": "2026-12-07T20:22:15.729Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a5feba266b32fec1e6d399bea1d355aa03505059",
