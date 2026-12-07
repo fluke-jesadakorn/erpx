@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29730,
+    "revision": 29736,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T20:58:07.249Z",
-      "expiresAt": "2026-12-07T21:28:07.249Z",
+      "heartbeatAt": "2026-12-07T21:00:20.350Z",
+      "expiresAt": "2026-12-07T21:30:20.351Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -320101,6 +320101,68 @@
         "nextAction": "Closed at be6e8add2: both currency scale reads are owner-planned; audit 1243 -> 1241.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.expense-posting-setup-sources",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance expense posting setup state read and lock",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/expense-posting-setup-sources.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "22497905eb0046027848e1eb0525d08a9c5c4026",
+        "implementedCommit": "12a62474412327009cdd07e6a93de5768638ca78",
+        "lastPushedSha": "12a62474412327009cdd07e6a93de5768638ca78",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "12a62474412327009cdd07e6a93de5768638ca78",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.expense-posting-setup-sources: the expense posting setup state read is owner-planned and the lock reuses the existing posting-setup SHARE kind. Global static audit 1241 -> 1239."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "12a62474412327009cdd07e6a93de5768638ca78"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "12a62474412327009cdd07e6a93de5768638ca78",
+            "note": "229 passed, 0 failed; read registry pin is 494 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "12a62474412327009cdd07e6a93de5768638ca78",
+            "note": "174 passed, 0 failed; Finance TS SELECT total is 1093."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "12a62474412327009cdd07e6a93de5768638ca78"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 12a624744: the expense posting setup state is owner-planned; audit 1241 -> 1239.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -320109,21 +320171,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2676,
-      "migratedPackets": 2236,
+      "totalPackets": 2677,
+      "migratedPackets": 2237,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2236,
+        "migrated": 2237,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T20:59:50.312Z",
+    "updatedAt": "2026-12-07T21:02:21.490Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "be6e8add2538ea1a5d20a85f9154963464b43f2a",
