@@ -422,6 +422,11 @@ pub const PC_STAFF_TASK_CONFIGURE_GUARD: &str = "pc_staff_task_configure_guard";
 pub const SQL_STAFF_TASK_CONFIGURE_GUARD: &str = "EXISTS(SELECT 1 FROM (SELECT \"id\", \"company_id\", \"branch_id\", \"department_id\", \"title\", \"description\", \"creator_user_id\", \"assignee_user_id\", \"due_at\", \"project_id\", \"completion_note\", \"start_approvers_json\", \"completion_approvers_json\", \"state\", \"blocked_reason\", \"revision\", \"version\", \"template_id\", \"template_version\", \"schedule_id\", \"occurrence_at\", \"created_at\", \"updated_at\" FROM staff_tasks) t LEFT JOIN staff_projects p ON p.id=t.project_id AND p.company_id=t.company_id WHERE t.id=? AND t.company_id=? AND (iam_same_person(t.creator_user_id,?,t.company_id) OR iam_same_person(p.owner_user_id,?,t.company_id)))";
 pub const PC_COLLABORATION_HOME_PERSON_GUARD: &str = "pc_collaboration_home_person_guard";
 pub const SQL_COLLABORATION_HOME_PERSON_GUARD: &str = "EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (CASE WHEN ?::text IS NOT NULL THEN a.scope_kind='department' AND a.scope_node_id=? WHEN ?::text IS NOT NULL THEN a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?) OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=?)) ELSE TRUE END))";
+pub const PC_DIRECTORY_ASSIGNMENT_FACTS: &str = "pc_directory_assignment_facts";
+pub const SQL_DIRECTORY_ASSIGNMENT_FACTS: &str = "SELECT 1 FROM assignments a JOIN (SELECT \"id\", \"kind\", \"slug\", \"display_name\", \"parent_id\", \"company_id\", \"branch_id\", \"status\", \"hierarchy_revision\" FROM organization_nodes) c ON c.id=a.company_id AND c.kind='company' AND c.status='active' WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=? AND a.scope_kind=? AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?";
+pub const PC_ACCESS_REVIEW_ALERT_AUTHORITY: &str = "pc_access_review_alert_authority";
+pub const SQL_ACCESS_REVIEW_ALERT_AUTHORITY: &str = "SELECT 1 FROM iam_access_review_campaigns c JOIN assignments a ON a.company_id=c.company_id AND a.user_id=? WHERE c.id=? AND c.company_id=? AND a.scope_kind='holding' AND a.revoked_at IS NULL AND iam_assignment_active(a.id,?) AND iam_role_allows(a.role,a.company_id,'iam.review') LIMIT 1";
+
 
 
 
@@ -967,6 +972,14 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
                 Bind::TextOrNull,
                 Bind::TextOrNull,
             ],
+        ),
+        PC_DIRECTORY_ASSIGNMENT_FACTS => (
+            SQL_DIRECTORY_ASSIGNMENT_FACTS,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int],
+        ),
+        PC_ACCESS_REVIEW_ALERT_AUTHORITY => (
+            SQL_ACCESS_REVIEW_ALERT_AUTHORITY,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Int],
         ),
         PC_RETIREMENT_CLEARANCE_OWNER => (
             SQL_RETIREMENT_CLEARANCE_OWNER,
@@ -2300,6 +2313,29 @@ mod tests {
                     Value::from("branch-1"),
                     Value::from("branch-2"),
                     Value::from("branch-3"),
+                ],
+            ),
+            (
+                PC_DIRECTORY_ASSIGNMENT_FACTS,
+                SQL_DIRECTORY_ASSIGNMENT_FACTS,
+                vec![
+                    Value::from("assignment-1"),
+                    Value::from("user-1"),
+                    Value::from("role-1"),
+                    Value::from("company-1"),
+                    Value::from("holding"),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from(1_700_000_000_000_i64),
+                ],
+            ),
+            (
+                PC_ACCESS_REVIEW_ALERT_AUTHORITY,
+                SQL_ACCESS_REVIEW_ALERT_AUTHORITY,
+                vec![
+                    Value::from("user-1"),
+                    Value::from("campaign-1"),
+                    Value::from("company-1"),
+                    Value::from(1_700_000_000_000_i64),
                 ],
             ),
         ];
