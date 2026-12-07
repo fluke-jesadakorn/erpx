@@ -11,9 +11,7 @@ export const payrollPostPeriodSql = (tail: string) => `SELECT id,start_date FROM
 
 export const financeReferenceListSql = (table: string, predicate: string, orderBy: string) => `SELECT * FROM ${table} WHERE ${predicate} ORDER BY ${orderBy}`;
 
-export const accrualScheduleRowsSql = (tail: string) => `SELECT s.*,da.code debit_code,da.name debit_name,ca.code credit_code,ca.name credit_name FROM finance_accrual_schedules s JOIN finance_accounts da ON da.id=s.debit_account_id JOIN finance_accounts ca ON ca.id=s.credit_account_id ${tail}`;
 
-export const accrualRunRowsSql = (tail: string) => `SELECT r.*,s.description FROM finance_accrual_schedule_runs r JOIN finance_accrual_schedules s ON s.id=r.schedule_id ${tail}`;
 
 export const consolidationGroupAccountsSql = (tail: string) => `SELECT a.id,a.company_id,a.chart_id,a.code,a.name,a.currency,c.base_currency\n${tail}`;
 

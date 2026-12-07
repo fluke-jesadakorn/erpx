@@ -2,8 +2,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
-  accrualRunRowsSql,
-  accrualScheduleRowsSql,
   bankImportMarkerExistsSql,
   billingCorrectionPointSql,
   chartPointSql,
@@ -25,8 +23,6 @@ const AI_POINT = 'SELECT * FROM finance_ai_proposals WHERE id=? AND company_id=?
 const PAYROLL_PERIOD = "SELECT id,start_date FROM finance_periods WHERE company_id=? AND state='open'";
 const REF_ACCOUNTS = 'SELECT * FROM finance_accounts WHERE chart_id=? AND company_id=? ORDER BY code';
 const REF_PERIODS = 'SELECT * FROM finance_periods WHERE company_id=? ORDER BY start_date DESC';
-const ACCRUAL_SCHEDULE = 'SELECT s.*,da.code debit_code,da.name debit_name,ca.code credit_code,ca.name credit_name FROM finance_accrual_schedules s JOIN finance_accounts da ON da.id=s.debit_account_id JOIN finance_accounts ca ON ca.id=s.credit_account_id ';
-const ACCRUAL_RUN = 'SELECT r.*,s.description FROM finance_accrual_schedule_runs r JOIN finance_accrual_schedules s ON s.id=r.schedule_id ';
 const CONSOL_ACCOUNTS = 'SELECT a.id,a.company_id,a.chart_id,a.code,a.name,a.currency,c.base_currency\n';
 const ELIM_PENDING = 'SELECT 1 FROM finance_consolidation_eliminations WHERE run_id=? AND ';
 const BILLING_POINT = 'SELECT * FROM finance_billing_corrections WHERE id=? AND company_id=?';
@@ -60,17 +56,6 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     expect(financeReferenceListSql('finance_periods', 'company_id=?', 'start_date DESC')).toBe(REF_PERIODS);
     expect(count(read('record-presentation.ts'), 'financeReferenceListSql(')).toBe(0);
     expect(count(read('ledger.ts'), 'financeReferenceListSql(')).toBe(2);
-  });
-
-  test('accrual list and detail render byte-identically across both schedule and run families', () => {
-    expect(accrualScheduleRowsSql('WHERE s.company_id=? ORDER BY s.created_at DESC LIMIT 100')).toBe(`${ACCRUAL_SCHEDULE}WHERE s.company_id=? ORDER BY s.created_at DESC LIMIT 100`);
-    expect(accrualScheduleRowsSql('WHERE s.id=? AND s.company_id=?')).toBe(`${ACCRUAL_SCHEDULE}WHERE s.id=? AND s.company_id=?`);
-    expect(accrualRunRowsSql('WHERE r.company_id=? ORDER BY r.period_start DESC,r.id DESC LIMIT 200')).toBe(`${ACCRUAL_RUN}WHERE r.company_id=? ORDER BY r.period_start DESC,r.id DESC LIMIT 200`);
-    expect(accrualRunRowsSql('WHERE r.id=? AND r.company_id=?')).toBe(`${ACCRUAL_RUN}WHERE r.id=? AND r.company_id=?`);
-    const src = read('finance-accruals.ts');
-    expect(count(src, 'accrualScheduleRowsSql(')).toBe(1);
-    expect(count(src, 'accrualRunRowsSql(')).toBe(1);
-    expect(src).not.toContain(ACCRUAL_SCHEDULE.trim());
   });
 
   test('consolidation group-accounts preserve exact indentation at both sites', () => {
@@ -113,7 +98,7 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
   test('each r42 family is defined exactly once and locks/tax/assertions/native/r15-r41 stay in place', () => {
     for (const name of [
       'financeAiProposalPointSql', 'payrollPostPeriodSql', 'financeReferenceListSql',
-      'accrualScheduleRowsSql', 'accrualRunRowsSql', 'consolidationGroupAccountsSql',
+      'consolidationGroupAccountsSql',
       'eliminationPendingSql', 'billingCorrectionPointSql', 'intercompanyPairPointSql',
       'chartPointSql', 'bankImportMarkerExistsSql',
     ]) {

@@ -4203,6 +4203,14 @@ const SQL_FINANCE_RD_EXPENSE_POSTING_SETUP_STATE: &str = r#"WITH scope AS(SELECT
   SELECT EXISTS(SELECT 1 FROM invoices WHERE journal_id IS NOT NULL OR status NOT IN('draft','void')) OR EXISTS(SELECT 1 FROM primary_journals WHERE status IN('posted','reversed')) economics,jsonb_build_array((SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM invoices i),(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id) FROM journals j),(SELECT jsonb_agg(to_jsonb(b) ORDER BY b.primary_journal_id,b.secondary_journal_id) FROM books b),(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.journal_id,l.id) FROM finance_journal_lines l JOIN journals j ON j.id=l.journal_id))::text image"#;
 const READ_FINANCE_RD_EXPENSE_POSTING_SETUP_STATE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXPENSE_POSTING_SETUP_STATE, sql: SQL_FINANCE_RD_EXPENSE_POSTING_SETUP_STATE, bind_count: 1, scope: "holding" };
 
+/// Native successors of the accrual register reads.
+pub const FINANCE_RD_ACCRUAL_SCHEDULE_ROWS: &str = "finance_rd_accrual_schedule_rows";
+const SQL_FINANCE_RD_ACCRUAL_SCHEDULE_ROWS: &str = "SELECT s.*,da.code debit_code,da.name debit_name,ca.code credit_code,ca.name credit_name FROM finance_accrual_schedules s JOIN finance_accounts da ON da.id=s.debit_account_id JOIN finance_accounts ca ON ca.id=s.credit_account_id WHERE s.company_id=? ORDER BY s.created_at DESC LIMIT 100";
+const READ_FINANCE_RD_ACCRUAL_SCHEDULE_ROWS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ACCRUAL_SCHEDULE_ROWS, sql: SQL_FINANCE_RD_ACCRUAL_SCHEDULE_ROWS, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_ACCRUAL_RUN_ROWS: &str = "finance_rd_accrual_run_rows";
+const SQL_FINANCE_RD_ACCRUAL_RUN_ROWS: &str = "SELECT r.*,s.description FROM finance_accrual_schedule_runs r JOIN finance_accrual_schedules s ON s.id=r.schedule_id WHERE r.company_id=? ORDER BY r.period_start DESC,r.id DESC LIMIT 200";
+const READ_FINANCE_RD_ACCRUAL_RUN_ROWS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ACCRUAL_RUN_ROWS, sql: SQL_FINANCE_RD_ACCRUAL_RUN_ROWS, bind_count: 1, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4698,6 +4706,8 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_MONEY_SCALES,
     READ_FINANCE_RD_MONEY_SCALES_IN,
     READ_FINANCE_RD_EXPENSE_POSTING_SETUP_STATE,
+    READ_FINANCE_RD_ACCRUAL_SCHEDULE_ROWS,
+    READ_FINANCE_RD_ACCRUAL_RUN_ROWS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5633,7 +5643,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 494);
+        assert_eq!(READS.len(), 496);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
