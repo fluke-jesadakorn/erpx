@@ -503,6 +503,16 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
       holdingId: slot.id,
     })),
   });
+  process.env.ERPX_NATIVE_SUPPORT_PLAN_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    timeoutMs: 10_000,
+    holdings: holdings.map(slot => ({
+      origin: `https://${HOLDING_HOSTS[slot.id]}`,
+      holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+      holdingId: slot.id,
+      companyId: 'acme-co',
+    })),
+  });
   process.env.ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG = JSON.stringify({
     privateBaseUrl: proxyBaseUrl,
     timeoutMs: 10_000,
@@ -510,6 +520,7 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
       origin: `https://${HOLDING_HOSTS[slot.id]}`,
       holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
       holdingId: slot.id,
+      companyId: 'acme-co',
     })),
   });
 }

@@ -3183,8 +3183,17 @@ pub async fn attachment_access_event_statement(
     input: &NotificationStatementInput,
 ) -> Result<NotificationStatement, Error> {
     ready(connection, company).await?;
+    plan_attachment_access_event_statement(company, input).map_err(Into::into)
+}
+
+/// Pure planner for the Portal attachment audit event. The system route has no
+/// browser WorkContext; the executing caller owns the serializable unit.
+pub fn plan_attachment_access_event_statement(
+    company: &CompanyId,
+    input: &NotificationStatementInput,
+) -> Result<NotificationStatement, BusinessError> {
     if input.company_id != company.as_str() || input.record_id.is_empty() || input.now <= 0 {
-        return Err(invalid().into());
+        return Err(invalid());
     }
     let value = |v: &str| serde_json::Value::String(v.to_owned());
     Ok(NotificationStatement {
