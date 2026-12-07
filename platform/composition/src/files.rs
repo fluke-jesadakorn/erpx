@@ -43,10 +43,11 @@ use erpx_files_server::public::portal_attachment_http::{
     PortalAttachmentHttpWithdrawRequest,
 };
 use erpx_identity_access_server::public::portal_session::{
-    PortalSessionReadRequest, verify_portal_session,
+    PortalSessionProof, PortalSessionReadRequest, verify_portal_session,
 };
 use erpx_identity_access_server::public::{
-    AccountPolicy, DeviceProof, RequestAudience,
+    AccountPolicy, AuthenticationSecrets, DeviceProof, OpaqueSecret, RequestAudience,
+    SecretPurpose, SystemAuthenticationSecrets,
     account_inbound_http::{parse_inbound_account_request, unique_request_header},
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
@@ -459,6 +460,17 @@ pub struct PortalFilesRuntime {
     control: DatabasePool,
     holding: DatabasePool,
     environment: String,
+    /// Registered product Host -> SSO audience key (for example `portal`).
+    products: Vec<(String, String)>,
+}
+
+impl PortalFilesRuntime {
+    fn audience(&self, host: &str) -> Option<&str> {
+        self.products
+            .iter()
+            .find(|(registered, _)| registered == host)
+            .map(|(_, audience)| audience.as_str())
+    }
 }
 
 fn context(current: &AuthorizedWorkContext) -> Value {
@@ -879,11 +891,13 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         control: DatabasePool,
         holding: DatabasePool,
         environment: String,
+        products: Vec<(String, String)>,
     ) -> Self {
         self.portal = Some(PortalFilesRuntime {
             control,
             holding,
             environment,
+            products,
         });
         self
     }
@@ -1490,9 +1504,10 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         let environment = portal.environment.clone();
         let holding_id = self.configuration.holding().as_str().to_owned();
         let holding_slug = self.configuration.holding_slug().to_owned();
+        let audience = portal.audience(host).map(str::to_owned);
         let request = PortalCustomerRequest {
             token: &token,
-            audience: Some(host),
+            audience: audience.as_deref(),
             environment: &environment,
             holding_id: &holding_id,
             holding_slug: &holding_slug,
@@ -1533,6 +1548,10 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         let email = proof.email;
         let normalized_reason = normalized.reason;
         let normalized_key = normalized.command_key;
+        let control = portal.control.clone();
+        let clock = self.clock.clone();
+        let token = token.clone();
+        let environment = environment.clone();
         PgUnitOfWork::new(portal.holding.clone())
             .run(TransactionOptions::default(), move |connection| {
                 let company = company.clone();
@@ -1541,6 +1560,11 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
                 let link_id = link_id.clone();
                 let normalized_reason = normalized_reason.clone();
                 let normalized_key = normalized_key.clone();
+                let control = control.clone();
+                let clock = clock.clone();
+                let token = token.clone();
+                let audience = audience.clone();
+                let environment = environment.clone();
                 Box::pin(async move {
                     let binding: Option<String> = sqlx::query_scalar(
                         "SELECT s.target_id FROM attachment_links l \
@@ -1574,7 +1598,7 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
                     )
                     .await?;
                     let reader =
-                        AttachmentReader::new(user_id, company.clone(), None, None, expires_at)
+                        AttachmentReader::new(user_id.clone(), company.clone(), None, None, expires_at)
                             .map_err(PgTransactionError::Business)?;
                     let mut ports = PostgresAttachmentRead::new(PortalAttachmentReadAuthority {
                         company_id: company,
@@ -1583,6 +1607,37 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
                     let view =
                         attachment_link_status(connection, &ports, &reader, &link_id, false, now)
                             .await?;
+                    // The status projection writes its access audit through the
+                    // Holding unit. Force every deferred owner effect now, then
+                    // re-verify the portal session with a fresh clock reading so
+                    // an expiry raised by that audit rolls the whole withdrawal
+                    // back instead of committing a stale receipt.
+                    sqlx::query("SET CONSTRAINTS ALL IMMEDIATE")
+                        .execute(&mut *connection)
+                        .await?;
+                    let checked_at = clock.now().get();
+                    let mut control = control
+                        .raw()
+                        .acquire()
+                        .await
+                        .map_err(|_| PgTransactionError::Business(portal_unavailable()))?;
+                    let proof = verify_portal_token(
+                        &mut control,
+                        &token,
+                        audience.as_deref(),
+                        &environment,
+                        checked_at,
+                    )
+                    .await?;
+                    let current = proof.ok_or_else(|| {
+                        PgTransactionError::Business(portal_session_revoked())
+                    })?;
+                    if current.expires_at <= checked_at
+                        || !current.email_verified
+                        || current.user_id != user_id
+                    {
+                        return Err(PgTransactionError::Business(portal_session_revoked()));
+                    }
                     let data = serde_json::to_value(view)
                         .map_err(|_| PgTransactionError::Business(portal_unavailable()))?;
                     Ok(AttachmentReadHttpReply {
@@ -1601,12 +1656,52 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
     }
 }
 
+/// Native Account sessions store the SHA-256 digest of the opaque cookie token;
+/// legacy Account sessions keep the raw token namespace. Verify the native
+/// digest first, then fall back to the retained legacy shape.
+#[cfg(feature = "existing-business")]
+async fn verify_portal_token(
+    connection: &mut sqlx::PgConnection,
+    token: &str,
+    audience: Option<&str>,
+    environment: &str,
+    now: i64,
+) -> Result<Option<PortalSessionProof>, PgTransactionError<BusinessError>> {
+    if let Ok(secret) = OpaqueSecret::new(token.to_owned()) {
+        let digest = SystemAuthenticationSecrets.digest(SecretPurpose::Session, &secret);
+        let read = PortalSessionReadRequest {
+            token: digest.as_str(),
+            audience,
+            environment,
+        };
+        let proof = verify_portal_session(&mut *connection, &read, now).await?;
+        if proof.is_some() {
+            return Ok(proof);
+        }
+    }
+    let read = PortalSessionReadRequest {
+        token,
+        audience,
+        environment,
+    };
+    verify_portal_session(&mut *connection, &read, now).await
+}
+
 #[cfg(feature = "existing-business")]
 fn portal_session_required() -> BusinessError {
     BusinessError::new(
         FailureKind::Unauthenticated,
         "CUSTOMER_PORTAL_SESSION_REQUIRED",
         "Sign in to the customer portal.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn portal_session_revoked() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unauthenticated,
+        "SESSION_REVOKED",
+        "Sign in again to open this private document.",
     )
 }
 
@@ -1664,12 +1759,14 @@ impl PortalSessionVerifier for PortalSessionVerifierImpl<'_> {
         now: i64,
     ) -> PortalSessionFuture<'a, Option<PortalSessionEvidence>, Self::Error> {
         Box::pin(async move {
-            let read = PortalSessionReadRequest {
-                token: request.token,
-                audience: request.audience,
-                environment: request.environment,
-            };
-            let proof = verify_portal_session(&mut *self.connection, &read, now).await?;
+            let proof = verify_portal_token(
+                &mut *self.connection,
+                request.token,
+                request.audience,
+                request.environment,
+                now,
+            )
+            .await?;
             if let Some(proof) = &proof {
                 self.expires_at = proof.expires_at;
             }

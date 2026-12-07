@@ -49,10 +49,11 @@ function pinned(value:unknown):string[]|null|undefined{
  * preference and receipt writes, the deferred constraint flush and the second
  * authorization. Only the rendered payload comes back. */
 async function nativeSessionPreference(host:string|null,origin:string|null,audience:string|null,
-  actor:{userId:string;sessionId:string},scope:PreferenceScope,change?:Change){
+  actor:{userId:string;sessionId:string;email:string},scope:PreferenceScope,change?:Change){
   const config=commandConfiguration();
   const headers:Record<string,string>={host:config.host,accept:'application/json','content-type':'application/json','cache-control':'no-cache',
-   'x-erpx-context-user':actor.userId,'x-erpx-context-session':actor.sessionId,'x-erpx-preference-host':host??''};
+   'x-erpx-context-user':actor.userId,'x-erpx-context-session':actor.sessionId,'x-erpx-preference-host':host??'',
+   'x-erpx-preference-verified-recipient':'1','x-erpx-preference-email':actor.email};
   if(origin)headers.origin=origin;
   if(audience!==null)headers['x-erpx-preference-audience']=audience;
   const payload=JSON.stringify(change===undefined?scope:{...scope,pinnedIds:change.pinnedIds,expectedVersion:change.expectedVersion,requestKey:change.requestKey});
@@ -82,5 +83,5 @@ export async function customerPortalQuickAccessRequest(holdingSlug:string,change
   const input=change?{pinnedIds:change.pinnedIds===null?null:[...change.pinnedIds],expectedVersion:change.expectedVersion,requestKey:change.requestKey}:undefined;
   const {session,requestHeaders}=await currentSession(),application=createCustomerPortalSessionApplication({error:(status,code,message)=>new ApiError(status,code,message)}),user=application.verify(session.user),binding=await holdingBindingBySlug(holdingSlug),availableIds=input?customerPortalQuickAccess(holdingSlug,(await customerPortalProjectionRequest(holdingSlug,user)).items).map(item=>item.id):[];
   return nativeSessionPreference(requestHeaders.get('host'),requestHeaders.get('origin'),ssoAudienceForHost(requestHeaders.get('host')),
-   {userId:user.userId,sessionId:session.session.id},{surface:'customer_portal',contextKey:binding.id,availableIds},input);
+   {userId:user.userId,sessionId:session.session.id,email:user.email},{surface:'customer_portal',contextKey:binding.id,availableIds},input);
 }

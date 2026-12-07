@@ -7248,6 +7248,12 @@ async fn assemble_checked(
                     pools[0].clone(),
                     pools[i + 1].clone(),
                     config.policy.environment.clone(),
+                    config
+                        .policy
+                        .products
+                        .iter()
+                        .map(|product| (product.host.clone(), product.audience.clone()))
+                        .collect(),
                 );
                 let files_backend = Arc::new(crate::files::FilesBackend::new(
                     config.policy.clone(),
