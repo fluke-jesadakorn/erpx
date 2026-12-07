@@ -18,6 +18,8 @@ import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 export const PC_REVOKED_SESSION = 'pc_revoked_session';
 export const PC_PLATFORM_ASSIGNMENTS = 'pc_platform_assignments';
 export const PC_PLATFORM_SELF_ASSIGNMENTS = 'pc_platform_self_assignments';
+export const PC_FINANCE_SETUP_CANDIDATES = 'pc_finance_setup_candidates';
+export const PC_FINANCE_SETUP_INDEPENDENT = 'pc_finance_setup_independent';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -439,6 +441,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   ],
   [PC_EXECUTIVE_CONNECTION_SELECTED_GRANT]: ['text', 'text', 'text'],
   [PC_PLATFORM_SELF_ASSIGNMENTS]: ['int', 'text'],
+  [PC_FINANCE_SETUP_CANDIDATES]: ['text', 'int', 'int', 'int', 'int'],
+  [PC_FINANCE_SETUP_INDEPENDENT]: ['json', 'json', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -627,6 +631,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR]: '5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149',
   [PC_EXECUTIVE_CONNECTION_SELECTED_GRANT]: '678ee0c4c5c7249e70894b2e09d82d3f393ef1029a9acb778f844f85a6ed8153',
   [PC_PLATFORM_SELF_ASSIGNMENTS]: '006f5098db772945684b3f17d6c1ab169c87abd6d73e11afda6be1a107b65d0c',
+  [PC_FINANCE_SETUP_CANDIDATES]: '5b2a17e74ce1f5f1faf2247465c3515336d5b0b536cee7dd3ddf168e05355f67',
+  [PC_FINANCE_SETUP_INDEPENDENT]: '309c6329eb4c3d34e22b8005a3d50a127867a184b6a77be5ade339b0d1b98002',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
