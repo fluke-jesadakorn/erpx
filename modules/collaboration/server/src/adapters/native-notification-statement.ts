@@ -110,6 +110,7 @@ export async function nativeNotificationStatement(
     timestamp?: number;
     post_id?: string;
     source_hash?: string;
+    sourceHash?: string;
     ai_draft_id?: string;
     document_table?: string;
     recipient_sql?: string;

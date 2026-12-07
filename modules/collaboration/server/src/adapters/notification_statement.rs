@@ -3626,8 +3626,17 @@ pub async fn customer_portal_action_statement(
     input: &NotificationStatementInput,
 ) -> Result<NotificationStatement, Error> {
     ready(connection, company).await?;
+    Ok(plan_customer_portal_action_statement(company, input))
+}
+
+/// Pure planner for the customer portal action row. The system route has no
+/// browser WorkContext; the executing caller owns the serializable unit.
+pub fn plan_customer_portal_action_statement(
+    company: &CompanyId,
+    input: &NotificationStatementInput,
+) -> NotificationStatement {
     let value = |v: &str| serde_json::Value::String(v.to_owned());
-    Ok(NotificationStatement {
+    NotificationStatement {
         sql: "INSERT INTO customer_portal_actions(id,company_id,binding_id,order_id,customer_id,\
  user_id,action,note,source_version,request_key,request_hash,status,created_at) \
  VALUES(?,?,?,?,?,?,?,?,?,?,?,'recorded',?)"
@@ -3646,7 +3655,7 @@ pub async fn customer_portal_action_statement(
             value(input.source_hash.as_deref().unwrap_or("")),
             serde_json::Value::Number(input.now.into()),
         ],
-    })
+    }
 }
 
 /// Release acceptance: submitted lifecycle event.
