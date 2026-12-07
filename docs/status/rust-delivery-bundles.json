@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28807,
+    "revision": 28809,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -300007,7 +300007,7 @@
         "resources": [
           "cutover.files.ordinary-attachment-content"
         ],
-        "nextAction": "Compose Brand first using the signed selected Holding unit, native Brand read authorization, verified Holding local store, and commit typed denial audits; then complete remaining owner ports and rollback/leave/quarantine parity. Route gateway traffic and delete all 18 Next files once exact signed per-target and byte-store parity passes."
+        "nextAction": "Measured at 7f53b6ab6: native GET /attachments/{id}/content is mounted (modules/files/server/src/adapters/attachment_http.rs:761) but FilesBackend::content_by_attachment still uses the trait default content_unavailable() (:214). The ready use case read_canonical_attachment_content (migrate.files.canonical-content-candidates, done at 49dc47f65) needs an AttachmentContentAuthority. The TS authority is modules/files/server/src/application/attachments/policy.ts:107 authorizeAttachmentTarget (current-assignment recheck, portal/sensitive/finance/remaining-operational scopes, CRM/marketing/POS/support/employee/expense/invoice/task/social/brand policies, descriptors map) plus the per-owner purchase scopes in adapters/attachments/policy.ts:127. Next: port that authority into platform/composition/src/files.rs (or a new composition module) off the existing owner readers (brand/messaging/supplier-bill/incident/support-ticket/project) and a HoldingOriginalStore generic reader; wire content_by_attachment to resolve canonical links and dispatch per target; then register {method:GET,path:attachments/{id}/content} in scripts/local/native-api-paths.json and delete the 18 route files after parity. This needs allowedPaths expanded to the composition authority module and the registry."
       },
       {
         "id": "migrate.files.bind-generic-workflow",
@@ -302406,7 +302406,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Continue remaining Generic Files owners with mounted reads and reachable TS first. Brand private bytes now use signed Axum; remove its residual unused statement wire plans after the overlapping Collaboration claim.",
+        "nextAction": "Measured at 7f53b6ab6: native GET /attachment-links/{linkId}/content is mounted (modules/files/server/src/adapters/attachment_http.rs:756) but FilesBackend::content_by_link still uses the trait default content_unavailable() (:212). It needs the same AttachmentContentAuthority port recorded on cutover.files.ordinary-attachment-content (current-assignment recheck plus the per-owner policy in application/attachments/policy.ts:107 and purchase scopes in adapters/attachments/policy.ts:127). After that lands: resolve the link owner via FilesBackend::content_owner (platform/composition/src/files.rs:1927), dispatch to the owner readers or read_attachment_content, register {method:GET,path:attachment-links/{linkId}/content} in scripts/local/native-api-paths.json, and delete the 18 route files. This task's allowedPaths lack platform/composition/src/files.rs and the registry, so they must be expanded first.",
         "blocker": null,
         "handoff": null
       },
@@ -316060,7 +316060,7 @@
       }
     },
     "lastCoordinatorGeneration": 322,
-    "updatedAt": "2026-12-07T08:38:37.857Z",
+    "updatedAt": "2026-12-07T08:41:27.123Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
