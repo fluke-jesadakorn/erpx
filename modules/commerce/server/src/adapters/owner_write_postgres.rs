@@ -279,7 +279,7 @@ impl OwnerWriteRepository for PgOwnerWrite<'_> {
         Box::pin(async move {
             self.ready().await?;
             let row = sqlx::query(
-                "SELECT request_hash,result_json FROM command_receipts WHERE command_id=$1",
+                "SELECT request_hash,result_json::jsonb result_json FROM command_receipts WHERE command_id=$1",
             )
             .bind(format!("owner-write:{key}"))
             .fetch_optional(&mut *self.connection)
