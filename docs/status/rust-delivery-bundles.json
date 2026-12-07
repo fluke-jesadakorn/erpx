@@ -318460,9 +318460,9 @@
     "updatedAt": "2026-12-07T19:16:36.014Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "c3377b248bb9dca8564385e1d1e564cbbc9dce05",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched c3377b248bb9dca8564385e1d1e564cbbc9dce05 before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue; this round reconciled nineteen more zero-residual retire bindings and landed c3377b248 (Finance clearance document reads). The g5-qwen-worker attempt stalled without edits and was stopped; the lead completed the reviewed slice. The strict audit fell 1292 -> 1291 with executeCommand 0. Finance lib 229/229, read-plan 160/160; typecheck passes. Migrated 2238, blocked 490, open retire.* 377. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 1291 static TypeScript SQL sites and 377 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3 before the final docs/ledger commit.",
+      "summary": "Bounded owner slices continue; this round reconciled nineteen more zero-residual retire bindings and landed c90cfb1e2 (Finance invoice-payment guard). The g5-qwen-worker attempt stalled without edits and was stopped; the lead completed the reviewed slice. The strict audit fell 1291 -> 1290 with executeCommand 0. Finance lib 229/229, read-plan 161/161; typecheck passes. Migrated 2258, blocked 471, open retire.* 358. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 1290 static TypeScript SQL sites and 358 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -318472,10 +318472,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1291 at c3377b248 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at c3377b248.",
-        "typecheck": "bun run typecheck exit 0 at c3377b248.",
-        "finance": "cargo check/test -p erpx-finance-server: 229/229; native read-plan suite 160/160; read registry 476 kinds.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1290 at c90cfb1e2 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at c90cfb1e2.",
+        "typecheck": "bun run typecheck exit 0 at c90cfb1e2.",
+        "finance": "cargo check/test -p erpx-finance-server: 229/229; native read-plan suite 161/161.",
         "identity_access": "Earlier checks remain: lib 197/197 (one env-dependent PostgreSQL test filtered), Control plan 19/19, targeted retirement suites 52/52."
       }
     },
@@ -318487,7 +318487,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "c3377b248bb9dca8564385e1d1e564cbbc9dce05",
+    "lastPushedSha": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -318556,5 +318556,5 @@
       }
     ]
   },
-  "lastPushedSha": "c3377b248bb9dca8564385e1d1e564cbbc9dce05"
+  "lastPushedSha": "c90cfb1e205ac1f25a9d22e7027a5bb2b4285ca3"
 }
