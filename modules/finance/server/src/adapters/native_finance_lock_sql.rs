@@ -15,6 +15,8 @@ pub struct NativeLockStatement {
 pub const FINANCE_LOCK_CHARTS_DIMENSIONS_SHARE: &str = "finance_lock_charts_dimensions_share";
 pub const FINANCE_LOCK_COMMAND_RECEIPTS_SRE: &str = "finance_lock_command_receipts_sre";
 pub const FINANCE_LOCK_ASSETS_SHARE: &str = "finance_lock_assets_share";
+pub const FINANCE_LOCK_ASSETS_ONLY_SHARE: &str = "finance_lock_assets_only_share";
+pub const FINANCE_LOCK_SALES_EDITOR_SOURCES_SHARE: &str = "finance_lock_sales_editor_sources_share";
 pub const FINANCE_LOCK_CHARTS_SETTINGS_SHARE: &str = "finance_lock_charts_settings_share";
 pub const FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE: &str = "finance_lock_company_package_grants_sre";
 pub const FINANCE_LOCK_RECEIPTS_INVENTORY_SRE: &str = "finance_lock_receipts_inventory_sre";
@@ -520,6 +522,15 @@ const LOCKS: &[NativeLockStatement] = &[
         kind: FINANCE_LOCK_POS_BANK_ACCOUNTS_ROWU,
         sql: r#"SELECT id FROM finance_accounts WHERE company_id=? AND chart_id=? AND category='asset' AND control_kind='bank' AND status='active' AND (currency IS NULL OR currency=?) ORDER BY code,id FOR UPDATE"#,
         bind_count: 3,
+    },    NativeLockStatement {
+        kind: FINANCE_LOCK_ASSETS_ONLY_SHARE,
+        sql: r#"LOCK TABLE finance_assets IN SHARE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_SALES_EDITOR_SOURCES_SHARE,
+        sql: r#"LOCK TABLE finance_accounts,finance_charts,finance_parties,finance_sales_defaults IN SHARE MODE"#,
+        bind_count: 0,
     },
 ];
 
@@ -533,7 +544,7 @@ mod tests {
 
     #[test]
     fn lock_registry_is_closed_and_unique() {
-        assert_eq!(LOCKS.len(), 84);
+        assert_eq!(LOCKS.len(), 86);
         let mut kinds = std::collections::BTreeSet::new();
         for lock in LOCKS {
             assert!(lock.kind.starts_with("finance_lock_"), "{}", lock.kind);

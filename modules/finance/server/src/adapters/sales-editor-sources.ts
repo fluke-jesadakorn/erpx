@@ -2,7 +2,8 @@ import 'server-only';
 import {FINANCE_RD_SALES_EDITOR_CUSTOMERS,nativeFinanceReadAll} from './native-finance-read';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {commerceFinanceJoinedFacts} from '@erpx/finance-server/adapters/commerce-joined-facts';
-export function salesEditorFinanceSourceReadLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE finance_accounts,finance_charts,finance_parties,finance_sales_defaults IN SHARE MODE')];}
+import {nativeFinanceLockEffect,FINANCE_LOCK_SALES_EDITOR_SOURCES_SHARE} from './native-finance-lock';
+export function salesEditorFinanceSourceReadLocks(database:SqlDatabase){return [nativeFinanceLockEffect(FINANCE_LOCK_SALES_EDITOR_SOURCES_SHARE,[],database)];}
 
 /** The Sales editor needs customer labels and its original posting currency.
  * Supplier, balance, bank and other Finance reference images stay on the server. */

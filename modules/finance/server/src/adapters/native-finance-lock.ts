@@ -4,6 +4,8 @@ import 'server-only';
 export const FINANCE_LOCK_CHARTS_DIMENSIONS_SHARE = 'finance_lock_charts_dimensions_share';
 export const FINANCE_LOCK_COMMAND_RECEIPTS_SRE = 'finance_lock_command_receipts_sre';
 export const FINANCE_LOCK_ASSETS_SHARE = 'finance_lock_assets_share';
+export const FINANCE_LOCK_ASSETS_ONLY_SHARE = 'finance_lock_assets_only_share';
+export const FINANCE_LOCK_SALES_EDITOR_SOURCES_SHARE = 'finance_lock_sales_editor_sources_share';
 export const FINANCE_LOCK_CHARTS_SETTINGS_SHARE = 'finance_lock_charts_settings_share';
 export const FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE = 'finance_lock_company_package_grants_sre';
 export const FINANCE_LOCK_RECEIPTS_INVENTORY_SRE = 'finance_lock_receipts_inventory_sre';
