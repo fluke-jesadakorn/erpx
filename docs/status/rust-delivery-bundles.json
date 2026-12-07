@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29144,
+    "revision": 29150,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -316836,25 +316836,17 @@
         "id": "retire.finance.single-read-facts",
         "goalId": "G4",
         "owner": "finance",
-        "title": "Finance single-statement fact reads",
+        "title": "Finance residual dynamic/cross-owner fact reads",
         "kind": "migration",
         "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "allowedPaths": [
-          "modules/finance/server/src/adapters/assets-settlement-sources.ts",
           "modules/finance/server/src/adapters/attachments-policy-facts.ts",
-          "modules/finance/server/src/adapters/customer-authority-changes.ts",
           "modules/finance/server/src/adapters/payroll-payslip-posting.ts",
           "modules/finance/server/src/adapters/production-command-sources.ts",
-          "modules/finance/server/src/adapters/sales-editor-sources.ts",
-          "modules/finance/server/src/adapters/supplier-bill-draft-void.ts",
-          "modules/finance/server/src/adapters/talent-hire-settlement-sources.ts",
-          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
-          "modules/finance/server/src/adapters/native-finance-read.ts",
-          "tests/unit/finance/**",
-          "tests/integration/finance/**"
+          "tests/unit/finance/**"
         ],
         "resources": [
           "owner:finance"
@@ -316866,7 +316858,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "released with work preserved",
-        "nextAction": "Move the eight single-statement Finance fact reads to owner-planned native read kinds, delete the TypeScript SQL, run the Finance lib/read-plan checks and the scoped strict audit, then hand off to the lead.",
+        "nextAction": "Three residual reads remain: the attachment-policy descriptor needs an allow-listed native kind family, the payroll payslip read needs the People Payroll snapshot fragment in Rust, and the production command source needs the Commerce chart-settings projection in Rust. Split into one task per fragment before dispatch.",
         "handoff": {
           "runId": "run-20261207-g5-lead-r34",
           "agentId": "g5-qwen-worker",
@@ -317098,6 +317090,60 @@
         "nextAction": "Closed at 7392b6326: the supplier-bill draft-void guard is owner-planned; audit 1313 -> 1312.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.record-details-warehouse",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization record-details warehouse read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/records-record-details-facts.ts",
+          "modules/organization/server/src/adapters/organization_owner_write.rs",
+          "tests/unit/organization/**"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": "f58fe4a7ba3119649231b7cc5f0363d1b9a8efc6",
+        "implementedCommit": "37d3e0de752975f9cbf5a76f156974b8493e4e44",
+        "lastPushedSha": "37d3e0de752975f9cbf5a76f156974b8493e4e44",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "37d3e0de752975f9cbf5a76f156974b8493e4e44",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.organization.record-details-warehouse: the fixed Commerce warehouse record-detail read is owner-planned. Global static audit 1312 -> 1311."
+          },
+          {
+            "command": "cargo check -p erpx-organization-server",
+            "result": "passed",
+            "sourceSha": "37d3e0de752975f9cbf5a76f156974b8493e4e44"
+          },
+          {
+            "command": "cargo test -p erpx-organization-server --lib",
+            "result": "passed",
+            "sourceSha": "37d3e0de752975f9cbf5a76f156974b8493e4e44",
+            "note": "119 passed, 0 failed; the read-kind allow-list and bind-count tuple include the new kind."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "37d3e0de752975f9cbf5a76f156974b8493e4e44"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 37d3e0de7: the warehouse record-detail read is owner-planned; audit 1312 -> 1311.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -317106,21 +317152,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2641,
-      "migratedPackets": 2107,
+      "totalPackets": 2642,
+      "migratedPackets": 2108,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2107,
+        "migrated": 2108,
         "blocked": 514,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T17:38:10.766Z",
+    "updatedAt": "2026-12-07T17:40:45.612Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "139b4d34953c24e473e17b5c0ce0557a4e584a65",
