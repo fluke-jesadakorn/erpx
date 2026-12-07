@@ -2,7 +2,7 @@ import { companyIdRowsSql } from './finance-read-tail-r56-sql';
 import{companyRates}from '@erpx/finance-server/public/company-money-rates';
 import { withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { nativeFinanceReadFirst, FINANCE_RD_MONEY_SCALE, FINANCE_RD_MONEY_SETTINGS, FINANCE_RD_MONEY_PREFERENCE, FINANCE_RD_MONEY_CARRY_SOURCE, FINANCE_RD_MONEY_REVERSAL_SOURCE } from './native-finance-read';
+import { nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_MONEY_SCALE, FINANCE_RD_MONEY_SETTINGS, FINANCE_RD_MONEY_PREFERENCE, FINANCE_RD_MONEY_CARRY_SOURCE, FINANCE_RD_MONEY_REVERSAL_SOURCE, FINANCE_RD_MONEY_SCALES, FINANCE_RD_MONEY_SCALES_IN } from './native-finance-read';
 import { nativeFinanceCommit } from '@erpx/finance-ui/public/native/native-finance-owner-envelope';
 import { createCompanyMoney } from '@erpx/finance-server/application/company-money';
 import type { CarrySource, SnapshotSource, SnapshotInput } from '@erpx/finance-server/domain/company-money';
@@ -119,13 +119,10 @@ export function confirmPostingRateInTransaction(database:SqlDatabase,actor:WorkC
 function moneyService(provided?: SqlDatabase,boundRequest?:unknown) {
     let pending: Promise<SqlDatabase> | undefined = provided ? Promise.resolve(provided) : undefined;
     const db = (actor: Pick<WorkContext, 'companyId'> & Partial<Pick<WorkContext, 'holdingId'>>) => pending ??= holdingResources(actor.holdingId!).then(r => r.write);
-    return createCompanyMoney({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, id: () => crypto.randomUUID(), rates: async (companyId) => companyRates(await pending!, companyId), scales: async (companyId, currencies) => currencies ? (await (await pending!).prepare(companyIdRowsSql('currency,scale','company_currency_scales',` AND currency IN (${currencies.map(() => '?').join(',')})`)).bind(companyId, ...currencies).all<{
+    return createCompanyMoney({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, id: () => crypto.randomUUID(), rates: async (companyId) => companyRates(await pending!, companyId), scales: async (companyId, currencies) => (await nativeFinanceReadAll<{
             currency: string;
             scale: number;
-        }>()).results : (await (await pending!).prepare(companyIdRowsSql('currency,scale','company_currency_scales','')).bind(companyId).all<{
-            currency: string;
-            scale: number;
-        }>()).results, scale: async (companyId, currency) => nativeFinanceReadFirst<{
+        }>(currencies ? FINANCE_RD_MONEY_SCALES_IN : FINANCE_RD_MONEY_SCALES, currencies ? [companyId, JSON.stringify(currencies)] : [companyId], await pending!)).results, scale: async (companyId, currency) => nativeFinanceReadFirst<{
             scale: number;
         }>(FINANCE_RD_MONEY_SCALE, [companyId, currency], await pending!), settings: async (companyId) => nativeFinanceReadFirst<{
             default_currency: string;
