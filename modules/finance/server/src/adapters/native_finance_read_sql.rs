@@ -4078,6 +4078,15 @@ pub const RD_EXPANSION_ASSET_POLICY_RUN_ROW: &str = "finance_rd_expansion_asset_
 const SQL_RD_EXPANSION_ASSET_POLICY_RUN_ROW: &str = r#"SELECT r.*,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=r.prepared_by AND p.company_id=r.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked Finance account') prepared_by_name,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=r.reviewed_by AND p.company_id=r.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked Finance account') reviewed_by_name FROM finance_asset_policy_runs r WHERE r.company_id=? AND r.id=?"#;
 const READ_RD_EXPANSION_ASSET_POLICY_RUN_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPANSION_ASSET_POLICY_RUN_ROW, sql: SQL_RD_EXPANSION_ASSET_POLICY_RUN_ROW, bind_count: 2, scope: "holding" };
 
+/// Native successor of the Finance customer-authority identity candidate read.
+pub const FINANCE_RD_CUSTOMER_AUTHORITY_IDENTITY: &str = "finance_rd_customer_authority_identity";
+const SQL_FINANCE_RD_CUSTOMER_AUTHORITY_IDENTITY: &str = "SELECT id,name,code,tax_registration,phone,address_json,version FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active' ORDER BY name,id LIMIT 500";
+const READ_FINANCE_RD_CUSTOMER_AUTHORITY_IDENTITY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CUSTOMER_AUTHORITY_IDENTITY, sql: SQL_FINANCE_RD_CUSTOMER_AUTHORITY_IDENTITY, bind_count: 1, scope: "holding" };
+/// Native successor of the Finance customer-authority duplicate candidate read.
+pub const FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES: &str = "finance_rd_customer_authority_duplicates";
+const SQL_FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES: &str = "SELECT id,name,code,tax_registration,version FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active' AND merged_into_id IS NULL ORDER BY name,id LIMIT 500";
+const READ_FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES, sql: SQL_FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES, bind_count: 1, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4547,6 +4556,8 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPANSION_INSTRUMENT_RUN_ROW,
     READ_RD_EXPANSION_ASSET_POLICY_ROW,
     READ_RD_EXPANSION_ASSET_POLICY_RUN_ROW,
+    READ_FINANCE_RD_CUSTOMER_AUTHORITY_IDENTITY,
+    READ_FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5437,7 +5448,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 468);
+        assert_eq!(READS.len(), 470);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
