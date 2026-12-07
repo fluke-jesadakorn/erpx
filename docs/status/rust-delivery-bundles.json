@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28883,
+    "revision": 28888,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r30",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T10:55:57.489Z",
-      "heartbeatAt": "2026-12-07T12:05:06.547Z",
-      "expiresAt": "2026-12-07T12:35:06.547Z",
+      "heartbeatAt": "2026-12-07T12:23:06.974Z",
+      "expiresAt": "2026-12-07T12:53:06.974Z",
       "generation": 325,
       "tokenHash": "b2555bd0e45f0eff2b93ee472777d70de7ebe55227045b230c74e2709bd6977e"
     },
@@ -303415,8 +303415,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "d17dd7dc601e2223d9514bdc90b7d39acfadcc7d",
-        "lastPushedSha": "d17dd7dc601e2223d9514bdc90b7d39acfadcc7d",
+        "implementedCommit": "044e6c681be3513698f1691fd34f504e62cc2371",
+        "lastPushedSha": "044e6c681be3513698f1691fd34f504e62cc2371",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303579,19 +303579,31 @@
             "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
             "result": "fail",
             "note": "12/68 pass (was 8/68). The Support read transport and attachment event plan classes are gone; CROSS_DATABASE_TRANSACTION and SQL syntax errors remain 0. Remaining: 8 503-to-201 enrollment, 2 shared-preview changed, 2 Customer Authority read config, 2 people-payroll bind mismatch, 3 503-to-401, 3 500-to-200, 2 500-to-401, 2 false assertions."
+          },
+          {
+            "sourceSha": "044e6c681be3513698f1691fd34f504e62cc2371",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "TypeScript passes with the attachment transport envelopes and the per-fixture company read scoping."
+          },
+          {
+            "sourceSha": "044e6c681be3513698f1691fd34f504e62cc2371",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "21/68 pass (was 12/68). The 8 attachment/enrollment 503s are gone after publishing READ/COMMAND/CONTENT/SUPPORT attachment configs and scoping ERPX_NATIVE_CUSTOMER_AUTHORITY_READ_CONFIG to the fixture Company. Remaining: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 3 404-to-200 portal sign-out, 2 shared-preview changed, 2 notification request, 2 false assertions, 2 people-payroll bind, 2 binding changed, 2 500-to-401."
           }
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Customer-access suite is 12/68. Closed this slice: Support plan transport config (ERPX_NATIVE_SUPPORT_PLAN_CONFIG with companyId), people-payroll config companyId, and the attachment_access_event pure owner planner on the company system route (export + SystemNotificationBackend dispatch). Remaining classes: 8 503-to-201 enrollment/signup, 2 CUSTOMER_SHARED_FILE_READ_CHANGED in shared-preview-read, 2 Customer Authority read config, 2 people-payroll 'Use one bounded native people-payroll' bind mismatch, 3 503-to-401, 3 500-to-200, 2 500-to-401, 2 false assertions. Next: inspect the 8 enrollment 503s and the shared-preview changed guard, then the people-payroll bind set, and rerun the strict TS SQL audit/retirement gates on the pushed candidate.",
+        "nextAction": "Customer-access suite is 21/68 (from 12/68). Closed this slice: portal attachment transport envelopes (READ/COMMAND/CONTENT/SUPPORT_ATTACHMENT) including product-host entries, product-to-first-Holding Host rewrite, and per-fixture-Company ERPX_NATIVE_CUSTOMER_AUTHORITY_READ_CONFIG scoping in beforeEach. Remaining classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 3 404-to-200 portal sign-out, 2 CUSTOMER_SHARED_FILE_READ_CHANGED, 2 notification request, 2 false assertions, 2 people-payroll bind mismatches, 2 binding changed, 2 500-to-401. Next: inspect the portal sign-out 404 and the shared-preview changed guard, then the people-payroll bind set; after the suite, run the strict TS SQL audit and retirement gates on the pushed candidate.",
         "blocker": "released with work preserved",
         "handoff": {
           "runId": "run-20261207-g5-lead-r30",
           "agentId": "g5-lead",
-          "at": "2026-12-07T12:05:17.631Z",
+          "at": "2026-12-07T12:23:08.921Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Customer-access suite is 12/68. Closed this slice: Support plan transport config (ERPX_NATIVE_SUPPORT_PLAN_CONFIG with companyId), people-payroll config companyId, and the attachment_access_event pure owner planner on the company system route (export + SystemNotificationBackend dispatch). Remaining classes: 8 503-to-201 enrollment/signup, 2 CUSTOMER_SHARED_FILE_READ_CHANGED in shared-preview-read, 2 Customer Authority read config, 2 people-payroll 'Use one bounded native people-payroll' bind mismatch, 3 503-to-401, 3 500-to-200, 2 500-to-401, 2 false assertions. Next: inspect the 8 enrollment 503s and the shared-preview changed guard, then the people-payroll bind set, and rerun the strict TS SQL audit/retirement gates on the pushed candidate."
+          "nextAction": "Customer-access suite is 21/68 (from 12/68). Closed this slice: portal attachment transport envelopes (READ/COMMAND/CONTENT/SUPPORT_ATTACHMENT) including product-host entries, product-to-first-Holding Host rewrite, and per-fixture-Company ERPX_NATIVE_CUSTOMER_AUTHORITY_READ_CONFIG scoping in beforeEach. Remaining classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 3 404-to-200 portal sign-out, 2 CUSTOMER_SHARED_FILE_READ_CHANGED, 2 notification request, 2 false assertions, 2 people-payroll bind mismatches, 2 binding changed, 2 500-to-401. Next: inspect the portal sign-out 404 and the shared-preview changed guard, then the people-payroll bind set; after the suite, run the strict TS SQL audit and retirement gates on the pushed candidate."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316321,7 +316333,7 @@
       }
     },
     "lastCoordinatorGeneration": 325,
-    "updatedAt": "2026-12-07T12:05:17.643Z",
+    "updatedAt": "2026-12-07T12:23:08.939Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
