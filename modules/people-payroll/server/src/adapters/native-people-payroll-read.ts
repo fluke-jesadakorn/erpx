@@ -332,6 +332,7 @@ export const PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAY_OPTIONS = 'people_payroll_rd
 export const PEOPLE_PAYROLL_RD_RETIREMENT_ACCESS_ENDED = 'people_payroll_rd_retirement_access_ended';
 export const PEOPLE_PAYROLL_RD_RETIREMENT_COUNTRY_PACKS = 'people_payroll_rd_retirement_country_packs';
 export const PEOPLE_PAYROLL_RD_ORGANIZATION_DRAFT_LIFECYCLE_CASES = 'people_payroll_rd_organization_draft_lifecycle_cases';
+export const PEOPLE_PAYROLL_RD_PLACEMENT_CURRENT_EMPLOYEES = 'people_payroll_rd_placement_current_employees';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

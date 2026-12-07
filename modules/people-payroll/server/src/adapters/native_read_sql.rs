@@ -2195,6 +2195,14 @@ const READ_ORGANIZATION_DRAFT_LIFECYCLE_CASES: NativeReadStatement = NativeReadS
     bind_count: 1,
 };
 
+pub const RD_PLACEMENT_CURRENT_EMPLOYEES: &str = "people_payroll_rd_placement_current_employees";
+const SQL_PLACEMENT_CURRENT_EMPLOYEES: &str = "SELECT e.id engagement_id,e.person_id,e.status,e.position_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.company_id=? AND e.status!='ended' AND p.status!='archived' AND p.merged_into_id IS NULL";
+const READ_PLACEMENT_CURRENT_EMPLOYEES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PLACEMENT_CURRENT_EMPLOYEES,
+    sql: SQL_PLACEMENT_CURRENT_EMPLOYEES,
+    bind_count: 1,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -2508,6 +2516,7 @@ const READS: &[NativeReadStatement] = &[
     READ_RETIREMENT_ACCESS_ENDED,
     READ_RETIREMENT_COUNTRY_PACKS,
     READ_ORGANIZATION_DRAFT_LIFECYCLE_CASES,
+    READ_PLACEMENT_CURRENT_EMPLOYEES,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -2847,7 +2856,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 312);
+        assert_eq!(READS.len(), 313);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2872,7 +2881,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 312);
+        assert_eq!(READS.len(), 313);
     }
 
     #[test]

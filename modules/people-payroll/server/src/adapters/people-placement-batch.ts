@@ -11,18 +11,18 @@ import { nativePpLedgerCommit } from './native-people-payroll-commit';
 import { isTransactionalSqlDatabase, type SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { peoplePlacementBatchFacts } from '@erpx/organization-server/public/people-placement-batch-facts';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PLACEMENT_CURRENT_EMPLOYEES } from './native-people-payroll-read';
 import { type PlacementBatchInput } from '@erpx/people-payroll-server/domain/people-placement-batch';
 import { createPeoplePlacementBatchApplication, type PeoplePlacementBatchPorts } from '@erpx/people-payroll-server/application/people-placement-batch';
 export { placementBatchInput, type PlacementBatchInput } from '@erpx/people-payroll-server/domain/people-placement-batch';
 function context(database: SqlDatabase): PeoplePlacementBatchPorts<SqlStatement> {
     return { repository: { currentEmployees(companyId: string) {
-                return database.prepare("SELECT e.id engagement_id,e.person_id,e.status,e.position_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.company_id=? AND e.status!='ended' AND p.status!='archived' AND p.merged_into_id IS NULL")
-                    .bind(companyId).all<{
+                return nativePeoplePayrollReadAll<{
                     engagement_id: string;
                     person_id: string;
                     status: string;
                     position_id: string | null;
-                }>();
+                }>(PEOPLE_PAYROLL_RD_PLACEMENT_CURRENT_EMPLOYEES, [companyId], database);
             }, activePositions(...args) { return peoplePlacementBatchFacts(database).activePositions(...args); } }, authorize: requirePermission, hash: value => createHash('sha256').update(value).digest('hex'), commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpLedgerCommit(database, ...args) }, preview: (...args) => fromNative(() => previewLifecycle(database, ...args)), save: (...args) => fromNative(() => saveLifecycle(database, ...args)), transaction: run => {
             if (!isTransactionalSqlDatabase(database))
                 throw new Error('PAYROLL_TRANSACTION_REQUIRED');
