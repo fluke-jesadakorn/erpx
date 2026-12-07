@@ -437,6 +437,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
     'text', 'text', 'text', 'text', 'int', 'int',
     'text', 'text', 'int', 'text',
   ],
+  [PC_EXECUTIVE_CONNECTION_SELECTED_GRANT]: ['text', 'text', 'text'],
+  [PC_PLATFORM_SELF_ASSIGNMENTS]: ['int', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -623,6 +625,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY]: '044ee8ff82d257d4f002404f5109ea827d842747a4b5b41dcee1d14423097291',
   [IA_WORKFORCE_ACTOR_SCOPE_HR]: '0c383ccf8c99b7d313f8d825d52b1e3eadf52122ead5f488a7cabd366a03dfb8',
   [IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR]: '5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149',
+  [PC_EXECUTIVE_CONNECTION_SELECTED_GRANT]: '678ee0c4c5c7249e70894b2e09d82d3f393ef1029a9acb778f844f85a6ed8153',
+  [PC_PLATFORM_SELF_ASSIGNMENTS]: '006f5098db772945684b3f17d6c1ab169c87abd6d73e11afda6be1a107b65d0c',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
