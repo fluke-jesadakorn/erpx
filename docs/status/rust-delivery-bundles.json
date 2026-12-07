@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29134,
+    "revision": 29139,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -316976,6 +316976,67 @@
         "nextAction": "Closed at 9ef84d285: three lock literals are owner-planned Rust lock kinds; audit 1317 -> 1314.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.customer-authority-candidates",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance customer-authority candidate reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/customer-authority-changes.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "590d6aebde7002c7b9852984e49a39b8029fc80b",
+        "implementedCommit": "008b430434a9b08aba8d5dbc52304f2baeafab66",
+        "lastPushedSha": "008b430434a9b08aba8d5dbc52304f2baeafab66",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "008b430434a9b08aba8d5dbc52304f2baeafab66",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.customer-authority-candidates: the conditional prepare call site is replaced by two owner-planned read kinds. Global static audit 1314 -> 1313."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "008b430434a9b08aba8d5dbc52304f2baeafab66"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "008b430434a9b08aba8d5dbc52304f2baeafab66",
+            "note": "229 passed, 0 failed; read registry pin is 470 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "008b430434a9b08aba8d5dbc52304f2baeafab66",
+            "note": "156 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "008b430434a9b08aba8d5dbc52304f2baeafab66"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 008b43043: both candidate reads are owner-planned; audit 1314 -> 1313.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -316984,21 +317045,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2639,
-      "migratedPackets": 2105,
+      "totalPackets": 2640,
+      "migratedPackets": 2106,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2105,
+        "migrated": 2106,
         "blocked": 514,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T17:32:32.487Z",
+    "updatedAt": "2026-12-07T17:35:18.670Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "139b4d34953c24e473e17b5c0ce0557a4e584a65",
