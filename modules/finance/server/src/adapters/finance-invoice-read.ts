@@ -5,14 +5,13 @@ import {
   financeInvoicesPageNative,
   financeOverviewCountsNative,
 } from './native-lane-2/client';
-import {FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,FINANCE_RD_BANK_TRANSACTION_STATEMENT,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 
 import { financeInvoiceListNative } from './native-lane-7/client';
 
 
 import { requireFinanceDocumentHistory } from "@erpx/finance-server/adapters/document-purchases";
 import { OPEN_PERIOD_LIST_SQL } from './finance-read-tail-r15-sql';
-import { BANK_TRANSACTION_STATEMENT_SQL } from './finance-read-tail-r34-sql';
 import { CHART_EXISTS_BY_COMPANY_SQL } from './finance-read-tail-r36-sql';
 import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
 import { PERIOD_EXISTS_BY_ID_SQL } from './finance-read-tail-r37-sql';
@@ -147,7 +146,7 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
                 }>(write, { sql: transactionSql, args: transactionArgs, cursor: query.transactionCursor, descending: true, scope: [actor.companyId, 'bank-transactions', query?.chart ?? '', query?.view ?? '', query?.q ?? ''] }).then(page => ({ results: page.items, page })) :
                     write.prepare(`${transactionSql} ORDER BY t.transaction_date DESC,t.id`).bind(...transactionArgs).all<FinanceRow>().then(result => ({ ...result, page: null })),
                 !query || query.match ? nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_RELEASED_PAYMENTS,[actor.companyId],write) : { results: [] as FinanceRow[] },
-                query?.match ? write.prepare(BANK_TRANSACTION_STATEMENT_SQL).bind(query.match, actor.companyId).first<FinanceRow>() : null,
+                query?.match ? nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_BANK_TRANSACTION_STATEMENT,[query.match,actor.companyId],write) : null,
             ]);
             return { accounts: accounts.results, statements: statements.results, statementPage: statements.page, transactions: transactions.results, transactionPage: transactions.page, payments: payments.results, selectedTransaction };
         } });

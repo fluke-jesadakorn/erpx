@@ -4145,6 +4145,11 @@ pub const FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS: &str = "finance_rd_account
 const SQL_FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS: &str = "SELECT 1 FROM finance_charts WHERE id=? AND company_id=?";
 const READ_FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS, sql: SQL_FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS, bind_count: 2, scope: "holding" };
 
+/// Native successor of the Finance bank transaction statement read.
+pub const FINANCE_RD_BANK_TRANSACTION_STATEMENT: &str = "finance_rd_bank_transaction_statement";
+const SQL_FINANCE_RD_BANK_TRANSACTION_STATEMENT: &str = "SELECT t.*,s.bank_account,s.statement_number FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id AND s.company_id=t.company_id WHERE t.id=? AND t.company_id=?";
+const READ_FINANCE_RD_BANK_TRANSACTION_STATEMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_BANK_TRANSACTION_STATEMENT, sql: SQL_FINANCE_RD_BANK_TRANSACTION_STATEMENT, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4629,6 +4634,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_ACCOUNTING_PROFILE_ACTIVE_CHART,
     READ_FINANCE_RD_ACCOUNTING_PROFILE_ROW,
     READ_FINANCE_RD_ACCOUNTING_PROFILE_CHART_EXISTS,
+    READ_FINANCE_RD_BANK_TRANSACTION_STATEMENT,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5540,7 +5546,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 483);
+        assert_eq!(READS.len(), 484);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
