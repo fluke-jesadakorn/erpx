@@ -4129,6 +4129,11 @@ pub const FINANCE_RD_ASSET_POLICY_ACCOUNTS: &str = "finance_rd_asset_policy_acco
 const SQL_FINANCE_RD_ASSET_POLICY_ACCOUNTS: &str = "SELECT a.id,a.version,a.category,a.control_kind,a.currency,c.status chart_status,c.base_currency FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.status='active' AND a.id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY a.id";
 const READ_FINANCE_RD_ASSET_POLICY_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_POLICY_ACCOUNTS, sql: SQL_FINANCE_RD_ASSET_POLICY_ACCOUNTS, bind_count: 2, scope: "holding" };
 
+/// Native successor of the Finance instrument account list read.
+pub const FINANCE_RD_INSTRUMENT_ACCOUNTS: &str = "finance_rd_instrument_accounts";
+const SQL_FINANCE_RD_INSTRUMENT_ACCOUNTS: &str = "SELECT id,version,currency,category,control_kind FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY id";
+const READ_FINANCE_RD_INSTRUMENT_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INSTRUMENT_ACCOUNTS, sql: SQL_FINANCE_RD_INSTRUMENT_ACCOUNTS, bind_count: 3, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4609,6 +4614,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_STARTER_OVERLAPPING_PERIOD,
     READ_FINANCE_RD_JOURNAL_CLOSED_PERIOD_COVER,
     READ_FINANCE_RD_ASSET_POLICY_ACCOUNTS,
+    READ_FINANCE_RD_INSTRUMENT_ACCOUNTS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5509,7 +5515,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 479);
+        assert_eq!(READS.len(), 480);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
