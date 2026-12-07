@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28925,
+    "revision": 28931,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r31",
+      "runId": "run-20261207-g5-lead-r32",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-07T14:17:02.136Z",
-      "heartbeatAt": "2026-12-07T14:17:02.136Z",
-      "expiresAt": "2026-12-07T14:47:02.137Z",
-      "generation": 326,
-      "tokenHash": "eef976ed39cea1a2d150dfb97a4b1512fbd2024e0d2af2c0bb3eda20fa78ce45"
+      "startedAt": "2026-12-07T15:04:13.786Z",
+      "heartbeatAt": "2026-12-07T15:04:13.786Z",
+      "expiresAt": "2026-12-07T15:34:13.787Z",
+      "generation": 327,
+      "tokenHash": "f58868a75d4420e157a2802d46405084500f18f1b07075dc717121c5814ce109"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-06T03:10:00Z",
@@ -303415,15 +303415,20 @@
           "modules/customer-authority/server/src/adapters/attachment-purchases.ts",
           "modules/customer-authority/server/src/adapters/attachment-withdraw-proof.ts",
           "modules/files/server/src/adapters/attachments/service-repository.ts",
-          "modules/identity-access/server/src/adapters/native-session.ts"
+          "modules/identity-access/server/src/adapters/native-session.ts",
+          "modules/customer-360/server/src/adapters/portal-quick-access-request.ts",
+          "modules/customer-authority/server/src/application/portal_session.rs",
+          "modules/customer-authority/server/src/domain/portal_session.rs",
+          "modules/identity-access/server/src/adapters/portal_session.rs",
+          "platform/composition/src/files.rs"
         ],
         "resources": [
           "lane:customer-authority-ssr-workspace"
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "d7559028cefb1183a6663217ce673385d51c2bed",
-        "lastPushedSha": "d7559028cefb1183a6663217ce673385d51c2bed",
+        "implementedCommit": "a5ea1800fd3399bfa8515da64f00d5859faa1415",
+        "lastPushedSha": "a5ea1800fd3399bfa8515da64f00d5859faa1415",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303694,19 +303699,43 @@
             "command": "bun -e 'import {audit} from \"./scripts/testing/ts-sql-execution-audit\"; console.log(audit().length)'",
             "result": "fail",
             "note": "Strict TypeScript SQL audit still 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19). G4/G5 strict-SQL gate is not met; retirement gates not yet run."
+          },
+          {
+            "sourceSha": "a5ea1800fd3399bfa8515da64f00d5859faa1415",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "TypeScript passes with the retained workspace type and the verified-recipient preference headers."
+          },
+          {
+            "sourceSha": "a5ea1800fd3399bfa8515da64f00d5859faa1415",
+            "command": "cargo build --locked -p erpx-platform-composition --no-default-features --features private-development-api --bin erpx-server",
+            "result": "passed",
+            "note": "Native server builds with product-audience portal sessions, digest-then-legacy token verification, the deferred-constraint withdraw recheck and the portal product attachment target."
+          },
+          {
+            "sourceSha": "a5ea1800fd3399bfa8515da64f00d5859faa1415",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "62/68 pass (was 58/68 at a55536a12). Fixed: projection-expiry accepted invitation oracle (2), draining workspace omits sources, Customer portal preference command marks the verified recipient so deferred verification loss rolls back. Remaining 6: cancelled-order cancellation needs a native Inventory company target for the dynamic fixture Company; legacy verification receipt migration drift; two withdraw cases now reach the owner route but stop on the fixture Company vs configured Files Company boundary; 1052 evidence snapshot cardinality; private-file denial witness runs in its own transaction so it cannot see the caller's deferred assignment-version bump."
+          },
+          {
+            "sourceSha": "a5ea1800fd3399bfa8515da64f00d5859faa1415",
+            "command": "bun -e 'import {audit} from \"./scripts/testing/ts-sql-execution-audit\"; console.log(audit().length)'",
+            "result": "fail",
+            "note": "Strict TypeScript SQL audit still 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19). G4/G5 strict-SQL gate is not met; retirement gates not yet run."
           }
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Customer-access suite is 58/68 at d7559028c (from 42/68). The fixed classes are recorded in the checks: purchase-witness alias/scalar, test config scoping (files/denial/attachment command), legacy session origin, transactional access audits, portal product-host attachment target, projection SQL and the empty people-payroll lock plan. Remaining 10: (1) portal withdraw native route answers CUSTOMER_PORTAL_SESSION_REQUIRED where the contract expects SESSION_REVOKED after deferred expiry (2 cases); (2) portalProjectionControlExpiry accepted-vs-sent invitation state (2); (3) real Portal add-on assertion; (4) native Inventory fixture unavailable; (5) control migration drift MIGRATION_CHANGED:control:0001_baseline.sql; (6) 1052 evidence upgrade array count 418-vs-419; (7) truthful denial audit rollback; (8) preference 401 after deferred verification loss. Then rerun the strict TS SQL audit (still 1322) and retirement gates on the same pushed candidate. G4/G5 remain open.",
+        "nextAction": "Customer-access suite is 62/68 at a5ea1800f (from 58/68). Fixed projection-expiry acceptance oracle, draining workspace sources omission and Customer portal preference verified-recipient enforcement. Remaining six each need owner work rather than test edits: (1) native Inventory write planning on the caller unit (or a dynamic Company target) so commerce cancellation can run for the expense fixture Company; (2) control migration drift in the legacy verification receipt case; (3-4) portal withdraw now verifies the product audience and digests the native session token, but the Files owner still fixes the Company from static config, so the dynamic fixture Company's link is not found - move the portal withdraw Company to the link/binding row with a Holding DB check, or plan it on the caller unit; (5) 1052 evidence snapshot needs to ignore the three tables created by 1053 or assert only retained tables; (6) private-file denial witness must be planned and executed on the caller's transaction (a Control/Holding plan kind) so a deferred assignment-version bump changes the witness. Then rerun the strict TS SQL audit (still 1322) and retirement gates on the same pushed candidate. G4/G5 remain open.",
         "blocker": "released with work preserved",
         "handoff": {
-          "runId": "run-20261207-g5-lead-r31",
+          "runId": "run-20261207-g5-lead-r32",
           "agentId": "g5-lead",
-          "at": "2026-12-07T14:17:52.285Z",
+          "at": "2026-12-07T15:07:51.841Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Customer-access suite is 58/68 at d7559028c (from 42/68). The fixed classes are recorded in the checks: purchase-witness alias/scalar, test config scoping (files/denial/attachment command), legacy session origin, transactional access audits, portal product-host attachment target, projection SQL and the empty people-payroll lock plan. Remaining 10: (1) portal withdraw native route answers CUSTOMER_PORTAL_SESSION_REQUIRED where the contract expects SESSION_REVOKED after deferred expiry (2 cases); (2) portalProjectionControlExpiry accepted-vs-sent invitation state (2); (3) real Portal add-on assertion; (4) native Inventory fixture unavailable; (5) control migration drift MIGRATION_CHANGED:control:0001_baseline.sql; (6) 1052 evidence upgrade array count 418-vs-419; (7) truthful denial audit rollback; (8) preference 401 after deferred verification loss. Then rerun the strict TS SQL audit (still 1322) and retirement gates on the same pushed candidate. G4/G5 remain open."
+          "nextAction": "Customer-access suite is 62/68 at a5ea1800f (from 58/68). Fixed projection-expiry acceptance oracle, draining workspace sources omission and Customer portal preference verified-recipient enforcement. Remaining six each need owner work rather than test edits: (1) native Inventory write planning on the caller unit (or a dynamic Company target) so commerce cancellation can run for the expense fixture Company; (2) control migration drift in the legacy verification receipt case; (3-4) portal withdraw now verifies the product audience and digests the native session token, but the Files owner still fixes the Company from static config, so the dynamic fixture Company's link is not found - move the portal withdraw Company to the link/binding row with a Holding DB check, or plan it on the caller unit; (5) 1052 evidence snapshot needs to ignore the three tables created by 1053 or assert only retained tables; (6) private-file denial witness must be planned and executed on the caller's transaction (a Control/Holding plan kind) so a deferred assignment-version bump changes the witness. Then rerun the strict TS SQL audit (still 1322) and retirement gates on the same pushed candidate. G4/G5 remain open."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316435,8 +316464,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 326,
-    "updatedAt": "2026-12-07T14:17:52.295Z",
+    "lastCoordinatorGeneration": 327,
+    "updatedAt": "2026-12-07T15:07:51.848Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -316444,10 +316473,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r30",
-      "runId": "run-20261207-g5-lead-r31",
-      "at": "2026-12-07T14:17:02.137Z",
-      "reason": "Reviewed the preserved working tree (only our G5 files plus other writers' procurement/inventory/opencode/css WIP) after the r30 lease expired during a long Rust build; continuing the same G5 lead work.",
+      "previousRunId": "run-20261207-g5-lead-r31",
+      "runId": "run-20261207-g5-lead-r32",
+      "at": "2026-12-07T15:04:13.787Z",
+      "reason": "Reviewed the working tree after the r31 lease expired during the Rust rebuild/test cycle: only G5 files plus other writers' procurement/inventory/opencode/css WIP remain; continuing the same lead.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
