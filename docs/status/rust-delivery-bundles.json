@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28879,
+    "revision": 28883,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r30",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T10:55:57.489Z",
-      "heartbeatAt": "2026-12-07T11:54:45.439Z",
-      "expiresAt": "2026-12-07T12:24:45.439Z",
+      "heartbeatAt": "2026-12-07T12:05:06.547Z",
+      "expiresAt": "2026-12-07T12:35:06.547Z",
       "generation": 325,
       "tokenHash": "b2555bd0e45f0eff2b93ee472777d70de7ebe55227045b230c74e2709bd6977e"
     },
@@ -303415,8 +303415,8 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "0988259c3f214be2ed4b3f648aae89e8aed4a0d4",
-        "lastPushedSha": "0988259c3f214be2ed4b3f648aae89e8aed4a0d4",
+        "implementedCommit": "d17dd7dc601e2223d9514bdc90b7d39acfadcc7d",
+        "lastPushedSha": "d17dd7dc601e2223d9514bdc90b7d39acfadcc7d",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303567,19 +303567,31 @@
             "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
             "result": "fail",
             "note": "8/68 pass. The portal purchase SQL syntax error and CROSS_DATABASE_TRANSACTION are both gone (0 occurrences). Remaining: 8 503-to-201 enrollment, 5 Support read transport, 5 503-to-401, 3 500-to-200, 2 Customer Authority read config, 2 people-payroll transport, 2 500-to-401 and 2 false assertions."
+          },
+          {
+            "sourceSha": "d17dd7dc601e2223d9514bdc90b7d39acfadcc7d",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "TypeScript passes with the attachment access event planner and the Support/people-payroll fixture configs."
+          },
+          {
+            "sourceSha": "d17dd7dc601e2223d9514bdc90b7d39acfadcc7d",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "12/68 pass (was 8/68). The Support read transport and attachment event plan classes are gone; CROSS_DATABASE_TRANSACTION and SQL syntax errors remain 0. Remaining: 8 503-to-201 enrollment, 2 shared-preview changed, 2 Customer Authority read config, 2 people-payroll bind mismatch, 3 503-to-401, 3 500-to-200, 2 500-to-401, 2 false assertions."
           }
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Customer-access suite is 8/68 with the former CROSS_DATABASE_TRANSACTION and portal-purchase SQL syntax classes fully gone. This slice added: native Account sign-in/session for the SSO fixture (account.issuer='local:credential'), executeWithNativeEffects for the portal authorize mixed-effect boundary, the missing closing parenthesis in all three portal-purchase owner reads, and support/people-payroll fixture configs. Remaining classes: 8 503-to-201 enrollment/signup cases, 5 Support read transport (the support adapter resolves by incoming Host and the Portal request host is the product host, so the Holding target lookup fails), 5 503-to-401 auth/session cases, 3 500-to-200, 2 Customer Authority read config, 2 people-payroll transport, 2 500-to-401, 2 false assertions. Next: map the product Host to the configured Holding in the support/people-payroll proxy rewrite, then inspect the enrollment 503s and the Customer Authority read config.",
+        "nextAction": "Customer-access suite is 12/68. Closed this slice: Support plan transport config (ERPX_NATIVE_SUPPORT_PLAN_CONFIG with companyId), people-payroll config companyId, and the attachment_access_event pure owner planner on the company system route (export + SystemNotificationBackend dispatch). Remaining classes: 8 503-to-201 enrollment/signup, 2 CUSTOMER_SHARED_FILE_READ_CHANGED in shared-preview-read, 2 Customer Authority read config, 2 people-payroll 'Use one bounded native people-payroll' bind mismatch, 3 503-to-401, 3 500-to-200, 2 500-to-401, 2 false assertions. Next: inspect the 8 enrollment 503s and the shared-preview changed guard, then the people-payroll bind set, and rerun the strict TS SQL audit/retirement gates on the pushed candidate.",
         "blocker": "released with work preserved",
         "handoff": {
           "runId": "run-20261207-g5-lead-r30",
           "agentId": "g5-lead",
-          "at": "2026-12-07T11:54:46.929Z",
+          "at": "2026-12-07T12:05:17.631Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Customer-access suite is 8/68 with the former CROSS_DATABASE_TRANSACTION and portal-purchase SQL syntax classes fully gone. This slice added: native Account sign-in/session for the SSO fixture (account.issuer='local:credential'), executeWithNativeEffects for the portal authorize mixed-effect boundary, the missing closing parenthesis in all three portal-purchase owner reads, and support/people-payroll fixture configs. Remaining classes: 8 503-to-201 enrollment/signup cases, 5 Support read transport (the support adapter resolves by incoming Host and the Portal request host is the product host, so the Holding target lookup fails), 5 503-to-401 auth/session cases, 3 500-to-200, 2 Customer Authority read config, 2 people-payroll transport, 2 500-to-401, 2 false assertions. Next: map the product Host to the configured Holding in the support/people-payroll proxy rewrite, then inspect the enrollment 503s and the Customer Authority read config."
+          "nextAction": "Customer-access suite is 12/68. Closed this slice: Support plan transport config (ERPX_NATIVE_SUPPORT_PLAN_CONFIG with companyId), people-payroll config companyId, and the attachment_access_event pure owner planner on the company system route (export + SystemNotificationBackend dispatch). Remaining classes: 8 503-to-201 enrollment/signup, 2 CUSTOMER_SHARED_FILE_READ_CHANGED in shared-preview-read, 2 Customer Authority read config, 2 people-payroll 'Use one bounded native people-payroll' bind mismatch, 3 503-to-401, 3 500-to-200, 2 500-to-401, 2 false assertions. Next: inspect the 8 enrollment 503s and the shared-preview changed guard, then the people-payroll bind set, and rerun the strict TS SQL audit/retirement gates on the pushed candidate."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316309,7 +316321,7 @@
       }
     },
     "lastCoordinatorGeneration": 325,
-    "updatedAt": "2026-12-07T11:54:46.940Z",
+    "updatedAt": "2026-12-07T12:05:17.643Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
