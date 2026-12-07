@@ -20,7 +20,12 @@ import {customerPortalBindingScope,customerPortalAttachmentTarget} from '@erpx/c
  * lease covers only original native effects, never an untrusted body stream. */
 async function currentRequest(request:Request,holdingSlug:string){
  const session=await sessionFromRequest(request);
- if(!session)throw new ApiError(401,'UNAUTHENTICATED','Sign in to open customer files.');
+ if(!session){
+  // A presented product cookie whose session no longer resolves is a revoked
+  // sign-in, not an anonymous request; keep the private-read contract.
+  if(request.headers.get('cookie')?.includes('__Host-erpx-product='))throw new ApiError(401,'SESSION_REVOKED','Sign in again to open this private document.');
+  throw new ApiError(401,'UNAUTHENTICATED','Sign in to open customer files.');
+ }
  const application=createCustomerPortalSessionApplication({error:(status,code,message)=>new ApiError(status,code,message)}),user=application.verify(session.user);
  const image=()=>JSON.stringify({session,headers:[...request.headers.entries()]}),captured=image();
  return {session,application,user,assertImage:()=>{if(image()!==captured)throw new ApiError(401,'SESSION_REVOKED','The verified customer sign-in changed.');},holdingSlug};

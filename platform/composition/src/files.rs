@@ -1543,7 +1543,6 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         if expires_at <= now || proof.holding_id.as_deref() != Some(holding_id.as_str()) {
             return Err(PgTransactionError::Business(portal_session_required()));
         }
-        let company = self.configuration.company.clone();
         let user_id = proof.user_id;
         let email = proof.email;
         let normalized_reason = normalized.reason;
@@ -1554,7 +1553,6 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         let environment = environment.clone();
         PgUnitOfWork::new(portal.holding.clone())
             .run(TransactionOptions::default(), move |connection| {
-                let company = company.clone();
                 let user_id = user_id.clone();
                 let email = email.clone();
                 let link_id = link_id.clone();
@@ -1566,18 +1564,23 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
                 let audience = audience.clone();
                 let environment = environment.clone();
                 Box::pin(async move {
-                    let binding: Option<String> = sqlx::query_scalar(
-                        "SELECT s.target_id FROM attachment_links l \
+                    // The portal binding owns the Company of this Holding unit.
+                    // Read it from the exact link/set row instead of the static
+                    // Files configuration so a Holding with several Companies
+                    // (and the development fixture) resolves the same owner row
+                    // the customer session was enrolled against.
+                    let scope: Option<(String, String)> = sqlx::query_as(
+                        "SELECT s.target_id,s.company_id FROM attachment_links l \
                              JOIN attachment_sets s ON s.id=l.set_id \
-                             WHERE l.id=$1 AND s.company_id=$2 \
-                             AND s.target_type='customer_access_binding'",
+                             WHERE l.id=$1 AND s.target_type='customer_access_binding'",
                     )
                     .bind(&link_id)
-                    .bind(company.as_str())
                     .fetch_optional(&mut *connection)
                     .await?;
-                    let binding =
-                        binding.ok_or_else(|| PgTransactionError::Business(portal_missing()))?;
+                    let (binding, company) =
+                        scope.ok_or_else(|| PgTransactionError::Business(portal_missing()))?;
+                    let company =
+                        CompanyId::new(company).map_err(PgTransactionError::Business)?;
                     let authority = PortalWithdrawAuthority {
                         company_id: company.as_str(),
                         user_id: &user_id,

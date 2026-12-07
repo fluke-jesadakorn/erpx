@@ -989,7 +989,12 @@ export function nativeAttachmentCommandFailure(
       code: 'WORK_CONTEXT_CHANGED',
       message: 'Your work role changed. Reload and review before retrying.',
     };
-  if (error.status === 401) return { status: 401, code: 'UNAUTHENTICATED', message: 'Sign in to continue.' };
+  if (error.status === 401)
+    return {
+      status: 401,
+      code: error.code.startsWith('NATIVE_') ? 'UNAUTHENTICATED' : error.code,
+      message: error.message,
+    };
   if (error.status === 403) return { status: 403, code: error.code, message: error.message };
   if (error.status === 404) return { status: 404, code: error.code, message: error.message };
   if (error.status === 409) return { status: 409, code: error.code, message: error.message };

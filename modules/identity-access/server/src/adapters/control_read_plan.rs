@@ -9,9 +9,10 @@ use erpx_platform_runtime_server::public::http_support::{
     body::to_bytes, header, routing::post,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use crate::adapters::private_file_denial_postgres::SQL_PRIVATE_FILE_DENIAL_IMAGE;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, sync::{Arc, LazyLock}};
 
 pub const PC_REVOKED_SESSION: &str = "pc_revoked_session";
 pub const PC_PLATFORM_ASSIGNMENTS: &str = "pc_platform_assignments";
@@ -172,6 +173,16 @@ pub const PC_WORKFLOW_ACTIVE_GRANT: &str = "pc_workflow_active_grant";
 pub const PC_DIRECTORY_REFRESH_MEMBER: &str = "pc_directory_refresh_member";
 pub const PC_PAYROLL_CANCELLATION_LOCK: &str = "pc_payroll_cancellation_lock";
 pub const PC_PRIVATE_START_SESSION_EMAIL: &str = "pc_private_start_session_email";
+pub const PC_PRIVATE_FILE_DENIAL_IMAGE: &str = "pc_private_file_denial_image";
+/// Caller-unit rendering of the denial witness image: the runtime converts
+/// `?` markers to PostgreSQL placeholders before execution.
+static SQL_PRIVATE_FILE_DENIAL_IMAGE_PLAN: LazyLock<String> = LazyLock::new(|| {
+    let mut sql = SQL_PRIVATE_FILE_DENIAL_IMAGE.to_owned();
+    for index in 1..=5 {
+        sql = sql.replace(&format!("${index}"), "?");
+    }
+    sql
+});
 pub const PC_DEVICE_ACTIVE_SESSION: &str = "pc_device_active_session";
 pub const PC_IAM_AUTH_DIRECTORY_IDENTITY: &str = "pc_iam_auth_directory_identity";
 pub const PC_BEGIN_READ_COMMITTED: &str = "pc_begin_read_committed";
@@ -1146,6 +1157,16 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_PRIVATE_START_SESSION_EMAIL => {
             (SQL_PRIVATE_START_SESSION_EMAIL, &[Bind::Text])
         }
+        PC_PRIVATE_FILE_DENIAL_IMAGE => (
+            SQL_PRIVATE_FILE_DENIAL_IMAGE_PLAN.as_str(),
+            &[
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::TextOrNull,
+            ],
+        ),
         PC_DEVICE_ACTIVE_SESSION => (SQL_DEVICE_ACTIVE_SESSION, &[Bind::Text]),
         PC_IAM_AUTH_DIRECTORY_IDENTITY => (
             SQL_IAM_AUTH_DIRECTORY_IDENTITY,

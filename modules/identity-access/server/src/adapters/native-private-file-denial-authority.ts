@@ -1,7 +1,10 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
+import { PC_PRIVATE_FILE_DENIAL_IMAGE, planIdentityControlRead } from './native-control-read-plan';
 
 /**
  * Strict private transport for the private-file denial authority witness.
@@ -158,56 +161,36 @@ export function setPrivateFileDenialWitnessForTest(reader?: WitnessReader) {
   testReader = reader;
 }
 
-async function nativeWitness(actor: WorkContext): Promise<string> {
+async function nativeWitness(database: SqlDatabase, actor: WorkContext): Promise<string> {
   const target = held(actor);
   if (testReader) {
     const witness = await testReader(target.actor, target.holding);
     if (!witnessShape(witness)) return unavailable('PRIVATE_FILE_DENIAL_RESPONSE_INVALID');
     return witness;
   }
-  const config = configuration();
-  const body = JSON.stringify(target.actor);
-  if (new TextEncoder().encode(body).length > 4 * 1024)
-    return unavailable('PRIVATE_FILE_DENIAL_REQUEST_INVALID', 422);
-  const headers = new Headers({
-    host: target.holding.host,
-    origin: target.holding.origin,
-    accept: 'application/json',
-    'content-type': 'application/json',
-    'cache-control': 'no-cache',
-    'x-erpx-context-company': target.actor.companyId,
-  });
-  let response: Response;
-  try {
-    response = await fetch(
-      `${config.base}/api/v1/holdings/${encodeURIComponent(target.holding.holdingSlug)}/identity-access/private-file-denial-witness`,
-      {
-        method: 'POST',
-        headers,
-        body,
-        cache: 'no-store',
-        redirect: 'error',
-        signal: AbortSignal.timeout(config.timeoutMs),
-      },
-    );
-  } catch {
-    return unavailable();
-  }
-  if (response.status !== 200) {
-    void response.body?.cancel().catch(() => undefined);
-    const payload = await response.json().catch((): unknown => null);
-    const error = object(payload) && object(payload.error) ? payload.error : undefined;
-    if (response.status >= 400 && response.status < 500)
-      throw new ApiError(
-        response.status,
-        text(error?.code, 100) ? String(error!.code) : 'PRIVATE_FILE_DENIAL_FAILED',
-        text(error?.message, 300) ? String(error!.message) : 'The private-file denial read was rejected.',
-      );
-    return unavailable();
-  }
-  const payload = await response.json().catch((): unknown => null);
-  const witness =
-    object(payload) && object(payload.data) ? payload.data.witness : undefined;
+  // Plan the exact closed owner image and execute it on the caller's already
+  // open unit. A deferred IAM/Organization/People change inside that unit must
+  // change the witness; a separate owner transaction would never see it.
+  const plan = await planIdentityControlRead(PC_PRIVATE_FILE_DENIAL_IMAGE, [
+    target.actor.companyId,
+    target.actor.userId,
+    target.actor.assignmentId,
+    target.actor.role,
+    target.actor.sessionId,
+  ]);
+  const image = await executeNativeFirst<string>(database, plan, 'image');
+  if (typeof image !== 'string' || image.length === 0)
+    return unavailable('PRIVATE_FILE_DENIAL_IMAGE_REQUIRED', 422);
+  // serde_json orders object keys; match the Rust witness_hash byte-for-byte.
+  const witness = createHash('sha256')
+    .update(JSON.stringify([{
+      assignmentId: target.actor.assignmentId,
+      companyId: target.actor.companyId,
+      role: target.actor.role,
+      sessionId: target.actor.sessionId,
+      userId: target.actor.userId,
+    }, image]))
+    .digest('hex');
   if (!witnessShape(witness)) return unavailable('PRIVATE_FILE_DENIAL_RESPONSE_INVALID');
   return witness;
 }
@@ -219,8 +202,8 @@ export function privateFileDenialAuthoritySourceLocks(database: SqlDatabase) {
 
 /** Native successor of the deleted TS image query; same owner-facing contract. */
 export async function privateFileDenialAuthorityWitness(
-  _database: SqlDatabase,
+  database: SqlDatabase,
   actor: WorkContext,
 ): Promise<string> {
-  return nativeWitness(actor);
+  return nativeWitness(database, actor);
 }

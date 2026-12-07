@@ -324,6 +324,12 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
     ...holdings.map(slot => `https://${HOLDING_HOSTS[slot.id]}`),
     ...PRODUCT_HOSTS.map(([, host]) => `https://${host}`),
   ];
+  process.env.ERPX_NATIVE_IDENTITY_CONTROL_READ_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    origin: `https://${HOLDING_HOSTS.h001}`,
+    timeoutMs: 10_000,
+    holdings: [{ holdingSlug: 'acme' }],
+  });
   process.env.ERPX_NATIVE_ACCOUNT_SESSION_CONFIG = JSON.stringify({
     privateBaseUrl: proxyBaseUrl,
     accountOrigin: `https://${ACCOUNT_HOST}`,

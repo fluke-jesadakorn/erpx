@@ -174,6 +174,7 @@ export const PC_WORKFLOW_ACTIVE_GRANT = 'pc_workflow_active_grant';
 export const PC_DIRECTORY_REFRESH_MEMBER = 'pc_directory_refresh_member';
 export const PC_PAYROLL_CANCELLATION_LOCK = 'pc_payroll_cancellation_lock';
 export const PC_PRIVATE_START_SESSION_EMAIL = 'pc_private_start_session_email';
+export const PC_PRIVATE_FILE_DENIAL_IMAGE = 'pc_private_file_denial_image';
 export const PC_DEVICE_ACTIVE_SESSION = 'pc_device_active_session';
 export const PC_IAM_AUTH_DIRECTORY_IDENTITY = 'pc_iam_auth_directory_identity';
 export const PC_BEGIN_READ_COMMITTED = 'pc_begin_read_committed';
@@ -376,6 +377,7 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_DIRECTORY_REFRESH_MEMBER]: ['text', 'text', 'int'],
   [PC_PAYROLL_CANCELLATION_LOCK]: ['text'],
   [PC_PRIVATE_START_SESSION_EMAIL]: ['text'],
+  [PC_PRIVATE_FILE_DENIAL_IMAGE]: ['text', 'text', 'text', 'text', 'text-or-null'],
   [PC_DEVICE_ACTIVE_SESSION]: ['text'],
   [PC_IAM_AUTH_DIRECTORY_IDENTITY]: ['text', 'text', 'int'],
   [PC_BEGIN_READ_COMMITTED]: [],
@@ -581,6 +583,7 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_DIRECTORY_REFRESH_MEMBER]: 'dd2aeb8ecfe6edf36c5c692b239f6f0176e498019752fa5de424440234c37280',
   [PC_PAYROLL_CANCELLATION_LOCK]: '4080f2070f9053b79931b0d5aa52e504ab07af4f4eaf5d3052d60e7e3f6e0140',
   [PC_PRIVATE_START_SESSION_EMAIL]: '585a6bf9592f8020c28b97116a22af768a206ca917b61994a5a41b99400a17a7',
+  [PC_PRIVATE_FILE_DENIAL_IMAGE]: 'f0bb05a8f4cd91e0c2e1ff6a5fcaff5001044e25a5651e484ea26066b26cac7a',
   [PC_DEVICE_ACTIVE_SESSION]: '46240ed5f75f0a2c3c49b1ec7904e85b7a43ba44452218ce8704434da3c113a2',
   [PC_IAM_AUTH_DIRECTORY_IDENTITY]: '17db07d096727167133c17d25ef0576a8619a41fa0d2f1f2fddfc68d13f5c62d',
   [PC_BEGIN_READ_COMMITTED]: '7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517',
@@ -700,7 +703,7 @@ function verified(plan: unknown, kind: string): ControlReadPlan {
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   if (new TextEncoder().encode(plan.sql).length > 1_048_576)
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  if (!/^(?:SELECT\s|UPDATE\s|SET\s+LOCAL\s|LOCK\s+TABLE\s|EXISTS\(|NOT |BEGIN\s|COMMIT$|ROLLBACK$|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
+  if (!/^(?:SELECT\s|WITH\s+RECURSIVE\s|UPDATE\s|SET\s+LOCAL\s|LOCK\s+TABLE\s|EXISTS\(|NOT |BEGIN\s|COMMIT$|ROLLBACK$|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   const binds = BINDS[kind];
   if (!binds || !validBinds(binds, plan.values))
