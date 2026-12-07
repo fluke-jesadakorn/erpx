@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29625,
+    "revision": 29631,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T19:51:03.592Z",
-      "expiresAt": "2026-12-07T20:21:03.592Z",
+      "heartbeatAt": "2026-12-07T19:55:22.727Z",
+      "expiresAt": "2026-12-07T20:25:22.727Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -318974,6 +318974,67 @@
         "nextAction": "Closed at f73bcdb60: accounting profile reads/guards are owner-planned; audit 1280 -> 1272.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.performance-compensation-lock",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance performance compensation lock",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/performance-compensation-sources.ts",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "f531e0649f393b80224f19538dd04917daf8ba59",
+        "implementedCommit": "6c260a2ed92db58a788ab339867fd45e36380d1b",
+        "lastPushedSha": "6c260a2ed92db58a788ab339867fd45e36380d1b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6c260a2ed92db58a788ab339867fd45e36380d1b",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.performance-compensation-lock: the two-table SHARE lock is owner-planned. Global static audit 1272 -> 1271."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "6c260a2ed92db58a788ab339867fd45e36380d1b"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6c260a2ed92db58a788ab339867fd45e36380d1b",
+            "note": "229 passed, 0 failed; lock registry pin is 91 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "6c260a2ed92db58a788ab339867fd45e36380d1b",
+            "note": "165 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6c260a2ed92db58a788ab339867fd45e36380d1b"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 6c260a2ed: the performance compensation lock is owner-planned; audit 1272 -> 1271.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -318982,21 +319043,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2658,
-      "migratedPackets": 2218,
+      "totalPackets": 2659,
+      "migratedPackets": 2219,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2218,
+        "migrated": 2219,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T19:54:38.650Z",
+    "updatedAt": "2026-12-07T19:58:22.942Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "f73bcdb60bbe1753419639e63d9f26e7c2ab5b49",
