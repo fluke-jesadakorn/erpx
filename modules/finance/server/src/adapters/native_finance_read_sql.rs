@@ -4241,6 +4241,12 @@ pub const FINANCE_RD_REFUND_REFERENCE_BOOK_RULES: &str = "finance_rd_refund_refe
 const SQL_FINANCE_RD_REFUND_REFERENCE_BOOK_RULES: &str = "SELECT to_jsonb(r)::text image FROM finance_book_rules r WHERE r.company_id=? ORDER BY to_jsonb(r)::text";
 const READ_FINANCE_RD_REFUND_REFERENCE_BOOK_RULES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_REFERENCE_BOOK_RULES, sql: SQL_FINANCE_RD_REFUND_REFERENCE_BOOK_RULES, bind_count: 1, scope: "holding" };
 
+/// Native successor of the inventory attachment journal image read.
+pub const FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE: &str = "finance_rd_inventory_attachment_image";
+const SQL_FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE: &str = r#"WITH roots AS MATERIALIZED(SELECT j.* FROM finance_journals j WHERE j.company_id=? AND j.id IN(SELECT jsonb_array_elements_text(?::jsonb))),journals AS MATERIALIZED(SELECT j.* FROM roots j UNION SELECT secondary.* FROM roots j JOIN finance_book_postings p ON p.primary_journal_id=j.id AND p.company_id=j.company_id JOIN finance_journals secondary ON secondary.id=p.secondary_journal_id AND secondary.company_id=j.company_id)
+ SELECT jsonb_build_object('journals',(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id) FROM journals j),'lines',(SELECT jsonb_agg(jsonb_build_object('line',to_jsonb(l),'account',to_jsonb(a)) ORDER BY l.id) FROM journals j JOIN finance_journal_lines l ON l.journal_id=j.id LEFT JOIN finance_accounts a ON a.id=l.account_id AND a.company_id=j.company_id),'books',(SELECT jsonb_agg(jsonb_build_object('posting',to_jsonb(p),'rule',to_jsonb(r)) ORDER BY p.primary_journal_id,p.rule_id) FROM roots j JOIN finance_book_postings p ON p.primary_journal_id=j.id AND p.company_id=j.company_id LEFT JOIN finance_book_rules r ON r.id=p.rule_id AND r.company_id=j.company_id))::text image"#;
+const READ_FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE, sql: SQL_FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4746,6 +4752,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES,
     READ_FINANCE_RD_REFUND_REFERENCE_FX_RATES,
     READ_FINANCE_RD_REFUND_REFERENCE_BOOK_RULES,
+    READ_FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5691,7 +5698,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 504);
+        assert_eq!(READS.len(), 505);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

@@ -61,6 +61,7 @@ export const FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS = 'finance_rd_refund_ref
 export const FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES = 'finance_rd_refund_reference_currency_scales';
 export const FINANCE_RD_REFUND_REFERENCE_FX_RATES = 'finance_rd_refund_reference_fx_rates';
 export const FINANCE_RD_REFUND_REFERENCE_BOOK_RULES = 'finance_rd_refund_reference_book_rules';
+export const FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE = 'finance_rd_inventory_attachment_image';
 export const FINANCE_GUARD_COMMERCE_INVOICE_VERSION = 'finance_guard_commerce_invoice_version';
 export const FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT = 'finance_guard_commerce_party_credit_limit';
 export const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL = 'finance_guard_owned_reversal_source_journal';
