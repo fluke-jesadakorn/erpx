@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29595,
+    "revision": 29601,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T19:17:20.855Z",
-      "expiresAt": "2026-12-07T19:47:20.855Z",
+      "heartbeatAt": "2026-12-07T19:33:59.266Z",
+      "expiresAt": "2026-12-07T20:03:59.266Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -318662,6 +318662,73 @@
           "nextAction": "Add the exact advisory transaction lock kind, switch finance-books and finance-planning lock helpers to nativeFinanceLockEffect, update the lock registry/test pins, run the Finance checks/audit, then hand off."
         },
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity_access.directory-field-mapping-reads",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity Access directory field-mapping reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/directory-field-mapping.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "d88370de9bc73672a9c903b9ea297dea44c24ab7",
+        "implementedCommit": "5f6aa3a9afe5444cd709540b65fc1745f59175e2",
+        "lastPushedSha": "5f6aa3a9afe5444cd709540b65fc1745f59175e2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5f6aa3a9afe5444cd709540b65fc1745f59175e2",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.identity_access.directory-field-mapping-reads: the two SELECTs and BEGIN/ROLLBACK use the Control plan. Global static audit 1288 -> 1284."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "5f6aa3a9afe5444cd709540b65fc1745f59175e2"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib -- --skip reads_profile_and_missing_preference_defaults",
+            "result": "passed",
+            "sourceSha": "5f6aa3a9afe5444cd709540b65fc1745f59175e2",
+            "note": "197 passed, 0 failed, 7 ignored, 1 filtered. The filtered Postgres test requires ERPX_TEST_ADMIN_URL and is unrelated."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib control_read_plan",
+            "result": "passed",
+            "sourceSha": "5f6aa3a9afe5444cd709540b65fc1745f59175e2",
+            "note": "19 passed, 0 failed; includes the two new pins."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/read-tail-r31-dedupe.test.ts tests/unit/identity_access/read-tail-r36-dedupe.test.ts tests/unit/identity_access/read-tail-r36-native-retirement.test.ts tests/unit/identity_access/read-tail-r43-dedupe.test.ts tests/unit/identity_access/read-tail-r45-dedupe.test.ts",
+            "result": "passed",
+            "sourceSha": "5f6aa3a9afe5444cd709540b65fc1745f59175e2",
+            "note": "52 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "5f6aa3a9afe5444cd709540b65fc1745f59175e2"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 5f6aa3a9a: directory field-mapping reads and transaction control are owner-planned; audit 1288 -> 1284.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -318670,21 +318737,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2653,
-      "migratedPackets": 2213,
+      "totalPackets": 2654,
+      "migratedPackets": 2214,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2213,
+        "migrated": 2214,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T19:33:16.109Z",
+    "updatedAt": "2026-12-07T19:37:26.217Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "2f42d30fcf1eb65b6939de235d831cb36bc18b08",
