@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29252,
+    "revision": 29257,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -317689,6 +317689,73 @@
         "nextAction": "Register the closed invoice_payment legacy attachment scope read as an owner-planned Finance kind, switch legacyAttachmentScopefinance to nativeFinanceReadFirst, delete the TS descriptor SQL, run the Finance read-plan/lib checks and scoped audit, then hand off.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity_access.invitation-review-read",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity Access invitation review status read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/invitation-delivery.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "4cd45807cf3b1fb8273228d81e32f3c964c1f738",
+        "implementedCommit": "a304c24b2d9f2969b56ad200d0cc8467bf930182",
+        "lastPushedSha": "a304c24b2d9f2969b56ad200d0cc8467bf930182",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a304c24b2d9f2969b56ad200d0cc8467bf930182",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.identity_access.invitation-review-read: the invitation review status read is owner-planned. Global static audit 1297 -> 1296."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "a304c24b2d9f2969b56ad200d0cc8467bf930182"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib -- --skip reads_profile_and_missing_preference_defaults",
+            "result": "passed",
+            "sourceSha": "a304c24b2d9f2969b56ad200d0cc8467bf930182",
+            "note": "197 passed, 0 failed, 7 ignored, 1 filtered. The filtered Postgres test requires ERPX_TEST_ADMIN_URL and is unrelated."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib control_read_plan",
+            "result": "passed",
+            "sourceSha": "a304c24b2d9f2969b56ad200d0cc8467bf930182",
+            "note": "19 passed, 0 failed; includes the new invitation review pin."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/read-tail-r31-dedupe.test.ts tests/unit/identity_access/read-tail-r36-dedupe.test.ts tests/unit/identity_access/read-tail-r36-native-retirement.test.ts tests/unit/identity_access/read-tail-r43-dedupe.test.ts tests/unit/identity_access/read-tail-r45-dedupe.test.ts",
+            "result": "passed",
+            "sourceSha": "a304c24b2d9f2969b56ad200d0cc8467bf930182",
+            "note": "52 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a304c24b2d9f2969b56ad200d0cc8467bf930182"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at a304c24b2: the invitation review status read is owner-planned; audit 1297 -> 1296.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -317697,21 +317764,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2648,
-      "migratedPackets": 2131,
+      "totalPackets": 2649,
+      "migratedPackets": 2132,
       "statusCounts": {
         "pending": 11,
         "in_progress": 1,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2131,
+        "migrated": 2132,
         "blocked": 496,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T18:09:57.960Z",
+    "updatedAt": "2026-12-07T18:14:44.870Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a2dc15d1d2a1fefe68d5a3c79cce29bb87d46222",
