@@ -401,6 +401,16 @@ pub const SQL_LIFECYCLE_WORKER_AUTHORITY: &str =
     "SELECT 1 FROM assignments a WHERE a.id=$1 AND iam_assignment_active(a.id,$2) AND iam_role_allows(a.role,a.company_id,'people.manage')";
 pub const SQL_RETIREMENT_CLEARANCE_OWNER: &str =
     "SELECT 1 FROM assignments a WHERE a.company_id=? AND a.user_id=? AND iam_assignment_active(a.id,?) AND (?::text IS NULL OR iam_role_allows(a.role,a.company_id,?)) AND (? NOT IN ('payroll','finance','directory') OR a.scope_kind='holding') LIMIT 1";
+/// Fixed holding reads retired from `profile-membership`, `workflow-flow-routing-facts`
+/// and `beta-access`. The cross-owner projections are expanded verbatim so the
+/// caller executes one pinned statement on its open unit.
+pub const PC_ACTIVE_HOLDING_PROFILE_MEMBER: &str = "pc_active_holding_profile_member";
+pub const SQL_ACTIVE_HOLDING_PROFILE_MEMBER: &str = "SELECT 1 FROM assignments a JOIN (SELECT \"id\", \"kind\", \"slug\", \"display_name\", \"parent_id\", \"company_id\", \"branch_id\", \"status\", \"hierarchy_revision\" FROM organization_nodes) c ON c.id=a.company_id AND c.kind='company' AND c.status='active' WHERE a.user_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?) LIMIT 1";
+pub const PC_FLOW_ROUTING_MEMBERS: &str = "pc_flow_routing_members";
+pub const SQL_FLOW_ROUTING_MEMBERS: &str = "SELECT DISTINCT a.user_id,COALESCE(p.legal_name,a.user_id) name FROM assignments a LEFT JOIN (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) p ON p.company_id=a.company_id AND p.user_id=a.user_id AND p.merged_into_id IS NULL WHERE a.company_id=? AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?";
+pub const PC_BETA_ACCESS_POLICY: &str = "pc_beta_access_policy";
+pub const SQL_BETA_ACCESS_POLICY: &str = "SELECT 1 FROM (SELECT \"company_id\", \"member_limit\", \"branch_limit\", \"ai_monthly_limit\", \"storage_bytes\", \"created_at\" FROM beta_policy) beta_policy WHERE company_id=?";
+
 /// Fixed IAM probe, row-lock and caller-unit transaction statements. Lock and
 /// transaction-control bytes stay pinned here; the caller executes each reply on
 /// its own connected unit, so transaction boundaries and lock order do not move.
@@ -900,6 +910,12 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_LIFECYCLE_WORKER_AUTHORITY => {
             (SQL_LIFECYCLE_WORKER_AUTHORITY, &[Bind::Text, Bind::Int])
         }
+        PC_ACTIVE_HOLDING_PROFILE_MEMBER => (
+            SQL_ACTIVE_HOLDING_PROFILE_MEMBER,
+            &[Bind::Text, Bind::Int, Bind::Int, Bind::Int, Bind::Int],
+        ),
+        PC_FLOW_ROUTING_MEMBERS => (SQL_FLOW_ROUTING_MEMBERS, &[Bind::Text, Bind::Int, Bind::Int]),
+        PC_BETA_ACCESS_POLICY => (SQL_BETA_ACCESS_POLICY, &[Bind::Text]),
         PC_RETIREMENT_CLEARANCE_OWNER => (
             SQL_RETIREMENT_CLEARANCE_OWNER,
             &[
@@ -2149,6 +2165,43 @@ mod tests {
         assert!(plan(PC_FRESH_MFA, &[Value::from("u"), Value::from("s"), Value::from("bad"), Value::from("iso")]).is_err());
         assert!(plan(PC_FRESH_MFA, &[Value::from("u"), Value::from("s"), Value::from(-1), Value::from("iso")]).is_err());
         assert!(plan(PC_FRESH_MFA, &values[..3]).is_err());
+    }
+
+    #[test]
+    fn fixed_holding_reads_pin_values_and_statement_bytes() {
+        let cases: &[(&str, &str, Vec<Value>)] = &[
+            (
+                PC_ACTIVE_HOLDING_PROFILE_MEMBER,
+                SQL_ACTIVE_HOLDING_PROFILE_MEMBER,
+                vec![
+                    Value::from("user-1"),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from(1_700_000_000_000_i64),
+                ],
+            ),
+            (
+                PC_FLOW_ROUTING_MEMBERS,
+                SQL_FLOW_ROUTING_MEMBERS,
+                vec![
+                    Value::from("company-1"),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from(1_700_000_000_000_i64),
+                ],
+            ),
+            (
+                PC_BETA_ACCESS_POLICY,
+                SQL_BETA_ACCESS_POLICY,
+                vec![Value::from("company-1")],
+            ),
+        ];
+        for (kind, sql, values) in cases {
+            let planned = plan(kind, values).unwrap();
+            assert_eq!(planned.sql, *sql, "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+            assert!(planned.sql.starts_with("SELECT "), "{kind}");
+        }
     }
 
     #[test]
