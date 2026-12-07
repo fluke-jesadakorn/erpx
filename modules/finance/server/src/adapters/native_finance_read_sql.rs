@@ -4181,6 +4181,14 @@ const SQL_FINANCE_RD_COMMERCE_FX_ACCOUNTS: &str = r#"SELECT a.id,a.code,a.name,a
       WHERE a.company_id=? AND a.currency=c.base_currency AND a.category IN ('other_income','other_expense') AND a.status='active' ORDER BY a.code"#;
 const READ_FINANCE_RD_COMMERCE_FX_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMMERCE_FX_ACCOUNTS, sql: SQL_FINANCE_RD_COMMERCE_FX_ACCOUNTS, bind_count: 1, scope: "holding" };
 
+/// Native successors of the document posting preview reads.
+pub const FINANCE_RD_DOC_PREVIEW_INVOICE: &str = "finance_rd_doc_preview_invoice";
+const SQL_FINANCE_RD_DOC_PREVIEW_INVOICE: &str = "SELECT * FROM finance_invoices WHERE id=? AND company_id=?";
+const READ_FINANCE_RD_DOC_PREVIEW_INVOICE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_DOC_PREVIEW_INVOICE, sql: SQL_FINANCE_RD_DOC_PREVIEW_INVOICE, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_DOC_PREVIEW_CUSTOMER: &str = "finance_rd_doc_preview_customer";
+const SQL_FINANCE_RD_DOC_PREVIEW_CUSTOMER: &str = "SELECT * FROM finance_parties WHERE id=? AND company_id=? AND kind='customer' AND person_id IS NULL";
+const READ_FINANCE_RD_DOC_PREVIEW_CUSTOMER: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_DOC_PREVIEW_CUSTOMER, sql: SQL_FINANCE_RD_DOC_PREVIEW_CUSTOMER, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4671,6 +4679,8 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_MARKETING_EXPENSE_SOURCES,
     READ_FINANCE_RD_COMMERCE_PARTY_KIND,
     READ_FINANCE_RD_COMMERCE_FX_ACCOUNTS,
+    READ_FINANCE_RD_DOC_PREVIEW_INVOICE,
+    READ_FINANCE_RD_DOC_PREVIEW_CUSTOMER,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5606,7 +5616,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 489);
+        assert_eq!(READS.len(), 491);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

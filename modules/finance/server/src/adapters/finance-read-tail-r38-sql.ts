@@ -6,7 +6,6 @@
  * cached or executed by this module.
  */
 export const BILLING_RUN_CHILD_EXISTS_SQL = 'SELECT 1 FROM finance_business_billing_runs WHERE parent_run_id=?';
-export const CUSTOMER_PARTY_PROFILE_SQL = "SELECT * FROM finance_parties WHERE id=? AND company_id=? AND kind='customer' AND person_id IS NULL";
 export const BILLING_RUN_POINT_SQL = 'SELECT * FROM finance_business_billing_runs WHERE id=? AND company_id=?';
 export const DIMENSION_VALUES_ACTIVE_SQL = "SELECT id,dimension_id,code,name FROM finance_dimension_values WHERE company_id=? AND status='active' ORDER BY code";
 export const REFUND_INSTRUCTION_POINT_SQL = 'SELECT * FROM finance_refund_instructions WHERE id=? AND company_id=?';
