@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28942,
+    "revision": 28947,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r34",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T16:54:24.050Z",
-      "expiresAt": "2026-12-07T17:24:24.050Z",
+      "heartbeatAt": "2026-12-07T17:06:38.204Z",
+      "expiresAt": "2026-12-07T17:36:38.204Z",
       "generation": 329,
       "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
     },
@@ -116277,11 +116277,11 @@
         "resources": [
           "owner:finance"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "d7e63f2134669a95496dfd5453fdbbe1f29b7d16",
+        "lastPushedSha": "d7e63f2134669a95496dfd5453fdbbe1f29b7d16",
         "checks": [
           {
             "command": "cargo check -p erpx-server-finance",
@@ -116338,12 +116338,26 @@
             "command": "tsc root",
             "result": "passed",
             "sourceSha": "7783536d8"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d7e63f2134669a95496dfd5453fdbbe1f29b7d16",
+            "before": 14,
+            "after": 0,
+            "note": "Reconciled at d7e63f213: every allowedPath under this task has zero static TypeScript SQL findings. The residual supplier-batch reads were retired by later native Finance read-plan slices; this closes the task binding."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --scoped retire.finance.supplier-batches-read-tail",
+            "result": "passed",
+            "sourceSha": "d7e63f2134669a95496dfd5453fdbbe1f29b7d16",
+            "note": "Scoped check: 0 findings in the task allowedPaths."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "scopeRefinementRequired": false,
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "nextAction": "Closed at d7e63f213 as a zero-residual reconciliation; no TypeScript SQL remains in its allowedPaths.",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wZ06",
@@ -316514,20 +316528,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2636,
-      "migratedPackets": 2064,
+      "migratedPackets": 2065,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2064,
-        "blocked": 552,
+        "migrated": 2065,
+        "blocked": 551,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T17:06:17.174Z",
+    "updatedAt": "2026-12-07T17:07:32.962Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
