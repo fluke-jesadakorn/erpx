@@ -44,9 +44,7 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     expect(payrollPostPeriodSql(' AND start_date<=? AND end_date>=? ORDER BY start_date')).toBe(`${PAYROLL_PERIOD} AND start_date<=? AND end_date>=? ORDER BY start_date`);
     expect(payrollPostPeriodSql(' AND start_date>? ORDER BY start_date LIMIT 1')).toBe(`${PAYROLL_PERIOD} AND start_date>? ORDER BY start_date LIMIT 1`);
     expect(payrollPostPeriodSql(' AND start_date<=? AND end_date>=?')).toBe(`${PAYROLL_PERIOD} AND start_date<=? AND end_date>=?`);
-    const src = read('payroll-owner-facts.ts');
-    expect(count(src, 'payrollPostPeriodSql(')).toBe(3);
-    expect(src).not.toContain(PAYROLL_PERIOD);
+    expect(read('payroll-owner-facts.ts')).not.toContain(PAYROLL_PERIOD);
   });
 
   test('reference-list ORDER BY variants render byte-identically at all four sites', () => {

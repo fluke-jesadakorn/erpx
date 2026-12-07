@@ -4273,6 +4273,26 @@ pub const FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT: &str = "finance_rd_payroll_co
 const SQL_FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT: &str = "SELECT id FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category='asset' AND status='active'";
 const READ_FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT, sql: SQL_FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT, bind_count: 4, scope: "holding" };
 
+/// Native successors of the payroll owner period and chart reads.
+pub const FINANCE_RD_PAYROLL_OPEN_PERIOD_LIST: &str = "finance_rd_payroll_open_period_list";
+const SQL_FINANCE_RD_PAYROLL_OPEN_PERIOD_LIST: &str = "SELECT id,name,start_date,end_date FROM finance_periods WHERE company_id=? AND state='open' ORDER BY start_date DESC";
+const READ_FINANCE_RD_PAYROLL_OPEN_PERIOD_LIST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OPEN_PERIOD_LIST, sql: SQL_FINANCE_RD_PAYROLL_OPEN_PERIOD_LIST, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_POST_PERIODS: &str = "finance_rd_payroll_post_periods";
+const SQL_FINANCE_RD_PAYROLL_POST_PERIODS: &str = "SELECT id,start_date FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=? ORDER BY start_date";
+const READ_FINANCE_RD_PAYROLL_POST_PERIODS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_POST_PERIODS, sql: SQL_FINANCE_RD_PAYROLL_POST_PERIODS, bind_count: 3, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_POST_NEXT: &str = "finance_rd_payroll_post_next";
+const SQL_FINANCE_RD_PAYROLL_POST_NEXT: &str = "SELECT id,start_date FROM finance_periods WHERE company_id=? AND state='open' AND start_date>? ORDER BY start_date LIMIT 1";
+const READ_FINANCE_RD_PAYROLL_POST_NEXT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_POST_NEXT, sql: SQL_FINANCE_RD_PAYROLL_POST_NEXT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_POST_EFFECT: &str = "finance_rd_payroll_post_effect";
+const SQL_FINANCE_RD_PAYROLL_POST_EFFECT: &str = "SELECT id,start_date FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=?";
+const READ_FINANCE_RD_PAYROLL_POST_EFFECT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_POST_EFFECT, sql: SQL_FINANCE_RD_PAYROLL_POST_EFFECT, bind_count: 3, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_CHART_BASE_CURRENCY: &str = "finance_rd_payroll_chart_base_currency";
+const SQL_FINANCE_RD_PAYROLL_CHART_BASE_CURRENCY: &str = "SELECT id,base_currency FROM finance_charts WHERE id=? AND company_id=? AND status='active'";
+const READ_FINANCE_RD_PAYROLL_CHART_BASE_CURRENCY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_CHART_BASE_CURRENCY, sql: SQL_FINANCE_RD_PAYROLL_CHART_BASE_CURRENCY, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_CONFIRM_PERIODS: &str = "finance_rd_payroll_confirm_periods";
+const SQL_FINANCE_RD_PAYROLL_CONFIRM_PERIODS: &str = "SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=?";
+const READ_FINANCE_RD_PAYROLL_CONFIRM_PERIODS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_CONFIRM_PERIODS, sql: SQL_FINANCE_RD_PAYROLL_CONFIRM_PERIODS, bind_count: 3, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4786,6 +4806,12 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_PAYROLL_BATCH_BANK_ACCOUNT,
     READ_FINANCE_RD_PAYROLL_BATCH_POSTING,
     READ_FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT,
+    READ_FINANCE_RD_PAYROLL_OPEN_PERIOD_LIST,
+    READ_FINANCE_RD_PAYROLL_POST_PERIODS,
+    READ_FINANCE_RD_PAYROLL_POST_NEXT,
+    READ_FINANCE_RD_PAYROLL_POST_EFFECT,
+    READ_FINANCE_RD_PAYROLL_CHART_BASE_CURRENCY,
+    READ_FINANCE_RD_PAYROLL_CONFIRM_PERIODS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5731,7 +5757,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 512);
+        assert_eq!(READS.len(), 518);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

@@ -1,37 +1,33 @@
-import { payrollPostPeriodSql } from './finance-read-tail-r42-sql';
-import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
-import { ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL } from './finance-read-tail-r32-sql';
-import { OPEN_PERIOD_LIST_SQL } from './finance-read-tail-r15-sql';
 import { financePayrollOwner } from '@erpx/collaboration-server/public/native/native-finance-payroll-owner';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_BOOK_ACTIVE_CHARTS,FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE,FINANCE_RD_PAYROLL_PAYABLES,FINANCE_RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION,FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION,FINANCE_RD_PAYROLL_ACCOUNTS_BY_CHARTS,FINANCE_RD_PAYROLL_MAPPING_ACCOUNTS,FINANCE_RD_PAYROLL_ACCRUAL_ACCOUNTS,FINANCE_RD_PAYROLL_BATCH_BANK_ACCOUNT,FINANCE_RD_PAYROLL_BATCH_POSTING,FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_BOOK_ACTIVE_CHARTS,FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE,FINANCE_RD_PAYROLL_PAYABLES,FINANCE_RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION,FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION,FINANCE_RD_PAYROLL_ACCOUNTS_BY_CHARTS,FINANCE_RD_PAYROLL_MAPPING_ACCOUNTS,FINANCE_RD_PAYROLL_ACCRUAL_ACCOUNTS,FINANCE_RD_PAYROLL_BATCH_BANK_ACCOUNT,FINANCE_RD_PAYROLL_BATCH_POSTING,FINANCE_RD_PAYROLL_CONFIRM_BANK_ACCOUNT,FINANCE_RD_PAYROLL_OPEN_PERIOD_LIST,FINANCE_RD_PAYROLL_POST_PERIODS,FINANCE_RD_PAYROLL_POST_NEXT,FINANCE_RD_PAYROLL_POST_EFFECT,FINANCE_RD_PAYROLL_CHART_BASE_CURRENCY,FINANCE_RD_PAYROLL_CONFIRM_PERIODS} from './native-finance-read';
 export function payrollFinanceFacts(database: SqlDatabase) {
     return { readPayrollPostingOptionsChartsperiodsmappingsgroups(companyId: string) { return nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_BOOK_ACTIVE_CHARTS,[companyId],database); },
-        readPayrollPostingOptionsChartsperiodsmappingsgroups2(companyId: string) { return database.prepare(OPEN_PERIOD_LIST_SQL).bind(companyId).all(); },
+        readPayrollPostingOptionsChartsperiodsmappingsgroups2(companyId: string) { return nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_PAYROLL_OPEN_PERIOD_LIST,[companyId],database); },
         readPayrollPostingOptionsAccounts(companyId: string, chartIds: string[]) { return nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_PAYROLL_ACCOUNTS_BY_CHARTS,[companyId,JSON.stringify(chartIds)],database); },
         readResolvePayrollPostPeriods(companyId: string, dateHint: string, dateHint2: string) {
-            return database.prepare(payrollPostPeriodSql(' AND start_date<=? AND end_date>=? ORDER BY start_date')).bind(companyId, dateHint, dateHint2).all<{
+            return nativeFinanceReadAll<{
                 id: string;
                 start_date: string;
-            }>();
+            }>(FINANCE_RD_PAYROLL_POST_PERIODS,[companyId,dateHint,dateHint2],database);
         },
         readResolvePayrollPostNext(companyId: string, period_end: string) {
-            return database.prepare(payrollPostPeriodSql(' AND start_date>? ORDER BY start_date LIMIT 1')).bind(companyId, period_end).all<{
+            return nativeFinanceReadAll<{
                 id: string;
                 start_date: string;
-            }>();
+            }>(FINANCE_RD_PAYROLL_POST_NEXT,[companyId,period_end],database);
         },
         readResolvePayrollPostEffect(companyId: string, entryDate: string, entryDate2: string) {
-            return database.prepare(payrollPostPeriodSql(' AND start_date<=? AND end_date>=?')).bind(companyId, entryDate, entryDate2).all<{
+            return nativeFinanceReadAll<{
                 id: string;
                 start_date: string;
-            }>();
+            }>(FINANCE_RD_PAYROLL_POST_EFFECT,[companyId,entryDate,entryDate2],database);
         },
         readSavePayrollAccountMappingChart(chartId: string, companyId: string) {
-            return database.prepare(ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL).bind(chartId, companyId).first<{
+            return nativeFinanceReadFirst<{
                 id: string;
                 base_currency: string;
-            }>();
+            }>(FINANCE_RD_PAYROLL_CHART_BASE_CURRENCY,[chartId,companyId],database);
         },
         readSavePayrollAccountMappingAccounts(companyId: string, chartId: string, ids: string[]) {
             return nativeFinanceReadAll<{
@@ -85,9 +81,9 @@ export function payrollFinanceFacts(database: SqlDatabase) {
             }>(FINANCE_RD_PAYROLL_PAYMENT_BATCH_TRANSACTION,[bankTransactionId, companyId], database);
         },
         readConfirmPaymentBatchPeriods(companyId: string, transaction_date: string, transaction_date2: string) {
-            return database.prepare(OPEN_PERIOD_IDS_SQL).bind(companyId, transaction_date, transaction_date2).all<{
+            return nativeFinanceReadAll<{
                 id: string;
-            }>();
+            }>(FINANCE_RD_PAYROLL_CONFIRM_PERIODS,[companyId,transaction_date,transaction_date2],database);
         },
         guard216(commandId: string, value: string, id: string, companyId: string, bankVersion: number, bank_account_id: string, currency: string, value2: number, confirmationRef: string) { return nativeFinanceGuard(FINANCE_GUARD_PAYROLL_OTHER_BANK_STATEMENT_VERSION, commandId, value, [id, companyId, bankVersion, bank_account_id, currency, value2, confirmationRef]); },
         stageConfirmPaymentBatchEffect2(id: string, id2: string, bankVersion: number, companyId: string) { return financePayrollOwner(database, companyId).bankMatch({ id, id2, bankVersion }); } };
