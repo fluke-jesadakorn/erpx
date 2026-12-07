@@ -98,5 +98,6 @@ export const FINANCE_LOCK_MARKETING_EXPENSE_JOURNALS_SHARE = 'finance_lock_marke
 export const FINANCE_LOCK_REFUND_INSTRUCTIONS_SHARE = 'finance_lock_refund_instructions_share';
 export const FINANCE_LOCK_LEGAL_INVOICE_ATTACHMENT_SRE = 'finance_lock_legal_invoice_attachment_sre';
 export const FINANCE_LOCK_INVENTORY_ATTACHMENT_SRE = 'finance_lock_inventory_attachment_sre';
+export const FINANCE_LOCK_COMMERCE_ATTACHMENT_SRE = 'finance_lock_commerce_attachment_sre';
 
 export { nativeFinanceLock, nativeFinanceLockEffect } from './native-finance-read';

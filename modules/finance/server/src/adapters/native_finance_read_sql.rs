@@ -4247,6 +4247,12 @@ const SQL_FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE: &str = r#"WITH roots AS MATERIA
  SELECT jsonb_build_object('journals',(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id) FROM journals j),'lines',(SELECT jsonb_agg(jsonb_build_object('line',to_jsonb(l),'account',to_jsonb(a)) ORDER BY l.id) FROM journals j JOIN finance_journal_lines l ON l.journal_id=j.id LEFT JOIN finance_accounts a ON a.id=l.account_id AND a.company_id=j.company_id),'books',(SELECT jsonb_agg(jsonb_build_object('posting',to_jsonb(p),'rule',to_jsonb(r)) ORDER BY p.primary_journal_id,p.rule_id) FROM roots j JOIN finance_book_postings p ON p.primary_journal_id=j.id AND p.company_id=j.company_id LEFT JOIN finance_book_rules r ON r.id=p.rule_id AND r.company_id=j.company_id))::text image"#;
 const READ_FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE, sql: SQL_FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE, bind_count: 2, scope: "holding" };
 
+/// Native successor of the commerce attachment source image read.
+pub const FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE: &str = "finance_rd_commerce_attachment_image";
+const SQL_FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE: &str = r#"WITH invoices AS MATERIALIZED(SELECT i.* FROM finance_invoices i WHERE i.company_id=? AND i.id IN(SELECT jsonb_array_elements_text(?::jsonb)))
+ SELECT jsonb_build_object('parties',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM finance_parties p WHERE p.company_id=? AND p.id IN(SELECT jsonb_array_elements_text(?::jsonb))),'invoices',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM invoices i),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM invoices i JOIN finance_invoice_line_versions l ON l.invoice_id=i.id AND l.company_id=i.company_id),'payments',(SELECT jsonb_agg(jsonb_build_object('allocation',to_jsonb(a),'payment',to_jsonb(p)) ORDER BY a.payment_id,a.invoice_id) FROM invoices i JOIN finance_allocations a ON a.invoice_id=i.id LEFT JOIN finance_payments p ON p.id=a.payment_id AND p.company_id=i.company_id),'refunds',(SELECT jsonb_agg(jsonb_build_object('refund',to_jsonb(r),'instructions',(SELECT jsonb_agg(to_jsonb(instruction) ORDER BY instruction.id) FROM finance_refund_instructions instruction WHERE instruction.obligation_id=r.id AND instruction.company_id=r.company_id)) ORDER BY r.id) FROM finance_refund_obligations r WHERE r.company_id=? AND r.invoice_id IN(SELECT id FROM invoices)))::text image,ARRAY(SELECT journal_id FROM invoices WHERE journal_id IS NOT NULL) journal_ids"#;
+const READ_FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE, sql: SQL_FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE, bind_count: 5, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4753,6 +4759,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_REFUND_REFERENCE_FX_RATES,
     READ_FINANCE_RD_REFUND_REFERENCE_BOOK_RULES,
     READ_FINANCE_RD_INVENTORY_ATTACHMENT_IMAGE,
+    READ_FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5698,7 +5705,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 505);
+        assert_eq!(READS.len(), 506);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
