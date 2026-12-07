@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28897,
+    "revision": 28904,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261207-g5-lead-r30",
       "agentId": "g5-lead",
       "startedAt": "2026-12-07T10:55:57.489Z",
-      "heartbeatAt": "2026-12-07T12:48:36.407Z",
-      "expiresAt": "2026-12-07T13:18:36.407Z",
+      "heartbeatAt": "2026-12-07T12:50:50.077Z",
+      "expiresAt": "2026-12-07T13:20:50.077Z",
       "generation": 325,
       "tokenHash": "b2555bd0e45f0eff2b93ee472777d70de7ebe55227045b230c74e2709bd6977e"
     },
@@ -303408,15 +303408,16 @@
           "modules/collaboration/server/src/adapters/notification_statement.rs",
           "modules/collaboration/server/src/public/mod.rs",
           "platform/composition/src/collaboration.rs",
-          "modules/customer-authority/server/src/adapters/owner_read_sql.rs"
+          "modules/customer-authority/server/src/adapters/owner_read_sql.rs",
+          "modules/customer-360/server/src/adapters/shared-preview-read.ts"
         ],
         "resources": [
           "lane:customer-authority-ssr-workspace"
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "3718af81a4997b131ae395ecb40906de5286a4fa",
-        "lastPushedSha": "3718af81a4997b131ae395ecb40906de5286a4fa",
+        "implementedCommit": "23d6d5ae8f4e9376455a53220d0cf2cefa00d2f6",
+        "lastPushedSha": "23d6d5ae8f4e9376455a53220d0cf2cefa00d2f6",
         "checks": [
           {
             "sourceSha": "6e3839e5782007667a5e1b91a915c73903329df4",
@@ -303621,19 +303622,37 @@
             "command": "bun -e 'import {audit} from \"./scripts/testing/ts-sql-execution-audit\"; console.log(audit().length)'",
             "result": "fail",
             "note": "Strict TypeScript SQL audit still reports 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19, projects 18, procurement 15, manufacturing 14, operations 14). G4/G5 strict-SQL gate is not met."
+          },
+          {
+            "sourceSha": "23d6d5ae8f4e9376455a53220d0cf2cefa00d2f6",
+            "command": "bun run typecheck",
+            "result": "passed",
+            "note": "TypeScript passes with the value-based native order-image comparison."
+          },
+          {
+            "sourceSha": "23d6d5ae8f4e9376455a53220d0cf2cefa00d2f6",
+            "command": "bun scripts/testing/test.ts integration tests/integration/customer_authority/customer-access.test.ts",
+            "result": "fail",
+            "note": "35/68 pass (was 29/68). The two CUSTOMER_SHARED_FILE_READ_CHANGED cases now pass after comparing the native commerce order image by serialized value (the native read returns an object, not a string). Remaining: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 people-payroll bind, 2 binding changed, 2 500-to-401, 2 404-to-401, 1 Inventory unavailable, 1 binding unavailable, 1 SQL syntax error near ELSE."
+          },
+          {
+            "sourceSha": "23d6d5ae8f4e9376455a53220d0cf2cefa00d2f6",
+            "command": "bun -e 'import {audit} from \"./scripts/testing/ts-sql-execution-audit\"; console.log(audit().length)'",
+            "result": "fail",
+            "note": "Strict TypeScript SQL audit still 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19). G4/G5 strict-SQL gate is not met."
           }
         ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Customer-access suite is 29/68. Closed this slice: customer_portal_action now has a pure owner planner (plan_customer_portal_action_statement) dispatched by SystemNotificationBackend; the system notification transport already converts snake_case keys to camelCase, so the 'Review the notification request' class is gone. Strict TS SQL audit was run on the pushed candidate and still reports 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19, projects 18, procurement 15, manufacturing 14, operations 14), so G4/G5 cannot close. Remaining suite classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 CUSTOMER_SHARED_FILE_READ_CHANGED, 2 people-payroll bind mismatches, 2 binding changed, 2 500-to-401, 2 409-to-200, 2 404-to-401. Next: apply the helper's shared-preview root cause when it completes, then reduce the strict SQL findings before claiming G4/G5.",
+        "nextAction": "Customer-access suite is 35/68. Fixed the 2 CUSTOMER_SHARED_FILE_READ_CHANGED cases: supportOrderAttachmentSourceImage returns a native JSON object, so the guard now compares JSON.stringify(before) with JSON.stringify(after) instead of object identity. Strict TS SQL audit reran at the same candidate and is still 1322 findings, so G4/G5 remain open. Remaining suite classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 people-payroll bind, 2 binding changed, 2 500-to-401, 2 404-to-401, 1 Inventory unavailable, 1 binding unavailable, 1 SQL syntax error near ELSE. Next: fix the SQL ELSE error and the people-payroll guard company context, then continue reducing the strict SQL findings.",
         "blocker": "released with work preserved",
         "handoff": {
           "runId": "run-20261207-g5-lead-r30",
           "agentId": "g5-lead",
-          "at": "2026-12-07T12:49:03.233Z",
+          "at": "2026-12-07T12:59:34.974Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Customer-access suite is 29/68. Closed this slice: customer_portal_action now has a pure owner planner (plan_customer_portal_action_statement) dispatched by SystemNotificationBackend; the system notification transport already converts snake_case keys to camelCase, so the 'Review the notification request' class is gone. Strict TS SQL audit was run on the pushed candidate and still reports 1322 findings (finance 472, people-payroll 358, identity-access 165, legal 75, collaboration 24, commerce 22, inventory 19, organization 19, projects 18, procurement 15, manufacturing 14, operations 14), so G4/G5 cannot close. Remaining suite classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 CUSTOMER_SHARED_FILE_READ_CHANGED, 2 people-payroll bind mismatches, 2 binding changed, 2 500-to-401, 2 409-to-200, 2 404-to-401. Next: apply the helper's shared-preview root cause when it completes, then reduce the strict SQL findings before claiming G4/G5."
+          "nextAction": "Customer-access suite is 35/68. Fixed the 2 CUSTOMER_SHARED_FILE_READ_CHANGED cases: supportOrderAttachmentSourceImage returns a native JSON object, so the guard now compares JSON.stringify(before) with JSON.stringify(after) instead of object identity. Strict TS SQL audit reran at the same candidate and is still 1322 findings, so G4/G5 remain open. Remaining suite classes: 5 partial property mismatches, 3 503-to-401, 3 500-to-200, 2 people-payroll bind, 2 binding changed, 2 500-to-401, 2 404-to-401, 1 Inventory unavailable, 1 binding unavailable, 1 SQL syntax error near ELSE. Next: fix the SQL ELSE error and the people-payroll guard company context, then continue reducing the strict SQL findings."
         },
         "scope": "Move the Customer Access workspace purchase gating into the native customer_authority.rs workspace read using the same PackageEnforcementMode + PgCapabilityDecisionReader sales.portal access as the native detail read: gate row canReview/canReject/canRevoke by newWork/settleExisting, empty sources when newWork is false, include the purchase object; then remove the TypeScript customerAccessWorkspace gating in adapters/access.ts and the nativeCustomerAccessWorkspace purchasePreflight in native-customer-access-page.ts while preserving visible rows, scope and sources parity."
       },
@@ -316363,7 +316382,7 @@
       }
     },
     "lastCoordinatorGeneration": 325,
-    "updatedAt": "2026-12-07T12:49:03.245Z",
+    "updatedAt": "2026-12-07T12:59:34.984Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
