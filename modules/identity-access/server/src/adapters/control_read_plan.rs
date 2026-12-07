@@ -16,6 +16,7 @@ use std::{collections::BTreeMap, sync::{Arc, LazyLock}};
 
 pub const PC_REVOKED_SESSION: &str = "pc_revoked_session";
 pub const PC_PLATFORM_ASSIGNMENTS: &str = "pc_platform_assignments";
+pub const PC_PLATFORM_SELF_ASSIGNMENTS: &str = "pc_platform_self_assignments";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -212,6 +213,8 @@ pub const SQL_REVOKED_SESSION: &str =
     "SELECT 1 FROM iam_revoked_sessions revocation WHERE revocation.company_id='platform' AND revocation.user_id=? AND revocation.session_id IN(?,(SELECT parent_session_id FROM sso_session_bindings WHERE session_id=?))";
 pub const SQL_PLATFORM_ASSIGNMENTS: &str =
     "SELECT assignment.id,assignment.role,assignment.version FROM platform_assignments assignment WHERE assignment.user_id=? AND iam_assignment_active(assignment.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(assignment.user_id,'platform',floor(extract(epoch FROM clock_timestamp())*1000)::bigint) ORDER BY assignment.valid_until,assignment.id";
+pub const SQL_PLATFORM_SELF_ASSIGNMENTS: &str =
+    "SELECT *,iam_assignment_active(id,?) active FROM platform_assignments WHERE user_id=?";
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -728,6 +731,7 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
     let (sql, binds): (&str, &[Bind]) = match kind {
         PC_REVOKED_SESSION => (SQL_REVOKED_SESSION, &[Bind::Text, Bind::Text, Bind::Text]),
         PC_PLATFORM_ASSIGNMENTS => (SQL_PLATFORM_ASSIGNMENTS, &[Bind::Text]),
+        PC_PLATFORM_SELF_ASSIGNMENTS => (SQL_PLATFORM_SELF_ASSIGNMENTS, &[Bind::Int, Bind::Text]),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -2798,7 +2802,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 18] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 19] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -2813,6 +2817,7 @@ mod tests {
             (PC_SAME_PERSON_PROBE, SQL_SAME_PERSON_PROBE, "89d25802d187f38145e4d5f333b8c38a937a9f8db32e3236028dcb52bfb2361e", 34, vec![Value::from("u1"), Value::from("u2"), Value::from("c1")]),
             (PC_ASSIGNMENT_VERSION_BY_COMPANY_USER, SQL_ASSIGNMENT_VERSION_BY_COMPANY_USER, "79779c97d2fc6af808b3a726b504e12d476c6f05bab79ee40fe64d54f9df2ea0", 73, vec![Value::from("a1"), Value::from("u1"), Value::from("c1")]),
             (PC_EXECUTIVE_CONNECTION_SELECTED_GRANT, SQL_EXECUTIVE_CONNECTION_SELECTED_GRANT, "678ee0c4c5c7249e70894b2e09d82d3f393ef1029a9acb778f844f85a6ed8153", 141, vec![Value::from("a1"), Value::from("c1"), Value::from("u1")]),
+            (PC_PLATFORM_SELF_ASSIGNMENTS, SQL_PLATFORM_SELF_ASSIGNMENTS, "006f5098db772945684b3f17d6c1ab169c87abd6d73e11afda6be1a107b65d0c", 85, vec![Value::from(1_700_000_000_000_i64), Value::from("u1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

@@ -17,6 +17,7 @@ import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
  */
 export const PC_REVOKED_SESSION = 'pc_revoked_session';
 export const PC_PLATFORM_ASSIGNMENTS = 'pc_platform_assignments';
+export const PC_PLATFORM_SELF_ASSIGNMENTS = 'pc_platform_self_assignments';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
