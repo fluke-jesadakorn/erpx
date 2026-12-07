@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29671,
+    "revision": 29676,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -319490,6 +319490,61 @@
         "nextAction": "Closed at c496e981a: the platform self-assignments read is owner-planned; audit 1262 -> 1261.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.finance-setup-reads",
+        "goalId": "G4",
+        "owner": "identity-access",
+        "title": "Identity Access finance setup candidate and independence reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/finance-setup-sources.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity-access"
+        ],
+        "claim": null,
+        "baseSha": "32f48149a775d8020f4977700e8e33c2135b942e",
+        "implementedCommit": "135b51ac8574d98b49885396ad4f310805e8a85f",
+        "lastPushedSha": "135b51ac8574d98b49885396ad4f310805e8a85f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "135b51ac8574d98b49885396ad4f310805e8a85f",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.finance-setup-reads: both fixed finance setup reads are owner-planned in control_read_plan.rs. Global static audit 1261 -> 1259."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "135b51ac8574d98b49885396ad4f310805e8a85f"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "135b51ac8574d98b49885396ad4f310805e8a85f",
+            "note": "197 passed, 1 filtered env-dependent PostgreSQL test (ERPX_TEST_ADMIN_URL absent); new registry cases pin 249/166 bytes and their SHA-256 values."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "135b51ac8574d98b49885396ad4f310805e8a85f"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 135b51ac8: both finance setup reads are owner-planned; audit 1261 -> 1259.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -319498,21 +319553,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2666,
-      "migratedPackets": 2226,
+      "totalPackets": 2667,
+      "migratedPackets": 2227,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2226,
+        "migrated": 2227,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T20:31:26.299Z",
+    "updatedAt": "2026-12-07T20:34:49.183Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "f881c42d9831fd73815d61e15e187f9cabc4bdef",
