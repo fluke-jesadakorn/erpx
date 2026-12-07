@@ -4171,6 +4171,16 @@ const SQL_FINANCE_RD_MARKETING_EXPENSE_SOURCES: &str = r#"SELECT l.id source_lin
    ORDER BY j.entry_date DESC,j.journal_number DESC,l.ordinal LIMIT 200"#;
 const READ_FINANCE_RD_MARKETING_EXPENSE_SOURCES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_MARKETING_EXPENSE_SOURCES, sql: SQL_FINANCE_RD_MARKETING_EXPENSE_SOURCES, bind_count: 1, scope: "holding" };
 
+/// Native successors of the Commerce entrypoint Finance reads.
+pub const FINANCE_RD_COMMERCE_PARTY_KIND: &str = "finance_rd_commerce_party_kind";
+const SQL_FINANCE_RD_COMMERCE_PARTY_KIND: &str = "SELECT kind FROM finance_parties WHERE id=? AND company_id=?";
+const READ_FINANCE_RD_COMMERCE_PARTY_KIND: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMMERCE_PARTY_KIND, sql: SQL_FINANCE_RD_COMMERCE_PARTY_KIND, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_COMMERCE_FX_ACCOUNTS: &str = "finance_rd_commerce_fx_accounts";
+const SQL_FINANCE_RD_COMMERCE_FX_ACCOUNTS: &str = r#"SELECT a.id,a.code,a.name,a.category FROM finance_accounts a
+      JOIN finance_charts c ON c.id=a.chart_id AND c.company_id=a.company_id JOIN (SELECT company_id,chart_id FROM commerce_settings) s ON s.chart_id=c.id AND s.company_id=c.company_id
+      WHERE a.company_id=? AND a.currency=c.base_currency AND a.category IN ('other_income','other_expense') AND a.status='active' ORDER BY a.code"#;
+const READ_FINANCE_RD_COMMERCE_FX_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMMERCE_FX_ACCOUNTS, sql: SQL_FINANCE_RD_COMMERCE_FX_ACCOUNTS, bind_count: 1, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -4659,6 +4669,8 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_PAYROLL_FINAL_PAY_CANCELLATION_MONEY,
     READ_FINANCE_RD_PAYROLL_OTHER_MONEY_IMAGE,
     READ_FINANCE_RD_MARKETING_EXPENSE_SOURCES,
+    READ_FINANCE_RD_COMMERCE_PARTY_KIND,
+    READ_FINANCE_RD_COMMERCE_FX_ACCOUNTS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5575,7 +5587,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 487);
+        assert_eq!(READS.len(), 489);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
