@@ -418,6 +418,11 @@ pub const PC_LOCK_IAM_REVIEWS_SHARE: &str = "pc_lock_iam_reviews_share";
 pub const SQL_LOCK_IAM_REVIEWS_SHARE: &str = "LOCK TABLE iam_reviews IN SHARE MODE";
 pub const PC_CURRENT_ASSIGNMENT_POLICY: &str = "pc_current_assignment_policy";
 pub const SQL_CURRENT_ASSIGNMENT_POLICY: &str = "SELECT a.role,a.modules_json, COALESCE((SELECT v.permissions_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=a.role AND r.company_id IN ('*',a.company_id) AND r.status='active' ORDER BY (r.company_id=a.company_id) DESC LIMIT 1),'[]'::jsonb)::text role_permissions, COALESCE((SELECT jsonb_agg(p.id) FROM iam_permissions p WHERE iam_role_allows(a.role,a.company_id,p.id)),'[]'::jsonb)::text permissions FROM assignments a WHERE a.id=? AND a.company_id=? AND a.user_id=? AND a.role=? AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?) AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=? OR a.scope_kind='department' AND a.scope_node_id=?) FOR SHARE OF a";
+pub const PC_STAFF_TASK_CONFIGURE_GUARD: &str = "pc_staff_task_configure_guard";
+pub const SQL_STAFF_TASK_CONFIGURE_GUARD: &str = "EXISTS(SELECT 1 FROM (SELECT \"id\", \"company_id\", \"branch_id\", \"department_id\", \"title\", \"description\", \"creator_user_id\", \"assignee_user_id\", \"due_at\", \"project_id\", \"completion_note\", \"start_approvers_json\", \"completion_approvers_json\", \"state\", \"blocked_reason\", \"revision\", \"version\", \"template_id\", \"template_version\", \"schedule_id\", \"occurrence_at\", \"created_at\", \"updated_at\" FROM staff_tasks) t LEFT JOIN staff_projects p ON p.id=t.project_id AND p.company_id=t.company_id WHERE t.id=? AND t.company_id=? AND (iam_same_person(t.creator_user_id,?,t.company_id) OR iam_same_person(p.owner_user_id,?,t.company_id)))";
+pub const PC_COLLABORATION_HOME_PERSON_GUARD: &str = "pc_collaboration_home_person_guard";
+pub const SQL_COLLABORATION_HOME_PERSON_GUARD: &str = "EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (CASE WHEN ?::text IS NOT NULL THEN a.scope_kind='department' AND a.scope_node_id=? WHEN ?::text IS NOT NULL THEN a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?) OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=?)) ELSE TRUE END))";
+
 
 
 
@@ -941,6 +946,24 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
                 Bind::Text,
                 Bind::Int,
                 Bind::Int,
+                Bind::TextOrNull,
+                Bind::TextOrNull,
+            ],
+        ),
+        PC_STAFF_TASK_CONFIGURE_GUARD => (
+            SQL_STAFF_TASK_CONFIGURE_GUARD,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_COLLABORATION_HOME_PERSON_GUARD => (
+            SQL_COLLABORATION_HOME_PERSON_GUARD,
+            &[
+                Bind::Text,
+                Bind::Text,
+                Bind::Int,
+                Bind::Int,
+                Bind::TextOrNull,
+                Bind::TextOrNull,
+                Bind::TextOrNull,
                 Bind::TextOrNull,
                 Bind::TextOrNull,
             ],
@@ -2254,12 +2277,37 @@ mod tests {
                     Value::from("department-1"),
                 ],
             ),
+            (
+                PC_STAFF_TASK_CONFIGURE_GUARD,
+                SQL_STAFF_TASK_CONFIGURE_GUARD,
+                vec![
+                    Value::from("task-1"),
+                    Value::from("company-1"),
+                    Value::from("user-1"),
+                    Value::from("user-2"),
+                ],
+            ),
+            (
+                PC_COLLABORATION_HOME_PERSON_GUARD,
+                SQL_COLLABORATION_HOME_PERSON_GUARD,
+                vec![
+                    Value::from("user-1"),
+                    Value::from("company-1"),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from("department-1"),
+                    Value::from("department-2"),
+                    Value::from("branch-1"),
+                    Value::from("branch-2"),
+                    Value::from("branch-3"),
+                ],
+            ),
         ];
         for (kind, sql, values) in cases {
             let planned = plan(kind, values).unwrap();
             assert_eq!(planned.sql, *sql, "{kind}");
             assert_eq!(planned.values.len(), values.len(), "{kind}");
-            assert!(planned.sql.starts_with("SELECT ") || planned.sql.starts_with("LOCK TABLE "), "{kind}");
+            assert!(planned.sql.starts_with("SELECT ") || planned.sql.starts_with("LOCK TABLE ") || planned.sql.starts_with("EXISTS(SELECT "), "{kind}");
         }
     }
 
