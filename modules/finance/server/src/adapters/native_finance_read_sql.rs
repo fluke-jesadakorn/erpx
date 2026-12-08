@@ -1739,6 +1739,36 @@ const READ_LANDED_COST_SOURCE_RECEIPT: NativeReadStatement = NativeReadStatement
 pub const FINANCE_RD_JOURNAL_ACTIVE_ACCOUNT_IDS: &str = "finance_rd_journal_active_account_ids";
 const SQL_READ_JOURNAL_ACTIVE_ACCOUNT_IDS: &str = r#"SELECT id FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND id = ANY(string_to_array(?::text,','))"#;
 const READ_JOURNAL_ACTIVE_ACCOUNT_IDS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_JOURNAL_ACTIVE_ACCOUNT_IDS, sql: SQL_READ_JOURNAL_ACTIVE_ACCOUNT_IDS, bind_count: 3, scope: "holding" };
+/// Native successor of the group purchase source read `finance_rd_group_entity_ids`.
+pub const FINANCE_RD_GROUP_ENTITY_IDS: &str = "finance_rd_group_entity_ids";
+const SQL_READ_GROUP_ENTITY_IDS: &str = r#"SELECT company_id FROM finance_group_entities WHERE holding_id=? AND id = ANY(string_to_array(?::text,','))"#;
+const READ_GROUP_ENTITY_IDS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_ENTITY_IDS, sql: SQL_READ_GROUP_ENTITY_IDS, bind_count: 2, scope: "holding" };
+
+/// Native successor of the group purchase source read `finance_rd_group_entity_active`.
+pub const FINANCE_RD_GROUP_ENTITY_ACTIVE: &str = "finance_rd_group_entity_active";
+const SQL_READ_GROUP_ENTITY_ACTIVE: &str = r#"SELECT company_id FROM finance_group_entities WHERE holding_id=? AND status='active'"#;
+const READ_GROUP_ENTITY_ACTIVE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_ENTITY_ACTIVE, sql: SQL_READ_GROUP_ENTITY_ACTIVE, bind_count: 1, scope: "holding" };
+
+/// Native successor of the group purchase source read `finance_rd_group_purchase_ownership_row`.
+pub const FINANCE_RD_GROUP_PURCHASE_OWNERSHIP_ROW: &str = "finance_rd_group_purchase_ownership_row";
+const SQL_READ_GROUP_PURCHASE_OWNERSHIP_ROW: &str = r#"SELECT investor_entity_id,investee_entity_id FROM finance_ownership_interests WHERE id=? AND holding_id=? AND company_id=?"#;
+const READ_GROUP_PURCHASE_OWNERSHIP_ROW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_PURCHASE_OWNERSHIP_ROW, sql: SQL_READ_GROUP_PURCHASE_OWNERSHIP_ROW, bind_count: 3, scope: "holding" };
+
+/// Native successor of the group purchase source read `finance_rd_group_purchase_acquisition_row`.
+pub const FINANCE_RD_GROUP_PURCHASE_ACQUISITION_ROW: &str = "finance_rd_group_purchase_acquisition_row";
+const SQL_READ_GROUP_PURCHASE_ACQUISITION_ROW: &str = r#"SELECT o.investor_entity_id,o.investee_entity_id FROM finance_acquisitions a JOIN finance_ownership_interests o ON o.id=a.ownership_id WHERE a.id=? AND a.holding_id=? AND a.company_id=?"#;
+const READ_GROUP_PURCHASE_ACQUISITION_ROW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_PURCHASE_ACQUISITION_ROW, sql: SQL_READ_GROUP_PURCHASE_ACQUISITION_ROW, bind_count: 3, scope: "holding" };
+
+/// Native successor of the group purchase source read `finance_rd_group_purchase_pair_companies`.
+pub const FINANCE_RD_GROUP_PURCHASE_PAIR_COMPANIES: &str = "finance_rd_group_purchase_pair_companies";
+const SQL_READ_GROUP_PURCHASE_PAIR_COMPANIES: &str = r#"SELECT source_company_id,target_company_id FROM finance_intercompany_document_pairs WHERE id=? AND holding_id=?"#;
+const READ_GROUP_PURCHASE_PAIR_COMPANIES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_PURCHASE_PAIR_COMPANIES, sql: SQL_READ_GROUP_PURCHASE_PAIR_COMPANIES, bind_count: 2, scope: "holding" };
+
+/// Native successor of the group purchase source read `finance_rd_group_purchase_intercompany_companies`.
+pub const FINANCE_RD_GROUP_PURCHASE_INTERCOMPANY_COMPANIES: &str = "finance_rd_group_purchase_intercompany_companies";
+const SQL_READ_GROUP_PURCHASE_INTERCOMPANY_COMPANIES: &str = r#"SELECT source_company_id,target_company_id FROM finance_intercompany_transactions WHERE id=? AND holding_id=?"#;
+const READ_GROUP_PURCHASE_INTERCOMPANY_COMPANIES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_PURCHASE_INTERCOMPANY_COMPANIES, sql: SQL_READ_GROUP_PURCHASE_INTERCOMPANY_COMPANIES, bind_count: 2, scope: "holding" };
+
 
 
 
@@ -6022,6 +6052,12 @@ const READS: &[NativeReadStatement] = &[
     READ_LANDED_COST_POSTED_RECEIPT,
     READ_LANDED_COST_SOURCE_RECEIPT,
     READ_JOURNAL_ACTIVE_ACCOUNT_IDS,
+    READ_GROUP_ENTITY_IDS,
+    READ_GROUP_ENTITY_ACTIVE,
+    READ_GROUP_PURCHASE_OWNERSHIP_ROW,
+    READ_GROUP_PURCHASE_ACQUISITION_ROW,
+    READ_GROUP_PURCHASE_PAIR_COMPANIES,
+    READ_GROUP_PURCHASE_INTERCOMPANY_COMPANIES,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -7184,7 +7220,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 697);
+        assert_eq!(READS.len(), 703);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

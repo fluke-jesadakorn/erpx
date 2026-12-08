@@ -1,5 +1,5 @@
 import "server-only";
-import {FINANCE_RD_GROUP_EDITION_CONTENT,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_GROUP_EDITION_CONTENT,FINANCE_RD_GROUP_ENTITY_IDS,FINANCE_RD_GROUP_ENTITY_ACTIVE,FINANCE_RD_GROUP_PURCHASE_OWNERSHIP_ROW,FINANCE_RD_GROUP_PURCHASE_ACQUISITION_ROW,FINANCE_RD_GROUP_PURCHASE_PAIR_COMPANIES,FINANCE_RD_GROUP_PURCHASE_INTERCOMPANY_COMPANIES,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -25,8 +25,9 @@ export async function groupEditionPurchases(database: SqlDatabase, actor: WorkCo
   return groupCompanyPurchases(content.entities.map(entity=>entity.companyId!));
 }
 export async function registeredGroupPurchases(database: SqlDatabase, actor: WorkContext, entityIds?: readonly string[]) {
-  const rows = (await database.prepare(`SELECT company_id FROM finance_group_entities WHERE holding_id=?${entityIds ? ` AND id IN (${entityIds.map(()=>"?").join(",") || "NULL"})` : " AND status='active'"}`)
-    .bind(actor.holdingId,...entityIds??[]).all<{company_id:string}>()).results;
+  const rows = entityIds
+    ? (await nativeFinanceReadAll<{company_id:string}>(FINANCE_RD_GROUP_ENTITY_IDS,[actor.holdingId,entityIds.join(',')],database)).results
+    : (await nativeFinanceReadAll<{company_id:string}>(FINANCE_RD_GROUP_ENTITY_ACTIVE,[actor.holdingId],database)).results;
   return groupCompanyPurchases(rows.map(row=>row.company_id));
 }
 
@@ -42,11 +43,9 @@ export function groupEditionHistorySql(alias: string, history: (company: string)
 }
 export async function groupRecordPurchases(database:SqlDatabase,actor:WorkContext,kind:"ownership"|"acquisition"|"pair"|"intercompany",id:string){
  if(kind==="ownership"||kind==="acquisition"){
-  const query=kind==="ownership"?"SELECT investor_entity_id,investee_entity_id FROM finance_ownership_interests WHERE id=? AND holding_id=? AND company_id=?":"SELECT o.investor_entity_id,o.investee_entity_id FROM finance_acquisitions a JOIN finance_ownership_interests o ON o.id=a.ownership_id WHERE a.id=? AND a.holding_id=? AND a.company_id=?";
-  const row=await database.prepare(query).bind(id,actor.holdingId,actor.companyId).first<{investor_entity_id:string;investee_entity_id:string}>();return row?registeredGroupPurchases(database,actor,[row.investor_entity_id,row.investee_entity_id]):[];
+  const row=await nativeFinanceReadFirst<{investor_entity_id:string;investee_entity_id:string}>(kind==="ownership"?FINANCE_RD_GROUP_PURCHASE_OWNERSHIP_ROW:FINANCE_RD_GROUP_PURCHASE_ACQUISITION_ROW,[id,actor.holdingId,actor.companyId],database);return row?registeredGroupPurchases(database,actor,[row.investor_entity_id,row.investee_entity_id]):[];
  }
- const table=kind==="pair"?"finance_intercompany_document_pairs":"finance_intercompany_transactions";
- const row=await database.prepare(`SELECT source_company_id,target_company_id FROM ${table} WHERE id=? AND holding_id=?`).bind(id,actor.holdingId).first<{source_company_id:string;target_company_id:string}>();return groupCompanyPurchases(row?[row.source_company_id,row.target_company_id]:[]);
+ const row=await nativeFinanceReadFirst<{source_company_id:string;target_company_id:string}>(kind==="pair"?FINANCE_RD_GROUP_PURCHASE_PAIR_COMPANIES:FINANCE_RD_GROUP_PURCHASE_INTERCOMPANY_COMPANIES,[id,actor.holdingId],database);return groupCompanyPurchases(row?[row.source_company_id,row.target_company_id]:[]);
 }
 export async function checkGroupPurchases(database:SqlDatabase,purchases:Awaited<ReturnType<typeof groupEditionPurchases>>){for(const scope of purchases)await requireGroupCompanyHistory(database,scope.companyId);}
 
