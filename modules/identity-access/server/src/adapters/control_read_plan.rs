@@ -92,6 +92,7 @@ pub const PC_IAM_ASSIGNMENTS_PLATFORM: &str = "pc_iam_assignments_platform";
 pub const PC_IAM_ASSIGNMENTS_COMPANY: &str = "pc_iam_assignments_company";
 pub const PC_IAM_ASSIGNMENTS_SCOPED: &str = "pc_iam_assignments_scoped";
 pub const PC_STAFF_ACTIVE_PERSON: &str = "pc_staff_active_person";
+pub const PC_ACCOUNT_AUTHORITY_SNAPSHOT: &str = "pc_account_authority_snapshot";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -583,6 +584,44 @@ pub const SQL_STAFF_ACTIVE_PERSON: &str = r#"SELECT p.id person_id,p.user_id,p.l
   AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
   AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.user_id=p.user_id AND a.company_id=p.company_id
     AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?) AND iam_same_person(p.user_id,?,p.company_id)"#;
+pub const SQL_ACCOUNT_AUTHORITY_SNAPSHOT: &str = r#"WITH requested AS (
+        SELECT ?::text company_id, ?::text user_id, ?::bigint observed_now, ?::text session_id, ?::bigint directory_cutoff
+    ), revoked AS MATERIALIZED (
+        SELECT EXISTS(SELECT 1 FROM requested q JOIN iam_revoked_sessions r
+            ON r.company_id=q.company_id AND r.user_id=q.user_id AND r.session_id=q.session_id
+            WHERE q.session_id IS NOT NULL) revoked
+    ), readiness AS MATERIALIZED (
+        SELECT r.revoked,(SELECT to_jsonb(c) FROM requested q JOIN iam_members m
+            ON m.company_id=q.company_id AND m.user_id=q.user_id
+            JOIN iam_connections c ON c.id=m.connection_id JOIN iam_identities i ON i.id=m.identity_id
+            WHERE q.session_id IS NOT NULL AND NOT r.revoked AND m.status='active'
+                AND m.login_policy='directory' AND c.status='active' AND i.observed_at<=q.directory_cutoff LIMIT 1) stale
+        FROM revoked r
+    ), grants AS MATERIALIZED (
+        SELECT a.id,a.role,a.company_id,a.branch_id,a.modules_json::text modules_json,
+            a.scope_kind,a.scope_node_id,a.version,a.valid_until,
+            c.display_name company_name,n.display_name scope_name,b.display_name branch_name
+        FROM requested q JOIN assignments a ON a.user_id=q.user_id AND a.company_id=q.company_id
+        CROSS JOIN readiness ready
+        JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) c ON c.id=a.company_id AND c.kind='company' AND c.status='active'
+        LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=a.scope_node_id
+        LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=n.branch_id AND b.id!=n.id
+        WHERE (q.session_id IS NULL OR (NOT ready.revoked AND ready.stale IS NULL))
+            AND a.revoked_at IS NULL
+            AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+            AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+            AND a.valid_from<=q.observed_now AND a.valid_until>q.observed_now
+            AND (a.scope_kind='holding' OR (n.company_id=a.company_id AND n.status='active'
+                AND (n.branch_id IS NULL OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b
+                    WHERE b.id=n.branch_id AND b.company_id=a.company_id AND b.status='active'))))
+    ) SELECT gate.revoked,gate.stale,COALESCE((SELECT jsonb_agg(to_jsonb(g) ORDER BY g.role,g.id) FROM grants g),'[]'::jsonb) grants,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.id,'name',r.name,'companyId',r.company_id,
+            'revision',r.published_revision,'builtIn',r.built_in,'permissions',v.permissions_json::jsonb,
+            'grantablePermissions',v.grantable_json::jsonb,'scopes',v.scopes_json::jsonb,'status',r.status))
+            FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id
+                AND v.role_id=r.id AND v.revision=r.published_revision
+            WHERE r.company_id IN ('*',q.company_id) AND r.status='active'
+                AND r.id IN (SELECT role FROM grants)),'[]'::jsonb) roles FROM requested q CROSS JOIN readiness gate"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1327,6 +1366,10 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_STAFF_ACTIVE_PERSON => (
             SQL_STAFF_ACTIVE_PERSON,
             &[Bind::Text, Bind::Int, Bind::Int, Bind::Text],
+        ),
+        PC_ACCOUNT_AUTHORITY_SNAPSHOT => (
+            SQL_ACCOUNT_AUTHORITY_SNAPSHOT,
+            &[Bind::Text, Bind::Text, Bind::Int, Bind::TextOrNull, Bind::Int],
         ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
@@ -3398,7 +3441,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 94] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 95] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3489,6 +3532,7 @@ mod tests {
             (PC_IAM_ASSIGNMENTS_COMPANY, SQL_IAM_ASSIGNMENTS_COMPANY, "ac59efdcf877602675f27bd97ec7b39a8f0f0762dd83efb90203b098d52918e5", 770, vec![Value::from("c1"), Value::from("c1"), Value::from("u1"), Value::from("u1")]),
             (PC_IAM_ASSIGNMENTS_SCOPED, SQL_IAM_ASSIGNMENTS_SCOPED, "b37c888be6c5141c7dc32d0fd2f68894a533b338e97303f3d25df8ca2d4ef086", 1029, vec![Value::from("c1"), Value::from("c1"), Value::from("u1"), Value::from("u1"), Value::from("n1"), Value::from("n1"), Value::from("c1")]),
             (PC_STAFF_ACTIVE_PERSON, SQL_STAFF_ACTIVE_PERSON, "39757d519e9c49abb828a82f105344abc7261d7eefe69fa38225dc0465c2c3f7", 2318, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("u1")]),
+            (PC_ACCOUNT_AUTHORITY_SNAPSHOT, SQL_ACCOUNT_AUTHORITY_SNAPSHOT, "37cfbee8af1e009500d0af42eb0510c085ca6c04ed7f6c3194c8b231d8fbabb3", 3554, vec![Value::from("c1"), Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from("s1"), Value::from(1_700_000_000_000_i64)]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

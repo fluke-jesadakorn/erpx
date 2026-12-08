@@ -93,6 +93,7 @@ export const PC_IAM_ASSIGNMENTS_PLATFORM = 'pc_iam_assignments_platform';
 export const PC_IAM_ASSIGNMENTS_COMPANY = 'pc_iam_assignments_company';
 export const PC_IAM_ASSIGNMENTS_SCOPED = 'pc_iam_assignments_scoped';
 export const PC_STAFF_ACTIVE_PERSON = 'pc_staff_active_person';
+export const PC_ACCOUNT_AUTHORITY_SNAPSHOT = 'pc_account_authority_snapshot';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -589,6 +590,7 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_IAM_ASSIGNMENTS_COMPANY]: ['text', 'text', 'text-or-null', 'text-or-null'],
   [PC_IAM_ASSIGNMENTS_SCOPED]: ['text', 'text', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text'],
   [PC_STAFF_ACTIVE_PERSON]: ['text', 'int', 'int', 'text'],
+  [PC_ACCOUNT_AUTHORITY_SNAPSHOT]: ['text', 'text', 'int', 'text-or-null', 'int'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -851,6 +853,7 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_IAM_ASSIGNMENTS_COMPANY]: 'ac59efdcf877602675f27bd97ec7b39a8f0f0762dd83efb90203b098d52918e5',
   [PC_IAM_ASSIGNMENTS_SCOPED]: 'b37c888be6c5141c7dc32d0fd2f68894a533b338e97303f3d25df8ca2d4ef086',
   [PC_STAFF_ACTIVE_PERSON]: '39757d519e9c49abb828a82f105344abc7261d7eefe69fa38225dc0465c2c3f7',
+  [PC_ACCOUNT_AUTHORITY_SNAPSHOT]: '37cfbee8af1e009500d0af42eb0510c085ca6c04ed7f6c3194c8b231d8fbabb3',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
