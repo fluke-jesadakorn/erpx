@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29917,
+    "revision": 29922,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r86",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T00:51:28.674Z",
-      "heartbeatAt": "2026-12-08T01:17:19.584Z",
-      "expiresAt": "2026-12-08T01:47:19.584Z",
+      "heartbeatAt": "2026-12-08T01:20:32.664Z",
+      "expiresAt": "2026-12-08T01:50:32.664Z",
       "generation": 330,
       "tokenHash": "221561dc88d3f88b650c9bae9a565b21eca2fe6192af240653be01b27d5251c8"
     },
@@ -322027,6 +322027,46 @@
         "nextAction": "Closed at 52f26be2a: both guards are owner-planned; audit 1176 -> 1174.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.session-delegation-guard-reads",
+        "goalId": "G4",
+        "owner": "identity-access",
+        "title": "Identity Access session existence and delegated assignment guards",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/collaboration-push-session.ts",
+          "modules/identity-access/server/src/adapters/finance-delegation.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity-access"
+        ],
+        "claim": {
+          "runId": "run-20261208-g5-lead-r86",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-08T01:22:34.515Z",
+          "heartbeatAt": "2026-12-08T01:22:34.515Z",
+          "expiresAt": "2026-12-08T01:52:34.515Z",
+          "generation": 330
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [
+          "sessionExistsSql and assignmentVersionSql survive as byte-identity oracles in iam-probe-sql.ts and read-tail-family-r28.ts."
+        ],
+        "blocker": null,
+        "nextAction": "Lead integrates the frozen session and delegated assignment guards.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -322035,13 +322075,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2707,
+      "totalPackets": 2708,
       "migratedPackets": 2267,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2267,
         "blocked": 420,
         "deferred": 0,
@@ -322049,7 +322089,7 @@
       }
     },
     "lastCoordinatorGeneration": 330,
-    "updatedAt": "2026-12-08T01:20:06.051Z",
+    "updatedAt": "2026-12-08T01:25:02.289Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "52f26be2a7f59d49c715de0a11bcec69e21096a3",
