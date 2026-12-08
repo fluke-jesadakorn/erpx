@@ -5079,6 +5079,17 @@ const READ_COMMERCE_GOODS_JOURNAL_LINES: NativeReadStatement = NativeReadStateme
     scope: "holding",
 };
 
+/// Native successor of the inventory consumption posting config read.
+pub const RD_INVENTORY_CONSUMPTION_POSTING_CONFIG: &str = "finance_rd_inventory_consumption_posting_config";
+const SQL_RD_INVENTORY_CONSUMPTION_POSTING_CONFIG: &str = r#"SELECT s.chart_id,c.base_currency currency,s.inventory_account_id,s.cogs_account_id,c.base_currency
+  FROM commerce_settings s JOIN finance_charts c ON c.id=s.chart_id AND c.company_id=s.company_id WHERE s.company_id=?"#;
+const READ_INVENTORY_CONSUMPTION_POSTING_CONFIG: NativeReadStatement = NativeReadStatement {
+    kind: RD_INVENTORY_CONSUMPTION_POSTING_CONFIG,
+    sql: SQL_RD_INVENTORY_CONSUMPTION_POSTING_CONFIG,
+    bind_count: 1,
+    scope: "holding",
+};
+
 /// Native successor of the commerce open-period list. Same literal and
 /// `[companyId, startDate, endDate, id, id]` binds.
 pub const RD_COMMERCE_OPEN_PERIODS: &str = "finance_rd_commerce_open_periods";
@@ -6508,6 +6519,7 @@ const READS: &[NativeReadStatement] = &[
     READ_ACTIVE_ACCOUNT_LIST,
     READ_ACTIVE_ACCOUNT_CHART_ID,
     READ_COMMERCE_GOODS_JOURNAL_LINES,
+    READ_INVENTORY_CONSUMPTION_POSTING_CONFIG,
     READ_COMMERCE_OPEN_PERIODS,
     READ_COMMERCE_ACTIVE_PARTIES,
     READ_REFUND_FX_ACCOUNTS,
@@ -7480,6 +7492,11 @@ const GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: NativeFinanceGuard = Nati
 /// Native successor of the refund bank-match confirm guard.
 pub const FINANCE_GUARD_REFUND_BANK_MATCH: &str = "finance_guard_refund_bank_match";
 pub const FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY: &str = "finance_guard_goods_account_category";
+pub const FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING: &str = "finance_guard_inventory_consumption_mapping";
+const GUARD_FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING, condition: r#"EXISTS(SELECT 1 FROM commerce_settings s JOIN finance_charts c ON c.id=s.chart_id
+    JOIN finance_accounts inventory ON inventory.id=s.inventory_account_id AND inventory.company_id=s.company_id AND inventory.chart_id=s.chart_id AND inventory.category='asset' AND inventory.status='active'
+    JOIN finance_accounts expense ON expense.id=s.cogs_account_id AND expense.company_id=s.company_id AND expense.chart_id=s.chart_id AND expense.category IN ('expense','other_expense') AND expense.status='active'
+    WHERE s.company_id=? AND s.inventory_account_id=? AND s.cogs_account_id=? AND inventory.currency=c.base_currency AND expense.currency=c.base_currency AND inventory.id<>expense.id)"#, bind_count: 3 };
 const GUARD_FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY, condition: "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category=? AND status='active')", bind_count: 5 };
 const GUARD_FINANCE_GUARD_REFUND_BANK_MATCH: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_REFUND_BANK_MATCH, condition: r#"EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND t.amount_minor=? AND t.currency=? AND s.bank_account=?)"#, bind_count: 6 };
 /// Native successor of the journal open-period guard.
@@ -7719,6 +7736,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_JOURNAL_POSTING_ACCOUNT,
     GUARD_FINANCE_GUARD_REFUND_BANK_MATCH,
     GUARD_FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY,
+    GUARD_FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -8049,7 +8067,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 742);
+        assert_eq!(READS.len(), 743);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
