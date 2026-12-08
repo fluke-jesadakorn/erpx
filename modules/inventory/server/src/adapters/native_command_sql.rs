@@ -2455,6 +2455,73 @@ const READ_RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH: NativeStatement = NativeState
     bind_count: 15,
     scope: "holding",
 };
+
+/// Native successor of the hospitality addon obligation read `inventory_rd_hospitality_addon_pos_restaurant`.
+pub const RD_HOSPITALITY_ADDON_POS_RESTAURANT: &str = "inventory_rd_hospitality_addon_pos_restaurant";
+const SQL_READ_HOSPITALITY_ADDON_POS_RESTAURANT: &str = r#"WITH scope AS (SELECT ?::text company_id,?::text package_id)
+    SELECT 'reservation' kind,concat(r.fulfillment_id,':',r.warehouse_id,':',r.product_id) id,r.version,r.quantity_milli amount,true pending FROM (SELECT f.package_id,f.company_id,r.fulfillment_id,r.warehouse_id,r.product_id,r.quantity_milli,f.version FROM pos_reservations r JOIN (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f ON f.id=r.fulfillment_id) r,scope WHERE r.company_id=scope.company_id AND r.package_id=scope.package_id
+    UNION ALL SELECT 'movement',m.id,COALESCE(s.version,0),m.value_minor,s.warehouse_id IS NULL OR w.id IS NULL OR p.id IS NULL OR s.quantity_milli<0 OR s.value_minor<0 OR (m.kind IN ('sale','kitchen') AND (m.quantity_milli>=0 OR m.value_minor>0)) OR (m.kind='return' AND (m.quantity_milli<=0 OR m.value_minor<0))
+      FROM (SELECT f.package_id,m.* FROM pos_stock_moves m JOIN (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f ON f.id=m.fulfillment_id AND f.company_id=m.company_id) m LEFT JOIN commerce_stock s ON s.warehouse_id=m.warehouse_id AND s.product_id=m.product_id LEFT JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=m.warehouse_id AND w.company_id=m.company_id LEFT JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=m.product_id AND p.company_id=m.company_id,scope WHERE m.company_id=scope.company_id AND m.package_id=scope.package_id
+    UNION ALL SELECT 'consumption',f.id,f.version,f.cost_minor,true FROM (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f,scope WHERE f.company_id=scope.company_id AND f.package_id=scope.package_id AND (
+      f.kind='stock' AND f.state='delivered' OR f.kind='recipe' AND f.state IN ('preparing','ready','delivered'))
+      AND NOT EXISTS(SELECT 1 FROM (SELECT f.package_id,m.* FROM pos_stock_moves m JOIN (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f ON f.id=m.fulfillment_id AND f.company_id=m.company_id) m WHERE m.company_id=f.company_id AND m.package_id=f.package_id AND m.fulfillment_id=f.id AND m.kind IN ('sale','kitchen'))
+    ORDER BY kind,id"#;
+const READ_HOSPITALITY_ADDON_POS_RESTAURANT: NativeStatement = NativeStatement { kind: RD_HOSPITALITY_ADDON_POS_RESTAURANT, sql: SQL_READ_HOSPITALITY_ADDON_POS_RESTAURANT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the hospitality addon obligation read `inventory_rd_hospitality_addon_pos_hotel`.
+pub const RD_HOSPITALITY_ADDON_POS_HOTEL: &str = "inventory_rd_hospitality_addon_pos_hotel";
+const SQL_READ_HOSPITALITY_ADDON_POS_HOTEL: &str = r#"WITH scope AS (SELECT ?::text company_id,?::text package_id)
+    SELECT 'reservation' kind,concat(r.fulfillment_id,':',r.warehouse_id,':',r.product_id) id,r.version,r.quantity_milli amount,true pending FROM (SELECT f.package_id,f.company_id,r.fulfillment_id,r.warehouse_id,r.product_id,r.quantity_milli,f.version FROM pos_reservations r JOIN (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f ON f.id=r.fulfillment_id) r,scope WHERE r.company_id=scope.company_id AND r.package_id=scope.package_id
+    UNION ALL SELECT 'movement',m.id,COALESCE(s.version,0),m.value_minor,s.warehouse_id IS NULL OR w.id IS NULL OR p.id IS NULL OR s.quantity_milli<0 OR s.value_minor<0 OR (m.kind IN ('sale','kitchen') AND (m.quantity_milli>=0 OR m.value_minor>0)) OR (m.kind='return' AND (m.quantity_milli<=0 OR m.value_minor<0))
+      FROM (SELECT f.package_id,m.* FROM pos_stock_moves m JOIN (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f ON f.id=m.fulfillment_id AND f.company_id=m.company_id) m LEFT JOIN commerce_stock s ON s.warehouse_id=m.warehouse_id AND s.product_id=m.product_id LEFT JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=m.warehouse_id AND w.company_id=m.company_id LEFT JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=m.product_id AND p.company_id=m.company_id,scope WHERE m.company_id=scope.company_id AND m.package_id=scope.package_id
+    UNION ALL SELECT 'consumption',f.id,f.version,f.cost_minor,true FROM (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f,scope WHERE f.company_id=scope.company_id AND f.package_id=scope.package_id AND (
+      f.kind='stock' AND f.state='delivered' OR f.kind='recipe' AND f.state IN ('preparing','ready','delivered'))
+      AND NOT EXISTS(SELECT 1 FROM (SELECT f.package_id,m.* FROM pos_stock_moves m JOIN (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f ON f.id=m.fulfillment_id AND f.company_id=m.company_id) m WHERE m.company_id=f.company_id AND m.package_id=f.package_id AND m.fulfillment_id=f.id AND m.kind IN ('sale','kitchen'))
+    ORDER BY kind,id"#;
+const READ_HOSPITALITY_ADDON_POS_HOTEL: NativeStatement = NativeStatement { kind: RD_HOSPITALITY_ADDON_POS_HOTEL, sql: SQL_READ_HOSPITALITY_ADDON_POS_HOTEL, bind_count: 2, scope: "holding" };
+
+/// Native successor of the hospitality addon obligation read `inventory_rd_hospitality_addon_pms_minibar`.
+pub const RD_HOSPITALITY_ADDON_PMS_MINIBAR: &str = "inventory_rd_hospitality_addon_pms_minibar";
+const SQL_READ_HOSPITALITY_ADDON_PMS_MINIBAR: &str = r#"SELECT 'movement' kind,m.id,m.version,COALESCE(m.value_minor,0) amount,
+      m.actual_warehouse_id IS NULL OR m.warehouse_id IS DISTINCT FROM m.actual_warehouse_id OR m.product_id IS DISTINCT FROM m.actual_product_id OR m.quantity_milli IS DISTINCT FROM m.expected_quantity OR m.value_minor>0 OR s.warehouse_id IS NULL OR w.id IS NULL OR p.id IS NULL OR s.quantity_milli<0 OR s.value_minor<0 pending
+    FROM (WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,m.company_id,m.property_id,'minibar:'||m.id source_key,s.record_id entry_id,NULL::bigint expected_total FROM records m LEFT JOIN pms_sources s ON s.property_id=m.property_id AND s.source_key='minibar:'||m.id
+      WHERE m.kind='movement' AND m.data->>'kind'='minibar.charge'),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')) SELECT m.package_id,m.company_id,m.property_id,m.id,m.version,m.warehouse_id,m.product_id,-(m.data->>'quantity')::bigint*1000 expected_quantity,m.data->>'kind' kind,
+    s.warehouse_id actual_warehouse_id,s.product_id actual_product_id,s.quantity_milli,s.value_minor FROM movements m LEFT JOIN pms_stock_moves s ON s.id=m.id AND s.property_id=m.property_id
+    WHERE m.data->>'kind' IN ('minibar.charge','linen.receive')) m LEFT JOIN commerce_stock s ON s.warehouse_id=m.warehouse_id AND s.product_id=m.product_id LEFT JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=m.warehouse_id AND w.company_id=m.company_id LEFT JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=m.product_id AND p.company_id=m.company_id WHERE m.company_id=? AND m.package_id=? ORDER BY kind,id"#;
+const READ_HOSPITALITY_ADDON_PMS_MINIBAR: NativeStatement = NativeStatement { kind: RD_HOSPITALITY_ADDON_PMS_MINIBAR, sql: SQL_READ_HOSPITALITY_ADDON_PMS_MINIBAR, bind_count: 2, scope: "holding" };
 pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
     match kind {
         RD_POS_STARTUP_INVENTORY_STATE => Some(&READ_POS_STARTUP_INVENTORY_STATE),
@@ -2468,6 +2535,9 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         RD_LOT_SUPPLEMENT_ROW => Some(&READ_LOT_SUPPLEMENT_ROW),
         RD_STOCK_SUPPLEMENT_ROW => Some(&READ_STOCK_SUPPLEMENT_ROW),
         RD_STOCK_COUNT_ROW => Some(&READ_STOCK_COUNT_ROW),
+        RD_HOSPITALITY_ADDON_POS_RESTAURANT => Some(&READ_HOSPITALITY_ADDON_POS_RESTAURANT),
+        RD_HOSPITALITY_ADDON_POS_HOTEL => Some(&READ_HOSPITALITY_ADDON_POS_HOTEL),
+        RD_HOSPITALITY_ADDON_PMS_MINIBAR => Some(&READ_HOSPITALITY_ADDON_PMS_MINIBAR),
         RD_COUNT_SOURCE_ROW => Some(&READ_COUNT_SOURCE_ROW),
         RD_SERVICE_INITIAL_COUNT_ROW => Some(&READ_SERVICE_INITIAL_COUNT_ROW),
         RD_COUNT_STATUS => Some(&READ_COUNT_STATUS),
