@@ -5861,6 +5861,206 @@ const SQL_READ_HOSPITALITY_ADDON_PMS_MINIBAR: &str = r#"WITH scope AS (SELECT ?:
     ORDER BY kind,id"#;
 const READ_HOSPITALITY_ADDON_PMS_MINIBAR: NativeReadStatement = NativeReadStatement { kind: RD_HOSPITALITY_ADDON_PMS_MINIBAR, sql: SQL_READ_HOSPITALITY_ADDON_PMS_MINIBAR, bind_count: 2, scope: "holding" };
 
+/// Native successor of the people addon obligation read `people_addon_facts_payroll`.
+pub const RD_PEOPLE_ADDON_FACTS_PAYROLL: &str = "people_addon_facts_payroll";
+const SQL_READ_PEOPLE_ADDON_FACTS_PAYROLL: &str = r#"WITH scope AS(SELECT ?::text company_id),
+ runs AS MATERIALIZED(SELECT r.* FROM (SELECT * FROM hr_payroll_runs) r,scope WHERE r.company_id=scope.company_id),
+ postings AS MATERIALIZED(SELECT p.*,r.company_id,r.currency FROM (SELECT * FROM hr_payroll_postings) p JOIN runs r ON r.id=p.run_id),
+ batches AS MATERIALIZED(SELECT b.* FROM (SELECT * FROM hr_payment_batches) b,scope WHERE b.company_id=scope.company_id AND b.source_type='payroll'),
+ owned_journals AS MATERIALIZED(
+ SELECT p.company_id,p.journal_id id FROM postings p
+ UNION SELECT settlement.company_id,settlement.journal_id FROM (SELECT * FROM hr_payroll_payment_settlements) settlement,scope WHERE settlement.company_id=scope.company_id
+ UNION SELECT r.company_id,r.journal_id FROM (SELECT * FROM hr_payroll_statutory_remittances) r,scope WHERE r.company_id=scope.company_id
+ UNION SELECT r.company_id,r.journal_id FROM (SELECT * FROM hr_payroll_recoveries) r,scope WHERE r.company_id=scope.company_id AND r.journal_id IS NOT NULL
+ UNION SELECT j.company_id,p.journal_id FROM (SELECT * FROM hr_payroll_postings) p JOIN finance_journals j ON j.id=p.journal_id CROSS JOIN scope WHERE j.company_id=scope.company_id),
+ journal_ids AS MATERIALIZED(SELECT id FROM owned_journals UNION SELECT book.secondary_journal_id FROM finance_book_postings book JOIN owned_journals owned ON owned.id=book.primary_journal_id),
+ journals AS MATERIALIZED(SELECT j.*,COALESCE((SELECT SUM(l.debit_minor-l.credit_minor) FROM finance_journal_lines l WHERE l.journal_id=j.id),0) imbalance,
+ (SELECT COUNT(*) FROM finance_journal_lines l WHERE l.journal_id=j.id) line_count,COALESCE((SELECT SUM(l.debit_minor) FROM finance_journal_lines l WHERE l.journal_id=j.id),0) debit_total
+ FROM finance_journals j CROSS JOIN scope JOIN journal_ids owned ON owned.id=j.id WHERE j.company_id=scope.company_id),
+ facts(kind,id,version,state,image,pending) AS(
+ SELECT 'payroll-posting',p.id,r.version,r.status,to_jsonb(p)||jsonb_build_object('journal',to_jsonb(j)),j.id IS NULL OR j.status<>'posted' OR j.currency<>r.currency OR j.imbalance<>0 OR j.line_count<2 OR j.debit_total IS DISTINCT FROM (SELECT SUM(i.gross_minor+i.employer_cost_minor) FROM (SELECT * FROM hr_payroll_items) i WHERE i.run_id=r.id AND i.status='posted') OR j.source_type<>'payroll' OR j.source_id IS DISTINCT FROM r.id OR NOT EXISTS(SELECT 1 FROM command_receipts command WHERE command.operation='people.payroll.post' AND command.record_id=r.id AND command.actor_id=r.posted_by AND command.authority_json::jsonb->>'companyId'=r.company_id AND command.result_json::jsonb->>'id'=r.id AND command.result_json::jsonb->>'journalId'=p.journal_id AND command.result_json::jsonb->>'status'='posted')
+ FROM postings p JOIN runs r ON r.id=p.run_id LEFT JOIN journals j ON j.id=p.journal_id
+ UNION ALL SELECT 'orphan-payroll-posting',p.id,1,'ambiguous',to_jsonb(p),true FROM (SELECT * FROM hr_payroll_postings) p JOIN journals j ON j.id=p.journal_id WHERE NOT EXISTS(SELECT 1 FROM runs r WHERE r.id=p.run_id)
+ UNION ALL SELECT 'payroll-unposted',r.id,r.version,r.status,to_jsonb(r),r.status<>'cancelled' AND (r.status<>'posted' OR NOT EXISTS(SELECT 1 FROM postings p WHERE p.run_id=r.id)) FROM runs r
+ UNION ALL SELECT 'payment-batch',b.id,b.version,b.status,to_jsonb(b),b.status<>'settled' OR (b.source_type='payroll' AND NOT EXISTS(SELECT 1 FROM runs r WHERE r.id=b.source_id AND r.status='posted' AND r.currency=b.currency))
+ OR (b.status='settled' AND (b.total_minor IS DISTINCT FROM (SELECT SUM(i.amount_minor) FROM (SELECT * FROM hr_payment_batch_items) i WHERE i.batch_id=b.id) OR EXISTS(SELECT 1 FROM (SELECT * FROM hr_payment_batch_items) i WHERE i.batch_id=b.id AND (i.currency<>b.currency OR i.status<>'settled' OR b.source_type='payroll' AND NOT EXISTS(SELECT 1 FROM (SELECT * FROM hr_payroll_payment_settlements) settlement JOIN journals j ON j.id=settlement.journal_id JOIN finance_bank_transactions bank ON bank.id=settlement.bank_transaction_id AND bank.company_id=settlement.company_id WHERE settlement.batch_id=b.id AND settlement.batch_item_id=i.id AND settlement.company_id=b.company_id AND j.status='posted' AND j.currency=b.currency AND j.imbalance=0 AND j.line_count>=2 AND j.debit_total=i.amount_minor AND j.source_type='payroll_payment' AND j.source_id=i.id AND bank.matched_id=i.id AND bank.match_status='matched' AND bank.matched_type='payroll_payment' AND bank.amount_minor=-i.amount_minor AND bank.currency=b.currency AND bank.external_id=i.confirmation_ref AND j.entry_date=bank.transaction_date AND j.posted_by=settlement.confirmed_by AND EXISTS(SELECT 1 FROM finance_bank_statements statement WHERE statement.id=bank.statement_id AND statement.company_id=b.company_id AND statement.bank_account=b.bank_account_id) AND (SELECT SUM(l.credit_minor) FROM finance_journal_lines l WHERE l.journal_id=j.id AND l.account_id=b.bank_account_id)=i.amount_minor AND EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.operation='people.payment-batch.confirm' AND receipt.record_id=b.id AND receipt.actor_id=settlement.confirmed_by AND receipt.authority_json::jsonb->>'companyId'=b.company_id AND starts_with(settlement.id,'payroll-settlement-'||receipt.command_id||'-') AND receipt.result_json::jsonb->>'id'=b.id)))))) FROM batches b
+ UNION ALL SELECT 'net-payable',r.id,r.version,r.status,to_jsonb(r),(SELECT COALESCE(SUM(i.net_minor),0) FROM (SELECT * FROM hr_payroll_items) i WHERE i.run_id=r.id AND i.status='posted')<>COALESCE((SELECT SUM(item.amount_minor) FROM batches b JOIN (SELECT * FROM hr_payment_batch_items) item ON item.batch_id=b.id WHERE b.source_type='payroll' AND b.source_id=r.id AND b.status='settled' AND item.status='settled'),0) FROM runs r WHERE r.status='posted'
+ UNION ALL SELECT 'unmapped-liability',p.run_id||':'||line.account_id,1,line.description,to_jsonb(line),true FROM postings p JOIN finance_journal_lines line ON line.journal_id=p.journal_id JOIN finance_accounts account ON account.id=line.account_id WHERE account.category='liability' AND line.credit_minor>line.debit_minor AND COALESCE(line.description,'') NOT IN ('Payroll tax','Payroll social security','Net payroll payable','Payroll benefit','Payroll deduction other','Payroll employer other')
+ UNION ALL SELECT 'statutory-liability',p.run_id||':'||line.description,1,line.description,jsonb_build_object('posting',to_jsonb(p),'accountId',line.account_id,'amount',line.amount),line.amount<>COALESCE((SELECT SUM(remittance.amount_minor) FROM (SELECT * FROM hr_payroll_statutory_remittances) remittance WHERE remittance.company_id=p.company_id AND remittance.run_id=p.run_id AND remittance.kind=CASE WHEN line.description='Payroll tax' THEN 'withholding_tax' ELSE 'social_security' END),0)
+ FROM postings p CROSS JOIN LATERAL(SELECT l.account_id,l.description,SUM(l.credit_minor-l.debit_minor) amount FROM finance_journal_lines l WHERE l.journal_id=p.journal_id AND l.description IN ('Payroll tax','Payroll social security') GROUP BY l.description,l.account_id) line
+ UNION ALL SELECT 'remittance',r.id,1,r.kind,to_jsonb(r)||jsonb_build_object('journal',to_jsonb(j)),run.id IS NULL OR run.status<>'posted' OR j.id IS NULL OR j.status<>'posted' OR j.imbalance<>0 OR j.line_count<2 OR j.currency<>run.currency OR j.debit_total<>r.amount_minor OR bank.id IS NULL OR bank.company_id IS DISTINCT FROM r.company_id OR bank.match_status<>'matched' OR bank.matched_type<>'payroll_remittance' OR bank.amount_minor<>-r.amount_minor OR bank.matched_id IS DISTINCT FROM r.id OR j.source_type<>'payroll_remittance' OR j.source_id IS DISTINCT FROM r.id OR j.posted_by IS DISTINCT FROM r.recorded_by OR j.entry_date IS DISTINCT FROM bank.transaction_date OR bank.currency IS DISTINCT FROM run.currency OR bank.external_id IS DISTINCT FROM r.bank_reference OR bank.transaction_date<run.period_end OR NOT EXISTS(SELECT 1 FROM finance_bank_statements statement WHERE statement.id=bank.statement_id AND statement.company_id=r.company_id AND statement.bank_account=r.bank_account_id) OR NOT EXISTS(SELECT 1 FROM postings source JOIN finance_journal_lines line ON line.journal_id=source.journal_id WHERE source.run_id=r.run_id AND line.account_id=r.liability_account_id AND line.description=CASE r.kind WHEN 'withholding_tax' THEN 'Payroll tax' ELSE 'Payroll social security' END AND line.credit_minor>line.debit_minor) OR (SELECT SUM(line.debit_minor) FROM finance_journal_lines line WHERE line.journal_id=j.id AND line.account_id=r.liability_account_id) IS DISTINCT FROM r.amount_minor OR (SELECT SUM(line.credit_minor) FROM finance_journal_lines line WHERE line.journal_id=j.id AND line.account_id=r.bank_account_id) IS DISTINCT FROM r.amount_minor OR NOT EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.operation='payroll.liability.remit' AND receipt.record_id=r.run_id AND receipt.actor_id=r.recorded_by AND receipt.authority_json::jsonb->>'companyId'=r.company_id AND receipt.result_json::jsonb->>'id'=r.id AND receipt.result_json::jsonb->>'runId'=r.run_id AND receipt.result_json::jsonb->>'kind'=r.kind AND receipt.result_json::jsonb->>'amountMinor'=r.amount_minor::text AND receipt.result_json::jsonb->>'journalId'=r.journal_id)
+ FROM (SELECT * FROM hr_payroll_statutory_remittances) r CROSS JOIN scope LEFT JOIN runs run ON run.id=r.run_id LEFT JOIN journals j ON j.id=r.journal_id LEFT JOIN finance_bank_transactions bank ON bank.id=r.bank_transaction_id WHERE r.company_id=scope.company_id AND r.kind IN ('withholding_tax','social_security')
+ 
+ UNION ALL SELECT 'other-liability',p.run_id||':'||line.description||':'||line.account_id,1,line.description,
+ jsonb_build_object('posting',to_jsonb(p),'accountId',line.account_id,'amount',line.amount),
+ line.amount<>COALESCE((SELECT SUM(remit.amount_minor) FROM (SELECT * FROM hr_payroll_statutory_remittances) remit
+  WHERE remit.company_id=p.company_id AND remit.run_id=p.run_id AND remit.liability_account_id=line.account_id
+  AND remit.kind=CASE line.description WHEN 'Payroll benefit' THEN 'benefit' WHEN 'Payroll deduction other' THEN 'deduction_other' WHEN 'Payroll employer other' THEN 'employer_other' END),0)
+ FROM postings p CROSS JOIN LATERAL(SELECT l.account_id,l.description,SUM(l.credit_minor-l.debit_minor) amount
+  FROM finance_journal_lines l WHERE l.journal_id=p.journal_id AND l.description IN ('Payroll benefit','Payroll deduction other','Payroll employer other') GROUP BY l.account_id,l.description HAVING SUM(l.credit_minor-l.debit_minor)>0) line
+ UNION ALL SELECT 'other-remittance',r.id,1,r.kind,to_jsonb(r)||jsonb_build_object('journal',to_jsonb(j),'bank',to_jsonb(bank),'money',to_jsonb(money)),
+ run.id IS NULL OR run.status<>'posted' OR accrual.id IS NULL OR j.id IS NULL OR j.status<>'posted' OR j.source_type<>'payroll_remittance' OR j.source_id IS DISTINCT FROM r.id OR j.currency IS DISTINCT FROM run.currency OR j.chart_id IS DISTINCT FROM accrual.chart_id
+ OR j.posted_by IS DISTINCT FROM r.recorded_by OR j.entry_date IS DISTINCT FROM bank.transaction_date
+ OR (SELECT COUNT(*) FROM finance_journal_lines line WHERE line.journal_id=j.id)<>2
+ OR (SELECT SUM(line.debit_minor) FROM finance_journal_lines line WHERE line.journal_id=j.id) IS DISTINCT FROM r.amount_minor
+ OR (SELECT SUM(line.credit_minor) FROM finance_journal_lines line WHERE line.journal_id=j.id) IS DISTINCT FROM r.amount_minor
+ OR (SELECT SUM(line.debit_minor) FROM finance_journal_lines line WHERE line.journal_id=j.id AND line.account_id=r.liability_account_id) IS DISTINCT FROM r.amount_minor
+ OR (SELECT SUM(line.credit_minor) FROM finance_journal_lines line WHERE line.journal_id=j.id AND line.account_id=r.bank_account_id) IS DISTINCT FROM r.amount_minor
+ OR bank.id IS NULL OR bank.company_id IS DISTINCT FROM r.company_id OR bank.match_status<>'matched' OR bank.matched_type<>'payroll_remittance' OR bank.matched_id IS DISTINCT FROM r.id OR bank.amount_minor<>-r.amount_minor OR bank.currency IS DISTINCT FROM run.currency OR bank.external_id IS DISTINCT FROM r.bank_reference OR bank.transaction_date<run.period_end
+ OR statement.id IS NULL OR statement.company_id IS DISTINCT FROM r.company_id OR statement.bank_account IS DISTINCT FROM r.bank_account_id
+ OR COALESCE(length(btrim(to_jsonb(r)->>'reason')) NOT BETWEEN 3 AND 3000,true)
+ OR NOT EXISTS(SELECT 1 FROM command_receipts command WHERE r.id='payroll-remit-'||command.command_id AND command.operation='payroll.liability.remit' AND command.record_id=r.run_id AND command.actor_id=r.recorded_by AND command.authority_json::jsonb->>'companyId'=r.company_id
+  AND command.result_json::jsonb->>'id'=r.id AND command.result_json::jsonb->>'runId'=r.run_id AND command.result_json::jsonb->>'kind'=r.kind AND command.result_json::jsonb->>'liabilityAccountId'=r.liability_account_id AND command.result_json::jsonb->>'amountMinor'=r.amount_minor::text AND command.result_json::jsonb->>'journalId'=r.journal_id)
+ OR money.source_id IS NULL OR money.currency IS DISTINCT FROM run.currency OR money.currency_scale<>2 OR money.amount_units IS DISTINCT FROM r.amount_minor OR money.transaction_date IS DISTINCT FROM bank.transaction_date::date
+ OR COALESCE((SELECT SUM(line.credit_minor-line.debit_minor) FROM finance_journal_lines line WHERE line.journal_id=accrual.id AND line.account_id=r.liability_account_id AND line.description=CASE r.kind WHEN 'benefit' THEN 'Payroll benefit' WHEN 'deduction_other' THEN 'Payroll deduction other' WHEN 'employer_other' THEN 'Payroll employer other' END),0)
+  <(SELECT SUM(remit.amount_minor) FROM (SELECT * FROM hr_payroll_statutory_remittances) remit WHERE remit.company_id=r.company_id AND remit.run_id=r.run_id AND remit.kind=r.kind AND remit.liability_account_id=r.liability_account_id)
+ FROM (SELECT * FROM hr_payroll_statutory_remittances) r CROSS JOIN scope LEFT JOIN runs run ON run.id=r.run_id LEFT JOIN postings source ON source.run_id=run.id LEFT JOIN finance_journals accrual ON accrual.id=source.journal_id AND accrual.company_id=r.company_id AND accrual.status='posted'
+ LEFT JOIN finance_journals j ON j.id=r.journal_id AND j.company_id=r.company_id LEFT JOIN finance_bank_transactions bank ON bank.id=r.bank_transaction_id
+ LEFT JOIN finance_bank_statements statement ON statement.id=bank.statement_id LEFT JOIN money_transaction_snapshots money ON money.company_id=r.company_id AND money.source_type='payroll_other_remittance' AND money.source_id=r.id AND money.amount_kind='paid'
+ WHERE r.company_id=scope.company_id AND r.kind IN ('benefit','deduction_other','employer_other')
+ UNION ALL SELECT 'other-bank-evidence',command.command_id,COALESCE(bank.version,1),bank.match_status,
+ to_jsonb(command)||jsonb_build_object('statement',to_jsonb(statement),'bank',to_jsonb(bank)),
+ marker.value->>'format' IS DISTINCT FROM 'payroll-other-liability-bank-evidence/v1' OR marker.value->>'companyId' IS DISTINCT FROM scope.company_id OR command.authority_json::jsonb->>'companyId' IS DISTINCT FROM scope.company_id
+ OR marker.value->>'actorId' IS DISTINCT FROM command.actor_id OR statement.id IS NULL OR bank.id IS NULL OR run.id IS NULL OR run.status<>'posted'
+ OR statement.id IS DISTINCT FROM 'statement-'||command.command_id OR statement.company_id IS DISTINCT FROM scope.company_id OR statement.imported_by IS DISTINCT FROM command.actor_id
+ OR bank.id IS DISTINCT FROM 'bankrow-'||command.command_id||'-0' OR bank.statement_id IS DISTINCT FROM statement.id OR bank.company_id IS DISTINCT FROM scope.company_id
+ OR bank.amount_minor>=0 OR bank.transaction_date<run.period_end OR bank.currency IS DISTINCT FROM run.currency
+ OR command.result_json::jsonb->>'id' IS DISTINCT FROM statement.id OR command.result_json::jsonb->>'bankTransactionId' IS DISTINCT FROM bank.id OR command.result_json::jsonb->>'payrollRunId' IS DISTINCT FROM run.id OR command.result_json::jsonb->>'kind' IS DISTINCT FROM marker.value->>'kind' OR command.result_json::jsonb->>'liabilityAccountId' IS DISTINCT FROM marker.value->>'liabilityAccountId'
+ OR marker.value->'statementImage' IS DISTINCT FROM jsonb_build_array(statement.id,statement.company_id,statement.bank_account,statement.statement_number,statement.statement_date,statement.opening_minor,statement.closing_minor,statement.closing_fx_rate_micros,statement.base_closing_minor,statement.source_hash,statement.imported_by,statement.created_at)
+ OR marker.value->'movementImage' IS DISTINCT FROM jsonb_build_array(bank.id,bank.company_id,bank.statement_id,bank.transaction_date,bank.external_id,bank.description,bank.amount_minor,bank.currency)
+ OR NOT EXISTS(SELECT 1 FROM command_receipts original JOIN postings posting ON posting.run_id=run.id WHERE original.command_id=marker.value->>'postingCommandId' AND original.operation='people.payroll.post' AND original.record_id=run.id AND original.actor_id=run.posted_by AND original.authority_json::jsonb->>'companyId'=scope.company_id AND original.result_json::jsonb->>'journalId'=posting.journal_id AND original.result_json::jsonb->>'status'='posted')
+ OR NOT((bank.match_status='matched' AND bank.matched_type='payroll_remittance' AND EXISTS(SELECT 1 FROM (SELECT * FROM hr_payroll_statutory_remittances) remit WHERE remit.id=bank.matched_id AND remit.company_id=scope.company_id AND remit.bank_transaction_id=bank.id AND remit.run_id=run.id AND remit.kind=marker.value->>'kind' AND remit.liability_account_id=marker.value->>'liabilityAccountId'))
+ OR (bank.match_status='ignored' AND bank.matched_type IS NULL AND bank.matched_id IS NULL AND EXISTS(SELECT 1 FROM command_receipts decision JOIN audit_events audit ON audit.command_id=decision.command_id AND audit.action=decision.operation AND audit.record_id=bank.id AND audit.actor_id=decision.actor_id
+  WHERE decision.operation='payroll.liability.bank-evidence.ignore' AND decision.record_id=bank.id AND decision.authority_json::jsonb->>'companyId'=scope.company_id
+   AND decision.result_json::jsonb->>'id'=bank.id AND decision.result_json::jsonb->>'status'='ignored' AND decision.result_json::jsonb->>'version'~'^[1-9][0-9]*$' AND bank.version>=(decision.result_json::jsonb->>'version')::bigint AND audit.record_version=(decision.result_json::jsonb->>'version')::bigint
+   AND decision.result_json::jsonb->>'payrollRunId'=run.id AND decision.result_json::jsonb->>'kind'=marker.value->>'kind' AND decision.result_json::jsonb->>'liabilityAccountId'=marker.value->>'liabilityAccountId'
+   AND decision.result_json::jsonb->'__payrollOtherLiabilityBankIgnore'->>'format'='payroll-other-liability-bank-ignore/v1' AND decision.result_json::jsonb->'__payrollOtherLiabilityBankIgnore'->>'commandId'=decision.command_id AND decision.result_json::jsonb->'__payrollOtherLiabilityBankIgnore'->>'importCommandId'=command.command_id
+   AND decision.result_json::jsonb->'__payrollOtherLiabilityBankIgnore'->>'sourceFingerprint'=marker.value->>'sourceFingerprint' AND length(btrim(decision.result_json::jsonb->'__payrollOtherLiabilityBankIgnore'->>'reason')) BETWEEN 3 AND 3000)))
+ FROM command_receipts command CROSS JOIN scope CROSS JOIN LATERAL(SELECT command.result_json::jsonb->'__payrollOtherLiabilityBankEvidence' value) marker
+ LEFT JOIN finance_bank_statements statement ON statement.id=command.record_id LEFT JOIN finance_bank_transactions bank ON bank.id=command.result_json::jsonb->>'bankTransactionId'
+ LEFT JOIN runs run ON run.id=marker.value->>'runId'
+ WHERE command.operation='finance.bank.import' AND jsonb_exists(command.result_json::jsonb,'__payrollOtherLiabilityBankEvidence') AND (command.authority_json::jsonb->>'companyId'=scope.company_id OR marker.value->>'companyId'=scope.company_id)
+
+ UNION ALL SELECT 'recovery',r.id,r.version,r.status,to_jsonb(r)||jsonb_build_object('journal',to_jsonb(j)),r.status IN ('consent_pending','review_pending','approved') OR (r.status='recognized' AND (j.id IS NULL OR j.status<>'posted' OR j.imbalance<>0 OR j.line_count<2 OR j.currency<>r.currency OR j.debit_total<>r.amount_minor OR j.source_type<>'payroll_recovery' OR j.source_id IS DISTINCT FROM r.id OR a.id IS NULL OR a.recovery_id IS DISTINCT FROM r.id OR a.amount_minor IS DISTINCT FROM r.amount_minor OR a.company_id IS DISTINCT FROM r.company_id OR a.status<>'closed' OR EXISTS(SELECT 1 FROM (SELECT * FROM hr_payroll_advance_repayments) repayment WHERE repayment.advance_id=a.id AND repayment.status IN ('open','reserved'))))
+ FROM (SELECT * FROM hr_payroll_recoveries) r CROSS JOIN scope LEFT JOIN journals j ON j.id=r.journal_id LEFT JOIN (SELECT * FROM hr_payroll_advances) a ON a.id=r.advance_id WHERE r.company_id=scope.company_id
+ UNION ALL SELECT 'captured-compensation',i.id,1,r.status,to_jsonb(i),NOT EXISTS(SELECT 1 FROM money_transaction_snapshots m WHERE m.company_id=r.company_id AND m.source_id=i.input_snapshot_json::jsonb->'compensation'->>'id' AND m.source_type IN ('hr_compensation_revision','talent_hire_compensation','evaluation_compensation') AND m.amount_kind='base' AND m.amount_units::text=i.input_snapshot_json::jsonb->'compensation'->>'base_amount_minor' AND m.currency=i.currency AND m.currency_scale=2 AND m.transaction_date::text=i.input_snapshot_json::jsonb->'compensation'->>'effective_from')
+ FROM runs r JOIN (SELECT * FROM hr_payroll_items) i ON i.run_id=r.id WHERE r.status='posted' AND i.input_snapshot_json::jsonb->'compensation'->>'id' IS NOT NULL
+ UNION ALL SELECT 'secondary-journal',book.secondary_journal_id,book.source_version,'posted',to_jsonb(book)||jsonb_build_object('journal',to_jsonb(secondary),'rule',to_jsonb(rule)),book.company_id IS DISTINCT FROM owned.company_id OR primary_journal.id IS NULL OR secondary.id IS NULL OR secondary.status<>'posted' OR secondary.imbalance<>0 OR secondary.line_count<2 OR rule.id IS NULL OR rule.company_id IS DISTINCT FROM owned.company_id OR rule.status<>'approved' OR rule.reviewed_by IS NULL OR rule.reviewed_by=rule.prepared_by OR rule.primary_chart_id IS DISTINCT FROM primary_journal.chart_id OR rule.secondary_chart_id IS DISTINCT FROM secondary.chart_id OR secondary.currency IS DISTINCT FROM primary_journal.currency FROM owned_journals owned JOIN finance_book_postings book ON book.primary_journal_id=owned.id LEFT JOIN journals primary_journal ON primary_journal.id=owned.id LEFT JOIN journals secondary ON secondary.id=book.secondary_journal_id LEFT JOIN finance_book_rules rule ON rule.id=book.rule_id
+ ) SELECT kind,id,version,state,image,COALESCE(facts.pending,true) pending FROM facts CROSS JOIN scope ORDER BY kind,id"#;
+const READ_PEOPLE_ADDON_FACTS_PAYROLL: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_ADDON_FACTS_PAYROLL, sql: SQL_READ_PEOPLE_ADDON_FACTS_PAYROLL, bind_count: 1, scope: "holding" };
+
+/// Native successor of the people addon obligation read `people_addon_facts_expenses`.
+pub const RD_PEOPLE_ADDON_FACTS_EXPENSES: &str = "people_addon_facts_expenses";
+const SQL_READ_PEOPLE_ADDON_FACTS_EXPENSES: &str = r#"WITH scope AS(SELECT ?::text company_id),
+ expenses AS MATERIALIZED(SELECT e.* FROM finance_expenses e,scope WHERE e.company_id=scope.company_id),
+ owned_journals AS MATERIALIZED(
+ SELECT e.journal_id id FROM expenses e WHERE e.journal_id IS NOT NULL UNION SELECT e.reversal_journal_id FROM expenses e WHERE e.reversal_journal_id IS NOT NULL
+ UNION SELECT p.journal_id FROM expense_payment_drafts d JOIN expenses e ON e.id=d.expense_id AND e.company_id=d.company_id JOIN finance_payments p ON p.id=d.payment_id AND p.company_id=d.company_id WHERE p.journal_id IS NOT NULL
+ UNION SELECT p.journal_id FROM expenses e JOIN finance_allocations a ON a.invoice_id=e.invoice_id JOIN finance_payments p ON p.id=a.payment_id WHERE p.journal_id IS NOT NULL),
+ journal_ids AS MATERIALIZED(SELECT id FROM owned_journals UNION SELECT book.secondary_journal_id FROM finance_book_postings book JOIN owned_journals owned ON owned.id=book.primary_journal_id),
+ journals AS MATERIALIZED(SELECT j.*,COALESCE((SELECT SUM(l.debit_minor-l.credit_minor) FROM finance_journal_lines l WHERE l.journal_id=j.id),0) imbalance,
+ (SELECT COUNT(*) FROM finance_journal_lines l WHERE l.journal_id=j.id) line_count,COALESCE((SELECT SUM(l.debit_minor) FROM finance_journal_lines l WHERE l.journal_id=j.id),0) debit_total
+ FROM finance_journals j CROSS JOIN scope JOIN journal_ids owned ON owned.id=j.id WHERE j.company_id=scope.company_id),
+ facts AS(
+ SELECT 'expense-money' kind,e.id,e.version,e.status state,to_jsonb(e)||jsonb_build_object('journal',to_jsonb(j),'invoice',to_jsonb(invoice),'reversal',to_jsonb(reversal)) image,
+ CASE WHEN e.journal_id IS NULL THEN e.status NOT IN ('draft','in_review','approved','rejected') OR e.invoice_id IS NOT NULL OR e.reversal_journal_id IS NOT NULL
+ ELSE j.id IS NULL OR j.imbalance<>0 OR j.line_count<2 OR j.debit_total IS DISTINCT FROM e.amount_minor+e.tax_minor OR j.source_type<>'expense_claim' OR j.source_id IS DISTINCT FROM e.id OR j.currency IS DISTINCT FROM e.currency
+ OR invoice.id IS NULL OR invoice.company_id IS DISTINCT FROM e.company_id OR invoice.source_type<>'expense_claim' OR invoice.source_id IS DISTINCT FROM e.id OR invoice.journal_id IS DISTINCT FROM j.id
+ OR invoice.currency IS DISTINCT FROM e.currency OR invoice.total_minor IS DISTINCT FROM e.amount_minor+e.tax_minor
+ OR NOT EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.operation='expense.post' AND receipt.record_id=e.id AND receipt.authority_json::jsonb->>'companyId'=e.company_id AND receipt.result_json::jsonb->>'id'=e.id AND receipt.result_json::jsonb->>'journalId'=j.id)
+ OR CASE WHEN e.reversal_journal_id IS NULL THEN e.status<>'reimbursed' OR j.status<>'posted' OR invoice.status<>'paid' OR invoice.outstanding_minor<>0
+ OR invoice.total_minor IS DISTINCT FROM (SELECT COALESCE(SUM(a.amount_minor),0) FROM finance_allocations a JOIN finance_payments p ON p.id=a.payment_id AND p.company_id=a.company_id WHERE a.invoice_id=invoice.id AND a.company_id=e.company_id AND p.status='settled')
+ ELSE e.status<>'rejected' OR e.cancelled_at IS NULL OR j.status<>'reversed' OR invoice.status<>'voided' OR invoice.outstanding_minor<>0
+ OR EXISTS(SELECT 1 FROM finance_allocations a WHERE a.invoice_id=invoice.id)
+ OR reversal.id IS NULL OR reversal.status<>'posted' OR reversal.imbalance<>0 OR reversal.line_count<>j.line_count OR reversal.source_type<>'expense_reversal' OR reversal.source_id IS DISTINCT FROM e.id OR reversal.chart_id IS DISTINCT FROM j.chart_id OR reversal.currency IS DISTINCT FROM j.currency OR reversal.fx_rate_micros IS DISTINCT FROM j.fx_rate_micros
+ OR EXISTS(SELECT 1 FROM finance_journal_lines original WHERE original.journal_id=j.id AND NOT EXISTS(SELECT 1 FROM finance_journal_lines r WHERE r.journal_id=reversal.id AND r.ordinal=original.ordinal AND r.account_id=original.account_id AND r.debit_minor=original.credit_minor AND r.credit_minor=original.debit_minor AND r.base_debit_minor=original.base_credit_minor AND r.base_credit_minor=original.base_debit_minor AND r.dimension_json=original.dimension_json))
+ OR NOT EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.operation='expense.reverse' AND receipt.record_id=e.id AND receipt.authority_json::jsonb->>'companyId'=e.company_id AND receipt.result_json::jsonb->>'id'=e.id AND receipt.result_json::jsonb->>'status'='cancelled' AND receipt.result_json::jsonb->>'reversalJournalId'=reversal.id)
+ END END pending
+ FROM expenses e LEFT JOIN journals j ON j.id=e.journal_id LEFT JOIN journals reversal ON reversal.id=e.reversal_journal_id LEFT JOIN finance_invoices invoice ON invoice.id=e.invoice_id
+ UNION ALL SELECT 'expense-payment',d.id,d.version,d.status,to_jsonb(d)||jsonb_build_object('payment',to_jsonb(p),'journal',to_jsonb(j)),
+ e.id IS NULL OR (d.status<>'confirmed' AND NOT EXISTS(SELECT 1 FROM (SELECT d.id,d.expense_id,d.company_id,d.version,c.actor_id,
+ c.result_json::jsonb->>'reason' reason,(c.result_json::jsonb->>'version')::bigint cancelled_version
+ FROM expense_payment_drafts d JOIN finance_expenses e ON e.id=d.expense_id AND e.company_id=d.company_id
+ JOIN command_receipts c ON c.operation='expense.payment.cancel' AND c.record_id=d.id
+  AND c.authority_json::jsonb->>'companyId'=d.company_id
+  AND c.result_json::jsonb->>'id'=d.id AND c.result_json::jsonb->>'expenseId'=d.expense_id
+  AND c.result_json::jsonb->>'status'='cancelled' AND c.result_json::jsonb->>'paymentNotExecuted'='true'
+ WHERE d.status='cancelled' AND d.payment_id IS NULL
+  AND c.result_json::jsonb->>'version'~'^[1-9][0-9]*$'
+  AND c.result_json::jsonb->>'expenseVersion'~'^[1-9][0-9]*$'
+  AND (c.result_json::jsonb->>'expenseVersion')::bigint<=e.version
+  AND length(trim(c.result_json::jsonb->>'reason')) BETWEEN 3 AND 2000
+  AND EXISTS(SELECT 1 FROM command_receipts prepared WHERE prepared.operation='expense.payment.prepare'
+   AND prepared.record_id=e.id AND prepared.authority_json::jsonb->>'companyId'=e.company_id
+   AND prepared.actor_id=d.created_by AND d.id='expense-payment-'||prepared.command_id
+   AND prepared.result_json::jsonb->>'id'=e.id AND prepared.result_json::jsonb->>'draftId'=d.id)
+  AND NOT EXISTS(SELECT 1 FROM command_receipts confirmed WHERE confirmed.operation='expense.payment.confirm' AND confirmed.record_id=d.id)
+  AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT (c.result_json::jsonb->>'version')::bigint
+   UNION SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding
+    ON binding.previous_version=versions.version AND binding.company_id=d.company_id
+    AND binding.target_type='expense_payment' AND binding.target_id=d.id WHERE binding.next_version<=d.version)
+   SELECT 1 FROM versions WHERE version=d.version)) cancelled WHERE cancelled.id=d.id AND cancelled.company_id=d.company_id)) OR (d.status='confirmed' AND (p.id IS NULL OR p.status<>'settled' OR p.kind<>'payment' OR p.currency IS DISTINCT FROM e.currency OR p.amount_minor IS DISTINCT FROM d.amount_minor
+ OR p.payment_date IS DISTINCT FROM d.payment_date OR p.payment_number IS DISTINCT FROM d.reference OR p.outstanding_minor<>0
+ OR j.id IS NULL OR j.status<>'posted' OR j.imbalance<>0 OR j.line_count<2 OR j.source_type<>'commerce_payment' OR j.debit_total IS DISTINCT FROM p.amount_minor OR j.source_id IS DISTINCT FROM p.id OR j.currency IS DISTINCT FROM p.currency
+ OR NOT EXISTS(SELECT 1 FROM finance_allocations a WHERE a.payment_id=p.id AND a.invoice_id=e.invoice_id AND a.company_id=e.company_id AND a.amount_minor=d.amount_minor)
+ OR EXISTS(SELECT 1 FROM finance_allocations a WHERE a.payment_id=p.id AND (a.company_id<>e.company_id OR a.invoice_id<>e.invoice_id))
+ OR NOT EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.operation='expense.payment.confirm' AND receipt.record_id=d.id AND receipt.authority_json::jsonb->>'companyId'=d.company_id AND receipt.actor_id=p.created_by
+ AND receipt.result_json::jsonb->>'id'=e.id AND receipt.result_json::jsonb->>'draftId'=d.id AND receipt.result_json::jsonb->>'paymentId'=p.id AND receipt.result_json::jsonb->>'version'~'^[1-9][0-9]*$' AND (receipt.result_json::jsonb->>'version')::bigint<=d.version
+ AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT (receipt.result_json::jsonb->>'version')::bigint UNION
+ SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding ON binding.previous_version=versions.version AND binding.company_id=d.company_id AND binding.target_type='expense_payment' AND binding.target_id=d.id WHERE binding.next_version<=d.version) SELECT 1 FROM versions WHERE version=d.version))
+ OR NOT EXISTS(SELECT 1 FROM money_transaction_snapshots m WHERE m.company_id=d.company_id AND m.source_type='finance_payment' AND m.source_id=p.id AND m.amount_kind='settled' AND m.amount_units=p.amount_minor AND m.currency=p.currency AND m.transaction_date=p.payment_date::date)))
+ FROM expense_payment_drafts d CROSS JOIN scope LEFT JOIN expenses e ON e.id=d.expense_id AND e.company_id=d.company_id LEFT JOIN finance_payments p ON p.id=d.payment_id AND p.company_id=d.company_id LEFT JOIN journals j ON j.id=p.journal_id WHERE d.company_id=scope.company_id
+ UNION ALL SELECT 'expense-allocation',a.id,1,p.status,to_jsonb(a)||jsonb_build_object('payment',to_jsonb(p),'journal',to_jsonb(j)),
+ a.company_id IS DISTINCT FROM e.company_id OR p.id IS NULL OR p.company_id IS DISTINCT FROM e.company_id OR p.kind<>'payment' OR p.status<>'settled' OR p.currency IS DISTINCT FROM e.currency OR p.outstanding_minor<>0
+ OR j.id IS NULL OR j.status<>'posted' OR j.imbalance<>0 OR j.line_count<2 OR j.source_type<>'commerce_payment' OR j.debit_total IS DISTINCT FROM p.amount_minor OR j.source_id IS DISTINCT FROM p.id
+ OR NOT EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.authority_json::jsonb->>'companyId'=e.company_id AND receipt.actor_id=p.created_by AND receipt.result_json::jsonb->>'paymentId'=p.id AND (
+ receipt.operation='expense.payment.confirm' AND receipt.result_json::jsonb->>'id'=e.id AND EXISTS(SELECT 1 FROM expense_payment_drafts d WHERE d.id=receipt.record_id AND d.expense_id=e.id AND d.company_id=e.company_id AND d.payment_id=p.id AND d.status='confirmed')
+ OR receipt.operation='commerce.invoice.settle' AND receipt.record_id=e.invoice_id AND receipt.result_json::jsonb->>'id'=e.invoice_id))
+ OR NOT EXISTS(SELECT 1 FROM money_transaction_snapshots m WHERE m.company_id=e.company_id AND m.source_type='finance_payment' AND m.source_id=p.id AND m.amount_kind='settled' AND m.amount_units=p.amount_minor AND m.currency=p.currency AND m.transaction_date=p.payment_date::date)
+ FROM expenses e JOIN finance_allocations a ON a.invoice_id=e.invoice_id LEFT JOIN finance_payments p ON p.id=a.payment_id LEFT JOIN journals j ON j.id=p.journal_id
+ UNION ALL SELECT 'expense-batch',b.id,b.version,b.status,to_jsonb(b),e.id IS NULL OR b.status NOT IN ('settled','cancelled')
+ OR (b.status='settled' AND (e.status<>'reimbursed' OR e.currency IS DISTINCT FROM b.currency OR b.total_minor IS DISTINCT FROM (SELECT SUM(i.amount_minor) FROM hr_payment_batch_items i WHERE i.batch_id=b.id) OR EXISTS(SELECT 1 FROM hr_payment_batch_items i WHERE i.batch_id=b.id AND (i.status<>'settled' OR i.currency<>b.currency)) OR NOT EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.operation='people.payment-batch.confirm' AND receipt.record_id=b.id AND receipt.authority_json::jsonb->>'companyId'=b.company_id AND receipt.result_json::jsonb->>'id'=b.id AND receipt.result_json::jsonb->>'status'='settled')))
+ FROM hr_payment_batches b CROSS JOIN scope LEFT JOIN expenses e ON e.id=b.source_id WHERE b.company_id=scope.company_id AND b.source_type='expense'
+ UNION ALL SELECT 'secondary-journal',book.secondary_journal_id,book.source_version,'posted',to_jsonb(book)||jsonb_build_object('journal',to_jsonb(secondary),'rule',to_jsonb(rule)),
+ book.company_id IS DISTINCT FROM scope.company_id OR primary_journal.id IS NULL OR secondary.id IS NULL OR secondary.status<>'posted' OR secondary.imbalance<>0 OR secondary.line_count<2 OR rule.id IS NULL OR rule.company_id IS DISTINCT FROM scope.company_id OR rule.status<>'approved' OR rule.reviewed_by IS NULL OR rule.reviewed_by=rule.prepared_by OR rule.primary_chart_id IS DISTINCT FROM primary_journal.chart_id OR rule.secondary_chart_id IS DISTINCT FROM secondary.chart_id OR secondary.currency IS DISTINCT FROM primary_journal.currency
+ FROM owned_journals owned JOIN finance_book_postings book ON book.primary_journal_id=owned.id CROSS JOIN scope LEFT JOIN journals primary_journal ON primary_journal.id=owned.id LEFT JOIN journals secondary ON secondary.id=book.secondary_journal_id LEFT JOIN finance_book_rules rule ON rule.id=book.rule_id
+ ) SELECT kind,id,version,state,image,COALESCE(pending,true) pending FROM facts ORDER BY kind,id"#;
+const READ_PEOPLE_ADDON_FACTS_EXPENSES: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_ADDON_FACTS_EXPENSES, sql: SQL_READ_PEOPLE_ADDON_FACTS_EXPENSES, bind_count: 1, scope: "holding" };
+
+/// Native successor of the people addon obligation read `people_addon_evidence_payroll`.
+pub const RD_PEOPLE_ADDON_EVIDENCE_PAYROLL: &str = "people_addon_evidence_payroll";
+const SQL_READ_PEOPLE_ADDON_EVIDENCE_PAYROLL: &str = r#"WITH scope AS(SELECT ?::text company_id),owned AS(
+ SELECT j.id FROM finance_journals j,scope WHERE j.company_id=scope.company_id AND (EXISTS(SELECT 1 FROM hr_payroll_postings p JOIN hr_payroll_runs r ON r.id=p.run_id WHERE p.journal_id=j.id AND r.company_id=j.company_id) OR EXISTS(SELECT 1 FROM hr_payroll_payment_settlements s WHERE s.journal_id=j.id AND s.company_id=j.company_id) OR EXISTS(SELECT 1 FROM hr_payroll_statutory_remittances r WHERE r.journal_id=j.id AND r.company_id=j.company_id) OR EXISTS(SELECT 1 FROM hr_payroll_recoveries r WHERE r.journal_id=j.id AND r.company_id=j.company_id))
+ ) SELECT l.id,to_jsonb(l) image FROM finance_journal_lines l JOIN owned ON owned.id=l.journal_id ORDER BY l.id"#;
+const READ_PEOPLE_ADDON_EVIDENCE_PAYROLL: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_ADDON_EVIDENCE_PAYROLL, sql: SQL_READ_PEOPLE_ADDON_EVIDENCE_PAYROLL, bind_count: 1, scope: "holding" };
+
+/// Native successor of the people addon obligation read `people_addon_evidence_expenses`.
+pub const RD_PEOPLE_ADDON_EVIDENCE_EXPENSES: &str = "people_addon_evidence_expenses";
+const SQL_READ_PEOPLE_ADDON_EVIDENCE_EXPENSES: &str = r#"WITH scope AS(SELECT ?::text company_id),owned AS(
+ SELECT j.id FROM finance_journals j,scope WHERE j.company_id=scope.company_id AND (EXISTS(SELECT 1 FROM finance_expenses e WHERE e.company_id=j.company_id AND (e.journal_id=j.id OR e.reversal_journal_id=j.id)) OR EXISTS(SELECT 1 FROM expense_payment_drafts d JOIN finance_payments p ON p.id=d.payment_id AND p.company_id=d.company_id WHERE d.company_id=j.company_id AND p.journal_id=j.id))
+ ) SELECT l.id,to_jsonb(l) image FROM finance_journal_lines l JOIN owned ON owned.id=l.journal_id ORDER BY l.id"#;
+const READ_PEOPLE_ADDON_EVIDENCE_EXPENSES: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_ADDON_EVIDENCE_EXPENSES, sql: SQL_READ_PEOPLE_ADDON_EVIDENCE_EXPENSES, bind_count: 1, scope: "holding" };
+
 /// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
 pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
 const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
@@ -7334,6 +7534,10 @@ const READS: &[NativeReadStatement] = &[
     READ_HOSPITALITY_ADDON_POS_HOTEL,
     READ_HOSPITALITY_ADDON_PMS_HOTEL,
     READ_HOSPITALITY_ADDON_PMS_MINIBAR,
+    READ_PEOPLE_ADDON_FACTS_PAYROLL,
+    READ_PEOPLE_ADDON_FACTS_EXPENSES,
+    READ_PEOPLE_ADDON_EVIDENCE_PAYROLL,
+    READ_PEOPLE_ADDON_EVIDENCE_EXPENSES,
     READ_DUE_WORKSPACE_SCOPED,
     READ_DUE_CANDIDATES_OPEN,
     READ_DUE_CANDIDATES_SCOPED,
@@ -8897,7 +9101,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 768);
+        assert_eq!(READS.len(), 772);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
