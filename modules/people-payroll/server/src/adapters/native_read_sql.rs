@@ -3522,7 +3522,15 @@ pub const RD_LIFECYCLE_DIRECTORY_OPERATIONS: &str = "people_payroll_rd_lifecycle
 const SQL_RD_LIFECYCLE_DIRECTORY_OPERATIONS: &str = r#"SELECT id,status,definition,last_error,updated_at,created_by FROM (SELECT "id","company_id","connection_id","connection_version","state_version","version","status","definition","evidence","review_id","created_by","assignment_id","created_at","updated_at","attempts","next_attempt_at","last_error","result","approval_mode","mfa_session_id","steps","provision_id" FROM people_directory_operations) people_directory_operations WHERE company_id=? AND status NOT IN ('completed','cancelled','rejected') ORDER BY created_at"#;
 const READ_RD_LIFECYCLE_DIRECTORY_OPERATIONS: NativeReadStatement = NativeReadStatement { kind: RD_LIFECYCLE_DIRECTORY_OPERATIONS, sql: SQL_RD_LIFECYCLE_DIRECTORY_OPERATIONS, bind_count: 1 };
 
+/// Native successor of the expense posting setup source read.
+pub const RD_EXPENSE_POSTING_SETUP: &str = "people_payroll_rd_expense_posting_setup";
+const SQL_RD_EXPENSE_POSTING_SETUP: &str = r#"WITH scope AS(SELECT ?::text company_id),claims AS MATERIALIZED(SELECT e.* FROM finance_expenses e,scope WHERE e.company_id=scope.company_id),payments AS MATERIALIZED(SELECT p.* FROM expense_payment_drafts p,scope WHERE p.company_id=scope.company_id)
+ SELECT EXISTS(SELECT 1 FROM claims WHERE invoice_id IS NOT NULL OR journal_id IS NOT NULL OR reversal_journal_id IS NOT NULL OR status IN('posted','paid')) OR EXISTS(SELECT 1 FROM payments WHERE payment_id IS NOT NULL OR status='confirmed') economics,
+ jsonb_build_array((SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM claims e),(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM payments p))::text image"#;
+const READ_RD_EXPENSE_POSTING_SETUP: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_POSTING_SETUP, sql: SQL_RD_EXPENSE_POSTING_SETUP, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_EXPENSE_POSTING_SETUP,
     READ_RD_LIFECYCLE_GPO_JOBS,
     READ_RD_LIFECYCLE_DIRECTORY_OPERATIONS,
     READ_RD_EXPENSE_ACTIVE_LEVEL,
@@ -4385,7 +4393,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 523);
+        assert_eq!(READS.len(), 524);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4410,7 +4418,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 523);
+        assert_eq!(READS.len(), 524);
     }
 
     #[test]

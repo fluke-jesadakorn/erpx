@@ -40,7 +40,7 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
         ['record-purchases.ts', 3], ['roster-notification-purchases.ts', 1], ['workforce-record-purchases.ts', 1],
       ] as [string, number][] },
       { name: 'PP_RD21_SCOPE_COMPANY_SQL', literal: PP_RD21_SCOPE_COMPANY_SQL, callers: [
-        ['benefits-package-obligations.ts', 1], ['expense-posting-setup-sources.ts', 1],
+        ['benefits-package-obligations.ts', 1],
         ['final-pay-cancellation-terminal-sources.ts', 1], ['learning-package-obligations.ts', 1],
         ['performance-package-obligations.ts', 1], ['project-package-obligations.ts', 1], ['talent-package-obligations.ts', 1],
       ] as [string, number][] },
@@ -83,6 +83,6 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1523);
-    expect(total).toBe(493);
+    expect(total).toBe(486);
   });
 });

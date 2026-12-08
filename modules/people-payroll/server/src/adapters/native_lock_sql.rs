@@ -89,6 +89,7 @@ pub const PP_LOCK_LEGAL_PEOPLE_SHARE: &str = "pp_lock_legal_people_share";
 pub const PP_LOCK_LEGAL_APPROVALS_SRE: &str = "pp_lock_legal_approvals_sre";
 pub const PP_LOCK_HIRE_COMMAND_RECEIPTS_SRE: &str = "pp_lock_hire_command_receipts_sre";
 pub const PP_LOCK_EXPENSE_AI_POLICY_ROW: &str = "pp_lock_expense_ai_policy_row";
+pub const PP_LOCK_EXPENSE_POSTING_SETUP: &str = "pp_lock_expense_posting_setup";
 pub const PP_LOCK_WORKFORCE_SOURCES_SRE: &str = "pp_lock_workforce_sources_sre";
 pub const PP_LOCK_HR_PEOPLE_SHARE: &str = "pp_lock_hr_people_share";
 pub const PP_LOCK_TABLE_BENEFITS_PEOPLE_SOURCE: &str = "pp_lock_table_benefits_people_source";
@@ -282,6 +283,11 @@ const LOCKS: &[NativeLockStatement] = &[
         kind: PP_LOCK_EXPENSE_PAYMENT_DRAFT_ROW,
         sql: "SELECT id FROM expense_payment_drafts WHERE id=? AND company_id=? FOR UPDATE",
         bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_EXPENSE_POSTING_SETUP,
+        sql: "LOCK TABLE finance_expenses,expense_payment_drafts IN SHARE MODE",
+        bind_count: 0,
     },
     NativeLockStatement {
         kind: PP_LOCK_LEAVE_REQUEST_OWNED_ROW,
@@ -521,7 +527,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 90);
+        assert_eq!(LOCKS.len(), 91);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")
