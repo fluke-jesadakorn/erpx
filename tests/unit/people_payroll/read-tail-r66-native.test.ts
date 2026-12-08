@@ -314,7 +314,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(start, g.rs).toBeGreaterThan(-1);
       expect(registry.slice(start, start + 500), g.rs).toContain(`bind_count: ${g.binds},`);
     }
-    expect(registry).toContain('assert_eq!(GUARDS.len(), 194);');
+    expect(registry).toContain('assert_eq!(GUARDS.len(), 197);');
     expect(registry).toContain('NativeGuardStatement');
   });
 

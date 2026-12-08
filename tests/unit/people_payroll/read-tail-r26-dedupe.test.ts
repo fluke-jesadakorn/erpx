@@ -45,7 +45,8 @@ describe('People Payroll read-tail r26 parameterized family dedupe', () => {
     for (const [name, table] of [['payroll-payslips.ts', 'hr_issued_payslips']] as const) {
       const s = src(name);
       expect(s, name).not.toContain(quoted(ppRd26RunIdGuard(table)));
-      expect(s.match(/ppRd26RunIdGuard/g) ?? [], name).toHaveLength(2);
+      expect(s, name).not.toContain('ppRd26RunIdGuard');
+      expect(s, name).toContain('pp_guard_payslips_not_issued');
     }
   });
 
@@ -74,6 +75,6 @@ describe('People Payroll read-tail r26 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1448);
-    expect(total).toBe(610);
+    expect(total).toBe(609);
   });
 });

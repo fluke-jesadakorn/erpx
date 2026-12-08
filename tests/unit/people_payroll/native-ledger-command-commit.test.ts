@@ -123,7 +123,7 @@ describe('native people-payroll caller ledger commit', () => {
     expect(sql).toMatch(/bind_count: 8/);
     // `93fac74a6` admitted one further owner command kind; the Rust lock test
     // in the same file owns the current count.
-    expect(sql).toMatch(/assert_eq!\(statement_count\(\), 280\)/);
+    expect(sql).toMatch(/assert_eq!\(statement_count\(\), 290\)/);
     expect(sql).toMatch(/ledger_only_receipt_kind_is_admitted_without_business_sql/);
     // The existing ingress already routes this kind; no new mount is required.
     expect(ingress).toContain('/people-payroll/native-command');

@@ -233,6 +233,9 @@ pub const PP_GUARD_EVAL_COMPENSATION_APPROVED: &str = "pp_guard_eval_compensatio
 pub const PP_GUARD_EVAL_DRAFT_VERSION: &str = "pp_guard_eval_draft_version";
 pub const PP_GUARD_EVAL_COMPENSATION_DRAFT: &str = "pp_guard_eval_compensation_draft";
 pub const PP_GUARD_EVAL_COMPENSATION_UNAPPROVED: &str = "pp_guard_eval_compensation_unapproved";
+pub const PP_GUARD_PAYSLIP_ITEM_RECIPIENT: &str = "pp_guard_payslip_item_recipient";
+pub const PP_GUARD_PAYSLIP_SOURCE_RUN: &str = "pp_guard_payslip_source_run";
+pub const PP_GUARD_PAYSLIPS_NOT_ISSUED: &str = "pp_guard_payslips_not_issued";
 
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
@@ -1269,6 +1272,21 @@ const GUARDS: &[NativeGuardStatement] = &[
     AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=people_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=people_file_scope.department_id)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
         bind_count: 10,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_PAYSLIP_ITEM_RECIPIENT,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_items i JOIN hr_engagements e ON e.id=i.engagement_id JOIN hr_people p ON p.id=e.person_id WHERE i.id=? AND i.run_id=? AND e.company_id=? AND e.person_id=? AND p.user_id IS NOT DISTINCT FROM ? AND i.input_snapshot_json=? AND i.result_json=? AND i.net_minor=?)",
+        bind_count: 8,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_PAYSLIP_SOURCE_RUN,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='posted' AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_PAYSLIPS_NOT_ISSUED,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_issued_payslips WHERE run_id=?)",
+        bind_count: 1,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -1281,7 +1299,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 194);
+        assert_eq!(GUARDS.len(), 197);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
