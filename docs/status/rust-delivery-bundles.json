@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31306,
+    "revision": 31312,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T22:03:28.302Z",
-      "expiresAt": "2026-12-08T22:33:28.302Z",
+      "heartbeatAt": "2026-12-08T22:07:32.032Z",
+      "expiresAt": "2026-12-08T22:37:32.032Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -337761,6 +337761,73 @@
         "nextAction": "Closed at the sales order source commit: audit 475 -> 473.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.commerce-order-page-reads",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce order page and employee-request order reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/commerce.ts",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "2e577d70c3aa0feacee2f38dde2eec7aa4a27cc2",
+        "implementedCommit": "7474039287fcf965c0e470d6be63f749cf2d2c28",
+        "lastPushedSha": "7474039287fcf965c0e470d6be63f749cf2d2c28",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7474039287fcf965c0e470d6be63f749cf2d2c28",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.commerce.commerce-order-page-reads: the 6-bind order page (kind list bound through ANY(string_to_array)) and 3-bind employee-request order link are fixed native kinds; the finance/records/procurement projection imports were removed. Global static audit 473 -> 471; commerce statement registry 199 -> 201; commerce SELECT pin 198 -> 195. Pre-existing r24 noop and CommercePage headers failures remain."
+          },
+          {
+            "command": "cargo check -p erpx-commerce-server",
+            "result": "passed",
+            "sourceSha": "7474039287fcf965c0e470d6be63f749cf2d2c28"
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "7474039287fcf965c0e470d6be63f749cf2d2c28",
+            "note": "122 passed; statement registry 201."
+          },
+          {
+            "command": "commerce native-commerce-read and native-lane-14 suites",
+            "result": "passed",
+            "sourceSha": "7474039287fcf965c0e470d6be63f749cf2d2c28",
+            "note": "55/55 and 13/13 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "7474039287fcf965c0e470d6be63f749cf2d2c28",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7474039287fcf965c0e470d6be63f749cf2d2c28"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the commerce order page commit: audit 473 -> 471.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -337769,21 +337836,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2924,
-      "migratedPackets": 2484,
+      "totalPackets": 2925,
+      "migratedPackets": 2485,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2484,
+        "migrated": 2485,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:06:31.857Z",
+    "updatedAt": "2026-12-08T22:10:09.921Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "4dcfc607f0bff93faa3193fb12dada5e33816d95",
