@@ -329348,9 +329348,9 @@
     "updatedAt": "2026-12-08T11:17:56.196Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "7617ddc32d3fae8a3558d7afe0d76536daf611d4",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 7617ddc32d3fae8a3558d7afe0d76536daf611d4 before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed 7617ddc32 (People Payroll assignment share lock, payroll-file assignment guard and terminal/current payment-cancellation images; locks 66 -> 67, guards 150 -> 151, payroll SELECT pin 754 -> 752, 4 sites). The strict audit fell 844 -> 840 with executeCommand 0. Payroll lib 287/287; r53/r65/r66/r68/r70/r71 suites pass; runtime executive-connections 8/8; typecheck passes. Migrated 2438, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 840 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "e623285245d00ac961e62e2ec432f7efb9b68807",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched e623285245d00ac961e62e2ec432f7efb9b68807 before the final docs/ledger commit.",
+      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed e62328524 (People Payroll payment link-point, slip-owner, canonical draft-link and claim-invoice reads; reads 353 -> 355, guards 151 -> 153, 4 sites). The strict audit fell 840 -> 836 with executeCommand 0. Payroll lib 287/287; r53/r65/r66/r68/r70/r71 suites pass; runtime executive-connections 8/8; typecheck passes. Migrated 2439, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 836 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -329360,12 +329360,12 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:840 at 7617ddc32 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 7617ddc32.",
-        "typecheck": "bun run typecheck exit 0 at 7617ddc32.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:836 at e62328524 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at e62328524.",
+        "typecheck": "bun run typecheck exit 0 at e62328524.",
         "finance": "Earlier checks remain: cargo check/test -p erpx-finance-server 229/229; read registry 618; locks 112; finance plan suite 187/187; SELECT pin 947.",
         "identity_access": "Earlier checks remain: cargo lib 198 passed + 1 pre-existing env-dependent PostgreSQL failure + 7 ignored; people-access unit 3/3; identity SELECT tail 138.",
-        "people_payroll": "cargo test -p erpx-people-payroll-server --lib: 287/287; read registry 353 kinds; lock registry 67; guard registry 151; r53/r65/r66/r68/r70/r71 native suites pass; SELECT pin 752."
+        "people_payroll": "cargo test -p erpx-people-payroll-server --lib: 287/287; read registry 355 kinds; lock registry 67; guard registry 153; r53/r65/r66/r68/r70/r71 native suites pass; SELECT pin 752."
       }
     },
     "lastRecovery": {
@@ -329376,7 +329376,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4",
+    "lastPushedSha": "e623285245d00ac961e62e2ec432f7efb9b68807",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -329445,5 +329445,5 @@
       }
     ]
   },
-  "lastPushedSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4"
+  "lastPushedSha": "e623285245d00ac961e62e2ec432f7efb9b68807"
 }
