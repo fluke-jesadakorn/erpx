@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31393,
+    "revision": 31399,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T22:58:34.995Z",
-      "expiresAt": "2026-12-08T23:28:34.995Z",
+      "heartbeatAt": "2026-12-08T23:01:53.311Z",
+      "expiresAt": "2026-12-08T23:31:53.311Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -338769,6 +338769,73 @@
         "nextAction": "Closed at the final-pay cancellation commit: audit 445 -> 443.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.department-override-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll department override version and overtime state reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/department-override-facts.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "4bfea44906cf97315f6736797b019ba8020ed85c",
+        "implementedCommit": "9a9648d17752a722337e00b83ec10488884a3acd",
+        "lastPushedSha": "9a9648d17752a722337e00b83ec10488884a3acd",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "9a9648d17752a722337e00b83ec10488884a3acd",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.department-override-reads: the three fixed 2-bind override version reads (expense/leave/overtime) and the overtime state read are native People Payroll kinds selected from a closed map. Global static audit 443 -> 441; read registry 510 -> 514; People Payroll SELECT pin held at 499."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "9a9648d17752a722337e00b83ec10488884a3acd"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "9a9648d17752a722337e00b83ec10488884a3acd",
+            "note": "287 passed; all four reads are SELECT-only allow-listed."
+          },
+          {
+            "command": "people_payroll.native-people-payroll-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "9a9648d17752a722337e00b83ec10488884a3acd",
+            "note": "30/30 passed with the read registry at 514."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "9a9648d17752a722337e00b83ec10488884a3acd",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9a9648d17752a722337e00b83ec10488884a3acd"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the department override commit: audit 443 -> 441.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338777,21 +338844,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2939,
-      "migratedPackets": 2499,
+      "totalPackets": 2940,
+      "migratedPackets": 2500,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2499,
+        "migrated": 2500,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T23:00:48.363Z",
+    "updatedAt": "2026-12-08T23:03:23.138Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "8f83c140e4369aa144bac6fd40173a3cacad199a",
