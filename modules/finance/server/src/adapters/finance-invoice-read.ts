@@ -4,7 +4,7 @@ import {
   financeInvoicesPageNative,
   financeOverviewCountsNative,
 } from './native-lane-2/client';
-import {FINANCE_RD_INVOICE_BANK_STATEMENTS_PAGED,FINANCE_RD_INVOICE_BANK_STATEMENTS,FINANCE_RD_INVOICE_BANK_TRANSACTIONS_PAGED,FINANCE_RD_INVOICE_BANK_TRANSACTIONS,nativeFinanceReadStatement,FINANCE_RD_INVOICE_CHART_EXISTS,FINANCE_RD_INVOICE_OPEN_PERIOD_LIST,FINANCE_RD_INVOICE_WORKSPACE_PARTIES,FINANCE_RD_INVOICE_PERIOD_DATES,FINANCE_RD_INVOICE_PERIOD_EXISTS,FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,FINANCE_RD_BANK_TRANSACTION_STATEMENT,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INVOICE_ASSET_ACCOUNTS} from './native-finance-read';
+import {FINANCE_RD_INVOICE_TRIAL_BALANCE,FINANCE_RD_INVOICE_BANK_STATEMENTS_PAGED,FINANCE_RD_INVOICE_BANK_STATEMENTS,FINANCE_RD_INVOICE_BANK_TRANSACTIONS_PAGED,FINANCE_RD_INVOICE_BANK_TRANSACTIONS,nativeFinanceReadStatement,FINANCE_RD_INVOICE_CHART_EXISTS,FINANCE_RD_INVOICE_OPEN_PERIOD_LIST,FINANCE_RD_INVOICE_WORKSPACE_PARTIES,FINANCE_RD_INVOICE_PERIOD_DATES,FINANCE_RD_INVOICE_PERIOD_EXISTS,FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,FINANCE_RD_BANK_TRANSACTION_STATEMENT,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INVOICE_ASSET_ACCOUNTS} from './native-finance-read';
 
 import { financeInvoiceListNative } from './native-lane-7/client';
 
@@ -19,7 +19,6 @@ import { createFinanceReads } from '@erpx/finance-server/application/finance-rea
 import { financeChartListNative } from './native-lane-6/client';
 
 import { type FinanceRow } from '@erpx/finance-server/domain/finance';
-import { fiscalCloseSourceSql } from "@erpx/finance-server/public/finance-fiscal-close-source";
 import { readListPage } from "@erpx/work-projection-server/public/list-page";
 
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
@@ -43,29 +42,8 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
             end_date: string;
         }>(FINANCE_RD_INVOICE_PERIOD_DATES, [id, actor.companyId], await db(actor)), trialRows: async ({ actor, periodId, chartId, dates, options }) => {
             const write = await db(actor);
-            const clauses = ["j.company_id=?", "j.status IN ('posted','reversed')"];
-            const args: (string | number)[] = [actor.companyId];
-            if (periodId) {
-                clauses.push("j.period_id=?");
-                args.push(periodId);
-            }
-            if (options.excludeYearClose)
-                clauses.push(`NOT ${fiscalCloseSourceSql()}`);
-            if (chartId) {
-                clauses.push("j.chart_id=?");
-                args.push(chartId);
-            }
-            if (dates.startDate) {
-                clauses.push("j.entry_date>=?");
-                args.push(dates.startDate);
-            }
-            if (dates.endDate) {
-                clauses.push("j.entry_date<=?");
-                args.push(dates.endDate);
-            }
-            const rows = await write.prepare(`SELECT a.id,a.code,a.name,a.category,COALESCE(SUM(l.base_debit_minor),0) AS debit,COALESCE(SUM(l.base_credit_minor),0) AS credit FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id JOIN finance_accounts a ON a.id=l.account_id WHERE ${clauses.join(" AND ")} GROUP BY a.id,a.code,a.name,a.category ORDER BY a.code`).bind(...args).all<FinanceRow>();
-            return rows.results;
-        },
+            const period = periodId || null, chart = chartId || null, from = dates.startDate || null, to = dates.endDate || null;
+            return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_TRIAL_BALANCE,[actor.companyId, period, period, Boolean(options.excludeYearClose), chart, chart, from, from, to, to], write)).results;        },
         accounts: async (facts) => { const { actor, chartId } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_ACCOUNTS, [actor.companyId, chartId], await db(actor))).results; },
         invoices: async (facts) => financeInvoiceListNative(facts.actor, facts.limit),
         workInvoices: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_WORK_ROWS,[actor.companyId],write)).results; },

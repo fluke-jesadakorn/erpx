@@ -372,6 +372,7 @@ export const FINANCE_RD_TAX_SIGNATURE_IDENTITY_IMAGE = 'finance_rd_tax_signature
 export const FINANCE_RD_REFUND_BANK_PLAIN = 'finance_rd_refund_bank_plain';
 export const FINANCE_RD_REFUND_OBLIGATION_WORK = 'finance_rd_refund_obligation_work';
 export const FINANCE_RD_INVOICE_BANK_STATEMENTS_PAGED = 'finance_rd_invoice_bank_statements_paged';
+export const FINANCE_RD_INVOICE_TRIAL_BALANCE = 'finance_rd_invoice_trial_balance';
 export const FINANCE_RD_INVOICE_BANK_STATEMENTS = 'finance_rd_invoice_bank_statements';
 export const FINANCE_RD_INVOICE_BANK_TRANSACTIONS_PAGED = 'finance_rd_invoice_bank_transactions_paged';
 export const FINANCE_RD_INVOICE_BANK_TRANSACTIONS = 'finance_rd_invoice_bank_transactions';
