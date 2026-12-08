@@ -3384,6 +3384,26 @@ const READ_PERFORMANCE_SOURCE_IMAGE: NativeReadStatement = NativeReadStatement {
 pub const RD_PERFORMANCE_DEFINITION_CYCLE: &str = "people_payroll_rd_performance_definition_cycle";
 const SQL_READ_PERFORMANCE_DEFINITION_CYCLE: &str = r#"SELECT payload_json,EXISTS(SELECT 1 FROM hr_evaluation_assessments a WHERE a.cycle_id=cycle.id AND a.company_id=cycle.company_id AND a.status<>'confirmed') unfinished FROM hr_evaluation_definitions cycle WHERE cycle.id=? AND cycle.company_id=? AND cycle.kind='cycle'"#;
 const READ_PERFORMANCE_DEFINITION_CYCLE: NativeReadStatement = NativeReadStatement { kind: RD_PERFORMANCE_DEFINITION_CYCLE, sql: SQL_READ_PERFORMANCE_DEFINITION_CYCLE, bind_count: 2 };
+/// Native successor of the expense batch read `people_payroll_rd_expense_batch_audit`.
+pub const RD_EXPENSE_BATCH_AUDIT: &str = "people_payroll_rd_expense_batch_audit";
+const SQL_READ_EXPENSE_BATCH_AUDIT: &str = r#"SELECT x.id FROM finance_expenses x WHERE x.company_id=? AND x.id IN(SELECT value FROM erpx_json_each(?)) AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'expense.audit.read') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=x.branch_id) OR (scope_kind='department' AND scope_node_id=x.department_id)))"#;
+const READ_EXPENSE_BATCH_AUDIT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_BATCH_AUDIT, sql: SQL_READ_EXPENSE_BATCH_AUDIT, bind_count: 6 };
+
+/// Native successor of the expense batch read `people_payroll_rd_expense_batch_participants`.
+pub const RD_EXPENSE_BATCH_PARTICIPANTS: &str = "people_payroll_rd_expense_batch_participants";
+const SQL_READ_EXPENSE_BATCH_PARTICIPANTS: &str = r#"SELECT DISTINCT i.record_id id FROM (SELECT "id","instance_id","step_id","action","actor_user_id","previous_approver_user_id","approver_user_id","reason","reviewed_version","command_id","created_at","authority_json","insertion_order" FROM approval_decisions) d JOIN (SELECT "id","company_id","branch_id","department_id","record_type","record_id","phase","cycle","requester_user_id","assignee_user_id","state","current_step","blocked_reason","version","created_at","updated_at","insertion_order" FROM approval_instances) i ON i.id=d.instance_id WHERE i.record_type='expense' AND i.record_id IN(SELECT value FROM erpx_json_each(?)) AND i.company_id=? AND d.actor_user_id=? AND d.action IN('approve','reject')"#;
+const READ_EXPENSE_BATCH_PARTICIPANTS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_BATCH_PARTICIPANTS, sql: SQL_READ_EXPENSE_BATCH_PARTICIPANTS, bind_count: 3 };
+
+/// Native successor of the expense batch read `people_payroll_rd_expense_batch_receipt_legacy`.
+pub const RD_EXPENSE_BATCH_RECEIPT_LEGACY: &str = "people_payroll_rd_expense_batch_receipt_legacy";
+const SQL_READ_EXPENSE_BATCH_RECEIPT_LEGACY: &str = r#"SELECT DISTINCT owner_id id FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) attachments WHERE owner_type='expense_claim' AND owner_id IN(SELECT value FROM erpx_json_each(?)) AND revoked_at IS NULL"#;
+const READ_EXPENSE_BATCH_RECEIPT_LEGACY: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_BATCH_RECEIPT_LEGACY, sql: SQL_READ_EXPENSE_BATCH_RECEIPT_LEGACY, bind_count: 1 };
+
+/// Native successor of the expense batch read `people_payroll_rd_expense_batch_receipt_current`.
+pub const RD_EXPENSE_BATCH_RECEIPT_CURRENT: &str = "people_payroll_rd_expense_batch_receipt_current";
+const SQL_READ_EXPENSE_BATCH_RECEIPT_CURRENT: &str = r#"SELECT DISTINCT a.owner_id id FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) a JOIN (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) l ON l.attachment_id=a.id JOIN (SELECT "id","company_id","branch_id","department_id","target_type","target_id","component_kind","component_ref","purpose_key","expected_target_version","policy_version","classification","audience_json","retention_policy_key","retention_policy_version","retain_until","destruction_mode","required_count","max_files","state","created_by","created_at","updated_at","bound_at","bound_command_id" FROM attachment_sets) s ON s.id=l.set_id WHERE a.owner_type='expense_claim' AND a.owner_id IN(SELECT value FROM erpx_json_each(?)) AND a.revoked_at IS NULL AND a.source_state='available' AND l.state='bound' AND s.target_type='expense_claim' AND s.target_id=a.owner_id"#;
+const READ_EXPENSE_BATCH_RECEIPT_CURRENT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_BATCH_RECEIPT_CURRENT, sql: SQL_READ_EXPENSE_BATCH_RECEIPT_CURRENT, bind_count: 1 };
+
 
 
 
@@ -3909,6 +3929,10 @@ const READS: &[NativeReadStatement] = &[
     READ_DIRECTORY_SELECTED_ARCHIVED,
     READ_PERFORMANCE_SOURCE_IMAGE,
     READ_PERFORMANCE_DEFINITION_CYCLE,
+    READ_EXPENSE_BATCH_AUDIT,
+    READ_EXPENSE_BATCH_PARTICIPANTS,
+    READ_EXPENSE_BATCH_RECEIPT_LEGACY,
+    READ_EXPENSE_BATCH_RECEIPT_CURRENT,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -4249,7 +4273,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 500);
+        assert_eq!(READS.len(), 504);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4274,7 +4298,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 500);
+        assert_eq!(READS.len(), 504);
     }
 
     #[test]

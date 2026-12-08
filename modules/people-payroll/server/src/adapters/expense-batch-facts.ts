@@ -2,14 +2,12 @@ import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {StaffActor} from "@erpx/operations-server/public/staff-policy";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {hospitalityOwnerProjectionSources as identitySources} from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
-import {hospitalityOwnerProjectionSources as workflowSources} from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
 import {expenseApprovalReadBatch} from '@erpx/workflow-server/public/approval-planning';
 import {type ApprovalView} from '@erpx/workflow-server/public/approvals';
 import {attachmentsV2Readable} from "@erpx/files-server/public/attachments/feature";
 import {nativeExpenseEmployment,nativeExpenseRequirements} from '@erpx/people-payroll-server/adapters/expense-requirements';
-import {ppRd55AttachmentPresenceV2,ppRd55AttachmentPresenceV1} from './pp-read-tail-r55-sources';
 import type {ExpenseRow} from '@erpx/people-payroll-server/adapters/expenses';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_BATCH_AUDIT,PEOPLE_PAYROLL_RD_EXPENSE_BATCH_PARTICIPANTS,PEOPLE_PAYROLL_RD_EXPENSE_BATCH_RECEIPT_LEGACY,PEOPLE_PAYROLL_RD_EXPENSE_BATCH_RECEIPT_CURRENT} from './native-people-payroll-read';
 
 export interface ExpenseBatchFacts {
   auditReader(actor:StaffActor,row:ExpenseRow):Promise<boolean>;
@@ -27,11 +25,9 @@ export async function expenseBatchFacts(db:SqlDatabase, actor:WorkContext, rows:
   const receiptEncoded=JSON.stringify(receiptRows.map(row=>String(row.id)));
   const workflowIds=rows.filter(row=>!receiptRows.includes(row) && !row.cancelled_at || readerIds.includes(String(row.id))).map(row=>String(row.id));
   const [audit, participants, receipts, approval] = await Promise.all([
-    readerIds.length ? db.prepare(`SELECT x.id FROM finance_expenses x WHERE x.company_id=? AND x.id IN(SELECT value FROM erpx_json_each(?)) AND EXISTS(SELECT 1 FROM (${identitySources.assignments}) assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'expense.audit.read') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=x.branch_id) OR (scope_kind='department' AND scope_node_id=x.department_id)))`).bind(actor.companyId,readerEncoded,actor.companyId,actor.assignmentId,now,now).all<{id:string}>() : Promise.resolve({results:[]}),
-    readerIds.length ? db.prepare(`SELECT DISTINCT i.record_id id FROM (${workflowSources.approval_decisions}) d JOIN (${workflowSources.approval_instances}) i ON i.id=d.instance_id WHERE i.record_type='expense' AND i.record_id IN(SELECT value FROM erpx_json_each(?)) AND i.company_id=? AND d.actor_user_id=? AND d.action IN('approve','reject')`).bind(readerEncoded,actor.companyId,actor.userId).all<{id:string}>() : Promise.resolve({results:[]}),
-    receiptRows.length ? db.prepare(attachmentsV2Readable()
-      ? ppRd55AttachmentPresenceV2('distinct', false, false, true)
-      : ppRd55AttachmentPresenceV1('distinct', false, false, true)).bind(receiptEncoded).all<{id:string}>() : Promise.resolve({results:[]}),
+    readerIds.length ? nativePeoplePayrollReadAll<{id:string}>(PEOPLE_PAYROLL_RD_EXPENSE_BATCH_AUDIT,[actor.companyId,readerEncoded,actor.companyId,actor.assignmentId,now,now],db) : Promise.resolve({results:[]}),
+    readerIds.length ? nativePeoplePayrollReadAll<{id:string}>(PEOPLE_PAYROLL_RD_EXPENSE_BATCH_PARTICIPANTS,[readerEncoded,actor.companyId,actor.userId],db) : Promise.resolve({results:[]}),
+    receiptRows.length ? nativePeoplePayrollReadAll<{id:string}>(attachmentsV2Readable()?PEOPLE_PAYROLL_RD_EXPENSE_BATCH_RECEIPT_CURRENT:PEOPLE_PAYROLL_RD_EXPENSE_BATCH_RECEIPT_LEGACY,[receiptEncoded],db) : Promise.resolve({results:[]}),
     expenseApprovalReadBatch(db,actor,workflowIds),
   ]);
   const auditors=new Set(audit.results.map(row=>row.id)), participantsById=new Set(participants.results.map(row=>row.id)), receiptIds=new Set(receipts.results.map(row=>row.id));
