@@ -198,9 +198,13 @@ pub const LEGAL_RD_RUNTIME_CAPABILITY_AI: &str = "legal_rd_runtime_capability_ai
 pub const LEGAL_RD_RUNTIME_HEALTH: &str = "legal_rd_runtime_health";
 pub const LEGAL_RD_VISIBLE_ITEM: &str = "legal_rd_visible_item";
 pub const LEGAL_RD_VISIBLE_ITEM_REQUEST: &str = "legal_rd_visible_item_request";
+pub const LEGAL_RD_PORTAL_SHARE_OPEN: &str = "legal_rd_portal_share_open";
+pub const LEGAL_RD_PORTAL_SHARE_ENFORCED: &str = "legal_rd_portal_share_enforced";
+pub const LEGAL_RD_PORTAL_SHARES_OPEN: &str = "legal_rd_portal_shares_open";
+pub const LEGAL_RD_PORTAL_SHARES_ENFORCED: &str = "legal_rd_portal_shares_enforced";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 148] = [
+pub const LEGAL_RD_KINDS: [&str; 152] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -349,6 +353,10 @@ pub const LEGAL_RD_KINDS: [&str; 148] = [
     LEGAL_RD_RUNTIME_HEALTH,
     LEGAL_RD_VISIBLE_ITEM,
     LEGAL_RD_VISIBLE_ITEM_REQUEST,
+    LEGAL_RD_PORTAL_SHARE_OPEN,
+    LEGAL_RD_PORTAL_SHARE_ENFORCED,
+    LEGAL_RD_PORTAL_SHARES_OPEN,
+    LEGAL_RD_PORTAL_SHARES_ENFORCED,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -624,7 +632,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "267d36f2773553cb6638715183ae78564a0512efd6842cb5b1841675daf5001f"
+            "906509fbeba6583b7a8257bbe01d0a9ead260861da154de789ecd4a974cadd9b"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());

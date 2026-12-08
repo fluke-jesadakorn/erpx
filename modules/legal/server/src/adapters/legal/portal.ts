@@ -15,18 +15,17 @@ import {legalPortalJournal} from "@erpx/workflow-server/public/legal-portal-jour
 import {lock} from "@erpx/legal-server/adapters/legal/access";
 import {hash} from "@erpx/legal-server/adapters/legal/service";
 import {portalAttachmentBytes,stagePortalAttachment} from "@erpx/legal-server/adapters/legal/portal-attachments";
-import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,LEGAL_RD_PORTAL_BILLING,LEGAL_RD_PORTAL_COMMENTS,LEGAL_RD_PORTAL_DOCUMENT,LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,LEGAL_RD_PORTAL_ENABLED,LEGAL_RD_PORTAL_ENVELOPES,LEGAL_RD_PORTAL_ITEM,LEGAL_RD_PORTAL_RECEIPT,LEGAL_RD_PORTAL_RETENTION_FROZEN,LEGAL_RD_PORTAL_UPLOAD_RECEIPT} from '../native-legal-read';
+import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_PORTAL_SHARE_OPEN,LEGAL_RD_PORTAL_SHARE_ENFORCED,LEGAL_RD_PORTAL_SHARES_OPEN,LEGAL_RD_PORTAL_SHARES_ENFORCED,LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,LEGAL_RD_PORTAL_BILLING,LEGAL_RD_PORTAL_COMMENTS,LEGAL_RD_PORTAL_DOCUMENT,LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,LEGAL_RD_PORTAL_ENABLED,LEGAL_RD_PORTAL_ENVELOPES,LEGAL_RD_PORTAL_ITEM,LEGAL_RD_PORTAL_RECEIPT,LEGAL_RD_PORTAL_RETENTION_FROZEN,LEGAL_RD_PORTAL_UPLOAD_RECEIPT} from '../native-legal-read';
 import type {DocumentVersion} from "@erpx/legal-server/domain/model";
 import {legalPortalActor,type PortalActor} from "@erpx/legal-server/domain/portal";
 import {createLegalPortalApplication,type LegalPortalWrite,type LegalPortalUnit,type LegalPortalRepository,type LegalPortalShare,type LegalPortalShareFacts} from "@erpx/legal-server/application/portal";
 import { legalPortalWrites } from '@erpx/collaboration-server/public/native/native-legal-portal-writes';
-import {legalShareDocumentReadHead} from '../legal-read-tail-r41-sources';
 export type {PortalActor} from "@erpx/legal-server/domain/portal";
 export async function portalContext(slug:string){const {session}=await currentSession();const actor=legalPortalActor(session.user,session.session.id,(status,code,message)=>new ApiError(status,code,message)),binding=await holdingBindingBySlug(slug),resources=await holdingResources(binding.id);return {...resources,actor};}
-async function shareRecord(database:SqlDatabase,facts:LegalPortalShareFacts,strictHistory=false){return database.prepare(`${legalShareDocumentReadHead('s.*,i.company_id,i.branch_id,i.department_id,i.version AS item_version,i.kind')}WHERE ${await legalPortalPurchasePredicate('i',strictHistory)} AND s.id=? AND lower(s.email)=? AND (s.user_id IS NULL OR s.user_id=?) AND s.revoked_at IS NULL AND s.expires_at>?`).bind(facts.id,facts.email,facts.actorId,facts.now).first<LegalPortalShare>();}
+async function shareRecord(database:SqlDatabase,facts:LegalPortalShareFacts,strictHistory=false){const kind=strictHistory||await legalPackageEnforcementMode()==='enforced'?LEGAL_RD_PORTAL_SHARE_ENFORCED:LEGAL_RD_PORTAL_SHARE_OPEN;return nativeLegalReadFirst<LegalPortalShare>(kind,[facts.id,facts.email,facts.actorId,facts.now],database);}
 function unit(db:SqlDatabase):LegalPortalUnit{const nw=legalPortalWrites(db);const legalNative=legalPortalBindingStatements(db),journal=legalPortalJournal(db),writes=new WeakMap<LegalPortalWrite,SqlStatement>();function stage(statement:SqlStatement):LegalPortalWrite{const write:LegalPortalWrite={owner:"legal"};writes.set(write,statement);return write;}
 return {
-shares:async(facts:{email:string;actorId:string;now:number;})=>db.prepare(`SELECT s.id,s.document_id,s.expires_at,s.user_id,d.name,d.version,d.checksum FROM legal_shares s JOIN legal_documents d ON d.id=s.document_id AND d.item_id=s.item_id JOIN legal_items i ON i.id=s.item_id WHERE ${await legalPortalPurchasePredicate()} AND lower(s.email)=? AND (s.user_id IS NULL OR s.user_id=?) AND s.revoked_at IS NULL AND s.expires_at>? ORDER BY s.created_at DESC LIMIT 100`).bind(facts.email,facts.actorId,facts.now).all(),
+shares:async(facts:{email:string;actorId:string;now:number;})=>nativeLegalReadAll(await legalPackageEnforcementMode()==='enforced'?LEGAL_RD_PORTAL_SHARES_ENFORCED:LEGAL_RD_PORTAL_SHARES_OPEN,[facts.email,facts.actorId,facts.now],db),
 share:facts=>shareRecord(db,facts),
 uploadRecoveryShare:facts=>shareRecord(db,facts,true),
 uploadRecoverySource:facts=>legalPortalRepository(db).recoverySource(facts),
