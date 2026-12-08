@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30435,
+    "revision": 30441,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T07:06:48.274Z",
-      "expiresAt": "2026-12-08T07:36:48.274Z",
+      "heartbeatAt": "2026-12-08T07:10:03.567Z",
+      "expiresAt": "2026-12-08T07:40:03.567Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -327533,6 +327533,73 @@
         "nextAction": "Closed at a756dec01: customer receipt reads are native; audit 937 -> 934.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.workspace-workbench-counters",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance workspace workbench counters",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-workspace.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "1f89ab382f241810d9ac2349ae9fa78ac4ab3fbe",
+        "implementedCommit": "dd4ae6c7647327bce4b9af909fe30c04f29c8bbc",
+        "lastPushedSha": "dd4ae6c7647327bce4b9af909fe30c04f29c8bbc",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "dd4ae6c7647327bce4b9af909fe30c04f29c8bbc",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.workspace-workbench-counters: the workbench counters read is a native kind (19 binds) rendered from the live Company-count, unmatched-bank and payroll projections. Global static audit 934 -> 933."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "dd4ae6c7647327bce4b9af909fe30c04f29c8bbc"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "dd4ae6c7647327bce4b9af909fe30c04f29c8bbc",
+            "note": "229 passed, 0 failed; read registry pin raised from 610 to 611 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "dd4ae6c7647327bce4b9af909fe30c04f29c8bbc",
+            "note": "187 passed, 0 failed; exact finance SELECT pin follows 1004 -> 1000."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "dd4ae6c7647327bce4b9af909fe30c04f29c8bbc",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "dd4ae6c7647327bce4b9af909fe30c04f29c8bbc"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at dd4ae6c76: workbench counters are native; audit 934 -> 933.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -327541,21 +327608,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2793,
-      "migratedPackets": 2353,
+      "totalPackets": 2794,
+      "migratedPackets": 2354,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2353,
+        "migrated": 2354,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T07:09:33.351Z",
+    "updatedAt": "2026-12-08T07:12:55.510Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a756dec01ad61b876894ecb44ce86bb87c9f4771",
