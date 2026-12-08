@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30723,
+    "revision": 30729,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:39:04.756Z",
-      "expiresAt": "2026-12-08T13:09:04.756Z",
+      "heartbeatAt": "2026-12-08T12:42:42.891Z",
+      "expiresAt": "2026-12-08T13:12:42.891Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -331123,6 +331123,90 @@
         "nextAction": "Closed at fa2ca8639: billing usage reads are native; audit 751 -> 744.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.portal-share-reads",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal portal share, receipt and release probe reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/portal-purchases.ts",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "4cc8aeb1aeb20161658bbe0e81bdb266dfa0084b",
+        "implementedCommit": "a0295537c5f19f7aa9bcab98cc192407a5d37510",
+        "lastPushedSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.legal.portal-share-reads: portal snapshot image (open/enforced variants, 6 binds), share source (3), owner receipt (2) and release probe (1) are native Legal JSON read kinds. Global static audit 744 -> 740; legal read kinds 92 -> 97."
+          },
+          {
+            "command": "cargo check -p erpx-legal-server",
+            "result": "passed",
+            "sourceSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510"
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510",
+            "note": "176 passed, 0 failed; read kinds 97; JSON digest re-pinned; snapshot kinds pinned at 6 binds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.package-obligations-native.unit",
+            "result": "passed",
+            "sourceSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510",
+            "note": "15 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.application.unit",
+            "result": "passed",
+            "sourceSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510",
+            "note": "73 passed, 0 failed; release-probe oracle now asserts the native kind."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.read-tail-r56-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.read-tail-r57-native.unit",
+            "result": "passed",
+            "sourceSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at a0295537c: portal share/receipt/release reads are native; audit 744 -> 740.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -331131,21 +331215,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2835,
-      "migratedPackets": 2395,
+      "totalPackets": 2836,
+      "migratedPackets": 2396,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2395,
+        "migrated": 2396,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:42:13.058Z",
+    "updatedAt": "2026-12-08T12:48:34.561Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "fa2ca86397506843f55ae9871c1644c3a2e42f03",
