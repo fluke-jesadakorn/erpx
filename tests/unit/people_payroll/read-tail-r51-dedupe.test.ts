@@ -76,19 +76,6 @@ const oracles: Row[] = [
     binds: ['category', 'actor.companyId', 'currency', 'currency', 'currency'],
     call: "ppRd51AccountingCategoryGuard(true, 'nullable-both')", bindCall: '[category, actor.companyId, currency, currency, currency]',
   },
-  {
-    file: 'expense-workflow.ts', sym: 'ppRd51AccountingCategoryGuard', args: ['statusFirst', 'account'],
-    literal: guardSql(false, 'a.currency=?'),
-    binds: ['input.categoryAccountId', 'actor.companyId', 'row.currency'],
-    call: "ppRd51AccountingCategoryGuard(false, 'account')", bindCall: '[input.categoryAccountId, actor.companyId, row.currency]',
-  },
-  {
-    file: 'expense-workflow.ts', sym: 'ppRd51AccountingCategoryGuard', args: ['categoryFirst', 'both'],
-    literal: guardSql(true, 'a.currency=? AND s.currency=?'),
-    binds: ['row.category_account_id', 'actor.companyId', 'row.currency', 'row.currency'],
-    call: "ppRd51AccountingCategoryGuard(true, 'both')",
-    bindCall: 'row.category_account_id, actor.companyId, row.currency, row.currency',
-  },
 ];
 
 describe('People Payroll read-tail r51 dedupe', () => {
@@ -98,7 +85,7 @@ describe('People Payroll read-tail r51 dedupe', () => {
       expect((o.literal.match(/\?/g) ?? []).length, o.file + ' bind arity').toBe(o.binds.length);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(8);
+    expect(oracles.length).toBe(6);
     // The claim list keeps bound state for either readOnly input, exactly as the former inline V2 literal.
     expect(ppRd51AttachmentListV2(false, false)).toBe(claimV2Sql);
     // No parameter may leak a lock, native kind, projection table or bind value.
@@ -117,7 +104,7 @@ describe('People Payroll read-tail r51 dedupe', () => {
     expect(uses('expenses.ts', 'ppRd51AttachmentListV2')).toBe(2);
     expect(uses('expenses.ts', 'ppRd51AttachmentListV1')).toBe(2);
     expect(uses('expense-drafts.ts', 'ppRd51AccountingCategoryGuard')).toBe(1);
-    expect(uses('expense-workflow.ts', 'ppRd51AccountingCategoryGuard')).toBe(2);
+    expect(src('expense-workflow.ts')).toContain('PP_GUARD_EXPENSE_ACCOUNTING_CATEGORY');
     // The attachmentsV2Readable() branch and the reads-only payment state branch stay at the consumer.
     expect(src('expenses.ts')).toContain('attachmentsV2Readable()\n          ? ppRd51AttachmentListV2(false, true)\n          : ppRd51AttachmentListV1(false),\n      )\n      .bind(id)');
     expect(src('expenses.ts')).toContain('attachmentsV2Readable()\n          ? ppRd51AttachmentListV2(true, attachmentsV2ReadOnly())\n          : ppRd51AttachmentListV1(true),\n      )\n      .bind(id, actor.companyId)');
@@ -133,7 +120,7 @@ describe('People Payroll read-tail r51 dedupe', () => {
     expect(src('expenses.ts')).toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
     expect(src('pp-read-tail-r55-sources.ts')).toContain("a.owner_type='${owner}' AND a.owner_id${id}");
     expect(src('expenses.ts')).toContain("ppRd50SlipOwnerGuard('expense_claim')");
-    expect(src('expense-workflow.ts')).toContain("financeProjectionSources.finance_periods");
+    expect(src('expense-workflow.ts')).toContain('pp_guard_expense_open_period');
     for (const name of ['expenses.ts', 'expense-drafts.ts', 'expense-workflow.ts']) {
       expect(src(name), name + ' has no foreign r51 symbol').not.toMatch(/ppRd51(?!AttachmentListV2|AttachmentListV1|AccountingCategoryGuard)/);
     }

@@ -42,8 +42,6 @@ const oracles: Row[] = [
   { file: 'expenses.ts', sym: 'ppRd49AttachmentLinkPoint', args: ['expense_claim'], literal: linkSql('expense_claim'), call: "ppRd49AttachmentLinkPoint('expense_claim')" },
   { file: 'expenses.ts', sym: 'ppRd49AttachmentLinkPoint', args: ['expense_claim', 'draft'], literal: linkSql('expense_claim', true), call: "ppRd49AttachmentLinkPoint('expense_claim', true)" },
   { file: 'expenses.ts', sym: 'ppRd49DraftLinkGuard', args: [], literal: draftGuardSql, call: 'ppRd49DraftLinkGuard()' },
-  { file: 'expense-workflow.ts', sym: 'ppRd49ExpenseClaimReceiptV2', args: [], literal: v2Sql, call: 'ppRd49ExpenseClaimReceiptV2()' },
-  { file: 'expense-workflow.ts', sym: 'ppRd49ExpenseClaimReceiptV1', args: [], literal: v1Sql, call: 'ppRd49ExpenseClaimReceiptV1()' },
   { file: 'expense-payments.ts', sym: 'ppRd49AttachmentLinkPoint', args: ['expense_payment'], literal: linkSql('expense_payment'), call: "ppRd49AttachmentLinkPoint('expense_payment')" },
   { file: 'expense-payments.ts', sym: 'ppRd49DraftLinkGuard', args: [], literal: draftGuardSql, call: 'ppRd49DraftLinkGuard()' },
 ];
@@ -72,7 +70,7 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
       expect(render[o.sym](o.args), o.file + ' ' + o.call).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(9);
+    expect(oracles.length).toBe(7);
     // Three V2, three V1, two link reads (one draft), two draft guards: 11 inline SELECTs.
     expect(6 + 3 + 2).toBe(11);
   });
@@ -86,7 +84,6 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
         ['ppRd49AttachmentLinkPoint', 2],
         ['ppRd49DraftLinkGuard', 1],
       ],
-      'expense-workflow.ts': [['ppRd49ExpenseClaimReceiptV2', 1], ['ppRd49ExpenseClaimReceiptV1', 1]],
       'expense-payments.ts': [['ppRd49AttachmentLinkPoint', 1], ['ppRd49DraftLinkGuard', 1]],
     };
     for (const o of oracles) {
@@ -99,7 +96,7 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
     }
     // The attachmentsV2Readable() ternary and the single bind stay at each receipt consumer.
     expect((src('expenses.ts').match(/\? ppRd49ExpenseClaimReceiptV2\(\)\n\s+: ppRd49ExpenseClaimReceiptV1\(\),\n\s+\[id\],/g) ?? []).length).toBe(2);
-    expect((src('expense-workflow.ts').match(/\? ppRd49ExpenseClaimReceiptV2\(\)\n\s+: ppRd49ExpenseClaimReceiptV1\(\),\n\s+\[id\],/g) ?? []).length).toBe(1);
+    expect(src('expense-workflow.ts')).toMatch(/attachmentsV2Readable\(\) \? "pp_guard_expense_receipt_v2" : "pp_guard_expense_receipt_v1"/);
     // Three binds in attachmentId/companyId/id order on every link point read.
     expect((src('expenses.ts').match(/\.bind\(attachmentId, actor\.companyId, id\)/g) ?? []).length).toBe(2);
     expect((src('expense-payments.ts').match(/\.bind\(attachmentId, actor\.companyId, id\)/g) ?? []).length).toBe(1);

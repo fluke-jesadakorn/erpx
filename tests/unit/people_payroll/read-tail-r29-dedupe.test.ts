@@ -40,7 +40,7 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
 
   test('each caller keeps no local copy and uses the shared symbol', () => {
     expect(src('expense-workflow.ts')).not.toContain("finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?");
-    expect(uses('expense-workflow.ts', 'ppRd29OpenFinancePeriodSql\\('), 'expense-workflow.ts').toBe(1);
+    expect(src('expense-workflow.ts')).toContain('pp_guard_expense_open_period');
     expect(src('expenses.ts')).not.toContain("finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?");
     expect(uses('expenses.ts', 'ppRd29OpenFinancePeriodSql\\('), 'expenses.ts').toBe(0);
     for (const name of ['addon-package-obligations.ts', 'package-obligations.ts']) {

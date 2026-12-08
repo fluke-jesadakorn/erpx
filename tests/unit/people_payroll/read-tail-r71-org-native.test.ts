@@ -141,7 +141,7 @@ describe('People Payroll r71 Organization and IA producer ports', () => {
       expect(guardSql(registry, constant), constant).toBe(sql);
       expect(sql.match(/\?/g) ?? [], constant).toHaveLength(constant === 'PP_GUARD_ORG_FLOW_PUBLISHER' ? 4 : constant === 'PP_GUARD_ORG_HR_SEAT_PERSON' ? 3 : 1);
     }
-    expect(registry).toContain('assert_eq!(GUARDS.len(), 173);');
+    expect(registry).toContain('assert_eq!(GUARDS.len(), 175);');
   });
 
   test('public entries export every new wrapper', () => {

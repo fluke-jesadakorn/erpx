@@ -1,8 +1,5 @@
-import { ppRd29OpenFinancePeriodSql } from './pp-read-tail-r29-sources';
 import { PP_GUARD_EXPENSE_ACCOUNTING_APPROVAL_VERSION, PP_GUARD_EXPENSE_DECISION_VERSION, PP_GUARD_EXPENSE_GL_RETURN_VERSION } from './pp-read-tail-r67-native';
-import { ppRd49ExpenseClaimReceiptV2, ppRd49ExpenseClaimReceiptV1 } from './pp-read-tail-r49-sources';
-import { ppRd51AccountingCategoryGuard } from './pp-read-tail-r51-sources';
-import { PP_GUARD_EXPENSE_ACCOUNTING_VERSION, PP_GUARD_EXPENSE_CANCEL_VERSION } from './pp-read-tail-r67-native';
+import { PP_GUARD_EXPENSE_ACCOUNTING_VERSION, PP_GUARD_EXPENSE_CANCEL_VERSION, PP_GUARD_EXPENSE_ACCOUNTING_CATEGORY, PP_GUARD_EXPENSE_ACCOUNTING_CATEGORY_BOTH } from './pp-read-tail-r67-native';
 import { nativePpStatement, nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import{nativeExpensePayers,expensePayers,nativeExpenseWorkflowFields,expenseWorkflowFields}from '@erpx/people-payroll-server/adapters/expense-workflow-read';
 export{nativeExpensePayers,expensePayers,nativeExpenseWorkflowFields,expenseWorkflowFields};
@@ -10,7 +7,6 @@ export{nativeExpensePayers,expensePayers,nativeExpenseWorkflowFields,expenseWork
 import {withExpensePurchasedCommand} from "@erpx/people-payroll-server/adapters/expense-purchases";
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import { hospitalityOwnerProjectionSources as filesProjectionSources } from "@erpx/files-server/public/hospitality-owner-projection-sources";
-import { hospitalityOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as workflowProjectionSources } from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
 
@@ -21,7 +17,6 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import "server-only";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {approvalView,closeApprovals,openApproval,prepareDecision} from '@erpx/workflow-server/public/approval-planning';
 import { activeStaff, notification, staffGuard } from "@erpx/operations-server/public/staff-policy";
 import { expenseRoute, expenseAuthoritySnapshot } from "@erpx/people-payroll-server/adapters/expense-routing";
@@ -60,20 +55,8 @@ function originalNativeExpenseAccounting(write: SqlDatabase) {
       nativePpGuard("pp_guard_expense_accounting_independent", key, "accounting-independent", [id, actor.userId, actor.userId, actor.userId, view.instance!.id, actor.userId]),
       nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_VERSION, key, "accounting-version", [id, actor.companyId, input.expectedVersion]),
       nativePpGuard("pp_guard_expense_accounting_authority", key, "accounting-authority", [actor.companyId, actor.assignmentId, now, now, row.branch_id, row.department_id]),
-      assertion(
-        write,
-        key,
-        "accounting-category",
-        ppRd51AccountingCategoryGuard(false, 'account'),
-        [input.categoryAccountId, actor.companyId, row.currency],
-      ),
-      assertion(
-        write,
-        key,
-        "accounting-period",
-        ppRd29OpenFinancePeriodSql(financeProjectionSources.finance_periods),
-        [input.periodId, actor.companyId, input.entryDate, input.entryDate],
-      ),
+      nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_CATEGORY, key, "accounting-category", [input.categoryAccountId, actor.companyId, row.currency]),
+      nativePpGuard("pp_guard_expense_open_period", key, "accounting-period", [input.periodId, actor.companyId, input.entryDate, input.entryDate]),
       nativePpStatement('pp_expense_workflow_stmt_1')
         .bind(
           input.categoryAccountId,
@@ -118,27 +101,8 @@ function originalNativeExpenseTransitions(write: SqlDatabase) {
         nativePpGuard("pp_guard_expense_draft_rejected", key, "expense-version", [id, actor.companyId, input.expectedVersion]),
         staffGuard(write, key, actor.companyId, staff.user_id),
         ...opened.statements,
-        assertion(
-          write,
-          key,
-          "receipt",
-          attachmentsV2Readable()
-            ? ppRd49ExpenseClaimReceiptV2()
-            : ppRd49ExpenseClaimReceiptV1(),
-          [id],
-        ),
-        assertion(
-          write,
-          key,
-          "category",
-          ppRd51AccountingCategoryGuard(true, 'both'),
-          [
-            row.category_account_id,
-            actor.companyId,
-            row.currency,
-            row.currency,
-          ],
-        ),
+        nativePpGuard(attachmentsV2Readable() ? "pp_guard_expense_receipt_v2" : "pp_guard_expense_receipt_v1", key, "receipt", [id]),
+        nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_CATEGORY_BOTH, key, "category", [row.category_account_id, actor.companyId, row.currency, row.currency]),
         nativePpStatement('pp_expense_workflow_stmt_2')
           .bind(
             staff.person_id,

@@ -154,6 +154,8 @@ pub const PP_GUARD_EXPENSE_PAYMENT_DRAFT_STATUS: &str = "pp_guard_expense_paymen
 pub const PP_GUARD_EXPENSE_OPEN_PERIOD: &str = "pp_guard_expense_open_period";
 pub const PP_GUARD_EXPENSE_RECEIPT_V2: &str = "pp_guard_expense_receipt_v2";
 pub const PP_GUARD_EXPENSE_RECEIPT_V1: &str = "pp_guard_expense_receipt_v1";
+pub const PP_GUARD_EXPENSE_ACCOUNTING_CATEGORY: &str = "pp_guard_expense_accounting_category";
+pub const PP_GUARD_EXPENSE_ACCOUNTING_CATEGORY_BOTH: &str = "pp_guard_expense_accounting_category_both";
 pub const PP_GUARD_EXPENSE_JOURNAL_POSTED: &str = "pp_guard_expense_journal_posted";
 pub const PP_GUARD_EXPENSE_CLAIM_SLIP_OWNER: &str = "pp_guard_expense_claim_slip_owner";
 pub const PP_GUARD_EXPENSE_CLAIM_DRAFT_LINK: &str = "pp_guard_expense_claim_draft_link";
@@ -933,6 +935,16 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 1,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_ACCOUNTING_CATEGORY_BOTH,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) s ON s.chart_id=a.chart_id AND s.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.category='expense' AND a.status='active' AND a.currency=? AND s.currency=?)"#,
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_ACCOUNTING_CATEGORY,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) s ON s.chart_id=a.chart_id AND s.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.status='active' AND a.category='expense' AND a.currency=?)"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_JOURNAL_POSTED,
         condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) finance_journals WHERE id=? AND status='posted' AND version=?)"#,
         bind_count: 2,
@@ -1112,7 +1124,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 173);
+        assert_eq!(GUARDS.len(), 175);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
