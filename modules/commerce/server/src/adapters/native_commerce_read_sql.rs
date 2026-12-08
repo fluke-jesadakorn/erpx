@@ -2278,6 +2278,40 @@ const READ_PRODUCTION_STOCK_AVAILABLE: NativeCommerceReadStatement = NativeComme
     bind_count: 2,
 };
 
+
+/// Native successor of the purchase-boundary read `commerce_rd_purchase_source_order`.
+pub const RD_PURCHASE_SOURCE_ORDER: &str = "commerce_rd_purchase_source_order";
+const SQL_READ_PURCHASE_SOURCE_ORDER: &str = r#"SELECT DISTINCT o.id,o.company_id,o.branch_id,o.department_id,o.kind FROM commerce_orders o  WHERE o.id=?"#;
+const READ_PURCHASE_SOURCE_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_PURCHASE_SOURCE_ORDER, sql: SQL_READ_PURCHASE_SOURCE_ORDER, bind_count: 1 };
+
+/// Native successor of the purchase-boundary read `commerce_rd_purchase_source_fulfillment`.
+pub const RD_PURCHASE_SOURCE_FULFILLMENT: &str = "commerce_rd_purchase_source_fulfillment";
+const SQL_READ_PURCHASE_SOURCE_FULFILLMENT: &str = r#"SELECT DISTINCT o.id,o.company_id,o.branch_id,o.department_id,o.kind FROM commerce_orders o JOIN commerce_fulfillments purchase_source ON purchase_source.order_id=o.id WHERE purchase_source.id=?"#;
+const READ_PURCHASE_SOURCE_FULFILLMENT: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_PURCHASE_SOURCE_FULFILLMENT, sql: SQL_READ_PURCHASE_SOURCE_FULFILLMENT, bind_count: 1 };
+
+/// Native successor of the purchase-boundary read `commerce_rd_purchase_source_return`.
+pub const RD_PURCHASE_SOURCE_RETURN: &str = "commerce_rd_purchase_source_return";
+const SQL_READ_PURCHASE_SOURCE_RETURN: &str = r#"SELECT DISTINCT o.id,o.company_id,o.branch_id,o.department_id,o.kind FROM commerce_orders o JOIN commerce_returns purchase_source ON purchase_source.order_id=o.id WHERE purchase_source.id=?"#;
+const READ_PURCHASE_SOURCE_RETURN: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_PURCHASE_SOURCE_RETURN, sql: SQL_READ_PURCHASE_SOURCE_RETURN, bind_count: 1 };
+
+/// Native successor of the purchase-boundary read `commerce_rd_purchase_source_invoice`.
+pub const RD_PURCHASE_SOURCE_INVOICE: &str = "commerce_rd_purchase_source_invoice";
+const SQL_READ_PURCHASE_SOURCE_INVOICE: &str = r#"SELECT DISTINCT o.id,o.company_id,o.branch_id,o.department_id,o.kind FROM commerce_orders o JOIN commerce_fulfillments purchase_source ON purchase_source.order_id=o.id WHERE purchase_source.invoice_id=?"#;
+const READ_PURCHASE_SOURCE_INVOICE: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_PURCHASE_SOURCE_INVOICE, sql: SQL_READ_PURCHASE_SOURCE_INVOICE, bind_count: 1 };
+
+/// Native successor of the purchase-boundary read `commerce_rd_purchase_scope_allowed`.
+pub const RD_PURCHASE_SCOPE_ALLOWED: &str = "commerce_rd_purchase_scope_allowed";
+const SQL_READ_PURCHASE_SCOPE_ALLOWED: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=commerce_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,?)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=commerce_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=commerce_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) commerce_scope"#;
+const READ_PURCHASE_SCOPE_ALLOWED: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_PURCHASE_SCOPE_ALLOWED, sql: SQL_READ_PURCHASE_SCOPE_ALLOWED, bind_count: 7 };
+
+/// Native successor of the purchase-boundary read `commerce_rd_purchase_stock_lines`.
+pub const RD_PURCHASE_STOCK_LINES: &str = "commerce_rd_purchase_stock_lines";
+const SQL_READ_PURCHASE_STOCK_LINES: &str = r#"SELECT 1 FROM commerce_order_lines WHERE order_id=? AND item_type!='service' AND id = ANY(string_to_array(?::text,',')) LIMIT 1"#;
+const READ_PURCHASE_STOCK_LINES: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_PURCHASE_STOCK_LINES, sql: SQL_READ_PURCHASE_STOCK_LINES, bind_count: 2 };
 const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_PMS_WAREHOUSE_ACTIVE,
     READ_PMS_SETTINGS_EXISTS,
@@ -2466,6 +2500,12 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_TRANSFER_STOCK_SOURCE,
     READ_GUARD_TRANSFER_STOCK_SNAPSHOT,
     READ_PRODUCTION_STOCK_AVAILABLE,
+    READ_PURCHASE_SOURCE_ORDER,
+    READ_PURCHASE_SOURCE_FULFILLMENT,
+    READ_PURCHASE_SOURCE_RETURN,
+    READ_PURCHASE_SOURCE_INVOICE,
+    READ_PURCHASE_SCOPE_ALLOWED,
+    READ_PURCHASE_STOCK_LINES,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -2903,7 +2943,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 187);
+        assert_eq!(STATEMENTS.len(), 193);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep

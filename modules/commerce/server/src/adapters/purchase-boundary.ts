@@ -1,9 +1,8 @@
 import "server-only";
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
-import {nativeCommerceGuard, nativeCommerceReadFirst, RD_COMMAND_RECEIPT, RD_GUARD_SALES_SOURCE_ORDER, RD_RETURN_STOCK_LINES} from "./native-commerce-read";
+import {nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_COMMAND_RECEIPT, RD_GUARD_SALES_SOURCE_ORDER, RD_RETURN_STOCK_LINES, RD_PURCHASE_SOURCE_ORDER, RD_PURCHASE_SOURCE_FULFILLMENT, RD_PURCHASE_SOURCE_RETURN, RD_PURCHASE_SOURCE_INVOICE, RD_PURCHASE_SCOPE_ALLOWED, RD_PURCHASE_STOCK_LINES} from "./native-commerce-read";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -40,9 +39,8 @@ function scoped(actor:CommercePurchaseActor,row:Source){
 }
 async function source(database:SqlDatabase,actor:CommercePurchaseActor,target:Target):Promise<Source|null>{
  if(target.type==="new")return null;
- const join=target.type==="order"?"":target.type==="fulfillment"?"JOIN commerce_fulfillments purchase_source ON purchase_source.order_id=o.id":target.type==="return"?"JOIN commerce_returns purchase_source ON purchase_source.order_id=o.id":"JOIN commerce_fulfillments purchase_source ON purchase_source.order_id=o.id";
- const where=target.type==="order"?"o.id=?":target.type==="invoice"?"purchase_source.invoice_id=?":"purchase_source.id=?";
- const rows=(await database.prepare(`SELECT DISTINCT o.id,o.company_id,o.branch_id,o.department_id,o.kind FROM commerce_orders o ${join} WHERE ${where}`).bind(target.id).all<Source>()).results;
+ const kind=target.type==="order"?RD_PURCHASE_SOURCE_ORDER:target.type==="fulfillment"?RD_PURCHASE_SOURCE_FULFILLMENT:target.type==="return"?RD_PURCHASE_SOURCE_RETURN:RD_PURCHASE_SOURCE_INVOICE;
+ const rows=await nativeCommerceReadAll<Source>(kind,[target.id],database);
  if(rows.length>1)throw new ApiError(409,"COMMERCE_SOURCE_AMBIGUOUS","Reconcile this invoice's actual Commerce sources.");
  return rows[0]?scoped(actor,rows[0]):null;
 }
@@ -57,8 +55,7 @@ async function requireCurrent(database:SqlDatabase,actor:CommercePurchaseActor,p
  // Every permission is selected by this owner command, never an input label.
  const scope=record??{company_id:actor.companyId,branch_id:actor.branchId,department_id:actor.departmentId};
  for(const permission of permissions){
-  const row=await database.prepare(`SELECT ${assignmentReadSql("commerce_scope",permission)} allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) commerce_scope`)
-   .bind(actor.assignmentId,actor.userId,actor.role,scope.company_id,scope.branch_id,scope.department_id).first<{allowed:boolean}>();
+  const row=await nativeCommerceReadFirst<{allowed:boolean}>(RD_PURCHASE_SCOPE_ALLOWED,[actor.assignmentId,actor.userId,actor.role,permission,scope.company_id,scope.branch_id,scope.department_id],database);
   if(!row?.allowed)throw new ApiError(403,"COMMERCE_ACCESS_CHANGED","Choose a current authorized Commerce work role.");
  }
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);
@@ -73,7 +70,7 @@ async function hasStock(database:SqlDatabase,record:Source|null,command:Commerce
  if(!record)return false;
  if(command.stockLines){
   if(!command.stockLines.length)return false;
-  return !!await database.prepare(`SELECT 1 FROM commerce_order_lines WHERE order_id=? AND item_type!='service' AND id IN (${command.stockLines.map(()=>"?").join(",")}) LIMIT 1`).bind(record.id,...command.stockLines).first();
+  return !!await nativeCommerceReadFirst<unknown>(RD_PURCHASE_STOCK_LINES,[record.id,command.stockLines.join(',')],database);
  }
  if(command.target.type==="return")return !!await nativeCommerceReadFirst<unknown>(RD_RETURN_STOCK_LINES,[command.target.id],database);
  return command.stock===true;
