@@ -63,6 +63,8 @@ pub const PC_ATTACHMENT_REVIEW_IMAGE: &str = "pc_attachment_review_image";
 pub const PC_ATTACHMENT_MIGRATION_IMAGE: &str = "pc_attachment_migration_image";
 pub const PC_LEGACY_COMPANY_EXISTS: &str = "pc_legacy_company_exists";
 pub const PC_LEGACY_ASSIGNMENTS_ROWS: &str = "pc_legacy_assignments_rows";
+pub const PC_LEGACY_DIRECTORY_STALE: &str = "pc_legacy_directory_stale";
+pub const PC_LEGACY_WITNESS_VALID: &str = "pc_legacy_witness_valid";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -392,6 +394,18 @@ pub const SQL_LEGACY_ASSIGNMENTS_ROWS: &str = r#"SELECT a.id,a.user_id,a.role,a.
       AND (a.scope_kind='holding' OR (n.company_id=a.company_id AND n.status='active' AND n.kind=a.scope_kind
         AND (n.branch_id IS NULL OR n.kind='branch' OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b WHERE b.id=n.branch_id AND b.company_id=a.company_id AND b.status='active'))))
     ORDER BY a.id"#;
+pub const SQL_LEGACY_DIRECTORY_STALE: &str = r#"SELECT 1 FROM assignments a JOIN iam_members m
+      ON m.company_id=a.company_id AND m.user_id=a.user_id
+    JOIN iam_connections c ON c.id=m.connection_id AND c.company_id=m.company_id
+    JOIN iam_identities i ON i.id=m.identity_id AND i.company_id=m.company_id
+    WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>?
+      AND m.status='active' AND m.login_policy='directory' AND c.status='active' AND i.enabled
+      AND i.observed_at<=? LIMIT 1"#;
+pub const SQL_LEGACY_WITNESS_VALID: &str = r#"SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint < ?::bigint
+      AND NOT EXISTS(SELECT 1 FROM jsonb_to_recordset(?::jsonb) AS witness(id text,version integer)
+        LEFT JOIN assignments a ON a.id=witness.id AND a.company_id=?
+        WHERE a.id IS NULL OR a.version<>witness.version
+          OR NOT iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)) AS valid"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1036,6 +1050,14 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_ATTACHMENT_MIGRATION_IMAGE => (SQL_ATTACHMENT_MIGRATION_IMAGE, &[Bind::Text, Bind::Text]),
         PC_LEGACY_COMPANY_EXISTS => (SQL_LEGACY_COMPANY_EXISTS, &[Bind::Text]),
         PC_LEGACY_ASSIGNMENTS_ROWS => (SQL_LEGACY_ASSIGNMENTS_ROWS, &[Bind::Text]),
+        PC_LEGACY_DIRECTORY_STALE => (
+            SQL_LEGACY_DIRECTORY_STALE,
+            &[Bind::Text, Bind::Int, Bind::Int, Bind::Int],
+        ),
+        PC_LEGACY_WITNESS_VALID => (
+            SQL_LEGACY_WITNESS_VALID,
+            &[Bind::Int, Bind::Text, Bind::Text],
+        ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -3106,7 +3128,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 65] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 67] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3168,6 +3190,8 @@ mod tests {
             (PC_ATTACHMENT_MIGRATION_IMAGE, SQL_ATTACHMENT_MIGRATION_IMAGE, "34a76a9f4d46c9eb7979afbc21f16168141efa16d81b40445d316bc90be76ca3", 851, vec![Value::from("m1"), Value::from("c1")]),
             (PC_LEGACY_COMPANY_EXISTS, SQL_LEGACY_COMPANY_EXISTS, "0ee25cf802e54d2432828c3f67cff16e89d92656b424ca395fb75c764077053a", 224, vec![Value::from("c1")]),
             (PC_LEGACY_ASSIGNMENTS_ROWS, SQL_LEGACY_ASSIGNMENTS_ROWS, "e24faa572e68daa8651c162610e2682ea43cbfa9b19e8f76da0ebdb2f87a5446", 977, vec![Value::from("c1")]),
+            (PC_LEGACY_DIRECTORY_STALE, SQL_LEGACY_DIRECTORY_STALE, "76de0a81e757f94d047229567e8ceeab5520d4466492818f008e6959c786319b", 484, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_LEGACY_WITNESS_VALID, SQL_LEGACY_WITNESS_VALID, "47c95ec99441f70580cdda26b59c9aac0d624f6d723f1f5f62535f0d845b3f36", 416, vec![Value::from(1_700_000_000_000_i64), Value::from("[]"), Value::from("c1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

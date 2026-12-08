@@ -8,7 +8,7 @@ import { effectiveWorkModules } from "@erpx/identity-access-server/domain/work-m
 import { legacyModuleCompatibility } from "@erpx/identity-access-server/domain/legacy-module-compatibility";
 import { effectiveAuthorityPermissions } from "@erpx/identity-access-server/application/authority";
 import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_LEGACY_ASSIGNMENTS_ROWS, PC_LEGACY_COMPANY_EXISTS, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_LEGACY_ASSIGNMENTS_ROWS, PC_LEGACY_COMPANY_EXISTS, PC_LEGACY_DIRECTORY_STALE, PC_LEGACY_WITNESS_VALID, planIdentityControlRead } from "./native-control-read-plan";
 import type { LegacyCompanyModuleAccess, LegacyModuleWitness, LegacyModuleAccessLease } from "@erpx/identity-access-server/domain/legacy-module-access";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { lockLegacyOrganizationAccess, nextLegacyOrganizationTransition } from "@erpx/organization-server/public/commercial-companies";
@@ -35,13 +35,7 @@ export async function lockLegacyModuleAccess(database: SqlDatabase) {
 async function legacyModuleAccessLease(owner: PostgresDatabase, database: SqlDatabase, companyId: string, now: () => number): Promise<LegacyModuleAccessLease> {
   owner.assertActiveTransaction(database);
   const observedAt = now();
-  const stale = await database.prepare(`SELECT 1 FROM assignments a JOIN iam_members m
-      ON m.company_id=a.company_id AND m.user_id=a.user_id
-    JOIN iam_connections c ON c.id=m.connection_id AND c.company_id=m.company_id
-    JOIN iam_identities i ON i.id=m.identity_id AND i.company_id=m.company_id
-    WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>?
-      AND m.status='active' AND m.login_policy='directory' AND c.status='active' AND i.enabled
-      AND i.observed_at<=? LIMIT 1`).bind(companyId, observedAt, observedAt, observedAt - 300_000).first();
+  const stale = await executeNativeFirst(database, await planIdentityControlRead(PC_LEGACY_DIRECTORY_STALE, [companyId, observedAt, observedAt, observedAt - 300_000]));
   if (stale) throw new ApiError(409, "LEGACY_DIRECTORY_REFRESH_REQUIRED", "Refresh this Company's directory through IAM before reviewing legacy package coverage.");
   const window = await database.prepare(`WITH boundaries AS (
     SELECT valid_from AS stamp FROM assignments WHERE company_id=? AND revoked_at IS NULL
@@ -64,12 +58,7 @@ async function legacyModuleAccessLease(owner: PostgresDatabase, database: SqlDat
   async function assertCurrent() {
     owner.assertActiveTransaction(database);
     if (now() >= deadline) throw new ApiError(409, "STALE_LEGACY_PREVIEW", "Legacy access changed or expired. Preview again.");
-    const row = await database.prepare(`SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint < ?::bigint
-      AND NOT EXISTS(SELECT 1 FROM jsonb_to_recordset(?::jsonb) AS witness(id text,version integer)
-        LEFT JOIN assignments a ON a.id=witness.id AND a.company_id=?
-        WHERE a.id IS NULL OR a.version<>witness.version
-          OR NOT iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)) AS valid`)
-      .bind(deadline, witnesses, companyId).first<{ valid: boolean }>();
+    const row = await executeNativeFirst<{ valid: boolean }>(database, await planIdentityControlRead(PC_LEGACY_WITNESS_VALID, [deadline, witnesses, companyId]));
     if (!row?.valid || now() >= deadline) throw new ApiError(409, "STALE_LEGACY_PREVIEW", "Legacy access changed or expired. Preview again.");
     // The same owned receipt can execute deferred policy/lifecycle effects.
     // Assignment validity alone does not preserve published role, effective
