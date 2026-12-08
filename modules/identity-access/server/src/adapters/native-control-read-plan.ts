@@ -100,6 +100,8 @@ export const PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT = 'pc_exec_active_department';
 export const PC_EXEC_PENDING_EVIDENCE_HOLDING = 'pc_exec_pending_holding';
 export const PC_EXEC_PENDING_EVIDENCE_BRANCH = 'pc_exec_pending_branch';
 export const PC_EXEC_PENDING_EVIDENCE_DEPARTMENT = 'pc_exec_pending_department';
+export const PC_PAYROLL_CANCELLATION_GRANT = 'pc_payroll_cancellation_grant';
+export const PC_PAYROLL_RECOVERY_GRANT = 'pc_payroll_recovery_grant';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -603,6 +605,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_EXEC_PENDING_EVIDENCE_HOLDING]: ['text', 'text'],
   [PC_EXEC_PENDING_EVIDENCE_BRANCH]: ['text', 'text-or-null', 'text-or-null', 'text'],
   [PC_EXEC_PENDING_EVIDENCE_DEPARTMENT]: ['text', 'text-or-null', 'text-or-null', 'text'],
+  [PC_PAYROLL_CANCELLATION_GRANT]: ['text', 'text', 'text', 'text'],
+  [PC_PAYROLL_RECOVERY_GRANT]: ['text', 'text', 'text', 'text', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -872,6 +876,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_EXEC_PENDING_EVIDENCE_HOLDING]: '72f56208386e6f7c67c0ef866b902a9e1d71b6386c4b5542ec7d84e6a6de380f',
   [PC_EXEC_PENDING_EVIDENCE_BRANCH]: '8d84276787070a38ea9e2a81a343c41d81a789e0d398790de79e4ba355cb61b5',
   [PC_EXEC_PENDING_EVIDENCE_DEPARTMENT]: 'f88487ddd5446798c902efa50b87874860f7e8d21a9b53a94a9166a495412f9b',
+  [PC_PAYROLL_CANCELLATION_GRANT]: 'bdc2c5a6172091809a704874c5097282a63994e5d76743aa7c29fb5a4eaebbc1',
+  [PC_PAYROLL_RECOVERY_GRANT]: '8d8c3c2695deb1794f7a92e1f99f2d90e06c958c327e680ccd8ba35e067fccfe',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
