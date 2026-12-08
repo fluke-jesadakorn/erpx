@@ -2,19 +2,19 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { identitySnapshotSources } from "@erpx/organization-server/public/identity-snapshot-sources";
 import { readIamAuthorityFacts } from "@erpx/identity-access-server/adapters/iam-store";
 import { betaAccess } from "@erpx/identity-access-server/adapters/beta-access";
 import { effectiveWorkModules } from "@erpx/identity-access-server/domain/work-modules";
 import { legacyModuleCompatibility } from "@erpx/identity-access-server/domain/legacy-module-compatibility";
 import { effectiveAuthorityPermissions } from "@erpx/identity-access-server/application/authority";
+import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_LEGACY_ASSIGNMENTS_ROWS, PC_LEGACY_COMPANY_EXISTS, planIdentityControlRead } from "./native-control-read-plan";
 import type { LegacyCompanyModuleAccess, LegacyModuleWitness, LegacyModuleAccessLease } from "@erpx/identity-access-server/domain/legacy-module-access";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { lockLegacyOrganizationAccess, nextLegacyOrganizationTransition } from "@erpx/organization-server/public/commercial-companies";
 import { lockLegacyPeopleAccess, nextLegacyPeopleTransition } from "@erpx/people-payroll-server/public/legacy-license-access";
 import { lockLegacyBetaAccess } from "@erpx/manage-erpx-server/public/legacy-license-access";
 import {legacyRoutineAccess,lockLegacyRoutineAccess,nextLegacyRoutineTransition} from '@erpx/operations-server/public/legacy-routine-access';
-const org = identitySnapshotSources();
 
 /** Must precede all source reads in the migration's owner transaction. Table
  * locks cover newly inserted assignments/members as well as existing witnesses.
@@ -94,15 +94,9 @@ export function withLegacyModuleAccessLease<T>(owner: PostgresDatabase, companyI
 
 /** Company license evidence, not an acting-user authorization or a role assignment. */
 export async function legacyCompanyModuleAccess(database: SqlDatabase, companyId: string): Promise<LegacyCompanyModuleAccess> {
-  if (!await database.prepare(`SELECT 1 ${org.authorization_organization_nodes_from} WHERE id=? AND kind='company' AND status='active'`).bind(companyId).first())
+  if (!await executeNativeFirst(database, await planIdentityControlRead(PC_LEGACY_COMPANY_EXISTS, [companyId])))
     throw new ApiError(404, "COMPANY_NOT_FOUND", "Select an active Company.");
-  const rows = (await database.prepare(`SELECT a.id,a.user_id,a.role,a.modules_json,a.scope_kind,a.scope_node_id,a.version,a.valid_until
-    FROM assignments a LEFT ${org.authorization_organization_nodes_n_join} ON n.id=a.scope_node_id
-    WHERE a.company_id=? AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-      AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-      AND (a.scope_kind='holding' OR (n.company_id=a.company_id AND n.status='active' AND n.kind=a.scope_kind
-        AND (n.branch_id IS NULL OR n.kind='branch' OR EXISTS(SELECT 1 ${org.authorization_organization_nodes_b_from} WHERE b.id=n.branch_id AND b.company_id=a.company_id AND b.status='active'))))
-    ORDER BY a.id`).bind(companyId).all<{ id: string; user_id: string; role: string; modules_json: string | string[]; scope_kind: string; scope_node_id: string | null; version: number; valid_until: number }>()).results;
+  const rows = (await executeNativeAll<{ id: string; user_id: string; role: string; modules_json: string | string[]; scope_kind: string; scope_node_id: string | null; version: number; valid_until: number }>(database, await planIdentityControlRead(PC_LEGACY_ASSIGNMENTS_ROWS, [companyId]))).results;
   const beta = await betaAccess(database, companyId, new Headers());
   const witnesses: LegacyModuleWitness[] = [];
   for (const row of rows) {

@@ -62,6 +62,8 @@ export const PC_SSO_CENTRAL_BINDING = 'pc_sso_central_binding';
 export const PC_SSO_PARENT_SESSION = 'pc_sso_parent_session';
 export const PC_ATTACHMENT_REVIEW_IMAGE = 'pc_attachment_review_image';
 export const PC_ATTACHMENT_MIGRATION_IMAGE = 'pc_attachment_migration_image';
+export const PC_LEGACY_COMPANY_EXISTS = 'pc_legacy_company_exists';
+export const PC_LEGACY_ASSIGNMENTS_ROWS = 'pc_legacy_assignments_rows';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -527,6 +529,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_SSO_PARENT_SESSION]: ['text'],
   [PC_ATTACHMENT_REVIEW_IMAGE]: ['text', 'text'],
   [PC_ATTACHMENT_MIGRATION_IMAGE]: ['text', 'text'],
+  [PC_LEGACY_COMPANY_EXISTS]: ['text'],
+  [PC_LEGACY_ASSIGNMENTS_ROWS]: ['text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -758,6 +762,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_SSO_PARENT_SESSION]: 'b79301992b013b7521edcebf6f0387f58225cf55b1901a350b4f307e1a1290c7',
   [PC_ATTACHMENT_REVIEW_IMAGE]: 'fb1ccd5e1203edd431aeef5ad9054dd655f1ea08a965bd519e5452da01269f64',
   [PC_ATTACHMENT_MIGRATION_IMAGE]: '34a76a9f4d46c9eb7979afbc21f16168141efa16d81b40445d316bc90be76ca3',
+  [PC_LEGACY_COMPANY_EXISTS]: '0ee25cf802e54d2432828c3f67cff16e89d92656b424ca395fb75c764077053a',
+  [PC_LEGACY_ASSIGNMENTS_ROWS]: 'e24faa572e68daa8651c162610e2682ea43cbfa9b19e8f76da0ebdb2f87a5446',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
