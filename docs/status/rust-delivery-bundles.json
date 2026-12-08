@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30297,
+    "revision": 30303,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T05:54:37.649Z",
-      "expiresAt": "2026-12-08T06:24:37.649Z",
+      "heartbeatAt": "2026-12-08T05:57:58.331Z",
+      "expiresAt": "2026-12-08T06:27:58.331Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -325987,6 +325987,73 @@
         "nextAction": "Closed at 8076af85f: bank automation column reads are native; audit 1008 -> 1005.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.bank-command-guard-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance bank journal-line read and command guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-bank-automation.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "e908a191f8ecd4d2e162f275804f521dbd69b1cd",
+        "implementedCommit": "bf0ab5dfdae37f3d44cf133a63a2b921fe100417",
+        "lastPushedSha": "bf0ab5dfdae37f3d44cf133a63a2b921fe100417",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "bf0ab5dfdae37f3d44cf133a63a2b921fe100417",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.finance.bank-command-guard-reads: the bank cash journal-line read is a native kind and the bank-open-version, matched-group and journal-posted-version command guards are native guards. Global static audit 1005 -> 1001."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "bf0ab5dfdae37f3d44cf133a63a2b921fe100417"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "bf0ab5dfdae37f3d44cf133a63a2b921fe100417",
+            "note": "229 passed, 0 failed; read registry pin raised from 575 to 576 kinds and the guard registry gained three entries."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "bf0ab5dfdae37f3d44cf133a63a2b921fe100417",
+            "note": "187 passed, 0 failed; exact finance SELECT pin follows 1024 -> 1023."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "bf0ab5dfdae37f3d44cf133a63a2b921fe100417",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "bf0ab5dfdae37f3d44cf133a63a2b921fe100417"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at bf0ab5dfd: bank journal-line read and command guards are native; audit 1005 -> 1001.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -325995,21 +326062,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2770,
-      "migratedPackets": 2330,
+      "totalPackets": 2771,
+      "migratedPackets": 2331,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2330,
+        "migrated": 2331,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T05:57:28.802Z",
+    "updatedAt": "2026-12-08T06:01:17.009Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "8076af85f4c9e1295445720d4646a0db375dd708",
