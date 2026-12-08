@@ -335688,9 +335688,9 @@
     "updatedAt": "2026-12-08T18:16:56.001Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "9106fb0b21e2294843ef7c49ba716062ed3cd54d",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 9106fb0b21e2294843ef7c49ba716062ed3cd54d before the final docs/ledger commit.",
-      "summary": "Four bounded People Payroll slices landed under run-20261208-g5-lead-r88: 70eac179c attachment-finance target reads, 0329394e9 attachment-sensitive payroll-run/person reads, e9468051d addon obligation receipts/evidence, and 9106fb0b2 addon obligation facts. Read registry 456 -> 466; payroll SELECT pin 668 -> 613; strict audit 558 -> 551 with executeCommand 0. Payroll lib 287/287 on every slice; native payroll suites pass; runtime executive-connections 8/8; typecheck passes. Migrated 2517, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 551 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "109384f2c49149345a8010d8d67160a6e3d43b10",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 109384f2c49149345a8010d8d67160a6e3d43b10 before the final docs/ledger commit.",
+      "summary": "Bounded slices continue under run-20261208-g5-lead-r88; this round landed 109384f2c (People Payroll attachment version guards as native command_assertions statements; statement registry 280 -> 290; 2 sites). The strict audit fell 551 -> 549 with executeCommand 0. Payroll lib 287/287; native payroll suites pass; runtime executive-connections 8/8; typecheck passes. Migrated 2518, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 549 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -335700,10 +335700,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:551 at 9106fb0b2 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 9106fb0b2.",
-        "typecheck": "bun run typecheck exit 0 on all four candidates.",
-        "people_payroll": "cargo test -p erpx-people-payroll-server --lib: 287/287 on all four slices; read registry 466; SELECT pin 613; native suites r32/r53/r65/r66/r68/r70/r71 pass.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:549 at 109384f2c (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 109384f2c.",
+        "typecheck": "bun run typecheck exit 0 at 109384f2c.",
+        "people_payroll": "cargo test -p erpx-people-payroll-server --lib: 287/287; statement registry 290; read registry 466; SELECT pin 611; native suites r26/r32/r53/r65/r66/r68/r70/r71 pass.",
         "finance": "Earlier checks remain: cargo test -p erpx-finance-server --lib 229/229; read registry 741; lock registry 115; native finance plan suite 190/190; SELECT pin 858.",
         "collaboration": "Earlier checks remain: cargo test -p erpx-collaboration-server --lib 284/284; native work-social guard 13/13.",
         "operations": "Earlier checks remain: operations.work-social-api.unit 4/4.",
@@ -335725,7 +335725,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "9106fb0b21e2294843ef7c49ba716062ed3cd54d",
+    "lastPushedSha": "109384f2c49149345a8010d8d67160a6e3d43b10",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -335794,5 +335794,5 @@
       }
     ]
   },
-  "lastPushedSha": "9106fb0b21e2294843ef7c49ba716062ed3cd54d"
+  "lastPushedSha": "109384f2c49149345a8010d8d67160a6e3d43b10"
 }
