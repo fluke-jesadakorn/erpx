@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30597,
+    "revision": 30604,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T11:26:51.750Z",
-      "expiresAt": "2026-12-08T11:56:51.750Z",
+      "heartbeatAt": "2026-12-08T11:31:45.272Z",
+      "expiresAt": "2026-12-08T12:01:45.272Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -329605,6 +329605,104 @@
         "nextAction": "Closed at c508d2ac0: attachment/receipt variants are native; audit 827 -> 821.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.expense-period-treasury-probe",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll expense open-period guard and treasury authority probe",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expenses.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "9d9ac89162247d0c73bb066bcfd8bc6bff06ac0c",
+        "implementedCommit": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1",
+        "lastPushedSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.payroll.expense-period-treasury-probe: the open-period guard and payment-treasury authority probe are native payroll kinds; expenses.ts now has no SQL call sites. Global static audit 821 -> 819; reads 368, guards 165."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1",
+            "note": "287 passed, 0 failed; read registry 368 kinds and guard registry 165 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1",
+            "note": "Period/treasury usage expectations now follow the retired expense sites."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "29cbe5cdf8355ac0ace603f89ac8fa309d03d2c1"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 29cbe5cdf: expenses.ts has no SQL sites; audit 821 -> 819.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -329613,21 +329711,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2817,
-      "migratedPackets": 2377,
+      "totalPackets": 2818,
+      "migratedPackets": 2378,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2377,
+        "migrated": 2378,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T11:30:33.877Z",
+    "updatedAt": "2026-12-08T11:34:42.743Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c508d2ac0e9fe206d28b3ff700f773eb963744f8",
