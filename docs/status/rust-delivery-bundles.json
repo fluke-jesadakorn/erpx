@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30207,
+    "revision": 30213,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T04:57:36.279Z",
-      "expiresAt": "2026-12-08T05:27:36.279Z",
+      "heartbeatAt": "2026-12-08T05:04:49.911Z",
+      "expiresAt": "2026-12-08T05:34:49.911Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -324976,6 +324976,71 @@
         "nextAction": "Closed at 614c72220: ledger journal reads are owner-planned and the finance plan suite is green; audit 1062 -> 1059.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.billing-correction-point-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance billing correction point reads reuse registered contract kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-billing-corrections.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "2e45b4dabdfe03f3bbc46a319fea75b492bb08b0",
+        "implementedCommit": "fe62279716646cbd5882c8c3a0243096c99e0a71",
+        "lastPushedSha": "fe62279716646cbd5882c8c3a0243096c99e0a71",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "fe62279716646cbd5882c8c3a0243096c99e0a71",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.finance.billing-correction-point-reads: bill, child, contract and open-period fixed point reads reuse the already-registered contract native kinds, so no registry change was needed. Global static audit 1059 -> 1055."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "fe62279716646cbd5882c8c3a0243096c99e0a71"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "fe62279716646cbd5882c8c3a0243096c99e0a71",
+            "note": "229 passed, 0 failed; registry unchanged at 554 kinds because every read reuses an existing contract kind."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "fe62279716646cbd5882c8c3a0243096c99e0a71",
+            "note": "187 passed, 0 failed; the refreshed family-site assertions accept the native delegation."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "fe62279716646cbd5882c8c3a0243096c99e0a71",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "fe62279716646cbd5882c8c3a0243096c99e0a71"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at fe6227971: billing correction point reads reuse registered contract kinds; audit 1059 -> 1055.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -324984,21 +325049,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2755,
-      "migratedPackets": 2315,
+      "totalPackets": 2756,
+      "migratedPackets": 2316,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2315,
+        "migrated": 2316,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T05:04:24.831Z",
+    "updatedAt": "2026-12-08T05:06:38.561Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "614c722204305706fa0a4d018803466988a764f0",
