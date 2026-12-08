@@ -42,7 +42,7 @@ describe('Finance read-tail r46 Rank1 account/chart guards', () => {
 
     expect(count(commerce, 'accountChartGuardSql(')).toBe(0);
     expect(count(planning, 'accountChartGuardSql(')).toBe(0);
-    expect(count(goods, 'accountChartGuardSql(')).toBe(1);
+    expect(count(goods, 'accountChartGuardSql(')).toBe(0);
     expect(transit).not.toContain('accountChartGuardSql');
     expect(count(manufacturing, 'accountChartGuardSql(')).toBe(1);
     for (const src of [commerce, planning, goods, transit, manufacturing]) {
@@ -52,7 +52,7 @@ describe('Finance read-tail r46 Rank1 account/chart guards', () => {
     expect(commerce).toContain('FINANCE_GUARD_COMMERCE_BANK_CHART_ACTIVE');
     // Binds stay 3 (status), 4 (bank), 3 (posting), 5 (goods), 3 (manufacturing).
     expect(planning).toContain('FINANCE_GUARD_JOURNAL_POSTING_ACCOUNT');
-    expect(goods).toContain('accountChartGuardSql(" AND currency=? AND category=? AND status=\'active\'"),facts.values)');
+    expect(goods).toContain('FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY');
     expect(transit).not.toContain('guardLossAccount');
     expect(manufacturing).toContain("control_kind='none' ${accountKind");
     expect(manufacturing).toContain('[account, companyId, chartId]');
@@ -102,9 +102,11 @@ describe('Finance read-tail r46 protected families and retirement', () => {
     expect(prior).toContain('PAYMENT_FULL_ROW_SQL');
     expect(r45).toContain('versionStatusGuard');
     expect(r45).toContain('ACTIVE_THB_CHART_GUARD_SQL');
-    expect(read('sales.ts')).toContain('FOR SHARE');
+    expect(read('sales.ts')).not.toContain('FOR SHARE');
+    expect(read('sales.ts')).toContain('FINANCE_LOCK_SALES_DEFAULTS_ROWU');
     expect(read('finance-reporting.ts')).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
-    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(read('finance-withholding-remittance.ts')).not.toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(read('finance-tax-register.ts')).toContain('finance_current_tax_entries');
     expect(read('finance.ts')).toContain('nativeFinanceOwnerWrite');
   });
@@ -127,7 +129,7 @@ describe('Finance read-tail r46 protected families and retirement', () => {
     };
     walk(srcRoot);
     // Twelve inline SELECTs collapse into three r46 helpers: -9 (1860 -> 1851); r48 removes seven more (-> 1844); r49 removes 32 more (-> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1140);
+    expect(total).toBe(855);
     expect(total).toBeLessThan(1860);
   });
 });

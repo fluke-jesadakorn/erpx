@@ -5058,6 +5058,27 @@ const READ_ACTIVE_ACCOUNT_CHART_ID: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the commerce goods journal-line read. Same literal and
+/// `[debitAccountId, debitAccountId, fulfillmentId, companyId, chartId, branchId,
+/// branchId, departmentId, departmentId]` binds.
+pub const RD_COMMERCE_GOODS_JOURNAL_LINES: &str = "finance_rd_commerce_goods_journal_lines";
+const SQL_RD_COMMERCE_GOODS_JOURNAL_LINES: &str = r#"SELECT f.id,f.version,j.id journal_id,j.version journal_version,j.currency,j.fx_rate_micros,
+      c.base_currency,o.currency document_currency,fl.id line_id,fl.quantity_milli,fl.value_minor,fl.subtotal_minor,fl.tax_minor,fl.stock_currency,
+      (SELECT SUM(l.base_credit_minor-l.base_debit_minor) FROM finance_journal_lines l WHERE l.journal_id=j.id AND l.account_id=?) clearing_base,
+      (SELECT SUM(l.credit_minor-l.debit_minor) FROM finance_journal_lines l WHERE l.journal_id=j.id AND l.account_id=?) clearing_transaction
+    FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note","completion_kind","completion_note" FROM commerce_fulfillments) f JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id
+    JOIN finance_journals j ON j.id=f.journal_id AND j.company_id=o.company_id AND j.status='posted'
+    JOIN finance_charts c ON c.id=j.chart_id JOIN (SELECT "id","fulfillment_id","order_line_id","quantity_milli","value_minor","subtotal_minor","tax_minor","stock_currency" FROM commerce_fulfillment_lines) fl ON fl.fulfillment_id=f.id
+    WHERE f.invoice_id=? AND o.company_id=? AND j.chart_id=?
+      AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)
+    ORDER BY f.id,fl.id"#;
+const READ_COMMERCE_GOODS_JOURNAL_LINES: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_GOODS_JOURNAL_LINES,
+    sql: SQL_RD_COMMERCE_GOODS_JOURNAL_LINES,
+    bind_count: 9,
+    scope: "holding",
+};
+
 /// Native successor of the commerce open-period list. Same literal and
 /// `[companyId, startDate, endDate, id, id]` binds.
 pub const RD_COMMERCE_OPEN_PERIODS: &str = "finance_rd_commerce_open_periods";
@@ -6486,6 +6507,7 @@ const READS: &[NativeReadStatement] = &[
     READ_SECONDARY_CHART_RULE_APPROVED,
     READ_ACTIVE_ACCOUNT_LIST,
     READ_ACTIVE_ACCOUNT_CHART_ID,
+    READ_COMMERCE_GOODS_JOURNAL_LINES,
     READ_COMMERCE_OPEN_PERIODS,
     READ_COMMERCE_ACTIVE_PARTIES,
     READ_REFUND_FX_ACCOUNTS,
@@ -7457,6 +7479,8 @@ const GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: NativeFinanceGuard = Nati
 
 /// Native successor of the refund bank-match confirm guard.
 pub const FINANCE_GUARD_REFUND_BANK_MATCH: &str = "finance_guard_refund_bank_match";
+pub const FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY: &str = "finance_guard_goods_account_category";
+const GUARD_FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY, condition: "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category=? AND status='active')", bind_count: 5 };
 const GUARD_FINANCE_GUARD_REFUND_BANK_MATCH: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_REFUND_BANK_MATCH, condition: r#"EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND t.amount_minor=? AND t.currency=? AND s.bank_account=?)"#, bind_count: 6 };
 /// Native successor of the journal open-period guard.
 pub const FINANCE_GUARD_JOURNAL_OPEN_PERIOD: &str = "finance_guard_journal_open_period";
@@ -7694,6 +7718,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_JOURNAL_OPEN_PERIOD,
     GUARD_FINANCE_GUARD_JOURNAL_POSTING_ACCOUNT,
     GUARD_FINANCE_GUARD_REFUND_BANK_MATCH,
+    GUARD_FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -8024,7 +8049,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 741);
+        assert_eq!(READS.len(), 742);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
