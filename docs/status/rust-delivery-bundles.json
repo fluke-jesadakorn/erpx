@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31288,
+    "revision": 31294,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T21:51:39.914Z",
-      "expiresAt": "2026-12-08T22:21:39.914Z",
+      "heartbeatAt": "2026-12-08T21:54:15.314Z",
+      "expiresAt": "2026-12-08T22:24:15.314Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -337559,6 +337559,73 @@
         "nextAction": "Closed at the hospitality addon commit: audit 481 -> 479.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.people-addon-obligation-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance people addon package obligation facts and evidence reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/people-addon-package-obligations.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "80b83328866f2bed8f2989d0459cd745b0122a79",
+        "implementedCommit": "5911ca216d6a72fcba3e98add7040c74853166cd",
+        "lastPushedSha": "5911ca216d6a72fcba3e98add7040c74853166cd",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5911ca216d6a72fcba3e98add7040c74853166cd",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.people-addon-obligation-reads: the payroll/expense obligation facts (22KB/15KB) and their evidence reads are four 1-bind native kinds; the template builders and r23/version-receipt imports were removed. Global static audit 479 -> 477; finance read registry 768 -> 772; finance SELECT pin 778 -> 705."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "5911ca216d6a72fcba3e98add7040c74853166cd"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "5911ca216d6a72fcba3e98add7040c74853166cd",
+            "note": "229 passed; read registry 772."
+          },
+          {
+            "command": "finance native read-plan and r46 suites",
+            "result": "passed",
+            "sourceSha": "5911ca216d6a72fcba3e98add7040c74853166cd",
+            "note": "190/190 and 8/8 passed; the r23 test now pins the plain family and the addon native kinds separately."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "5911ca216d6a72fcba3e98add7040c74853166cd",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "5911ca216d6a72fcba3e98add7040c74853166cd"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the people addon commit: audit 479 -> 477.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -337567,21 +337634,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2921,
-      "migratedPackets": 2481,
+      "totalPackets": 2922,
+      "migratedPackets": 2482,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2481,
+        "migrated": 2482,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T21:53:17.436Z",
+    "updatedAt": "2026-12-08T21:57:45.220Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "17cd98e2b80d05c960e7d2bd51c56f9f75664b8b",
