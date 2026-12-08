@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31133,
+    "revision": 31139,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261208-g5-lead-r88",
+      "runId": "run-20261209-g5-lead-r1",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T18:05:16.872Z",
-      "expiresAt": "2026-12-08T18:35:16.872Z",
-      "generation": 332,
-      "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
+      "startedAt": "2026-12-08T18:36:09.822Z",
+      "heartbeatAt": "2026-12-08T18:36:09.822Z",
+      "expiresAt": "2026-12-08T19:06:09.824Z",
+      "generation": 333,
+      "tokenHash": "ac144c7d40842136a51c2c7edad9b15e9f4df57b4e261a0a588cc0ee2445980f"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-07T17:00:00Z",
@@ -335799,6 +335799,72 @@
         "nextAction": "Closed at the legal attachment facts commit: audit 546 -> 543.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.payslip-guard-conditions",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll payslip issuance guard conditions via native guard plans",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/payroll-payslips.ts",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "9f2e367fbe63423e6300d705fc131730356c95f8",
+        "implementedCommit": "41dea2709901c20cafe4ed02d4ba949bcd10d78c",
+        "lastPushedSha": "41dea2709901c20cafe4ed02d4ba949bcd10d78c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "41dea2709901c20cafe4ed02d4ba949bcd10d78c",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.payslip-guard-conditions: the item/recipient (8 binds), posted source run (3) and run-not-issued (1) conditions are fixed native guard kinds executed through nativePpGuard on the caller unit. Global static audit 543 -> 540; guard registry 194 -> 197; payroll SELECT pin 610 -> 609. This round also re-pinned the native statement registry contract (280 -> 290) left by the attachment guard slice."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "41dea2709901c20cafe4ed02d4ba949bcd10d78c"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "41dea2709901c20cafe4ed02d4ba949bcd10d78c",
+            "note": "287 passed; guard registry 197."
+          },
+          {
+            "command": "people_payroll native and accounting suites (r26/r32/r53/r65/r66/r68/r70/r71/accounting)",
+            "result": "passed",
+            "sourceSha": "41dea2709901c20cafe4ed02d4ba949bcd10d78c",
+            "note": "4/6/5/5/20/4/7/6/103 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "41dea2709901c20cafe4ed02d4ba949bcd10d78c",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "41dea2709901c20cafe4ed02d4ba949bcd10d78c"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the payslip guard commit: audit 543 -> 540.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -335807,21 +335873,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2895,
-      "migratedPackets": 2455,
+      "totalPackets": 2896,
+      "migratedPackets": 2456,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2455,
+        "migrated": 2456,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T18:28:59.105Z",
+    "lastCoordinatorGeneration": 333,
+    "updatedAt": "2026-12-08T18:36:19.354Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "109384f2c49149345a8010d8d67160a6e3d43b10",
@@ -335854,10 +335920,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261208-g5-lead-r87",
-      "runId": "run-20261208-g5-lead-r88",
-      "at": "2026-12-08T10:30:38.515Z",
-      "reason": "Previous lead lease run-20261208-g5-lead-r87 expired with no active claims; WIP reviewed (only unrelated procurement/inventory/globals changes), previous run stopped; continuing bounded slices.",
+      "previousRunId": "run-20261208-g5-lead-r88",
+      "runId": "run-20261209-g5-lead-r1",
+      "at": "2026-12-08T18:36:09.824Z",
+      "reason": "Lease expired at 18:35Z while closing the payslip guard slice; worktree WIP reviewed (other writers procurement RFQ and inventory consumption-facts files untouched), previous run stopped.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
