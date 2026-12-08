@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30169,
+    "revision": 30177,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261208-g5-lead-r86",
+      "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-08T00:51:28.674Z",
-      "heartbeatAt": "2026-12-08T03:38:22.661Z",
-      "expiresAt": "2026-12-08T04:08:22.661Z",
-      "generation": 330,
-      "tokenHash": "221561dc88d3f88b650c9bae9a565b21eca2fe6192af240653be01b27d5251c8"
+      "startedAt": "2026-12-08T04:46:11.989Z",
+      "heartbeatAt": "2026-12-08T04:46:12.462Z",
+      "expiresAt": "2026-12-08T05:16:12.462Z",
+      "generation": 331,
+      "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-07T17:00:00Z",
@@ -324601,6 +324601,67 @@
         "nextAction": "Closed at 06a2d93ae: both engine reads are owner-planned; audit 1083 -> 1079.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.plan-edition-point-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance plan edition point and approved point reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-planning.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "8c93cc31063461a4b2739d604982edf1f81ae121",
+        "implementedCommit": "61596f7c5e9c6a3fe4f2d9637e1ff0b1ed483b42",
+        "lastPushedSha": "61596f7c5e9c6a3fe4f2d9637e1ff0b1ed483b42",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "61596f7c5e9c6a3fe4f2d9637e1ff0b1ed483b42",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.plan-edition-point-reads: the plan edition point and approved point reads are owner-planned. Global static audit 1079 -> 1076."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "61596f7c5e9c6a3fe4f2d9637e1ff0b1ed483b42"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "61596f7c5e9c6a3fe4f2d9637e1ff0b1ed483b42",
+            "note": "229 passed, 0 failed; read registry pin raised from 545 to 547 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "61596f7c5e9c6a3fe4f2d9637e1ff0b1ed483b42",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "61596f7c5e9c6a3fe4f2d9637e1ff0b1ed483b42"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 61596f7c5: plan edition point reads are owner-planned; audit 1079 -> 1076.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -324609,21 +324670,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2749,
-      "migratedPackets": 2309,
+      "totalPackets": 2750,
+      "migratedPackets": 2310,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2309,
+        "migrated": 2310,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 330,
-    "updatedAt": "2026-12-08T03:40:37.846Z",
+    "lastCoordinatorGeneration": 331,
+    "updatedAt": "2026-12-08T04:47:19.999Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "06a2d93ae7b222a4dfcff9dc5a916eaab5a8d620",
@@ -324647,10 +324708,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r34",
-      "runId": "run-20261208-g5-lead-r86",
-      "at": "2026-12-08T00:51:28.675Z",
-      "reason": "Reviewed stale lease: no active task claims, no opencode worker processes, preserved unrelated WIP (procurement RFI files, inventory test support) and heartbeat-only ledger delta; previous run stopped.",
+      "previousRunId": "run-20261208-g5-lead-r86",
+      "runId": "run-20261208-g5-lead-r87",
+      "at": "2026-12-08T04:46:11.991Z",
+      "reason": "Lease expired while the lead session was idle; reviewed WIP and no active claims remained; resume bounded finance slices under a new run ID.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
