@@ -5415,6 +5415,36 @@ const READ_PAYROLL_REMITTANCE_POSTED_RUN: NativeReadStatement = NativeReadStatem
     scope: "holding",
 };
 
+/// Native successor of the record presentation party list read.
+pub const RD_RECORD_PRESENTATION_PARTIES: &str = "finance_rd_record_presentation_parties";
+const SQL_RD_RECORD_PRESENTATION_PARTIES: &str = r#"SELECT * FROM finance_parties WHERE company_id=? AND (id=? OR (? AND status='active' AND person_id IS NULL)) ORDER BY name,id"#;
+const READ_RECORD_PRESENTATION_PARTIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECORD_PRESENTATION_PARTIES,
+    sql: SQL_RD_RECORD_PRESENTATION_PARTIES,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the record presentation invoice point read.
+pub const RD_RECORD_PRESENTATION_INVOICE: &str = "finance_rd_record_presentation_invoice";
+const SQL_RD_RECORD_PRESENTATION_INVOICE: &str = r#"SELECT id,invoice_number number,invoice_date::text date,status,version FROM finance_invoices WHERE id=? AND company_id=?"#;
+const READ_RECORD_PRESENTATION_INVOICE: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECORD_PRESENTATION_INVOICE,
+    sql: SQL_RD_RECORD_PRESENTATION_INVOICE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the record presentation payment point read.
+pub const RD_RECORD_PRESENTATION_PAYMENT: &str = "finance_rd_record_presentation_payment";
+const SQL_RD_RECORD_PRESENTATION_PAYMENT: &str = r#"SELECT id,payment_number number,payment_date::text date,status,version FROM finance_payments WHERE id=? AND company_id=?"#;
+const READ_RECORD_PRESENTATION_PAYMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECORD_PRESENTATION_PAYMENT,
+    sql: SQL_RD_RECORD_PRESENTATION_PAYMENT,
+    bind_count: 2,
+    scope: "holding",
+};
+
 /// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
 pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
 const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
@@ -6881,6 +6911,9 @@ const READS: &[NativeReadStatement] = &[
     READ_PMS_RECORD_CONTROL_BALANCE,
     READ_MFG_POSTING_PERIOD,
     READ_PAYROLL_REMITTANCE_POSTED_RUN,
+    READ_RECORD_PRESENTATION_PARTIES,
+    READ_RECORD_PRESENTATION_INVOICE,
+    READ_RECORD_PRESENTATION_PAYMENT,
     READ_DUE_WORKSPACE_SCOPED,
     READ_DUE_CANDIDATES_OPEN,
     READ_DUE_CANDIDATES_SCOPED,
@@ -8444,7 +8477,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 761);
+        assert_eq!(READS.len(), 764);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

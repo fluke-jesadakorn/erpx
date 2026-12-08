@@ -1,5 +1,4 @@
-import {FINANCE_RD_RECORD_ACCOUNT_LIST,FINANCE_RD_ASSIGNMENT_VERSION,FINANCE_RD_RECORD_PERIOD_LIST,FINANCE_RD_RECORD_PRESENTATION_JOURNAL_POINT,FINANCE_RD_LEDGER_DIMENSIONS,FINANCE_RD_LEDGER_DIMENSION_VALUES,FINANCE_RD_CHART_IMAGE,FINANCE_RD_ACCOUNT_CHART_ID,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
-import { finPartiesAllByCompanySql } from './finance-read-tail-r57-sql';
+import {FINANCE_RD_RECORD_ACCOUNT_LIST,FINANCE_RD_ASSIGNMENT_VERSION,FINANCE_RD_RECORD_PERIOD_LIST,FINANCE_RD_RECORD_PRESENTATION_JOURNAL_POINT,FINANCE_RD_RECORD_PRESENTATION_PARTIES,FINANCE_RD_RECORD_PRESENTATION_INVOICE,FINANCE_RD_RECORD_PRESENTATION_PAYMENT,FINANCE_RD_LEDGER_DIMENSIONS,FINANCE_RD_LEDGER_DIMENSION_VALUES,FINANCE_RD_CHART_IMAGE,FINANCE_RD_ACCOUNT_CHART_ID,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import {posInitialStockJournalMarked} from '@erpx/finance-server/adapters/pos-initial-stock-journal-sources';
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import {withManufacturingInitialStockJournalRead} from '@erpx/finance-server/adapters/manufacturing-initial-stock-journal-read';
@@ -41,7 +40,7 @@ export async function invoiceRecordWorkspace(actor:WorkContext,id:string){
  const account=await nativeFinanceReadFirst<{chart_id:string}>(FINANCE_RD_ACCOUNT_CHART_ID,[detail.invoice.debit_account_id,actor.companyId],db);
  if(!account)throw new ApiError(404,"ACCOUNT_NOT_FOUND","The invoice account is unavailable.");
  const refs=await references(db,actor,account.chart_id);
- const parties=await db.prepare(finPartiesAllByCompanySql(` AND (id=? OR (? AND status='active' AND person_id IS NULL)) ORDER BY name,id`)).bind(actor.companyId,detail.invoice.party_id,detail.invoice.status==="draft"&&detail.invoice.source_type==="standalone").all<FinanceRow>();
+ const parties=await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_RECORD_PRESENTATION_PARTIES,[actor.companyId,detail.invoice.party_id,detail.invoice.status==="draft"&&detail.invoice.source_type==="standalone"],db);
  return {...detail,options:{charts:[refs.chart],accounts:refs.accounts,periods:refs.periods,parties:parties.results,invoices:[] as FinanceRow[]}};
 }
 
@@ -74,9 +73,8 @@ export async function financeSourceDocumentBackdrop(actor:WorkContext,kind:Finan
  if(kind==="refund"){const record=await getRefund(actor,id);return {kind,id,number:String(record.return_number),date:String(record.return_date),status:String(record.status),version:Number(record.version)};}
  if(kind==="supplier-batch"){const record=await (await import("@erpx/procurement-server/public/supplier-payments")).getSupplierBatch(actor,id);return {kind,id,number:String(record.id),date:String(record.planned_date),status:String(record.status),version:Number(record.version)};}
  const db=(await holdingResources(actor.holdingId)).write;
- const projection=kind==="invoice"?"finance_invoices,invoice_number,invoice_date":kind==="journal"?"finance_journals,journal_number,entry_date":"finance_payments,payment_number,payment_date";
- const [table,number,date]=projection.split(",");
- const record=await db.prepare(`SELECT id,${number} number,${date}::text date,status,version FROM ${table} WHERE id=? AND company_id=?`).bind(id,actor.companyId).first<{id:string;number:string;date:string;status:string;version:number}>();
+ const pointKind=kind==="invoice"?FINANCE_RD_RECORD_PRESENTATION_INVOICE:kind==="journal"?FINANCE_RD_RECORD_PRESENTATION_JOURNAL_POINT:FINANCE_RD_RECORD_PRESENTATION_PAYMENT;
+ const record=await nativeFinanceReadFirst<{id:string;number:string;date:string;status:string;version:number}>(pointKind,[id,actor.companyId],db);
  if(!record)throw new ApiError(404,"FINANCE_RECORD_NOT_FOUND","The financial source record is unavailable.");
  return {kind,...record};
 }
