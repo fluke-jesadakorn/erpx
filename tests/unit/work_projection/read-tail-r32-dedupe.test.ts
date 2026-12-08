@@ -132,6 +132,6 @@ describe('work_projection read-tail r33 reminder binding', () => {
         .split('\n')
         .filter(Boolean).length,
     );
-    expect(count).toBe(17);
+    expect(count).toBe(16);
   });
 });

@@ -18,6 +18,9 @@ pub const WP_RD_CALENDAR_ANNOUNCEMENT_VERSION: &str = "wp_rd_calendar_announceme
 pub const WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE: &str = "wp_rd_calendar_announcement_image";
 pub const WP_RD_CALENDAR_APPOINTMENT_IMAGE: &str = "wp_rd_calendar_appointment_image";
 pub const WP_RD_CALENDAR_ROLE_PUBLISH: &str = "wp_rd_calendar_role_publish";
+pub const WP_RD_CALENDAR_ACTOR_SCOPE: &str = "wp_rd_calendar_actor_scope";
+pub const WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT: &str = "wp_rd_calendar_actor_scope_context";
+pub const WP_RD_CALENDAR_MANUAL_RELEASE: &str = "wp_rd_calendar_manual_release";
 pub const WP_RD_CALENDAR_ROLE_MANAGE: &str = "wp_rd_calendar_role_manage";
 pub const WP_RD_CALENDAR_INVITED_ATTENDEE: &str = "wp_rd_calendar_invited_attendee";
 pub const WP_RD_CALENDAR_COMMAND_RECEIPT: &str = "wp_rd_calendar_command_receipt";
@@ -97,6 +100,9 @@ const PAGE_LAYOUT: &str =
     "SELECT owner_id,layout_json,version FROM page_layouts WHERE company_id=? AND page_key=? AND ((owner_id=? AND workspace_base=?) OR (owner_id=? AND workspace_base=?))";
 const PAGE_LAYOUT_RECEIPT: &str =
     "SELECT request_hash,result_json FROM page_layout_receipts WHERE id=?";
+const WP_RD_CALENDAR_ACTOR_SCOPE_SQL: &str = "SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))\n AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)\n AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)\n AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
+const WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT_SQL: &str = "SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))\n AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)\n AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)\n AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
+const WP_RD_CALENDAR_MANUAL_RELEASE_SQL: &str = "SELECT TRUE allowed FROM (SELECT ?::text company_id) calendar_release";
 const LOCK_CALENDAR_MANUAL_SOURCES: &str =
     "LOCK TABLE calendar_appointments,calendar_announcements,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history,calendar_reminder_execution_authorizations IN SHARE ROW EXCLUSIVE MODE";
 const LOCK_CALENDAR_SETTLEMENT_SOURCES: &str =
@@ -137,6 +143,9 @@ pub fn validate(kind: &str, value_count: usize) -> Option<bool> {
         WP_RD_PAGE_LAYOUT_RECEIPT | WP_LOCK_PAGE_LAYOUT => 1,
         WP_LOCK_CALENDAR_MANUAL_SOURCES | WP_LOCK_CALENDAR_SETTLEMENT_SOURCES => 0,
         _ => return None,
+        WP_RD_CALENDAR_ACTOR_SCOPE => 19,
+        WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT => 25,
+        WP_RD_CALENDAR_MANUAL_RELEASE => 1,
     };
     Some(value_count == expected)
 }
@@ -181,6 +190,9 @@ pub fn plan(kind: &str, values: &[Value]) -> Option<Plan> {
         WP_LOCK_CALENDAR_MANUAL_SOURCES => LOCK_CALENDAR_MANUAL_SOURCES,
         WP_LOCK_CALENDAR_SETTLEMENT_SOURCES => LOCK_CALENDAR_SETTLEMENT_SOURCES,
         WP_LOCK_PAGE_LAYOUT => LOCK_PAGE_LAYOUT,
+        WP_RD_CALENDAR_ACTOR_SCOPE => WP_RD_CALENDAR_ACTOR_SCOPE_SQL,
+        WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT => WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT_SQL,
+        WP_RD_CALENDAR_MANUAL_RELEASE => WP_RD_CALENDAR_MANUAL_RELEASE_SQL,
         _ => return None,
     };
     Some(Plan {

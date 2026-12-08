@@ -25,9 +25,9 @@ describe('work_projection read-tail r10 dedupe', () => {
 
   it('keeps the actor-scope builder and moves role probes to native kinds', async () => {
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
-    expect(purchases).toContain("derivedProbeSql(scopeRowSql('company_id,?::text branch_id,?::text department_id'),'workforce_actor_scope',where)");
-    expect(purchases).toContain('actorScopeSql(scope.where)');
-    expect(purchases).toContain('actorScopeSql(placement.where)');
+    expect(purchases).toContain('WP_RD_CALENDAR_ACTOR_SCOPE');
+    expect(purchases).toContain('WP_RD_CALENDAR_ACTOR_SCOPE');
+    expect(purchases).toContain('WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT');
     expect(purchases).not.toContain('roleAllowsSql');
     expect(purchases).toContain('WP_RD_CALENDAR_ROLE_PUBLISH');
     expect(purchases).toContain('WP_RD_CALENDAR_ROLE_MANAGE');

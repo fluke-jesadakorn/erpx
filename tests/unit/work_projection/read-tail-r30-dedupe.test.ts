@@ -19,8 +19,8 @@ describe('work_projection read-tail r30 dedupe', () => {
     expect(shared.split('export const scopeRowSql =')).toHaveLength(2);
     expect(shared.split('SELECT ?::text ${columns}')).toHaveLength(2);
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
-    expect(purchases).toContain("derivedProbeSql(scopeRowSql('company_id,?::text branch_id,?::text department_id'),'workforce_actor_scope',where)");
-    expect(purchases).toContain("scopeRowSql('company_id')");
+    expect(purchases).toContain('WP_RD_CALENDAR_ACTOR_SCOPE');
+    expect(purchases).toContain('WP_RD_CALENDAR_MANUAL_RELEASE');
     expect(purchases.match(/SELECT \?::text/g)).toBeNull();
   });
 

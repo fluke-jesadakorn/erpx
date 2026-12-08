@@ -12,20 +12,16 @@ import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {appsPackageEnforcementMode,companyPurchaseReadLocks,readPurchasedAccess,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {captureCalendarReminderAuthority} from '@erpx/work-projection-server/adapters/calendar/reminder-authority';
-import {derivedProbeSql,scopeRowSql} from '../read-tail-sql';
-import {nativeWorkFirst,nativeWorkLock,WP_LOCK_CALENDAR_MANUAL_SOURCES,WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY,WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE,WP_RD_CALENDAR_ANNOUNCEMENT_VERSION,WP_RD_CALENDAR_APPOINTMENT_AUTHORITY,WP_RD_CALENDAR_APPOINTMENT_EXISTS,WP_RD_CALENDAR_APPOINTMENT_IMAGE,WP_RD_CALENDAR_APPOINTMENT_VERSION,WP_RD_CALENDAR_COMMAND_RECEIPT,WP_RD_CALENDAR_INVITED_ATTENDEE,WP_RD_CALENDAR_ORGANIZER_PERSON,WP_RD_CALENDAR_ROLE_MANAGE,WP_RD_CALENDAR_ROLE_PUBLISH} from '../native-work-plan';
-const actorScopeSql=(where:string)=>derivedProbeSql(scopeRowSql('company_id,?::text branch_id,?::text department_id'),'workforce_actor_scope',where);
+import {nativeWorkFirst,nativeWorkLock,WP_RD_CALENDAR_ACTOR_SCOPE,WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT,WP_RD_CALENDAR_MANUAL_RELEASE,WP_LOCK_CALENDAR_MANUAL_SOURCES,WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY,WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE,WP_RD_CALENDAR_ANNOUNCEMENT_VERSION,WP_RD_CALENDAR_APPOINTMENT_AUTHORITY,WP_RD_CALENDAR_APPOINTMENT_EXISTS,WP_RD_CALENDAR_APPOINTMENT_IMAGE,WP_RD_CALENDAR_APPOINTMENT_VERSION,WP_RD_CALENDAR_COMMAND_RECEIPT,WP_RD_CALENDAR_INVITED_ATTENDEE,WP_RD_CALENDAR_ORGANIZER_PERSON,WP_RD_CALENDAR_ROLE_MANAGE,WP_RD_CALENDAR_ROLE_PUBLISH} from '../native-work-plan';
 
 // Calendar historically has no separate Module ID/readiness rule. Its manual
 // Work-core events now use the existing Work landing's Operations readiness.
 // Roster/Leave/lifecycle and all other owner projections keep their own gates.
 export const manualCalendarReleaseModule='operations';
-const calendarReleaseSql=`SELECT ${scheduledFeaturePredicate('calendar_release.company_id',manualCalendarReleaseModule)} allowed FROM (${scopeRowSql('company_id')}) calendar_release`;
 export const isManualCalendarCommand=(input:CalendarCommand)=>input.action.startsWith('appointment.')||input.action.startsWith('announcement.');
 export function calendarCommandPurpose(input:CalendarCommand):CapabilityPurpose{
  if(input.action==='appointment.save'||input.action==='announcement.save'||input.action==='announcement.status'&&input.status==='published'||input.action==='appointment.reminder.set'&&input.minutes!==null)return 'new-work';
@@ -33,17 +29,17 @@ export function calendarCommandPurpose(input:CalendarCommand):CapabilityPurpose{
 }
 async function current(database:SqlDatabase,actor:WorkContext,key:string,guards=false){
  const scope=currentAssignmentReadScope(actor,'workforce_actor_scope');
- if(!await database.prepare(actorScopeSql(scope.where)).bind(actor.companyId,actor.branchId,actor.departmentId,...scope.args).first())throw new ApiError(403,'CALENDAR_AUTHORITY_CHANGED','Choose a current Calendar account, Company and role.');
+ if(!await nativeWorkFirst(actor.authority?WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT:WP_RD_CALENDAR_ACTOR_SCOPE,[actor.companyId,actor.branchId,actor.departmentId,...scope.args],database,actor.companyId))throw new ApiError(403,'CALENDAR_AUTHORITY_CHANGED','Choose a current Calendar account, Company and role.');
  if(guards)await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),await nativeClearCommandAssertions(database, actor.companyId, key)]);
 }
 async function ready(database:SqlDatabase,actor:WorkContext){
- if(!await database.prepare(calendarReleaseSql).bind(actor.companyId).first<boolean>('allowed'))throw new ApiError(403,'FEATURE_COMING_SOON','Manual Work Calendar is not released for this Company.');
+ if(!await nativeWorkFirst<boolean>(WP_RD_CALENDAR_MANUAL_RELEASE,[actor.companyId],database,actor.companyId,'allowed'))throw new ApiError(403,'FEATURE_COMING_SOON','Manual Work Calendar is not released for this Company.');
 }
 export async function calendarPurchaseControls(database:SqlDatabase,actor:WorkContext):Promise<CalendarPurchaseControls|undefined>{
  const mode=await appsPackageEnforcementMode();if(mode==='disabled')return;
  await current(database,actor,`calendar-read:${randomUUID()}`);
  const access=await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'work.calendar'});
- const released=!!await database.prepare(calendarReleaseSql).bind(actor.companyId).first<boolean>('allowed');
+ const released=!!await nativeWorkFirst<boolean>(WP_RD_CALENDAR_MANUAL_RELEASE,[actor.companyId],database,actor.companyId,'allowed');
  return {newWork:released&&access.newWork,settleExisting:released&&access.settleExisting,history:released&&access.history,revision:access.revision};
 }
 export async function requireCalendarCurrentActor(database:SqlDatabase,actor:WorkContext){if(await appsPackageEnforcementMode()!=='disabled')await current(database,actor,`calendar-current:${randomUUID()}`);}
@@ -60,7 +56,7 @@ async function recordAuthority(database:SqlDatabase,actor:WorkContext,input:Pick
  const type=kind(input),row=await nativeWorkFirst<{company_id:string;branch_id:string|null;department_id:string|null;created_by:string;organizer_person_id?:string|null}>(type==='appointment'?WP_RD_CALENDAR_APPOINTMENT_AUTHORITY:WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY,[id,actor.companyId],database,actor.companyId);
  if(!row){if(existing)throw new ApiError(404,'NOT_FOUND','The original Calendar record is unavailable.');return;}
  const placement=currentAssignmentReadScope(actor,'workforce_actor_scope');
- if(!await database.prepare(actorScopeSql(placement.where)).bind(row.company_id,row.branch_id,row.department_id,...placement.args).first())throw new ApiError(403,'CALENDAR_SOURCE_CHANGED','The original Calendar workspace is outside the selected role.');
+ if(!await nativeWorkFirst(actor.authority?WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT:WP_RD_CALENDAR_ACTOR_SCOPE,[row.company_id,row.branch_id,row.department_id,...placement.args],database,actor.companyId))throw new ApiError(403,'CALENDAR_SOURCE_CHANGED','The original Calendar workspace is outside the selected role.');
  if(type==='announcement'){
   if(!hasPermission(actor,'calendar.announcements.publish')||!await nativeWorkFirst<boolean>(WP_RD_CALENDAR_ROLE_PUBLISH,[actor.role,actor.companyId],database,actor.companyId,'allowed'))throw new ApiError(403,'PERMISSION_REQUIRED','The current role cannot publish or manage Calendar announcements.');return;
  }

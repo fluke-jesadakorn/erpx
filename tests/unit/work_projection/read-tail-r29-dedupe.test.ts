@@ -46,7 +46,7 @@ describe('work_projection read-tail r29 dedupe', () => {
     }
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
-    expect(purchases).toContain("derivedProbeSql(scopeRowSql('company_id,?::text branch_id,?::text department_id'),'workforce_actor_scope',where)");
+    expect(purchases).toContain('WP_RD_CALENDAR_ACTOR_SCOPE');
     expect(purchases).toContain(
       'WP_LOCK_CALENDAR_MANUAL_SOURCES',
     );

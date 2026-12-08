@@ -38,9 +38,7 @@ describe('work_projection read-tail r35 fixed caller-unit reads', () => {
       'nativeWorkFirst(WP_RD_CALENDAR_ORGANIZER_PERSON,[row.organizer_person_id??null,actor.companyId,actor.userId],database,actor.companyId)',
     );
     expect(purchases).not.toContain('calendarPeopleProjectionSources');
-    expect(purchases).toContain(
-      "derivedProbeSql(scopeRowSql('company_id,?::text branch_id,?::text department_id'),'workforce_actor_scope',where)",
-    );
+    expect(purchases).toContain('WP_RD_CALENDAR_ACTOR_SCOPE');
   });
 
   it('executes the reminder source and occurrence exception reads through native kinds', async () => {
@@ -93,6 +91,6 @@ describe('work_projection read-tail r35 fixed caller-unit reads', () => {
         .split('\n')
         .filter(Boolean).length,
     );
-    expect(count).toBe(17);
+    expect(count).toBe(16);
   });
 });
