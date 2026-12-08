@@ -106,6 +106,7 @@ pub const PP_LOCK_ADJUSTMENT_BY_RUN: &str = "pp_lock_adjustment_by_run";
 pub const PP_LOCK_PAYROLL_RUN_ROW: &str = "pp_lock_payroll_run_row";
 pub const PP_LOCK_TIME_ENTRY_SHARE: &str = "pp_lock_time_entry_share";
 pub const PP_LOCK_ADVISORY: &str = "pp_lock_advisory";
+pub const PP_LOCK_TABLE_PAYROLL_POSTING_PREREQUISITES: &str = "pp_lock_table_payroll_posting_prerequisites";
 
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
@@ -481,6 +482,7 @@ const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement { kind: PP_LOCK_PROJECT_WORKER_RECEIPTS_WRITER, sql: "LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE", bind_count: 0 },
     NativeLockStatement { kind: PP_LOCK_PROJECT_WORKER_SOURCES_SHARE, sql: "LOCK TABLE hr_people,hr_engagements,employees,people_lifecycle_cases,people_preparation_tasks,staff_notifications,audit_events,outbox_events,iam_audit IN SHARE MODE", bind_count: 0 },
     NativeLockStatement { kind: PP_LOCK_PROJECT_WORKER_SOURCES_WRITER, sql: "LOCK TABLE hr_people,hr_engagements,employees,people_lifecycle_cases,people_preparation_tasks,staff_notifications,audit_events,outbox_events,iam_audit IN SHARE ROW EXCLUSIVE MODE", bind_count: 0 },
+    NativeLockStatement { kind: PP_LOCK_TABLE_PAYROLL_POSTING_PREREQUISITES, sql: "LOCK TABLE hr_pay_groups,hr_payroll_account_mappings IN SHARE MODE", bind_count: 0 },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -493,7 +495,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 85);
+        assert_eq!(LOCKS.len(), 86);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")

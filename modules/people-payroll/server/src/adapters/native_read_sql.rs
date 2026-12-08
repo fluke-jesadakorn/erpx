@@ -3019,6 +3019,16 @@ const SQL_READ_EXPENSE_VISIBLE_IDS: &str = r#"SELECT x.*,COALESCE(p.legal_name,x
     AND binding.target_type='expense_payment' AND binding.target_id=d.id WHERE binding.next_version<=d.version)
    SELECT 1 FROM versions WHERE version=d.version)) terminal WHERE terminal.id=duty.id AND terminal.company_id=duty.company_id))))))"#;
 const READ_EXPENSE_VISIBLE_IDS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_VISIBLE_IDS, sql: SQL_READ_EXPENSE_VISIBLE_IDS, bind_count: 17 };
+/// Native successor of the payroll posting group prerequisite read.
+pub const RD_PAYROLL_POSTING_GROUP: &str = "people_payroll_rd_payroll_posting_group";
+const SQL_READ_PAYROLL_POSTING_GROUP: &str = r#"SELECT g.id,g.name,g.currency,g.status,to_jsonb(g)::text source FROM hr_pay_groups g WHERE g.company_id=? ORDER BY g.id"#;
+const READ_PAYROLL_POSTING_GROUP: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_POSTING_GROUP, sql: SQL_READ_PAYROLL_POSTING_GROUP, bind_count: 1 };
+
+/// Native successor of the payroll posting mapping prerequisite read.
+pub const RD_PAYROLL_POSTING_MAPPING: &str = "people_payroll_rd_payroll_posting_mapping";
+const SQL_READ_PAYROLL_POSTING_MAPPING: &str = r#"SELECT m.id,to_jsonb(m)::text source FROM hr_payroll_account_mappings m WHERE m.company_id=? ORDER BY m.id"#;
+const READ_PAYROLL_POSTING_MAPPING: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_POSTING_MAPPING, sql: SQL_READ_PAYROLL_POSTING_MAPPING, bind_count: 1 };
+
 
 
 
@@ -3502,6 +3512,8 @@ const READS: &[NativeReadStatement] = &[
     READ_EXPENSE_VISIBLE_LIST,
     READ_EXPENSE_VISIBLE_ROW,
     READ_EXPENSE_VISIBLE_IDS,
+    READ_PAYROLL_POSTING_GROUP,
+    READ_PAYROLL_POSTING_MAPPING,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -3842,7 +3854,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 469);
+        assert_eq!(READS.len(), 471);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3867,7 +3879,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 469);
+        assert_eq!(READS.len(), 471);
     }
 
     #[test]
