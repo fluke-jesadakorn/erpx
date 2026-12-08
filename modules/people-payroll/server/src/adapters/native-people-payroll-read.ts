@@ -39,6 +39,7 @@ export const PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT = 'people_payroll_r
 export const PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_SOURCE = 'people_payroll_rd_people_preparation_source';
 export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_ACCOUNT_PROJECTS = 'people_payroll_rd_project_worker_account_projects';
 export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_JOB_PREFLIGHT = 'people_payroll_rd_project_worker_job_preflight';
+export const PEOPLE_PAYROLL_RD_EXPENSE_AI_JOB_SOURCE = 'people_payroll_rd_expense_ai_job_source';
 export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_JOB_SOURCE = 'people_payroll_rd_project_worker_job_source';
 export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_JOB_STATUS = 'people_payroll_rd_project_worker_job_status';
 export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_RETAINED_PROJECTS = 'people_payroll_rd_project_worker_retained_projects';

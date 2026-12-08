@@ -90,6 +90,9 @@ const READ_RD_EXPENSE_LEGACY_IDS: NativeReadStatement = NativeReadStatement { ki
 pub const RD_EXPENSE_LEGACY_VERSION_ROW: &str = "people_payroll_rd_expense_legacy_version_row";
 const SQL_RD_EXPENSE_LEGACY_VERSION_ROW: &str = "SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1";
 const READ_RD_EXPENSE_LEGACY_VERSION_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_VERSION_ROW, sql: SQL_RD_EXPENSE_LEGACY_VERSION_ROW, bind_count: 2 };
+pub const RD_EXPENSE_AI_JOB_SOURCE: &str = "people_payroll_rd_expense_ai_job_source";
+const SQL_RD_EXPENSE_AI_JOB_SOURCE: &str = "SELECT jsonb_build_object('id',id,'companyId',company_id,'expenseId',expense_id,'paymentId',payment_draft_id,'actor',actor_json,'evidence',evidence_digest,'provider',provider_json,'financePolicy',finance_policy_version,'stage',stage)::text image,actor_json,company_id FROM expense_ai_proposals WHERE id=?";
+const READ_RD_EXPENSE_AI_JOB_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_JOB_SOURCE, sql: SQL_RD_EXPENSE_AI_JOB_SOURCE, bind_count: 1 };
 pub const RD_PROJECT_WORKER_JOB_PREFLIGHT: &str = "people_payroll_rd_project_worker_job_preflight";
 const SQL_RD_PROJECT_WORKER_JOB_PREFLIGHT: &str = "SELECT c.id,c.company_id,CASE WHEN EXISTS(SELECT 1 FROM (SELECT r.record_id id,COALESCE(c.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN people_lifecycle_cases c ON c.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerPlacement')) learning_source WHERE learning_source.id=c.id) THEN 'learn' ELSE 'projects' END consumer FROM people_lifecycle_cases c WHERE c.status='scheduled' AND c.effective_at<=? AND c.next_attempt_at<=? AND EXISTS(SELECT 1 FROM (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerPlacement') UNION ALL SELECT r.record_id id,COALESCE(c.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN people_lifecycle_cases c ON c.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerPlacement')) project_worker_marked WHERE project_worker_marked.id=c.id) ORDER BY c.effective_at,c.id LIMIT 1";
 const READ_RD_PROJECT_WORKER_JOB_PREFLIGHT: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_JOB_PREFLIGHT, sql: SQL_RD_PROJECT_WORKER_JOB_PREFLIGHT, bind_count: 2 };
@@ -2493,6 +2496,7 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_PEOPLE_PREPARATION_SOURCE,
     READ_RD_PROJECT_WORKER_ACCOUNT_PROJECTS,
     READ_RD_PROJECT_WORKER_JOB_PREFLIGHT,
+    READ_RD_EXPENSE_AI_JOB_SOURCE,
     READ_RD_PROJECT_WORKER_JOB_SOURCE,
     READ_RD_PROJECT_WORKER_JOB_STATUS,
     READ_RD_PROJECT_WORKER_RETAINED_PROJECTS,
@@ -3214,7 +3218,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 401);
+        assert_eq!(READS.len(), 402);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3239,7 +3243,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 401);
+        assert_eq!(READS.len(), 402);
     }
 
     #[test]
