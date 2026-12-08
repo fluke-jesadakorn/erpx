@@ -331299,9 +331299,9 @@
     "updatedAt": "2026-12-08T12:54:40.848Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "a0295537c5f19f7aa9bcab98cc192407a5d37510",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched a0295537c5f19f7aa9bcab98cc192407a5d37510 before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed a0295537c (Legal portal snapshot image open/enforced, share source, owner receipt and release probe as JSON read kinds; read kinds 92 -> 97; 4 sites). The strict audit fell 744 -> 740 with executeCommand 0. Legal lib 176/176; package-obligations 15/15; legal application 73/73; r56/r57 pass; runtime executive-connections 8/8; typecheck passes. Migrated 2461, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 740 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "a1d6380dfd68d6b155259b311186fca48ffe8c82",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched a1d6380dfd68d6b155259b311186fca48ffe8c82 before the final docs/ledger commit.",
+      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed a1d6380df (Finance executive invoice-evidence search/point and close-blocker search/point reads with array statuses and null-sentinel filters; registry 628 -> 632; 4 sites). The strict audit fell 740 -> 736 with executeCommand 0. Finance lib 229/229; finance plan suite 189/189; runtime executive-connections 8/8; typecheck passes. Migrated 2462, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 736 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -331311,12 +331311,12 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:740 at a0295537c (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at a0295537c.",
-        "typecheck": "bun run typecheck exit 0 at a0295537c.",
-        "legal": "cargo test -p erpx-legal-server --lib: 176/176; read kinds 97; package-obligations 15/15; legal application 73/73; r56/r57 pass; legal SELECT tail 24.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:736 at a1d6380df (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at a1d6380df.",
+        "typecheck": "bun run typecheck exit 0 at a1d6380df.",
+        "finance": "cargo test -p erpx-finance-server --lib: 229/229; read registry 632; finance plan suite 189/189; SELECT pin 931.",
+        "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 97; legal SELECT tail 24.",
         "billing": "Earlier checks remain: ERPX_BUN_BIN=$HOME/.bun/bin/bun cargo test -p erpx-billing-server --lib 71/71; billing native-view suite passes.",
-        "finance": "Earlier checks remain: cargo test -p erpx-finance-server --lib 229/229; read registry 628; finance plan suite 187/187; SELECT pin 935.",
         "identity_access": "Earlier checks remain: cargo lib 199 passed + 1 pre-existing env-dependent PostgreSQL failure + 7 ignored; people-access 3/3; r45 8/8; identity SELECT tail 138.",
         "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; read registry 406; locks 72; guards 173; r29/r53/r65/r66/r68/r70/r71 suites pass; SELECT pin 720."
       }
@@ -331329,7 +331329,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510",
+    "lastPushedSha": "a1d6380dfd68d6b155259b311186fca48ffe8c82",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -331398,5 +331398,5 @@
       }
     ]
   },
-  "lastPushedSha": "a0295537c5f19f7aa9bcab98cc192407a5d37510"
+  "lastPushedSha": "a1d6380dfd68d6b155259b311186fca48ffe8c82"
 }
