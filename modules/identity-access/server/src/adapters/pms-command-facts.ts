@@ -1,13 +1,7 @@
-import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
-import {pmsRecipientProjectionSql} from './pms-recipient-projection-family-r26';
-import { planIdentityStatement, PC_PMS_ASSIGNEE_SCOPE } from './native-control-read-plan';
-const peoplepayrollSources=peoplepayrollSnapshotSources();
+import { planIdentityStatement, PC_PMS_ASSIGNEE_SCOPE, PC_PMS_COMMAND_RECIPIENTS } from './native-control-read-plan';
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-const query = async <T>(db: SqlDatabase, sql: string, ...values: unknown[]) => (await db
-    .prepare(sql)
-    .bind(...values)
-    .all<T>()).results;
+
 export function pmsIdentityAccessFacts(db: SqlDatabase) {
     return {
         readAssignments: (facts: {
@@ -15,10 +9,10 @@ export function pmsIdentityAccessFacts(db: SqlDatabase) {
             fact1: number;
             fact2: number;
             fact3: string;
-        }) => query<{
+        }) => planIdentityStatement(db, PC_PMS_COMMAND_RECIPIENTS, [facts.companyId, facts.fact1, facts.fact2, facts.fact3]).all<{
             id: string;
             name: string;
-        }>(db, `${pmsRecipientProjectionSql(peoplepayrollSources.pms_command_facts_hr_people_h_join)} AND h.merged_into_id IS NULL WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?)) ORDER BY name`, facts.companyId, facts.fact1, facts.fact2, facts.fact3),
+        }>().then(r => r.results),
         readAssignments2: (facts: {
             assigneeId: unknown;
             companyId: string;
