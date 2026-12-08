@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31404,
+    "revision": 31410,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T23:01:53.311Z",
-      "expiresAt": "2026-12-08T23:31:53.311Z",
+      "heartbeatAt": "2026-12-08T23:08:50.035Z",
+      "expiresAt": "2026-12-08T23:38:50.035Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -338905,6 +338905,73 @@
         "nextAction": "Closed at the legal access commit: audit 441 -> 439.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.support.service-team-authority",
+        "goalId": "G4",
+        "owner": "support",
+        "title": "Support service team authority snapshot and guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/support/server/src/adapters/service-access.ts",
+          "modules/support/server/src/adapters/native-support-read.ts",
+          "modules/support/server/src/adapters/native_support_read_sql.rs",
+          "tests/unit/support/**"
+        ],
+        "resources": [
+          "owner:support"
+        ],
+        "claim": null,
+        "baseSha": "f06fc9ff032e2d6b52ccaaef95393b31c580ecd0",
+        "implementedCommit": "0e00cd87504c532c78c88043d99aa9b580f3f08d",
+        "lastPushedSha": "0e00cd87504c532c78c88043d99aa9b580f3f08d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0e00cd87504c532c78c88043d99aa9b580f3f08d",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.support.service-team-authority: the 4-bind service-team snapshot read and 5-bind team authority guard are native Support kinds; the caller composes the unchanged Workflow assertion from the native guard plan synchronously. Global static audit 439 -> 437; Support SELECT pins 15/16 -> 10/11; read registry 63 -> 64."
+          },
+          {
+            "command": "cargo check -p erpx-support-server",
+            "result": "passed",
+            "sourceSha": "0e00cd87504c532c78c88043d99aa9b580f3f08d"
+          },
+          {
+            "command": "cargo test -p erpx-support-server --lib",
+            "result": "passed",
+            "sourceSha": "0e00cd87504c532c78c88043d99aa9b580f3f08d",
+            "note": "135 passed; the snapshot read is allow-listed and the guard binds are pinned."
+          },
+          {
+            "command": "support unit module",
+            "result": "passed",
+            "sourceSha": "0e00cd87504c532c78c88043d99aa9b580f3f08d",
+            "note": "150 files passed including every support read-tail suite. Three shared suites remain failed on pre-existing environment/oracle dependencies (ops-health 503, capability-delivery oracle, private-read constructor) and are unrelated to this slice."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "0e00cd87504c532c78c88043d99aa9b580f3f08d",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0e00cd87504c532c78c88043d99aa9b580f3f08d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the support service-team commit: audit 439 -> 437.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338913,21 +338980,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2941,
-      "migratedPackets": 2501,
+      "totalPackets": 2942,
+      "migratedPackets": 2502,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2501,
+        "migrated": 2502,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T23:07:52.016Z",
+    "updatedAt": "2026-12-08T23:15:00.719Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "d58f4b2d906baebec714cce3969d5d2bbf165840",
