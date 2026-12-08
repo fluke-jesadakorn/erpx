@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30411,
+    "revision": 30417,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:55:05.789Z",
-      "expiresAt": "2026-12-08T07:25:05.789Z",
+      "heartbeatAt": "2026-12-08T06:57:30.208Z",
+      "expiresAt": "2026-12-08T07:27:30.208Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -327263,6 +327263,75 @@
         "nextAction": "Closed at 5cf1ec14d: due-draft source reads are native; audit 944 -> 943.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.initial-stock-count-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance initial physical stock count image and lease",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/initial-physical-stock-count-sources.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "1bda7c95963e68794f95886a6ae7ed251d899494",
+        "implementedCommit": "489843e6e83c3004cdef59897bd7ff60ec805563",
+        "lastPushedSha": "489843e6e83c3004cdef59897bd7ff60ec805563",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "489843e6e83c3004cdef59897bd7ff60ec805563",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.initial-stock-count-reads: the count image read and both lease locks (charts/settings share + inventory journals/effects SRE) are native. Global static audit 943 -> 940."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "489843e6e83c3004cdef59897bd7ff60ec805563"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "489843e6e83c3004cdef59897bd7ff60ec805563",
+            "note": "229 passed, 0 failed; read registry pin raised from 605 to 606 kinds and the lock registry from 101 to 102."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "489843e6e83c3004cdef59897bd7ff60ec805563",
+            "note": "187 passed, 0 failed; exact finance SELECT pin follows 1009 -> 1007."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "489843e6e83c3004cdef59897bd7ff60ec805563",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "489843e6e83c3004cdef59897bd7ff60ec805563"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 489843e6e: initial stock count image/leases are native; audit 943 -> 940.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -327271,21 +327340,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2789,
-      "migratedPackets": 2349,
+      "totalPackets": 2790,
+      "migratedPackets": 2350,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2349,
+        "migrated": 2350,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T06:57:05.464Z",
+    "updatedAt": "2026-12-08T07:00:07.808Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "5cf1ec14d1f4a2a2250a35553e5b884c51ca3d8e",
