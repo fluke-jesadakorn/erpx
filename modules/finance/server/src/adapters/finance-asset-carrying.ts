@@ -1,6 +1,6 @@
 import { ASSET_DEPRECIATIONS_SQL, openingBalanceSql } from './finance-read-tail-r39-sql';
 import "server-only";
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_ASSET_CARRYING_RUNS,FINANCE_RD_ASSET_CARRYING_OPENING_RULE,FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_ASSET_CARRYING_RUNS,FINANCE_RD_ASSET_CARRYING_OPENING_RULE,FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING,FINANCE_RD_ASSET_DEPRECIATIONS,FINANCE_RD_ASSET_OPENING_BALANCE} from './native-finance-read';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -14,20 +14,10 @@ export const assetCarryingEvidence=(db:SqlDatabase,a:Row,books:AssetCarryBook[])
       )
       .bind(...ids)
       .all<Row>()).results,
-legacy:async(assetId)=>(await db
-      .prepare(
-        ASSET_DEPRECIATIONS_SQL,
-      )
-      .bind(assetId)
-      .all<Row>()).results,
+legacy:async(assetId)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_DEPRECIATIONS,[assetId],db)).results,
 runs:async(assetId)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_CARRYING_RUNS,[assetId],db)).results,
 openingRule:async(companyId,primaryChartId,secondaryChartId)=>nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_CARRYING_OPENING_RULE,[companyId,primaryChartId,secondaryChartId],db),
-primaryOpening:async(companyId,chartId,effectiveDate)=>(await db
-          .prepare(
-            openingBalanceSql(' '),
-          )
-          .bind(companyId, chartId, effectiveDate)
-          .all<Row>()).results,
+primaryOpening:async(companyId,chartId,effectiveDate)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_OPENING_BALANCE,[companyId, chartId, effectiveDate],db)).results,
 mappedOpening:async(ruleId,companyId)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING,[ruleId,`book-opening-${ruleId}`,companyId],db)).results,
 projections:async(afterIds,chartId)=>(await db
               .prepare(

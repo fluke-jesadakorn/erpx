@@ -1231,6 +1231,10 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_ASSET_OPENING_BALANCE: &str = "finance_rd_asset_opening_balance";
+const SQL_RD_ASSET_OPENING_BALANCE: &str = "SELECT l.account_id AS \"accountId\",l.dimension_json AS dimensions,SUM(l.base_debit_minor-l.base_credit_minor) AS minor FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<? GROUP BY l.account_id,l.dimension_json HAVING SUM(l.base_debit_minor-l.base_credit_minor)<>0 ORDER BY l.account_id,l.dimension_json";
+const READ_ASSET_OPENING_BALANCE: NativeReadStatement = NativeReadStatement { kind: RD_ASSET_OPENING_BALANCE, sql: SQL_RD_ASSET_OPENING_BALANCE, bind_count: 3, scope: "holding" };
+
 pub const RD_AI_PROPOSAL_POINT: &str = "finance_rd_ai_proposal_point";
 const SQL_RD_AI_PROPOSAL_POINT: &str = "SELECT * FROM finance_ai_proposals WHERE id=? AND company_id=?";
 const READ_AI_PROPOSAL_POINT: NativeReadStatement = NativeReadStatement { kind: RD_AI_PROPOSAL_POINT, sql: SQL_RD_AI_PROPOSAL_POINT, bind_count: 2, scope: "holding" };
@@ -5442,6 +5446,7 @@ const READS: &[NativeReadStatement] = &[
     READ_AI_PROPOSAL_POINT,
     READ_AI_PROPOSAL_DRAFT,
     READ_AI_PROPOSAL_INVOICE,
+    READ_ASSET_OPENING_BALANCE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6499,7 +6504,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 594);
+        assert_eq!(READS.len(), 595);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

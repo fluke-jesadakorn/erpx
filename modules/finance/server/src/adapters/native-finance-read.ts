@@ -254,6 +254,7 @@ export const FINANCE_RD_CONSOLIDATION_PROPOSED_PENDING = 'finance_rd_consolidati
 export const FINANCE_RD_MONEY_INVOICE_SNAPSHOT_EXISTS = 'finance_rd_money_invoice_snapshot_exists';
 export const FINANCE_RD_THAI_DOCUMENT_EVENTS = 'finance_rd_thai_document_events';
 export const FINANCE_RD_AI_PROPOSAL_POINT = 'finance_rd_ai_proposal_point';
+export const FINANCE_RD_ASSET_OPENING_BALANCE = 'finance_rd_asset_opening_balance';
 export const FINANCE_RD_AI_PROPOSAL_DRAFT = 'finance_rd_ai_proposal_draft';
 export const FINANCE_RD_AI_PROPOSAL_INVOICE = 'finance_rd_ai_proposal_invoice';
 export const FINANCE_RD_THAI_DOCUMENT_CHANGES = 'finance_rd_thai_document_changes';
