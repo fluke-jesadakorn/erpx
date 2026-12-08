@@ -4,7 +4,7 @@ import { bankCashLinesSql } from './finance-read-tail-r39-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
 import { nativeFinanceBankAutomation } from '@erpx/collaboration-server/public/native/native-finance-bank-automation';
-import {FINANCE_RD_BANK_CSV_MAPPING_LIST,FINANCE_RD_BANK_IMPORTED_FILE,FINANCE_RD_BANK_CSV_COLUMNS,FINANCE_RD_ACCOUNT_CURRENCY,FINANCE_RD_FIN4_BANK_TXN_ROW,FINANCE_RD_BANK_CASH_JOURNAL_LINE,FINANCE_GUARD_BANK_TXN_OPEN_VERSION,FINANCE_GUARD_BANK_TXN_MATCHED_GROUP,FINANCE_GUARD_JOURNAL_POSTED_VERSION,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard} from './native-finance-read';
+import {FINANCE_RD_BANK_CSV_MAPPING_LIST,FINANCE_RD_BANK_IMPORTED_FILE,FINANCE_RD_BANK_CSV_COLUMNS,FINANCE_RD_ACCOUNT_CURRENCY,FINANCE_RD_FIN4_BANK_TXN_ROW,FINANCE_RD_BANK_CASH_JOURNAL_LINE,FINANCE_RD_BANK_MATCH_CANDIDATES,FINANCE_RD_BANK_SUGGESTION_TARGETS,FINANCE_GUARD_BANK_TXN_OPEN_VERSION,FINANCE_GUARD_BANK_TXN_MATCHED_GROUP,FINANCE_GUARD_JOURNAL_POSTED_VERSION,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard} from './native-finance-read';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import {financeBankPosCashAvailableSql} from '@erpx/pos-server/public/finance-bank-cash-source';
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
@@ -154,45 +154,10 @@ picker:async(actor,query,chart,search,cashSearch)=>{  const bankSql = `SELECT t.
     }),
   ]);
 return {mappings:mappings.results,groups,rows,targets};},
-candidates:async(actor,chart,ids)=>{  const cashSql = bankCashLinesSql(availableCashSource);
-  const cashArgs = [actor.companyId, chart, chart];
-return write
-          .prepare(
-            `WITH cash AS (${cashSql})
-    SELECT b.id,COUNT(c.id) FILTER(WHERE c.debit_minor-c.credit_minor=b.amount_minor) exact_count,
-    MIN(c.id) FILTER(WHERE c.debit_minor-c.credit_minor=b.amount_minor) exact_id,
-    COUNT(c.id) FILTER(WHERE c.entry_date=b.transaction_date) same_day_count,
-    COALESCE(SUM(c.debit_minor-c.credit_minor) FILTER(WHERE c.entry_date=b.transaction_date),0)::text same_day_amount,
-    CASE WHEN COUNT(c.id) FILTER(WHERE c.entry_date=b.transaction_date)<=100
-      THEN COALESCE(jsonb_agg(c.id ORDER BY c.id) FILTER(WHERE c.entry_date=b.transaction_date),'[]'::jsonb)::text
-      ELSE '[]' END same_day_ids
-    FROM finance_bank_transactions b JOIN finance_bank_statements s ON s.id=b.statement_id AND s.company_id=b.company_id
-    LEFT JOIN cash c ON c.account_id=s.bank_account AND c.currency=b.currency
-      AND c.entry_date::date BETWEEN b.transaction_date::date-7 AND b.transaction_date::date+7
-      AND sign(c.debit_minor-c.credit_minor)=sign(b.amount_minor)
-    WHERE b.company_id=? AND b.id IN (${ids.map(() => "?").join(",")}) GROUP BY b.id`,
-          )
-          .bind(
-            ...cashArgs,
-            actor.companyId,
-            ...ids,
-          )
-          .all<{
-            id: string;
-            exact_count: number;
-            exact_id: string | null;
-            same_day_count: number;
-            same_day_amount: string;
-            same_day_ids: string;
-          }>().then(result=>result.results);},
-suggestionTargets:async(actor,chart,suggestedIds)=>{  const cashSql = bankCashLinesSql(availableCashSource);
-  const cashArgs = [actor.companyId, chart, chart];
-return write
-          .prepare(
-            `SELECT * FROM (${cashSql}) cash WHERE id IN (${suggestedIds.map(() => "?").join(",")})`,
-          )
-          .bind(...cashArgs, ...suggestedIds)
-          .all<LedgerRow>().then(result=>result.results);}});}
+candidates:async(actor,chart,ids)=>{  const cashArgs = [actor.companyId, chart, chart];
+return (await nativeFinanceReadAll<{id:string;exact_count:number;exact_id:string|null;same_day_count:number;same_day_amount:string;same_day_ids:string}>(FINANCE_RD_BANK_MATCH_CANDIDATES,[...cashArgs,actor.companyId,ids.join(',')],write)).results;},
+suggestionTargets:async(actor,chart,suggestedIds)=>{  const cashArgs = [actor.companyId, chart, chart];
+return (await nativeFinanceReadAll<LedgerRow>(FINANCE_RD_BANK_SUGGESTION_TARGETS,[...cashArgs,suggestedIds.join(',')],write)).results;}});}
 export const createBankCsvMapping=(actor:WorkContext,input:z.infer<typeof bankCsvMappingSchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.bank-mapping.create",purpose:"new-work",capability:"finance.banking"},tx=>nativeBankAutomation(tx,Boolean(tx)).createBankCsvMapping(actor,input,key));
 export const importMappedBankCsv=(actor:WorkContext,input:z.infer<typeof bankCsvImportSchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.bank-csv.import",purpose:"settle-existing",capability:"finance.banking"},tx=>nativeBankAutomation(tx,Boolean(tx)).importMappedBankCsv(actor,input,key));
 export const proposeBankMatchGroup=(actor:WorkContext,input:z.infer<typeof bankMatchGroupSchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.bank-group.propose",purpose:"settle-existing",capability:"finance.banking"},tx=>nativeBankAutomation(tx,Boolean(tx)).proposeBankMatchGroup(actor,input,key));

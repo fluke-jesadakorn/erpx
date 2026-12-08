@@ -5118,6 +5118,54 @@ const READ_ASSET_FINANCIAL_RETAINED_IMAGE: NativeReadStatement = NativeReadState
     scope: "holding",
 };
 
+/// Native successor of the bank match candidate read.
+pub const RD_BANK_MATCH_CANDIDATES: &str = "finance_rd_bank_match_candidates";
+const SQL_RD_BANK_MATCH_CANDIDATES: &str = r#"WITH cash AS (SELECT l.id,l.account_id,l.description,l.debit_minor,l.credit_minor,j.id journal_id,j.journal_number,j.currency,j.entry_date,j.entry_date page_key
+    FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id
+    JOIN finance_accounts a ON a.id=l.account_id AND a.company_id=j.company_id
+    WHERE j.company_id=? AND j.status='posted' AND a.control_kind='bank' AND j.is_opening=0
+    AND (?='' OR j.chart_id=?) AND j.source_type NOT IN ('book_projection','book_opening','withholding_remittance','withholding_remittance_reversal','payroll_remittance','payroll_payment')
+  AND NOT EXISTS(SELECT 1 FROM pos_settlements s WHERE s.company_id=j.company_id AND s.journal_id=j.id)
+  AND NOT EXISTS(SELECT 1 FROM finance_bank_match_targets WHERE journal_line_id=l.id)
+  AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_payments p ON p.id=t.matched_id WHERE t.company_id=j.company_id AND t.match_status='matched' AND t.matched_type='payment' AND p.journal_id=j.id)
+  AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t WHERE t.company_id=j.company_id AND t.match_status='matched' AND t.matched_type='journal' AND t.matched_id=j.id))
+    SELECT b.id,COUNT(c.id) FILTER(WHERE c.debit_minor-c.credit_minor=b.amount_minor) exact_count,
+    MIN(c.id) FILTER(WHERE c.debit_minor-c.credit_minor=b.amount_minor) exact_id,
+    COUNT(c.id) FILTER(WHERE c.entry_date=b.transaction_date) same_day_count,
+    COALESCE(SUM(c.debit_minor-c.credit_minor) FILTER(WHERE c.entry_date=b.transaction_date),0)::text same_day_amount,
+    CASE WHEN COUNT(c.id) FILTER(WHERE c.entry_date=b.transaction_date)<=100
+      THEN COALESCE(jsonb_agg(c.id ORDER BY c.id) FILTER(WHERE c.entry_date=b.transaction_date),'[]'::jsonb)::text
+      ELSE '[]' END same_day_ids
+    FROM finance_bank_transactions b JOIN finance_bank_statements s ON s.id=b.statement_id AND s.company_id=b.company_id
+    LEFT JOIN cash c ON c.account_id=s.bank_account AND c.currency=b.currency
+      AND c.entry_date::date BETWEEN b.transaction_date::date-7 AND b.transaction_date::date+7
+      AND sign(c.debit_minor-c.credit_minor)=sign(b.amount_minor)
+    WHERE b.company_id=? AND b.id = ANY(string_to_array(?::text,',')) GROUP BY b.id"#;
+const READ_BANK_MATCH_CANDIDATES: NativeReadStatement = NativeReadStatement {
+    kind: RD_BANK_MATCH_CANDIDATES,
+    sql: SQL_RD_BANK_MATCH_CANDIDATES,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Native successor of the bank suggestion target read.
+pub const RD_BANK_SUGGESTION_TARGETS: &str = "finance_rd_bank_suggestion_targets";
+const SQL_RD_BANK_SUGGESTION_TARGETS: &str = r#"SELECT * FROM (SELECT l.id,l.account_id,l.description,l.debit_minor,l.credit_minor,j.id journal_id,j.journal_number,j.currency,j.entry_date,j.entry_date page_key
+    FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id
+    JOIN finance_accounts a ON a.id=l.account_id AND a.company_id=j.company_id
+    WHERE j.company_id=? AND j.status='posted' AND a.control_kind='bank' AND j.is_opening=0
+    AND (?='' OR j.chart_id=?) AND j.source_type NOT IN ('book_projection','book_opening','withholding_remittance','withholding_remittance_reversal','payroll_remittance','payroll_payment')
+  AND NOT EXISTS(SELECT 1 FROM pos_settlements s WHERE s.company_id=j.company_id AND s.journal_id=j.id)
+  AND NOT EXISTS(SELECT 1 FROM finance_bank_match_targets WHERE journal_line_id=l.id)
+  AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_payments p ON p.id=t.matched_id WHERE t.company_id=j.company_id AND t.match_status='matched' AND t.matched_type='payment' AND p.journal_id=j.id)
+  AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t WHERE t.company_id=j.company_id AND t.match_status='matched' AND t.matched_type='journal' AND t.matched_id=j.id)) cash WHERE cash.id = ANY(string_to_array(?::text,','))"#;
+const READ_BANK_SUGGESTION_TARGETS: NativeReadStatement = NativeReadStatement {
+    kind: RD_BANK_SUGGESTION_TARGETS,
+    sql: SQL_RD_BANK_SUGGESTION_TARGETS,
+    bind_count: 4,
+    scope: "holding",
+};
+
 /// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
 pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
 const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
@@ -6572,6 +6620,8 @@ const READS: &[NativeReadStatement] = &[
     READ_DUE_WORKSPACE_OPEN,
     READ_ASSET_FINANCIAL_OWNER_IMAGE,
     READ_ASSET_FINANCIAL_RETAINED_IMAGE,
+    READ_BANK_MATCH_CANDIDATES,
+    READ_BANK_SUGGESTION_TARGETS,
     READ_DUE_WORKSPACE_SCOPED,
     READ_DUE_CANDIDATES_OPEN,
     READ_DUE_CANDIDATES_SCOPED,
@@ -8122,7 +8172,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 749);
+        assert_eq!(READS.len(), 751);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
