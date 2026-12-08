@@ -3455,7 +3455,25 @@ pub const RD_CANCELLATION_RECEIPT_PRIOR: &str = "people_payroll_rd_cancellation_
 const SQL_RD_CANCELLATION_RECEIPT_PRIOR: &str = "SELECT 1 FROM command_receipts WHERE command_id=?";
 const READ_RD_CANCELLATION_RECEIPT_PRIOR: NativeReadStatement = NativeReadStatement { kind: RD_CANCELLATION_RECEIPT_PRIOR, sql: SQL_RD_CANCELLATION_RECEIPT_PRIOR, bind_count: 1 };
 
+/// Native successors of the department-override record version and overtime state reads.
+pub const RD_DEPARTMENT_OVERRIDE_EXPENSE_VERSION: &str = "people_payroll_rd_department_override_expense_version";
+const SQL_RD_DEPARTMENT_OVERRIDE_EXPENSE_VERSION: &str = "SELECT version FROM finance_expenses WHERE id=? AND company_id=?";
+const READ_RD_DEPARTMENT_OVERRIDE_EXPENSE_VERSION: NativeReadStatement = NativeReadStatement { kind: RD_DEPARTMENT_OVERRIDE_EXPENSE_VERSION, sql: SQL_RD_DEPARTMENT_OVERRIDE_EXPENSE_VERSION, bind_count: 2 };
+pub const RD_DEPARTMENT_OVERRIDE_LEAVE_VERSION: &str = "people_payroll_rd_department_override_leave_version";
+const SQL_RD_DEPARTMENT_OVERRIDE_LEAVE_VERSION: &str = "SELECT version FROM leave_requests WHERE id=? AND company_id=?";
+const READ_RD_DEPARTMENT_OVERRIDE_LEAVE_VERSION: NativeReadStatement = NativeReadStatement { kind: RD_DEPARTMENT_OVERRIDE_LEAVE_VERSION, sql: SQL_RD_DEPARTMENT_OVERRIDE_LEAVE_VERSION, bind_count: 2 };
+pub const RD_DEPARTMENT_OVERRIDE_OVERTIME_VERSION: &str = "people_payroll_rd_department_override_overtime_version";
+const SQL_RD_DEPARTMENT_OVERRIDE_OVERTIME_VERSION: &str = "SELECT version FROM overtime_requests WHERE id=? AND company_id=?";
+const READ_RD_DEPARTMENT_OVERRIDE_OVERTIME_VERSION: NativeReadStatement = NativeReadStatement { kind: RD_DEPARTMENT_OVERRIDE_OVERTIME_VERSION, sql: SQL_RD_DEPARTMENT_OVERRIDE_OVERTIME_VERSION, bind_count: 2 };
+pub const RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE: &str = "people_payroll_rd_department_override_overtime_state";
+const SQL_RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE: &str = "SELECT state FROM overtime_requests WHERE id=? AND company_id=?";
+const READ_RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE: NativeReadStatement = NativeReadStatement { kind: RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE, sql: SQL_RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE, bind_count: 2 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_DEPARTMENT_OVERRIDE_EXPENSE_VERSION,
+    READ_RD_DEPARTMENT_OVERRIDE_LEAVE_VERSION,
+    READ_RD_DEPARTMENT_OVERRIDE_OVERTIME_VERSION,
+    READ_RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE,
     READ_RD_CANCELLATION_RECEIPT_PRIOR,
     READ_RD_OVERTIME_ROW,
     READ_RD_OVERTIME_HANDOFF,
@@ -4305,7 +4323,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 510);
+        assert_eq!(READS.len(), 514);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4330,7 +4348,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 510);
+        assert_eq!(READS.len(), 514);
     }
 
     #[test]
