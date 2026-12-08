@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31165,
+    "revision": 31174,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r1",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T18:36:09.822Z",
-      "heartbeatAt": "2026-12-08T18:49:18.522Z",
-      "expiresAt": "2026-12-08T19:19:18.522Z",
+      "heartbeatAt": "2026-12-08T18:57:08.440Z",
+      "expiresAt": "2026-12-08T19:27:08.440Z",
       "generation": 333,
       "tokenHash": "ac144c7d40842136a51c2c7edad9b15e9f4df57b4e261a0a588cc0ee2445980f"
     },
@@ -336206,6 +336206,85 @@
         "nextAction": "Closed at the payroll-other remittance commit: audit 528 -> 525.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.expense-routing-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll expense authority snapshot, equality guard and route claim read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expense-routing.ts",
+          "modules/people-payroll/server/src/adapters/expense-ai.ts",
+          "modules/people-payroll/server/src/adapters/payroll-purchases.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-command.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/assistant_quota_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "88269227fcbed974d950c212831710aa8920dcba",
+        "implementedCommit": "342a591e7b548381146d8ae9f9d8819f3d694821",
+        "lastPushedSha": "342a591e7b548381146d8ae9f9d8819f3d694821",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "342a591e7b548381146d8ae9f9d8819f3d694821",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.expense-routing-reads: the authority snapshot (7 binds), its equality guard (8), the final-read equality probe (8) and the route claim read (2) are fixed native kinds; expense-ai no longer composes a probe. Global static audit 525 -> 521; read registry 479 -> 483; guard registry 198 -> 199; payroll SELECT pin 600 -> 586. The payroll batch source_type projection was split into its exact retired literal as part of the same scope. The pre-existing r41 people-purchases stale oracle remains."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "342a591e7b548381146d8ae9f9d8819f3d694821"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "342a591e7b548381146d8ae9f9d8819f3d694821",
+            "note": "287 passed; read registry 483; guard registry 199; authority snapshot still byte-equal to the retained owner fragments."
+          },
+          {
+            "command": "people_payroll native and accounting suites (r26/r32/r53/r65/r66/r68/r70/r71/accounting)",
+            "result": "passed",
+            "sourceSha": "342a591e7b548381146d8ae9f9d8819f3d694821",
+            "note": "4/6/5/5/20/4/7/6/103 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "342a591e7b548381146d8ae9f9d8819f3d694821",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "342a591e7b548381146d8ae9f9d8819f3d694821"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the expense routing commit: audit 525 -> 521.",
+        "handoff": {
+          "runId": "run-20261209-g5-lead-r1",
+          "agentId": "g5-lead",
+          "at": "2026-12-08T19:06:17.022Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Register the expense authority snapshot read (7 binds), its equality guard (8) and the route claim read (2); switch the port; run payroll lib/suites/audit/typecheck; then hand off."
+        },
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -336214,21 +336293,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2901,
-      "migratedPackets": 2461,
+      "totalPackets": 2902,
+      "migratedPackets": 2462,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2461,
+        "migrated": 2462,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 333,
-    "updatedAt": "2026-12-08T18:55:53.307Z",
+    "updatedAt": "2026-12-08T19:06:33.862Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "429756f3bf2e5013f6e83072c77520c82b0ffc17",
