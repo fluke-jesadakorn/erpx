@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30453,
+    "revision": 30459,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T07:16:05.626Z",
-      "expiresAt": "2026-12-08T07:46:05.626Z",
+      "heartbeatAt": "2026-12-08T07:19:50.758Z",
+      "expiresAt": "2026-12-08T07:49:50.758Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -327740,6 +327740,73 @@
         "nextAction": "Closed at ca1b0a600: product/payroll leases and settings image are native; audit 929 -> 921.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.sales-goods-posting-history",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance sales-goods posting history read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales-goods-posting-setup.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "21d4ed387d4a6cee80770a5598cc170918b8d69d",
+        "implementedCommit": "4345441ed891fee4e1e794c83d062b795c80c1eb",
+        "lastPushedSha": "4345441ed891fee4e1e794c83d062b795c80c1eb",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4345441ed891fee4e1e794c83d062b795c80c1eb",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.sales-goods-posting-history: the sales-goods posting history query is a native kind (1 bind) with the fulfillment projection and journal guards inlined. Global static audit 921 -> 920; the exact finance SELECT text pin falls 997 -> 947."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "4345441ed891fee4e1e794c83d062b795c80c1eb"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "4345441ed891fee4e1e794c83d062b795c80c1eb",
+            "note": "229 passed, 0 failed; read registry pin raised from 612 to 613 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "4345441ed891fee4e1e794c83d062b795c80c1eb",
+            "note": "187 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "4345441ed891fee4e1e794c83d062b795c80c1eb",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4345441ed891fee4e1e794c83d062b795c80c1eb"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 4345441ed: sales-goods history is native; audit 921 -> 920.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -327748,21 +327815,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2796,
-      "migratedPackets": 2356,
+      "totalPackets": 2797,
+      "migratedPackets": 2357,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2356,
+        "migrated": 2357,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T07:19:23.875Z",
+    "updatedAt": "2026-12-08T07:22:14.609Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "ca1b0a600b02ace2e0e11cea9753a69443c413ad",
