@@ -84,6 +84,9 @@ pub const LEGAL_RD_DOCUMENT_DESTROYING: &str = "legal_rd_document_destroying";
 pub const LEGAL_RD_ITEM_IMAGE: &str = "legal_rd_item_image";
 pub const LEGAL_RD_SETTINGS_ENABLED: &str = "legal_rd_settings_enabled";
 pub const LEGAL_RD_MANAGER_AVAILABLE: &str = "legal_rd_manager_available";
+pub const LEGAL_RD_RETENTION_SAME_PERSON: &str = "legal_rd_retention_same_person";
+pub const LEGAL_RD_RETENTION_AUTHORIZATION: &str = "legal_rd_retention_authorization";
+pub const LEGAL_RD_RETENTION_HOLD_ACTIVE: &str = "legal_rd_retention_hold_active";
 pub const LEGAL_RD_SERVICE_SUBMISSIONS: &str = "legal_rd_service_submissions";
 pub const LEGAL_RD_MEMBER_EDIT_POINT: &str = "legal_rd_member_edit_point";
 pub const LEGAL_RD_ELIGIBLE_PROBE: &str = "legal_rd_eligible_probe";
@@ -137,7 +140,7 @@ pub const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK: &str = "legal_rd_evidence_attachmen
 pub const LEGAL_RD_PORTAL_ACCESS_AUDIT: &str = "legal_rd_portal_access_audit";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 85] = [
+pub const LEGAL_RD_KINDS: [&str; 88] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -223,6 +226,9 @@ pub const LEGAL_RD_KINDS: [&str; 85] = [
     LEGAL_RD_EVIDENCE_ATTACHMENT_LINK,
     LEGAL_RD_PORTAL_ACCESS_AUDIT,
     LEGAL_RD_MANAGER_AVAILABLE,
+    LEGAL_RD_RETENTION_SAME_PERSON,
+    LEGAL_RD_RETENTION_AUTHORIZATION,
+    LEGAL_RD_RETENTION_HOLD_ACTIVE,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -488,7 +494,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "6b7438aafb260185f342b84896e39fb4268ef30e2cd56fd0bd1d68d64f1e8977"
+            "66cdb3b4534664aca4e0eec206fa7737e8869e349936fe065b57dcaf3b81d8d7"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());

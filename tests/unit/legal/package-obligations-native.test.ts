@@ -101,6 +101,9 @@ import {
   LEGAL_RD_PORTAL_ACCESS_AUDIT,
   LEGAL_RD_MANAGER_AVAILABLE,
   LEGAL_GUARD_MANAGER_AVAILABLE,
+  LEGAL_RD_RETENTION_SAME_PERSON,
+  LEGAL_RD_RETENTION_AUTHORIZATION,
+  LEGAL_RD_RETENTION_HOLD_ACTIVE,
   LEGAL_GUARD_LAW_SOURCE_CURRENT,
   LEGAL_GUARD_SETTINGS_ENABLED,
   LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
@@ -319,7 +322,7 @@ describe('native Legal package-obligation cutover', () => {
     expect(sources).toContain(' ORDER BY kind,id,fact');
   });
 
-  it('retirement:ts-statements is BEFORE=41 -> AFTER=25', async () => {
+  it('retirement:ts-statements is BEFORE=41 -> AFTER=24', async () => {
     const [adapter, client] = await Promise.all([
       readFile(
         new URL('../../../modules/legal/server/src/adapters/package-obligations.ts', import.meta.url),
@@ -346,7 +349,7 @@ describe('native Legal package-obligation cutover', () => {
     };
     await walk(resolve(__dirname, '../../../modules/legal/server/src'));
     expect(total).toBeLessThan(41);
-    expect(total).toBe(25);
+    expect(total).toBe(24);
   });
 });
 
@@ -436,6 +439,9 @@ const fixedKinds = [
   LEGAL_RD_EVIDENCE_ATTACHMENT_LINK,
   LEGAL_RD_PORTAL_ACCESS_AUDIT,
   LEGAL_RD_MANAGER_AVAILABLE,
+  LEGAL_RD_RETENTION_SAME_PERSON,
+  LEGAL_RD_RETENTION_AUTHORIZATION,
+  LEGAL_RD_RETENTION_HOLD_ACTIVE,
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -887,7 +893,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 85]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 88]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');
