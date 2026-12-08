@@ -2620,6 +2620,17 @@ const READ_PLACEMENT_CURRENT_EMPLOYEES: NativeReadStatement = NativeReadStatemen
     sql: SQL_PLACEMENT_CURRENT_EMPLOYEES,
     bind_count: 1,
 };
+/// Native successor of the attachment finance read `people_payroll_rd_attachment_time_entry`.
+pub const RD_ATTACHMENT_TIME_ENTRY: &str = "people_payroll_rd_attachment_time_entry";
+const SQL_READ_ATTACHMENT_TIME_ENTRY: &str = r#"SELECT t.company_id,e.branch_id,e.department_id,t.version,t.submitted_by,t.status
+      FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE t.id=? AND t.company_id=?"#;
+const READ_ATTACHMENT_TIME_ENTRY: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_TIME_ENTRY, sql: SQL_READ_ATTACHMENT_TIME_ENTRY, bind_count: 2 };
+
+/// Native successor of the attachment finance read `people_payroll_rd_attachment_provision`.
+pub const RD_ATTACHMENT_PROVISION: &str = "people_payroll_rd_attachment_provision";
+const SQL_READ_ATTACHMENT_PROVISION: &str = r#"SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM people_provision_operations WHERE id=? AND company_id=?"#;
+const READ_ATTACHMENT_PROVISION: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_PROVISION, sql: SQL_READ_ATTACHMENT_PROVISION, bind_count: 2 };
+
 
 pub const RD_PEOPLE_ACCESS_PEOPLE: &str = "people_payroll_rd_people_access_people";
 const SQL_PEOPLE_ACCESS_PEOPLE: &str = "SELECT p.id,p.user_id,p.legal_name,p.email,p.status,e.branch_id,e.department_id FROM hr_people p LEFT JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status IN ('active','onboarding','suspended') WHERE p.company_id=? AND p.merged_into_id IS NULL";
@@ -3085,6 +3096,8 @@ const READS: &[NativeReadStatement] = &[
     READ_RETIREMENT_COUNTRY_PACKS,
     READ_ORGANIZATION_DRAFT_LIFECYCLE_CASES,
     READ_PLACEMENT_CURRENT_EMPLOYEES,
+    READ_ATTACHMENT_TIME_ENTRY,
+    READ_ATTACHMENT_PROVISION,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -3425,7 +3438,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 456);
+        assert_eq!(READS.len(), 458);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3450,7 +3463,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 456);
+        assert_eq!(READS.len(), 458);
     }
 
     #[test]
