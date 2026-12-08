@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30115,
+    "revision": 30121,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r86",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T00:51:28.674Z",
-      "heartbeatAt": "2026-12-08T03:08:45.020Z",
-      "expiresAt": "2026-12-08T03:38:45.020Z",
+      "heartbeatAt": "2026-12-08T03:11:06.994Z",
+      "expiresAt": "2026-12-08T03:41:06.994Z",
       "generation": 330,
       "tokenHash": "221561dc88d3f88b650c9bae9a565b21eca2fe6192af240653be01b27d5251c8"
     },
@@ -324049,6 +324049,67 @@
         "nextAction": "Closed at 780be90d4: workspace parties read is owner-planned; audit 1112 -> 1111.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.ledger-dimension-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance ledger dimension definition and value reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/ledger.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "738b57b9d17a0f1171581d8be6ad6849a6f793ac",
+        "implementedCommit": "3ba5290486cf70913203f090cb94d93a8199a32d",
+        "lastPushedSha": "3ba5290486cf70913203f090cb94d93a8199a32d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "3ba5290486cf70913203f090cb94d93a8199a32d",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.ledger-dimension-reads: the ledger dimension definition and value reads are owner-planned. Global static audit 1111 -> 1109."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "3ba5290486cf70913203f090cb94d93a8199a32d"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "3ba5290486cf70913203f090cb94d93a8199a32d",
+            "note": "229 passed, 0 failed; read registry pin raised from 530 to 532 kinds; finance read-plan test updated."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "3ba5290486cf70913203f090cb94d93a8199a32d",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "3ba5290486cf70913203f090cb94d93a8199a32d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 3ba529048: both dimension reads are owner-planned; audit 1111 -> 1109.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -324057,21 +324118,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2740,
-      "migratedPackets": 2300,
+      "totalPackets": 2741,
+      "migratedPackets": 2301,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2300,
+        "migrated": 2301,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 330,
-    "updatedAt": "2026-12-08T03:10:36.875Z",
+    "updatedAt": "2026-12-08T03:13:43.082Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "780be90d40db5dcdee7e6c93feb6b8e12f48e298",
