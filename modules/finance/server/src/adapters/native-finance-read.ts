@@ -238,6 +238,7 @@ export const FINANCE_RD_THAI_DOCUMENT_CHANGE_ROW = 'finance_rd_thai_document_cha
 export const FINANCE_RD_GROUP_CALC_RUN_PREPARED = 'finance_rd_group_calc_run_prepared';
 export const FINANCE_RD_INTERCOMPANY_JOURNAL_POSTED = 'finance_rd_intercompany_journal_posted';
 export const FINANCE_RD_PAYROLL_JOURNAL_LINE_IMAGE = 'finance_rd_payroll_journal_line_image';
+export const FINANCE_RD_MANUFACTURING_EXISTING_POSTING_IMAGE = 'finance_rd_manufacturing_existing_posting_image';
 export const FINANCE_RD_ASSETS_FINANCIAL_REFERENCE_IMAGE = 'finance_rd_assets_financial_reference_image';
 export const FINANCE_RD_SALES_SERVICE_REFERENCE_IMAGE = 'finance_rd_sales_service_reference_image';
 export const FINANCE_RD_ASSIGNMENT_VERSION = 'finance_rd_assignment_version';

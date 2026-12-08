@@ -1231,6 +1231,15 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_MANUFACTURING_EXISTING_POSTING_IMAGE: &str = "finance_rd_manufacturing_existing_posting_image";
+const SQL_RD_MANUFACTURING_EXISTING_POSTING_IMAGE: &str = "WITH primary_journals AS MATERIALIZED(SELECT jsonb_array_elements_text(?::jsonb) id),owner_orders AS MATERIALIZED(SELECT jsonb_array_elements_text(?::jsonb) id),books AS MATERIALIZED(SELECT b.* FROM finance_book_postings b JOIN primary_journals p ON p.id=b.primary_journal_id),journals AS MATERIALIZED(SELECT id FROM primary_journals UNION SELECT secondary_journal_id FROM books)\n SELECT jsonb_build_object(\n 'journals',(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id) FROM finance_journals j JOIN journals actual ON actual.id=j.id),\n 'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM finance_journal_lines l JOIN journals actual ON actual.id=l.journal_id),\n 'captures',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM finance_financial_events c JOIN journals actual ON actual.id=c.journal_id),\n 'books',(SELECT jsonb_agg(to_jsonb(b) ORDER BY b.primary_journal_id,b.secondary_journal_id) FROM books b),\n 'money',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.source_type,m.source_id,m.amount_kind) FROM money_transaction_snapshots m WHERE m.company_id=? AND (m.source_id IN(SELECT id FROM journals) OR m.source_id IN(SELECT id FROM owner_orders)))\n )::text image,\n EXISTS(SELECT 1 FROM books b WHERE b.company_id<>? OR NOT EXISTS(SELECT 1 FROM finance_journals j WHERE j.id=b.secondary_journal_id AND j.company_id=b.company_id))\n OR EXISTS(SELECT 1 FROM finance_financial_events c JOIN journals actual ON actual.id=c.journal_id WHERE c.company_id<>?) invalid";
+const READ_MANUFACTURING_EXISTING_POSTING_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_MANUFACTURING_EXISTING_POSTING_IMAGE,
+    sql: SQL_RD_MANUFACTURING_EXISTING_POSTING_IMAGE,
+    bind_count: 5,
+    scope: "holding",
+};
+
 pub const RD_PAYROLL_JOURNAL_LINE_IMAGE: &str = "finance_rd_payroll_journal_line_image";
 const SQL_RD_PAYROLL_JOURNAL_LINE_IMAGE: &str = "SELECT to_jsonb(l)::text image FROM finance_journal_lines l WHERE l.journal_id=? ORDER BY l.ordinal,l.id";
 const READ_PAYROLL_JOURNAL_LINE_IMAGE: NativeReadStatement = NativeReadStatement {
@@ -5244,6 +5253,7 @@ const READS: &[NativeReadStatement] = &[
     READ_ASSETS_FINANCIAL_REFERENCE_IMAGE,
     READ_SALES_SERVICE_REFERENCE_IMAGE,
     READ_PAYROLL_JOURNAL_LINE_IMAGE,
+    READ_MANUFACTURING_EXISTING_POSTING_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6194,7 +6204,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 564);
+        assert_eq!(READS.len(), 565);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
