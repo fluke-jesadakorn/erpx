@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30103,
+    "revision": 30109,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r86",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T00:51:28.674Z",
-      "heartbeatAt": "2026-12-08T03:00:59.824Z",
-      "expiresAt": "2026-12-08T03:30:59.824Z",
+      "heartbeatAt": "2026-12-08T03:04:29.208Z",
+      "expiresAt": "2026-12-08T03:34:29.208Z",
       "generation": 330,
       "tokenHash": "221561dc88d3f88b650c9bae9a565b21eca2fe6192af240653be01b27d5251c8"
     },
@@ -323927,6 +323927,67 @@
         "nextAction": "Closed at 8c99d4b69: both reads are owner-planned; audit 1118 -> 1116.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.invoice-report-period-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance invoice report chart/period and open period reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-invoice-read.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "016805f698d4f0b17136f1e9c5a7431380c8cfea",
+        "implementedCommit": "18019e900f209e90f6fb60c5ce24b1f84f11e6a7",
+        "lastPushedSha": "18019e900f209e90f6fb60c5ce24b1f84f11e6a7",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "18019e900f209e90f6fb60c5ce24b1f84f11e6a7",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.finance.invoice-report-period-reads: the invoice report chart-exists, period-exists, period-dates and open-period-list reads are owner-planned. Global static audit 1116 -> 1112."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "18019e900f209e90f6fb60c5ce24b1f84f11e6a7"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "18019e900f209e90f6fb60c5ce24b1f84f11e6a7",
+            "note": "229 passed, 0 failed; read registry pin raised from 525 to 529 kinds; finance read-plan test expectations updated."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "18019e900f209e90f6fb60c5ce24b1f84f11e6a7",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "18019e900f209e90f6fb60c5ce24b1f84f11e6a7"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 18019e900: all four finance reads are owner-planned; audit 1116 -> 1112.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -323935,21 +323996,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2738,
-      "migratedPackets": 2298,
+      "totalPackets": 2739,
+      "migratedPackets": 2299,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2298,
+        "migrated": 2299,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 330,
-    "updatedAt": "2026-12-08T03:04:01.522Z",
+    "updatedAt": "2026-12-08T03:08:15.429Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "8c99d4b69c78dad3ae485d1f8ab80ae1e61dcd21",
