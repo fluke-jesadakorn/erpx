@@ -1231,6 +1231,19 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_THAI_PARTY_FROM_PAYMENT: &str = "finance_rd_thai_party_from_payment";
+const SQL_RD_THAI_PARTY_FROM_PAYMENT: &str = "SELECT party_id FROM finance_payments WHERE id=? AND company_id=?";
+const READ_THAI_PARTY_FROM_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_THAI_PARTY_FROM_PAYMENT, sql: SQL_RD_THAI_PARTY_FROM_PAYMENT, bind_count: 2, scope: "holding" };
+pub const RD_THAI_PARTY_FROM_INVOICE: &str = "finance_rd_thai_party_from_invoice";
+const SQL_RD_THAI_PARTY_FROM_INVOICE: &str = "SELECT party_id FROM finance_invoices WHERE id=? AND company_id=?";
+const READ_THAI_PARTY_FROM_INVOICE: NativeReadStatement = NativeReadStatement { kind: RD_THAI_PARTY_FROM_INVOICE, sql: SQL_RD_THAI_PARTY_FROM_INVOICE, bind_count: 2, scope: "holding" };
+pub const RD_THAI_PARTY_STATUS_PAYMENT: &str = "finance_rd_thai_party_status_payment";
+const SQL_RD_THAI_PARTY_STATUS_PAYMENT: &str = "SELECT party_id,status FROM finance_payments WHERE id=? AND company_id=?";
+const READ_THAI_PARTY_STATUS_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_THAI_PARTY_STATUS_PAYMENT, sql: SQL_RD_THAI_PARTY_STATUS_PAYMENT, bind_count: 2, scope: "holding" };
+pub const RD_THAI_PARTY_STATUS_INVOICE: &str = "finance_rd_thai_party_status_invoice";
+const SQL_RD_THAI_PARTY_STATUS_INVOICE: &str = "SELECT party_id,status FROM finance_invoices WHERE id=? AND company_id=?";
+const READ_THAI_PARTY_STATUS_INVOICE: NativeReadStatement = NativeReadStatement { kind: RD_THAI_PARTY_STATUS_INVOICE, sql: SQL_RD_THAI_PARTY_STATUS_INVOICE, bind_count: 2, scope: "holding" };
+
 pub const RD_BANK_CASH_JOURNAL_LINE: &str = "finance_rd_bank_cash_journal_line";
 const SQL_RD_BANK_CASH_JOURNAL_LINE: &str = "SELECT l.id,l.account_id,l.debit_minor,l.credit_minor,j.id journal_id,j.currency,j.status,j.version,j.entry_date FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.id=? AND j.company_id=? AND j.status='posted' AND j.is_opening=0 AND j.source_type NOT IN ('book_projection','book_opening','withholding_remittance','withholding_remittance_reversal','payroll_remittance','payroll_payment')\n  AND NOT EXISTS(SELECT 1 FROM pos_settlements s WHERE s.company_id=j.company_id AND s.journal_id=j.id)\n  AND NOT EXISTS(SELECT 1 FROM finance_bank_match_targets WHERE journal_line_id=l.id)\n  AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_payments p ON p.id=t.matched_id WHERE t.company_id=j.company_id AND t.match_status='matched' AND t.matched_type='payment' AND p.journal_id=j.id)\n  AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t WHERE t.company_id=j.company_id AND t.match_status='matched' AND t.matched_type='journal' AND t.matched_id=j.id)";
 const READ_BANK_CASH_JOURNAL_LINE: NativeReadStatement = NativeReadStatement {
@@ -5364,6 +5377,10 @@ const READS: &[NativeReadStatement] = &[
     READ_BANK_CSV_COLUMNS,
     READ_ACCOUNT_CURRENCY,
     READ_BANK_CASH_JOURNAL_LINE,
+    READ_THAI_PARTY_FROM_PAYMENT,
+    READ_THAI_PARTY_FROM_INVOICE,
+    READ_THAI_PARTY_STATUS_PAYMENT,
+    READ_THAI_PARTY_STATUS_INVOICE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5813,6 +5830,16 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successors of the Thai document amendment guards.
+pub const FINANCE_GUARD_THAI_DOCUMENT_ACTIVE: &str = "finance_guard_thai_document_active";
+const GUARD_FINANCE_GUARD_THAI_DOCUMENT_ACTIVE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_THAI_DOCUMENT_ACTIVE, condition: "NOT EXISTS(SELECT 1 FROM finance_thai_document_events WHERE document_id=? AND action IN ('cancelled','superseded'))", bind_count: 1 };
+pub const FINANCE_GUARD_THAI_CHANGE_DRAFT_VERSION: &str = "finance_guard_thai_change_draft_version";
+const GUARD_FINANCE_GUARD_THAI_CHANGE_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_THAI_CHANGE_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_thai_document_changes WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+pub const FINANCE_GUARD_THAI_PAYMENT_SETTLED: &str = "finance_guard_thai_payment_settled";
+const GUARD_FINANCE_GUARD_THAI_PAYMENT_SETTLED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_THAI_PAYMENT_SETTLED, condition: "EXISTS(SELECT 1 FROM finance_payments WHERE id=? AND company_id=? AND status='settled')", bind_count: 2 };
+pub const FINANCE_GUARD_THAI_INVOICE_POSTED: &str = "finance_guard_thai_invoice_posted";
+const GUARD_FINANCE_GUARD_THAI_INVOICE_POSTED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_THAI_INVOICE_POSTED, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND status IN ('posted','partially_paid','paid'))", bind_count: 2 };
+
 /// Native successors of the bank command transaction and journal guards.
 pub const FINANCE_GUARD_BANK_TXN_OPEN_VERSION: &str = "finance_guard_bank_txn_open_version";
 const GUARD_FINANCE_GUARD_BANK_TXN_OPEN_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_TXN_OPEN_VERSION, condition: "EXISTS(SELECT 1 FROM finance_bank_transactions WHERE id=? AND company_id=? AND version=? AND match_status IN ('unmatched','proposed'))", bind_count: 3 };
@@ -5936,6 +5963,10 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_BANK_TXN_OPEN_VERSION,
     GUARD_FINANCE_GUARD_BANK_TXN_MATCHED_GROUP,
     GUARD_FINANCE_GUARD_JOURNAL_POSTED_VERSION,
+    GUARD_FINANCE_GUARD_THAI_DOCUMENT_ACTIVE,
+    GUARD_FINANCE_GUARD_THAI_CHANGE_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_THAI_PAYMENT_SETTLED,
+    GUARD_FINANCE_GUARD_THAI_INVOICE_POSTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,
@@ -6333,7 +6364,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 576);
+        assert_eq!(READS.len(), 580);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

@@ -1,10 +1,7 @@
-import { THAI_DOC_ACTIVE_GUARD_SQL } from './finance-read-tail-r50-sql';
-import { sourcePartyIdSql, sourcePartyStatusSql, thaiDocumentRowsSql } from './finance-read-tail-r40-sql';
-import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
-import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
+import { thaiDocumentRowsSql } from './finance-read-tail-r40-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceThaiDocuments } from '@erpx/collaboration-server/public/native/native-finance-thai-documents';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_THAI_DOCUMENT_SEQUENCE, FINANCE_RD_THAI_INVOICE_SOURCE, FINANCE_RD_THAI_INVOICE_DOCUMENT_EXISTS, FINANCE_RD_THAI_DOCUMENT_IDENTITIES, FINANCE_RD_THAI_DOCUMENT_EXPORT, FINANCE_GUARD_THAI_DOCUMENT_NUMBER, FINANCE_GUARD_THAI_INVOICE_SOURCE, FINANCE_GUARD_THAI_SINGLE_DOCUMENT,FINANCE_RD_THAI_DOCUMENT_POINT,FINANCE_RD_THAI_DOCUMENT_CHANGE_ROW,nativeFinanceLockEffect } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_THAI_DOCUMENT_SEQUENCE, FINANCE_RD_THAI_INVOICE_SOURCE, FINANCE_RD_THAI_INVOICE_DOCUMENT_EXISTS, FINANCE_RD_THAI_DOCUMENT_IDENTITIES, FINANCE_RD_THAI_DOCUMENT_EXPORT, FINANCE_GUARD_THAI_DOCUMENT_NUMBER, FINANCE_GUARD_THAI_INVOICE_SOURCE, FINANCE_GUARD_THAI_SINGLE_DOCUMENT,FINANCE_RD_THAI_DOCUMENT_POINT,FINANCE_RD_THAI_DOCUMENT_CHANGE_ROW,nativeFinanceLockEffect ,FINANCE_RD_THAI_PARTY_FROM_PAYMENT,FINANCE_RD_THAI_PARTY_FROM_INVOICE,FINANCE_RD_THAI_PARTY_STATUS_PAYMENT,FINANCE_RD_THAI_PARTY_STATUS_INVOICE,FINANCE_GUARD_THAI_DOCUMENT_ACTIVE,FINANCE_GUARD_THAI_CHANGE_DRAFT_VERSION,FINANCE_GUARD_THAI_PAYMENT_SETTLED,FINANCE_GUARD_THAI_INVOICE_POSTED} from './native-finance-read';
 import { FINANCE_LOCK_ADVISORY_XACT_HASHED } from './native-finance-lock';
 import { salesInvoiceLines } from "@erpx/finance-server/adapters/sales-lines";
 import type { IssueSummary } from '@erpx/finance-server/domain/thai-documents';
@@ -67,7 +64,7 @@ function documentService(provided?: SqlDatabase) {
                 nativeFinanceGuard(FINANCE_GUARD_THAI_INVOICE_SOURCE, commandId, "invoice-source", [invoiceId, actor.companyId, input.expectedVersion]),
                 nativeFinanceGuard(FINANCE_GUARD_THAI_SINGLE_DOCUMENT, commandId, "single-document", [invoiceId]), ...nativeIssue!.steps,
             ]);
-        }, document: async (facts) => { const { id, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<IssuedDocument>(FINANCE_RD_THAI_DOCUMENT_POINT,[id, actor.companyId],write); }, events: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await write.prepare(thaiDocumentRowsSql('finance_thai_document_events')).bind(id, actor.companyId).all<FinanceRow>()).results; }, changes: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await write.prepare(thaiDocumentRowsSql('finance_thai_document_changes')).bind(id, actor.companyId).all<FinanceRow>()).results; }, identities: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_THAI_DOCUMENT_IDENTITIES, [actor.companyId], write)).results; }, sourcePartyId: async (facts) => { const { document, actor } = facts; const write = await db(actor); return write.prepare(document.payment_id ? sourcePartyIdSql('finance_payments') : sourcePartyIdSql('finance_invoices')).bind(document.payment_id ?? document.invoice_id, actor.companyId).first<string>("party_id"); }, exportDocument: async (facts) => {
+        }, document: async (facts) => { const { id, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<IssuedDocument>(FINANCE_RD_THAI_DOCUMENT_POINT,[id, actor.companyId],write); }, events: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await write.prepare(thaiDocumentRowsSql('finance_thai_document_events')).bind(id, actor.companyId).all<FinanceRow>()).results; }, changes: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await write.prepare(thaiDocumentRowsSql('finance_thai_document_changes')).bind(id, actor.companyId).all<FinanceRow>()).results; }, identities: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_THAI_DOCUMENT_IDENTITIES, [actor.companyId], write)).results; }, sourcePartyId: async (facts) => { const { document, actor } = facts; const write = await db(actor); return nativeFinanceReadScalarFirst<string>(document.payment_id ? FINANCE_RD_THAI_PARTY_FROM_PAYMENT : FINANCE_RD_THAI_PARTY_FROM_INVOICE,[document.payment_id ?? document.invoice_id, actor.companyId],write,"party_id"); }, exportDocument: async (facts) => {
             const { id, actor } = facts;
             const write = await db(actor);
             return nativeFinanceReadFirst<{
@@ -78,30 +75,30 @@ function documentService(provided?: SqlDatabase) {
         }, originalForChange: async (facts) => { const { documentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<IssuedDocument>(FINANCE_RD_THAI_DOCUMENT_POINT,[documentId, actor.companyId],write); }, sourcePartyForChange: async (facts) => {
             const { original, actor } = facts;
             const write = await db(actor);
-            return write.prepare(original.payment_id ? sourcePartyIdSql('finance_payments') : sourcePartyIdSql('finance_invoices')).bind(original.payment_id ?? original.invoice_id, actor.companyId).first<{
+            return nativeFinanceReadFirst<{
                 party_id: string;
-            }>();
+            }>(original.payment_id ? FINANCE_RD_THAI_PARTY_FROM_PAYMENT : FINANCE_RD_THAI_PARTY_FROM_INVOICE,[original.payment_id ?? original.invoice_id, actor.companyId],write);
         }, commitDocumentChange: async (facts) => {
             const { actor, commandId, input, id, payer, payee, documentId, source, now } = facts;
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, commandId, "finance.thai-document.change.prepare", input, id, 1, { id, status: "draft", version: 1 }, 'collab_thai_doc_change_insert', [id, actor.companyId, documentId, payer.id, payee.id, input.issueDate, input.reason, taxSourceDigest(source), JSON.stringify(source), actor.userId, now, now], [
                 ...taxIdentityGuards(write, actor, commandId, [payer, payee]),
-                assertion(write, commandId, "current-document", THAI_DOC_ACTIVE_GUARD_SQL, [documentId]),
+                nativeFinanceGuard(FINANCE_GUARD_THAI_DOCUMENT_ACTIVE,commandId,"current-document",[documentId]),
             ]);
         }, pendingChange: async (facts) => { const { id, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<Record<string, string | number | null>>(FINANCE_RD_THAI_DOCUMENT_CHANGE_ROW,[id, actor.companyId],write); }, originalForDecision: async (facts) => { const { change, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<IssuedDocument>(FINANCE_RD_THAI_DOCUMENT_POINT,[change.document_id, actor.companyId],write); }, financialSourceForDecision: async (facts) => {
             const { original, actor } = facts;
             const write = await db(actor);
-            return write.prepare(original.payment_id ? sourcePartyStatusSql('finance_payments') : sourcePartyStatusSql('finance_invoices')).bind(original.payment_id ?? original.invoice_id, actor.companyId).first<{
+            return nativeFinanceReadFirst<{
                 party_id: string;
                 status: string;
-            }>();
+            }>(original.payment_id ? FINANCE_RD_THAI_PARTY_STATUS_PAYMENT : FINANCE_RD_THAI_PARTY_STATUS_INVOICE,[original.payment_id ?? original.invoice_id, actor.companyId],write);
         }, commitDocumentDecision: async (facts) => {
             const { actor, commandId, operation, input, id, status, issue, original, now } = facts;
             const write = await db(actor);
             const nativeIssue = issue ? issues.get(issue.id)! : null;
-            const guards = [assertion(write, commandId, 'amendment', idCompanyStatusVersionGuard("finance_thai_document_changes", "draft"), [id, actor.companyId, input.expectedVersion]), assertion(write, commandId, 'current-document', THAI_DOC_ACTIVE_GUARD_SQL, [original.id])];
+            const guards = [nativeFinanceGuard(FINANCE_GUARD_THAI_CHANGE_DRAFT_VERSION,commandId,'amendment',[id, actor.companyId, input.expectedVersion]), nativeFinanceGuard(FINANCE_GUARD_THAI_DOCUMENT_ACTIVE,commandId,'current-document',[original.id])];
             if (issue)
-                guards.push(assertion(write, commandId, 'financial-source', original.payment_id ? "EXISTS(SELECT 1 FROM finance_payments WHERE id=? AND company_id=? AND status='settled')" : INVOICE_EXISTS_PREFIX + " AND status IN ('posted','partially_paid','paid'))", [original.payment_id ?? original.invoice_id, actor.companyId]));
+                guards.push(nativeFinanceGuard(original.payment_id ? FINANCE_GUARD_THAI_PAYMENT_SETTLED : FINANCE_GUARD_THAI_INVOICE_POSTED,commandId,'financial-source',[original.payment_id ?? original.invoice_id, actor.companyId]));
             return nativeFinanceCommandCommit(write, actor, commandId, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1, replacementDocumentId: issue?.id ?? null }, [
                 ...guards, ...(nativeIssue?.steps ?? []),
                 ...(issue ? [await nativeFinanceThaiDocuments(write, actor.companyId).eventSupersede([`thai-supersede-${commandId}`, original.id, actor.companyId, issue.id, input.reason, actor.userId, commandId, now])] : []),
