@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29923,
+    "revision": 29929,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r86",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T00:51:28.674Z",
-      "heartbeatAt": "2026-12-08T01:20:32.664Z",
-      "expiresAt": "2026-12-08T01:50:32.664Z",
+      "heartbeatAt": "2026-12-08T01:26:00.616Z",
+      "expiresAt": "2026-12-08T01:56:00.616Z",
       "generation": 330,
       "tokenHash": "221561dc88d3f88b650c9bae9a565b21eca2fe6192af240653be01b27d5251c8"
     },
@@ -322089,6 +322089,68 @@
         "nextAction": "Closed at fc2e59689: both guards are owner-planned; audit 1174 -> 1172.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.attachment-target-operations-candidates",
+        "goalId": "G4",
+        "owner": "identity-access",
+        "title": "Identity Access attachment target versions and operations candidates",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/attachments-finance-facts.ts",
+          "modules/identity-access/server/src/adapters/operations-operations-exceptions-facts.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity-access"
+        ],
+        "claim": null,
+        "baseSha": "d22ddd92775e6d1125c8ed0492c33df1be2e0b12",
+        "implementedCommit": "40b281fa5dc9c479cc12edc5b7464e51acfd8daa",
+        "lastPushedSha": "40b281fa5dc9c479cc12edc5b7464e51acfd8daa",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "40b281fa5dc9c479cc12edc5b7464e51acfd8daa",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.attachment-target-operations-candidates: the attachment target version reads (iam_reviews/iam_migrations) and the operations workspace candidate read are owner-planned. Global static audit 1172 -> 1170."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "40b281fa5dc9c479cc12edc5b7464e51acfd8daa"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "40b281fa5dc9c479cc12edc5b7464e51acfd8daa",
+            "note": "197 passed, 1 filtered env-dependent PostgreSQL test; new registry cases pin 116/119/545 bytes and SHA-256."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "40b281fa5dc9c479cc12edc5b7464e51acfd8daa",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "40b281fa5dc9c479cc12edc5b7464e51acfd8daa"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 40b281fa5: both target reads are owner-planned; audit 1172 -> 1170.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -322097,21 +322159,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2708,
-      "migratedPackets": 2268,
+      "totalPackets": 2709,
+      "migratedPackets": 2269,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2268,
+        "migrated": 2269,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 330,
-    "updatedAt": "2026-12-08T01:25:29.459Z",
+    "updatedAt": "2026-12-08T01:29:29.898Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "fc2e596895b87553a9978c8a7321fc0bf616341e",
