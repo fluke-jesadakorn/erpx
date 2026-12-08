@@ -1231,6 +1231,18 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const FINANCE_RD_INVOICE_ACCOUNTS_IDS: &str = "finance_rd_invoice_accounts_ids";
+const SQL_FINANCE_RD_INVOICE_ACCOUNTS_IDS: &str = "SELECT id,chart_id FROM finance_accounts WHERE company_id=? AND status='active' AND currency=? AND id = ANY(string_to_array(?::text,','))";
+const READ_FINANCE_RD_INVOICE_ACCOUNTS_IDS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICE_ACCOUNTS_IDS, sql: SQL_FINANCE_RD_INVOICE_ACCOUNTS_IDS, bind_count: 3, scope: "holding" };
+pub const FINANCE_RD_INVOICES_IDS: &str = "finance_rd_invoices_ids";
+const SQL_FINANCE_RD_INVOICES_IDS: &str = "SELECT * FROM finance_invoices WHERE company_id=? AND id = ANY(string_to_array(?::text,','))";
+const READ_FINANCE_RD_INVOICES_IDS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICES_IDS, sql: SQL_FINANCE_RD_INVOICES_IDS, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_CONFIRMATION_ACCOUNTS_IDS: &str = "finance_rd_confirmation_accounts_ids";
+const SQL_FINANCE_RD_CONFIRMATION_ACCOUNTS_IDS: &str = "SELECT id,chart_id,currency FROM finance_accounts WHERE company_id=? AND status='active' AND id = ANY(string_to_array(?::text,','))";
+const READ_FINANCE_RD_CONFIRMATION_ACCOUNTS_IDS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONFIRMATION_ACCOUNTS_IDS, sql: SQL_FINANCE_RD_CONFIRMATION_ACCOUNTS_IDS, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_EXPORTED_PAYMENTS_IDS: &str = "finance_rd_exported_payments_ids";
+const SQL_FINANCE_RD_EXPORTED_PAYMENTS_IDS: &str = "SELECT id,payment_number,payment_date,currency,outstanding_minor,withheld_minor,bank_account FROM finance_payments WHERE company_id=? AND status='released' AND id = ANY(string_to_array(?::text,',')) ORDER BY payment_number";
+const READ_FINANCE_RD_EXPORTED_PAYMENTS_IDS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXPORTED_PAYMENTS_IDS, sql: SQL_FINANCE_RD_EXPORTED_PAYMENTS_IDS, bind_count: 2, scope: "holding" };
 pub const FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO: &str = "finance_rd_sales_default_accounts_two";
 const SQL_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO: &str = "SELECT a.*,c.status chart_status FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.chart_id=? AND a.currency=? AND a.id IN (?,?) FOR SHARE OF a,c";
 const READ_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO, sql: SQL_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO, bind_count: 4, scope: "holding" };
@@ -5567,6 +5579,10 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_DOCUMENT_INITIAL_STOCK_MARKED,
     READ_FINANCE_RD_PMS_DAY_MISSING_DIRECT_INVOICES,
     READ_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO,
+    READ_FINANCE_RD_INVOICE_ACCOUNTS_IDS,
+    READ_FINANCE_RD_INVOICES_IDS,
+    READ_FINANCE_RD_CONFIRMATION_ACCOUNTS_IDS,
+    READ_FINANCE_RD_EXPORTED_PAYMENTS_IDS,
     READ_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE,
     READ_FINANCE_RD_PMS_DAY_UNMATCHED_TRANSFERS,
     READ_FINANCE_RD_PMS_DAY_UNMATCHED_HOTEL_TRANSFERS,
@@ -6653,7 +6669,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 624);
+        assert_eq!(READS.len(), 628);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
