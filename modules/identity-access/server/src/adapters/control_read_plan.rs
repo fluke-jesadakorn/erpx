@@ -83,6 +83,8 @@ pub const PC_IAM_MAPPINGS_ALL: &str = "pc_iam_mappings_all";
 pub const PC_IAM_MAPPINGS_SCOPED: &str = "pc_iam_mappings_scoped";
 pub const PC_IAM_REVIEWS_SCOPED: &str = "pc_iam_reviews_scoped";
 pub const PC_IAM_REVIEWS_PLATFORM: &str = "pc_iam_reviews_platform";
+pub const PC_WORKFLOW_ROLE_POOLS: &str = "pc_workflow_role_pools";
+pub const PC_WORKFLOW_ROLE_USERS: &str = "pc_workflow_role_users";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -464,6 +466,40 @@ pub const SQL_IAM_MAPPINGS_ALL: &str = "SELECT * FROM iam_mappings WHERE company
 pub const SQL_IAM_MAPPINGS_SCOPED: &str = r#"SELECT * FROM iam_mappings WHERE company_id=? AND (scope_node_id=? OR scope_node_id IN (SELECT id FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE branch_id=? AND company_id=?)) ORDER BY id"#;
 pub const SQL_IAM_REVIEWS_SCOPED: &str = r#"SELECT * FROM iam_reviews WHERE company_id=? AND (?=1 OR created_by=? OR (?=1 AND kind IN ('assignment.grant','invitation.authorize','mapping.activate','policy.grant') AND (payload->>'scopeNodeId'=? OR payload->>'scopeNodeId' IN (SELECT id FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE company_id=? AND branch_id=?)))) ORDER BY created_at DESC LIMIT 100"#;
 pub const SQL_IAM_REVIEWS_PLATFORM: &str = r#"SELECT * FROM iam_reviews WHERE company_id=? AND (?=1 OR created_by=? OR (?=1 AND kind IN ('assignment.grant','invitation.authorize','mapping.activate','policy.grant') AND (payload->>'scopeNodeId'=? OR false AND ?::text IS NULL AND ?::text IS NULL))) ORDER BY created_at DESC LIMIT 100"#;
+pub const SQL_WORKFLOW_ROLE_POOLS: &str = r#"SELECT staff.user_id,pool.workflow_role FROM (SELECT p.id person_id,p.user_id,p.legal_name,e.id engagement_id,e.version engagement_version,
+  e.company_id,e.branch_id,e.department_id,e.worker_type,e.start_date,e.end_date,e.manager_person_id,e.level_id,l.name level_name,l.rank level_rank,l.level_number,e.position_id,pos.is_ceo,pos.roster_required,e.self_service_top_level
+  FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id
+  LEFT JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+  LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1
+  WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND p.user_id IS NOT NULL
+  AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
+  AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.user_id=p.user_id AND a.company_id=p.company_id
+    AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?)) staff
+        CROSS JOIN (SELECT substring(id FROM 10) workflow_role FROM iam_permissions WHERE id LIKE 'workflow.%'
+                    UNION ALL SELECT NULL::text) pool
+        WHERE EXISTS (SELECT 1 FROM assignments a WHERE a.user_id=staff.user_id AND a.company_id=?
+          AND (pool.workflow_role IS NULL OR iam_role_allows(a.role,a.company_id,'workflow.'||pool.workflow_role))
+          AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+          AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+          AND a.valid_from<=? AND a.valid_until>?
+          AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?) OR (a.scope_kind='department' AND a.scope_node_id=?)))
+        AND (?::text IS NULL OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=? AND company_id=staff.company_id AND kind='branch' AND status='active'))
+        AND (?::text IS NULL OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=? AND company_id=staff.company_id AND kind='department' AND status='active'))
+        GROUP BY staff.user_id,pool.workflow_role HAVING COUNT(*)=1 ORDER BY staff.user_id"#;
+pub const SQL_WORKFLOW_ROLE_USERS: &str = r#"SELECT staff.user_id FROM (SELECT p.id person_id,p.user_id,p.legal_name,e.id engagement_id,e.version engagement_version,
+  e.company_id,e.branch_id,e.department_id,e.worker_type,e.start_date,e.end_date,e.manager_person_id,e.level_id,l.name level_name,l.rank level_rank,l.level_number,e.position_id,pos.is_ceo,pos.roster_required,e.self_service_top_level
+  FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id
+  LEFT JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+  LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1
+  WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND p.user_id IS NOT NULL
+  AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
+  AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.user_id=p.user_id AND a.company_id=p.company_id
+    AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?)) staff WHERE EXISTS (
+    SELECT 1 FROM assignments a WHERE a.user_id=staff.user_id AND a.company_id=? AND (?::text IS NULL OR iam_role_allows(a.role,a.company_id,'workflow.'||?)) AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?
+    AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?) OR (a.scope_kind='department' AND a.scope_node_id=?)))
+    AND (?::text IS NULL OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=? AND company_id=staff.company_id AND kind='branch' AND status='active'))
+    AND (?::text IS NULL OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=? AND company_id=staff.company_id AND kind='department' AND status='active'))
+    GROUP BY staff.user_id HAVING COUNT(*)=1 ORDER BY staff.user_id"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1172,6 +1208,14 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_IAM_REVIEWS_PLATFORM => (
             SQL_IAM_REVIEWS_PLATFORM,
             &[Bind::Text, Bind::Int, Bind::Text, Bind::Int, Bind::TextOrNull, Bind::Text, Bind::TextOrNull],
+        ),
+        PC_WORKFLOW_ROLE_POOLS => (
+            SQL_WORKFLOW_ROLE_POOLS,
+            &[Bind::Text, Bind::Int, Bind::Int, Bind::Text, Bind::Int, Bind::Int, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull],
+        ),
+        PC_WORKFLOW_ROLE_USERS => (
+            SQL_WORKFLOW_ROLE_USERS,
+            &[Bind::Text, Bind::Int, Bind::Int, Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull],
         ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
@@ -3243,7 +3287,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 85] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 87] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3325,6 +3369,8 @@ mod tests {
             (PC_IAM_MAPPINGS_SCOPED, SQL_IAM_MAPPINGS_SCOPED, "ab8da42bf1c8a6376bcd6d7b41db75dbe26007c179864c0a4348c3c3349d646a", 312, vec![Value::from("c1"), Value::from("n1"), Value::from("n1"), Value::from("c1")]),
             (PC_IAM_REVIEWS_SCOPED, SQL_IAM_REVIEWS_SCOPED, "01473921d9c024e1ddd615b3d087ccee07ee5b7a3bbda0387c4af7dacc0aeb32", 479, vec![Value::from("c1"), Value::from(1_i64), Value::from("u1"), Value::from(1_i64), Value::from("n1"), Value::from("c1"), Value::from("n1")]),
             (PC_IAM_REVIEWS_PLATFORM, SQL_IAM_REVIEWS_PLATFORM, "0b0fad78a66a0558cea11719aa7031391858eb1a713564f1737850c852b7903f", 285, vec![Value::from("c1"), Value::from(1_i64), Value::from("u1"), Value::from(1_i64), Value::from("n1"), Value::from("c1"), Value::from("n1")]),
+            (PC_WORKFLOW_ROLE_POOLS, SQL_WORKFLOW_ROLE_POOLS, "2cf73d8ce8ab85db4379d142792edb2fa9bf86899655770a0b82a2f13b04786f", 3827, vec![Value::from("c1"), Value::from(1_i64), Value::from(1_i64), Value::from("c1"), Value::from(1_i64), Value::from(1_i64), Value::from("b1"), Value::from("d1"), Value::from("b1"), Value::from("b1"), Value::from("d1"), Value::from("d1")]),
+            (PC_WORKFLOW_ROLE_USERS, SQL_WORKFLOW_ROLE_USERS, "ecb7bfda63ad589b6fbf08e3b676b3da757bcedc2f90b75593adf4f7b071c256", 3535, vec![Value::from("c1"), Value::from(1_i64), Value::from(1_i64), Value::from("c1"), Value::from("hr_admin"), Value::from("hr_admin"), Value::from(1_i64), Value::from(1_i64), Value::from("b1"), Value::from("d1"), Value::from("b1"), Value::from("b1"), Value::from("d1"), Value::from("d1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),
