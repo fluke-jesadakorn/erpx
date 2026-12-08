@@ -236,6 +236,7 @@ pub const PP_GUARD_EVAL_COMPENSATION_UNAPPROVED: &str = "pp_guard_eval_compensat
 pub const PP_GUARD_PAYSLIP_ITEM_RECIPIENT: &str = "pp_guard_payslip_item_recipient";
 pub const PP_GUARD_PAYSLIP_SOURCE_RUN: &str = "pp_guard_payslip_source_run";
 pub const PP_GUARD_PAYSLIPS_NOT_ISSUED: &str = "pp_guard_payslips_not_issued";
+pub const PP_GUARD_EVALUATION_AI_LEASE: &str = "pp_guard_evaluation_ai_lease";
 
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
@@ -1287,6 +1288,11 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: "NOT EXISTS(SELECT 1 FROM hr_issued_payslips WHERE run_id=?)",
         bind_count: 1,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVALUATION_AI_LEASE,
+        condition: "EXISTS(SELECT 1 FROM hr_evaluation_ai_jobs WHERE id=? AND state='running' AND lease_token=? AND claim_until>?)",
+        bind_count: 3,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -1299,7 +1305,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 197);
+        assert_eq!(GUARDS.len(), 198);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

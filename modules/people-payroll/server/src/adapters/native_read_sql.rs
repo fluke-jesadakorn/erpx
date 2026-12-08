@@ -3028,6 +3028,16 @@ const READ_PAYROLL_POSTING_GROUP: NativeReadStatement = NativeReadStatement { ki
 pub const RD_PAYROLL_POSTING_MAPPING: &str = "people_payroll_rd_payroll_posting_mapping";
 const SQL_READ_PAYROLL_POSTING_MAPPING: &str = r#"SELECT m.id,to_jsonb(m)::text source FROM hr_payroll_account_mappings m WHERE m.company_id=? ORDER BY m.id"#;
 const READ_PAYROLL_POSTING_MAPPING: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_POSTING_MAPPING, sql: SQL_READ_PAYROLL_POSTING_MAPPING, bind_count: 1 };
+/// Native successor of the evaluation AI status read.
+pub const RD_EVALUATION_AI_STATUS: &str = "people_payroll_rd_evaluation_ai_status";
+const SQL_READ_EVALUATION_AI_STATUS: &str = r#"SELECT * FROM hr_evaluation_ai_jobs WHERE id=? AND company_id=? AND created_by=?"#;
+const READ_EVALUATION_AI_STATUS: NativeReadStatement = NativeReadStatement { kind: RD_EVALUATION_AI_STATUS, sql: SQL_READ_EVALUATION_AI_STATUS, bind_count: 3 };
+
+/// Native successor of the evaluation AI drain read.
+pub const RD_EVALUATION_AI_DRAIN: &str = "people_payroll_rd_evaluation_ai_drain";
+const SQL_READ_EVALUATION_AI_DRAIN: &str = r#"SELECT id FROM hr_evaluation_ai_jobs WHERE attempts<3 AND (state='queued' OR (state='running' AND claim_until<?)) ORDER BY created_at LIMIT 2"#;
+const READ_EVALUATION_AI_DRAIN: NativeReadStatement = NativeReadStatement { kind: RD_EVALUATION_AI_DRAIN, sql: SQL_READ_EVALUATION_AI_DRAIN, bind_count: 1 };
+
 
 
 
@@ -3514,6 +3524,8 @@ const READS: &[NativeReadStatement] = &[
     READ_EXPENSE_VISIBLE_IDS,
     READ_PAYROLL_POSTING_GROUP,
     READ_PAYROLL_POSTING_MAPPING,
+    READ_EVALUATION_AI_STATUS,
+    READ_EVALUATION_AI_DRAIN,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -3854,7 +3866,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 471);
+        assert_eq!(READS.len(), 473);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3879,7 +3891,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 471);
+        assert_eq!(READS.len(), 473);
     }
 
     #[test]

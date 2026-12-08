@@ -1,15 +1,15 @@
-import {ppRd36ThreePred} from './pp-read-tail-r36-sources';
-import { nativePpStatement, nativePpCommand, nativePpWriteOf } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpStatement, nativePpCommand, nativePpWriteOf, nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EVALUATION_AI_STATUS,PEOPLE_PAYROLL_RD_EVALUATION_AI_DRAIN } from './native-people-payroll-read';
 import {withPerformancePurchasedCommand,performanceJobEffects,performanceExecutionSourceImage,withPerformanceAiResult} from '@erpx/people-payroll-server/adapters/performance-purchases';
 import "server-only";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
+import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type { BetaEnvironment } from "@erpx/manage-erpx-server/public/beta-config";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import {evaluationAuthority} from '@erpx/people-payroll-server/public/people-evaluation-read';
 import {evaluationDetail,readEvaluationEvidence,evaluationQuerySchema,evaluationWorkspace,type EvaluationQuery} from '@erpx/people-payroll-server/public/people-evaluation';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {workContextGuards,financialConstraintError} from "@erpx/workflow-server/public/command-guards";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
@@ -59,14 +59,14 @@ async function nativeCommit<Result>(database:SqlDatabase,actor:WorkContext,key:s
  return result;
 }
 function application(provided?:SqlDatabase,generate=generateProviderJson){let database=provided!;const repository:PeopleEvaluationAiRepository<import("@erpx/platform-runtime-server/public/runtime/types").SqlStatement>={stageQueueEvaluationAiEffect(id:string,companyId:string,value:string,value2:string,hash:string,value3:string,userId:string,now:number,now2:number){return nativePpStatement('pp_people_evaluation_ai_stmt_1').bind(id, companyId, value, value2, hash, value3, userId, now, now2);},
-readEvaluationAiStatusEffect(id:string,companyId:string,userId:string){return database.prepare(ppRd36ThreePred("*", "hr_evaluation_ai_jobs", "id", "company_id", "created_by")).bind(id, companyId, userId).first<Job>();},
+readEvaluationAiStatusEffect(id:string,companyId:string,userId:string){return nativePeoplePayrollReadAll<Job>(PEOPLE_PAYROLL_RD_EVALUATION_AI_STATUS,[id, companyId, userId],database).then(result=>result.results[0]??null);},
 readRunEvaluationAiEffect(token:string,value:number,now:number,id:string,now2:number){return nativePpStatement('pp_people_evaluation_ai_stmt_2').bind(token, value, now, id, now2).first<Job>();},
 stageRunEvaluationAiEffect(value:number,id:string,token:string){return nativePpStatement('pp_people_evaluation_ai_stmt_3').bind(value, id, token).run();},
-guard5(key:string,value:"evaluation-ai-lease",id:string,token:string,now:number){return assertion(database, key, value, "EXISTS(SELECT 1 FROM hr_evaluation_ai_jobs WHERE id=? AND state='running' AND lease_token=? AND claim_until>?)", [id, token, now]);},
+guard5(key:string,value:"evaluation-ai-lease",id:string,token:string,now:number){return nativePpGuard("pp_guard_evaluation_ai_lease", key, value, [id, token, now]);},
 stageRunEvaluationAiEffect2(value:string,now:number,id:string,token:string){return nativePpStatement('pp_people_evaluation_ai_stmt_4').bind(value, now, id, token);},
 stageRunEvaluationAiEffect3(...args){return peopleEvaluationAiWorkflowFacts(database).stageRunEvaluationAiEffect3(...args);},
 stageRunEvaluationAiEffect4(state:"failed" | "stale",value:string,now:number,id:string,token:string){return nativePpStatement('pp_people_evaluation_ai_stmt_5').bind(state, value, now, id, token).run();},
-readDrainEvaluationAiEffect(now:number){return database.prepare("SELECT id FROM hr_evaluation_ai_jobs WHERE attempts<3 AND (state='queued' OR (state='running' AND claim_until<?)) ORDER BY created_at LIMIT 2").bind(now).all<{ id: string }>();},
+readDrainEvaluationAiEffect(now:number){return nativePeoplePayrollReadAll<{ id: string }>(PEOPLE_PAYROLL_RD_EVALUATION_AI_DRAIN,[now],database);},
 stageDrainEvaluationAiEffect(now:number,now2:number){return nativePpStatement('pp_people_evaluation_ai_stmt_6').bind(now, now2).run();}};return createPeopleEvaluationAiApplication({repository,clock:{now:Date.now},ids:{newId:()=>crypto.randomUUID()},prepare:async holding=>{if(!provided)database=(await holdingResources(holding)).write;},commands:{replay:(...args)=>replayCommand(database,...args),commit:(...args)=>nativeCommit(database,...args)},batch:effects=>database.batch(effects),runEffect:effect=>effect.run(),renewLease:renew=>{const timer=setInterval(renew,30000);return()=>clearInterval(timer);},querySchema,generate,evaluationAuthority:(...args)=>fromNative(()=>evaluationAuthority(database,...args)),evaluationWorkspace:(actor,raw)=>fromNative(()=>evaluationWorkspace(actor,raw,database)),evaluationDetail:(actor,id)=>fromNative(()=>evaluationDetail(actor,id,database)),readEvaluationEvidence:(actor,id)=>fromNative(()=>readEvaluationEvidence(actor,id,database)),purchasedExecution:actor=>fromNative(()=>performanceJobEffects(database,actor)),executionSourceImage:actor=>performanceExecutionSourceImage(database,actor),completeExecution:(actor,image,run,after)=>fromNative(()=>withPerformanceAiResult(actor,database,image,async tx=>{const original=database;database=tx;try{await run();}finally{database=original;}},async tx=>{const original=database;database=tx;try{await after();}finally{database=original;}})),sha256:(...args)=>sha256(...args),captureJobAuthority:(...args)=>fromNative(()=>captureJobAuthority(database,...args)),requireJobAuthority:(...args)=>requireJobAuthority(...args),resolveAiProvider:(...args)=>fromNative(()=>resolveAiProvider(database,...args)),aiSnapshotGuard:(...args)=>aiSnapshotGuard(database,...args),aiUsageStatement:(...args)=>aiUsageStatement(database,...args),iamMutationGuards:(...args)=>iamMutationGuards(database,...args),withAiGatewayScope:(...args)=>withAiGatewayScope(...args)});}async function fromNative<Result>(run:()=>Promise<Result>|Result):Promise<Result>{try{return await run();}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}}async function invoke<Result>(run:()=>Promise<Result>){try{return await run();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 export async function queueEvaluationAi(actor: WorkContext,env: BetaEnvironment,raw: unknown,key: string){return withPerformancePurchasedCommand(actor,{key,operation:'people.evaluation.ai.prepare',purpose:'new-work'},(database,current)=>invoke(()=>application(database).queueEvaluationAi(current,env,raw,key)));}
 export async function evaluationAiStatus(actor: WorkContext,id: string){return invoke(()=>application().evaluationAiStatus(actor,id));}
