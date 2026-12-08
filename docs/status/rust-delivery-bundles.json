@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30459,
+    "revision": 30465,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T07:19:50.758Z",
-      "expiresAt": "2026-12-08T07:49:50.758Z",
+      "heartbeatAt": "2026-12-08T07:22:40.769Z",
+      "expiresAt": "2026-12-08T07:52:40.769Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -327807,6 +327807,92 @@
         "nextAction": "Closed at 4345441ed: sales-goods history is native; audit 921 -> 920.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.expense-payee-period-reads",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll expense payee and open-period reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expenses.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "520847907ce8effa85239c779aa0ea6ee4d1575c",
+        "implementedCommit": "c29b86f7985169a01193cd5c600d36896b608e90",
+        "lastPushedSha": "c29b86f7985169a01193cd5c600d36896b608e90",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c29b86f7985169a01193cd5c600d36896b608e90",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.payroll.expense-payee-period-reads: the supplier payee list and open-period list (with IAM predicate) are native payroll reads. Global static audit 920 -> 918; payroll SELECT pin 831 -> 828."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "c29b86f7985169a01193cd5c600d36896b608e90"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "c29b86f7985169a01193cd5c600d36896b608e90",
+            "note": "287 passed, 0 failed; read registry pin raised from 314 to 316 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "c29b86f7985169a01193cd5c600d36896b608e90"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "c29b86f7985169a01193cd5c600d36896b608e90"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "c29b86f7985169a01193cd5c600d36896b608e90"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "c29b86f7985169a01193cd5c600d36896b608e90"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "c29b86f7985169a01193cd5c600d36896b608e90"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "c29b86f7985169a01193cd5c600d36896b608e90",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c29b86f7985169a01193cd5c600d36896b608e90"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at c29b86f79: payroll expense payee/period reads are native; audit 920 -> 918.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -327815,21 +327901,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2797,
-      "migratedPackets": 2357,
+      "totalPackets": 2798,
+      "migratedPackets": 2358,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2357,
+        "migrated": 2358,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T07:22:14.609Z",
+    "updatedAt": "2026-12-08T07:26:36.178Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "4345441ed891fee4e1e794c83d062b795c80c1eb",
