@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31377,
+    "revision": 31382,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -338567,6 +338567,73 @@
         "nextAction": "Closed at the remittance commit: audit 451 -> 449.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.leave-read",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll leave request legacy guard and row read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/leave-read.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "878b515f5a789acd67ad083cb239a4a43853342d",
+        "implementedCommit": "2616bd65e0356c8a9c5516bdb4d4e96bd15adfc6",
+        "lastPushedSha": "2616bd65e0356c8a9c5516bdb4d4e96bd15adfc6",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2616bd65e0356c8a9c5516bdb4d4e96bd15adfc6",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.leave-read: the 2-bind leave pending guard and 9-bind leave row read are native People Payroll kinds. Global static audit 449 -> 447; People Payroll SELECT pin 502 -> 501; read registry 505 -> 507."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "2616bd65e0356c8a9c5516bdb4d4e96bd15adfc6"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "2616bd65e0356c8a9c5516bdb4d4e96bd15adfc6",
+            "note": "287 passed; both leave reads are SELECT-only allow-listed."
+          },
+          {
+            "command": "people_payroll.native-people-payroll-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "2616bd65e0356c8a9c5516bdb4d4e96bd15adfc6",
+            "note": "30/30 passed with the read registry at 507 and SELECT pin 501."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "2616bd65e0356c8a9c5516bdb4d4e96bd15adfc6",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2616bd65e0356c8a9c5516bdb4d4e96bd15adfc6"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the leave-read commit: audit 449 -> 447.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338575,21 +338642,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2936,
-      "migratedPackets": 2496,
+      "totalPackets": 2937,
+      "migratedPackets": 2497,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2496,
+        "migrated": 2497,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:53:01.034Z",
+    "updatedAt": "2026-12-08T22:55:31.307Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a586a5e4a0c66d1d9e5642015f36e1e42e41b3ed",
