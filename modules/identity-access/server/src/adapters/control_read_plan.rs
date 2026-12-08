@@ -19,6 +19,15 @@ pub const PC_PLATFORM_ASSIGNMENTS: &str = "pc_platform_assignments";
 pub const PC_PLATFORM_SELF_ASSIGNMENTS: &str = "pc_platform_self_assignments";
 pub const PC_FINANCE_SETUP_CANDIDATES: &str = "pc_finance_setup_candidates";
 pub const PC_FINANCE_SETUP_INDEPENDENT: &str = "pc_finance_setup_independent";
+pub const PC_APPROVAL_OVERRIDE_AUTHORITY: &str = "pc_approval_override_authority";
+const SQL_APPROVAL_OVERRIDE_AUTHORITY: &str = r#"EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.company_id=? AND a.user_id=? AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (iam_role_allows(a.role,a.company_id,'workflow.people_manager') AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=? OR a.scope_kind='department' AND a.scope_node_id=?) OR EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id WHERE s.company_id=a.company_id AND s.kind IN ('ceo','hr') AND iam_same_person(p.user_id,a.user_id,a.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint)))"#;
+pub const PC_APPROVAL_OVERRIDE_CURRENT: &str = "pc_approval_override_current";
+const SQL_APPROVAL_OVERRIDE_CURRENT: &str = r#"EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.company_id=? AND a.user_id=? AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (iam_role_allows(a.role,a.company_id,'workflow.people_manager') AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=? OR a.scope_kind='department' AND a.scope_node_id=?) OR EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=a.company_id AND s.kind IN ('ceo','hr') AND iam_same_person(p.user_id,a.user_id,a.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint)))"#;
+pub const PC_APPROVAL_SCOPED_ROLE: &str = "pc_approval_scoped_role";
+const SQL_APPROVAL_SCOPED_ROLE: &str = r#"EXISTS(SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND iam_role_allows(role,company_id,'workflow.'||?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND
+    (scope_kind='holding' OR (?='hr_admin' AND ((scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?)))) )}"#;
+pub const PC_APPROVAL_DECISION_ROLE: &str = "pc_approval_decision_role";
+const SQL_APPROVAL_DECISION_ROLE: &str = r#"EXISTS(SELECT 1 FROM assignments WHERE id=? AND iam_role_allows(role,company_id,'workflow.'||?))"#;
 pub const PC_PEOPLE_ACCESS_IDENTITIES: &str = "pc_people_access_identities";
 pub const PC_PEOPLE_ACCESS_EXTERNAL_ORGS: &str = "pc_people_access_external_orgs";
 pub const PC_PEOPLE_ACCESS_EXTERNAL_TEAMS: &str = "pc_people_access_external_teams";
@@ -1277,6 +1286,10 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_PEOPLE_ACCESS_IDENTITIES => (SQL_PEOPLE_ACCESS_IDENTITIES, &[Bind::Text]),
         PC_PEOPLE_ACCESS_HIERARCHIES => (SQL_PEOPLE_ACCESS_HIERARCHIES, &[Bind::Text]),
+        PC_APPROVAL_OVERRIDE_AUTHORITY => (SQL_APPROVAL_OVERRIDE_AUTHORITY, &[Bind::Text, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::TextOrNull]),
+        PC_APPROVAL_OVERRIDE_CURRENT => (SQL_APPROVAL_OVERRIDE_CURRENT, &[Bind::Text, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::TextOrNull]),
+        PC_APPROVAL_SCOPED_ROLE => (SQL_APPROVAL_SCOPED_ROLE, &[Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::Text, Bind::TextOrNull, Bind::TextOrNull]),
+        PC_APPROVAL_DECISION_ROLE => (SQL_APPROVAL_DECISION_ROLE, &[Bind::Text, Bind::Text]),
         PC_PEOPLE_ACCESS_EXTERNAL_ORGS => (SQL_PEOPLE_ACCESS_EXTERNAL_ORGS, &[Bind::Text]),
         PC_PEOPLE_ACCESS_EXTERNAL_TEAMS => (SQL_PEOPLE_ACCESS_EXTERNAL_TEAMS, &[Bind::Text]),
         PC_PEOPLE_ACCESS_EXTERNAL_SUBJECTS => (SQL_PEOPLE_ACCESS_EXTERNAL_SUBJECTS, &[Bind::Text]),
@@ -2460,6 +2473,25 @@ mod tests {
             assert_eq!(planned.sql.len(), *bytes, "{kind}");
             assert_eq!(sha256(planned.sql), *sha, "{kind}");
             assert!(planned.sql.starts_with("SELECT "), "{kind}");
+        }
+    }
+
+
+    #[test]
+    fn approval_guard_probes_pin_closed_statements() {
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 4] = [
+            (PC_APPROVAL_OVERRIDE_AUTHORITY, SQL_APPROVAL_OVERRIDE_AUTHORITY, "2c25519aeadbc58af6653df9e28fd682e4759c60278fd6b543b065ab048243eb", 1010, vec![Value::from("c1"), Value::from("c1"), Value::from("c1"), Value::Null, Value::Null]),
+            (PC_APPROVAL_OVERRIDE_CURRENT, SQL_APPROVAL_OVERRIDE_CURRENT, "1377166cc37d4bb5166f4d99fbe532d3defe467cf5916849f5b14913a2849d68", 1418, vec![Value::from("c1"), Value::from("c1"), Value::from("c1"), Value::Null, Value::Null]),
+            (PC_APPROVAL_SCOPED_ROLE, SQL_APPROVAL_SCOPED_ROLE, "a69e99042703bf86fbf2587cbe47adb08029ddc5695393a7d42275629adb465d", 516, vec![Value::from("c1"), Value::from("c1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("c1"), Value::Null, Value::Null]),
+            (PC_APPROVAL_DECISION_ROLE, SQL_APPROVAL_DECISION_ROLE, "006b6dff4b9e3d2ee561dd7492af8da535c5129140386c1967dba19f59e99523", 96, vec![Value::from("c1"), Value::from("c1")]),
+        ];
+        for (kind, sql, sha, bytes, values) in &cases {
+            let planned = plan(kind, values).unwrap();
+            assert_eq!(planned.sql, *sql, "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+            assert_eq!(planned.sql.len(), *bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), *sha, "{kind}");
+            assert!(planned.sql.starts_with("EXISTS(") || planned.sql.starts_with("SELECT ") || planned.sql.starts_with("NOT "), "{kind}");
         }
     }
 

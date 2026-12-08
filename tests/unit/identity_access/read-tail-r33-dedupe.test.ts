@@ -51,13 +51,6 @@ const SITES = [
     binds: '.bind(assignmentId,companyId,userId,role,permission)',
   },
   {
-    file: 'adapters/workflow-approvals-facts.ts', helper: 'assignmentAuthorityProbeSql',
-    head: HEAD_AUTH, tail: TAIL_APPROVALS, wrap: true,
-    render: (t: string) => `EXISTS(${assignmentAuthorityProbeSql(t)})`,
-    sha256: '91e5ac2d4c307d2201c7c9ef670378331d419aae9508bc4f1a3e18764cf7917e',
-    binds: '[assignmentId,companyId,userId,branchId,departmentId]',
-  },
-  {
     file: 'adapters/collaboration-messaging-authorization.ts', helper: 'assignmentCompanyUsersSql',
     head: HEAD_USERS, tail: TAIL_MSG, wrap: false,
     render: (t: string) => assignmentCompanyUsersSql(t),
@@ -153,7 +146,7 @@ describe('Identity access read-tail r33 wiring', () => {
       ['adapters/read-tail-family-r33.ts', '3b6789a67a614277f39bedad7411a89d048870f41d5438ab88779e94a9b9e52d'],
       ['adapters/payroll-payslip-grant.ts', '2ce37bd05761e5ae66c103b6e221d986bc8a39bf13b32f3a77b7bde46d452dc6'],
       ['adapters/payroll-recovery-grant.ts', '54ccdb69efd993766c43a6a03facae4b986ef8b47d243df24eca4fa2871517b2'],
-      ['adapters/workflow-approvals-facts.ts', 'eb3dae127dce78d60383c69e9a4038e1460f1625485d8c96b5718592092bd518'],
+      ['adapters/workflow-approvals-facts.ts', '75ae864bc801c333963f4a13d1664f014b8547a51498b674c3acde3413027836'],
       ['adapters/collaboration-messaging-authorization.ts', '72475ba07267100661fa3a522918a1bbd3b09f1447e57b6f8d81472dadfd4712'],
       ['adapters/project-worker-startup-subject.ts', 'f2c96d34e3187dca9aea6aea5c7f4fa0805567eaf5b6abc199efec75f23a63a6'],
       ['adapters/legal-ai-actor-facts.ts', 'fd84f0bff18f6e9cc1af670a52830528d608c52413b88144f5893038831b3042'],

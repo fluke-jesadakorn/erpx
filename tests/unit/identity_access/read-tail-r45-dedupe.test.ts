@@ -176,7 +176,7 @@ describe('Identity access read-tail r45 plan wiring', () => {
       expect(source, `${o.file} still inlines ${o.name}`).not.toContain(o.sql);
     }
     const approvals = read('adapters/workflow-approvals-facts.ts');
-    expect((approvals.match(/planIdentityGuard\(/g) ?? []).length).toBe(1);
+    expect((approvals.match(/planIdentityGuard\(/g) ?? []).length).toBe(4);
     expect(approvals).toContain('PC_ASSIGNMENT_WORKFLOW_APPROVER');
     const lifecycle = read('adapters/people-lifecycle-facts.ts');
     expect((lifecycle.match(/planIdentityGuard\(/g) ?? []).length).toBe(3);
@@ -253,6 +253,6 @@ describe('Identity access read-tail r45 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(360);
-    expect(total).toBe(245);
+    expect(total).toBe(138);
   });
 });
