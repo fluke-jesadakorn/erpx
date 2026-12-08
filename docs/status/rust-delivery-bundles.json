@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30709,
+    "revision": 30716,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:30:54.179Z",
-      "expiresAt": "2026-12-08T13:00:54.179Z",
+      "heartbeatAt": "2026-12-08T12:35:31.436Z",
+      "expiresAt": "2026-12-08T13:05:31.436Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -330979,6 +330979,84 @@
         "nextAction": "Closed at e7c6f8229: id-list reads are native; audit 759 -> 755.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.destruction-source-reads",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal destruction source reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/legal/destruction-sources.ts",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "c832281cdeac69fa6e3c6a7b13682c422f722899",
+        "implementedCommit": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc",
+        "lastPushedSha": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.legal.destruction-source-reads: destruction document/upload lists and current-row guards are native Legal JSON reads. Global static audit 755 -> 751; legal read kinds 92; legal SELECT tail held at 24."
+          },
+          {
+            "command": "cargo check -p erpx-legal-server",
+            "result": "passed",
+            "sourceSha": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc"
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc",
+            "note": "176 passed, 0 failed; read kinds 92; JSON digest re-pinned."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.package-obligations-native.unit",
+            "result": "passed",
+            "sourceSha": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc",
+            "note": "15 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.application.unit",
+            "result": "passed",
+            "sourceSha": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.read-tail-r57-native.unit",
+            "result": "passed",
+            "sourceSha": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 031368951: destruction source reads are native; audit 755 -> 751.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -330987,21 +331065,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2833,
-      "migratedPackets": 2393,
+      "totalPackets": 2834,
+      "migratedPackets": 2394,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2393,
+        "migrated": 2394,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:34:34.974Z",
+    "updatedAt": "2026-12-08T12:38:08.300Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "e7c6f8229a928b9c48b8cdb94e93ca90be750d44",
