@@ -1134,6 +1134,42 @@ const READ_ORDER_LINE_BY_ORDER: NativeCommerceReadStatement = NativeCommerceRead
     bind_count: 2,
 };
 
+/// Native successor of the Commerce order-read adjunct. The caller binds one `[id]`.
+pub const RD_ORDER_READ_HISTORY: &str = "commerce_rd_order_read_history";
+const SQL_RD_ORDER_READ_HISTORY: &str = "SELECT a.action,a.actor_id,COALESCE((SELECT legal_name FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p WHERE p.user_id=a.actor_id),a.actor_id) actor_name,a.created_at,a.record_version FROM (SELECT \"id\",\"command_id\",\"actor_id\",\"assignment_id\",\"action\",\"record_type\",\"record_id\",\"record_version\",\"purpose\",\"created_at\",\"authority_json\" FROM audit_events) a WHERE a.record_id=? ORDER BY a.created_at DESC LIMIT 50";
+const READ_RD_ORDER_READ_HISTORY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ORDER_READ_HISTORY,
+    sql: SQL_RD_ORDER_READ_HISTORY,
+    bind_count: 1,
+};
+
+/// Native successor of the Commerce order-read adjunct. The caller binds one `[id]`.
+pub const RD_ORDER_READ_FULFILLMENT_EVIDENCE: &str = "commerce_rd_order_read_fulfillment_evidence";
+const SQL_RD_ORDER_READ_FULFILLMENT_EVIDENCE: &str = "SELECT e.fulfillment_id,a.id attachment_id,a.original_name,a.media_type,a.bytes,a.checksum_sha256 FROM commerce_fulfillment_evidence e JOIN (SELECT \"id\",\"upload_id\",\"owner_type\",\"owner_id\",\"purpose\",\"object_key\",\"revision\",\"original_name\",\"media_type\",\"bytes\",\"checksum_sha256\",\"created_by\",\"legal_hold\",\"created_at\",\"revoked_at\",\"company_id\",\"detected_media_type\",\"source_state\",\"scanned_at\",\"scanner_definition_at\",\"preview_object_key\",\"preview_media_type\",\"preview_checksum_sha256\",\"preview_bytes\",\"destroyed_at\",\"legacy_sanitized_only\" FROM attachments) a ON a.id=e.attachment_id AND a.revoked_at IS NULL JOIN commerce_fulfillments f ON f.id=e.fulfillment_id WHERE f.order_id=? ORDER BY e.linked_at,e.attachment_id";
+const READ_RD_ORDER_READ_FULFILLMENT_EVIDENCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ORDER_READ_FULFILLMENT_EVIDENCE,
+    sql: SQL_RD_ORDER_READ_FULFILLMENT_EVIDENCE,
+    bind_count: 1,
+};
+
+/// Native successor of the Commerce order-read adjunct. The caller binds one `[id]`.
+pub const RD_ORDER_READ_CUSTOMER_NOTIFICATIONS: &str = "commerce_rd_order_read_customer_notifications";
+const SQL_RD_ORDER_READ_CUSTOMER_NOTIFICATIONS: &str = "SELECT * FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"party_id\",\"party_version\",\"recipient_email\",\"subject\",\"body_text\",\"adapter\",\"status\",\"version\",\"attempts\",\"next_attempt_at\",\"lease_until\",\"provider_message_id\",\"sent_at\",\"last_error\",\"created_by\",\"created_at\",\"updated_at\" FROM commerce_customer_notifications) commerce_customer_notifications WHERE order_id=? ORDER BY created_at DESC,id";
+const READ_RD_ORDER_READ_CUSTOMER_NOTIFICATIONS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ORDER_READ_CUSTOMER_NOTIFICATIONS,
+    sql: SQL_RD_ORDER_READ_CUSTOMER_NOTIFICATIONS,
+    bind_count: 1,
+};
+
+/// Native successor of the Commerce order-read adjunct. The caller binds one `[id]`.
+pub const RD_ORDER_READ_NOTIFICATION_SETTINGS: &str = "commerce_rd_order_read_notification_settings";
+const SQL_RD_ORDER_READ_NOTIFICATION_SETTINGS: &str = "SELECT * FROM (SELECT \"company_id\",\"adapter\",\"version\",\"updated_by\",\"updated_at\" FROM commerce_customer_notification_settings) commerce_customer_notification_settings WHERE company_id=?";
+const READ_RD_ORDER_READ_NOTIFICATION_SETTINGS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ORDER_READ_NOTIFICATION_SETTINGS,
+    sql: SQL_RD_ORDER_READ_NOTIFICATION_SETTINGS,
+    bind_count: 1,
+};
+
 /// Native successor of the r16 fulfillment-line source read. The caller binds
 /// `[line_id, fulfillment_id]`.
 pub const RD_FULFILLMENT_LINE_SOURCE: &str = "commerce_rd_fulfillment_line_source";
@@ -2331,6 +2367,10 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_WORKSPACE_ORDER_EXISTS,
     READ_ORDER_BY_SOURCE_ID,
     READ_ORDER_LINE_BY_ORDER,
+    READ_RD_ORDER_READ_HISTORY,
+    READ_RD_ORDER_READ_FULFILLMENT_EVIDENCE,
+    READ_RD_ORDER_READ_CUSTOMER_NOTIFICATIONS,
+    READ_RD_ORDER_READ_NOTIFICATION_SETTINGS,
     READ_FULFILLMENT_LINE_SOURCE,
     READ_RETURN_FULFILLMENT_LINE_TOTALS,
     READ_RETURN_ALLOCATION_TOTALS,
@@ -2863,7 +2903,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 183);
+        assert_eq!(STATEMENTS.len(), 187);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep

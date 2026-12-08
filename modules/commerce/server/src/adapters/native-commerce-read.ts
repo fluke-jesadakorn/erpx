@@ -221,6 +221,10 @@ export const RD_WORKSPACE_ORDER_EXISTS = 'commerce_rd_workspace_order_exists';
 
 /** Allow-listed order source-id lookup. */
 export const RD_ORDER_BY_SOURCE_ID = 'commerce_rd_order_by_source_id';
+export const RD_ORDER_READ_HISTORY = 'commerce_rd_order_read_history';
+export const RD_ORDER_READ_FULFILLMENT_EVIDENCE = 'commerce_rd_order_read_fulfillment_evidence';
+export const RD_ORDER_READ_CUSTOMER_NOTIFICATIONS = 'commerce_rd_order_read_customer_notifications';
+export const RD_ORDER_READ_NOTIFICATION_SETTINGS = 'commerce_rd_order_read_notification_settings';
 
 /** Allow-listed r16 order/fulfillment/return source reads. */
 export const RD_ORDER_LINE_BY_ORDER = 'commerce_rd_order_line_by_order';
