@@ -2496,6 +2496,26 @@ const READ_REFUND_OBLIGATION_ALL: NativeReadStatement = NativeReadStatement { ki
 pub const FINANCE_RD_REFUND_OBLIGATION_PAGE: &str = "finance_rd_refund_obligation_page";
 const SQL_READ_REFUND_OBLIGATION_PAGE: &str = r#"SELECT o.*,COALESCE(r.number,c.number) return_number,p.name party_name,r.order_id,COALESCE(r.requested_by,c.prepared_by) return_requested_by,(SELECT COUNT(*) FROM finance_refund_instructions i WHERE i.obligation_id=o.id AND i.status='unknown') uncertain_count,(SELECT COUNT(*) FROM finance_refund_instructions i WHERE i.obligation_id=o.id AND i.status IN ('exported','unknown') AND i.prepared_by<>?) reviewable_exceptions FROM finance_refund_obligations o LEFT JOIN (SELECT "id","company_id","branch_id","order_id","fulfillment_id","invoice_id","kind","number","return_date","reason","status","subtotal_minor","tax_minor","total_minor","stock_journal_id","credit_journal_id","version","requested_by","approved_by","created_at","updated_at","credited_minor","refund_minor","base_credit_minor","base_credited_minor","base_refund_minor","fx_journal_id","goods_fx_journal_id" FROM commerce_returns) r ON r.id=o.return_id LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id JOIN finance_parties p ON p.id=o.party_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) ORDER BY o.updated_at DESC LIMIT 200"#;
 const READ_REFUND_OBLIGATION_PAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_OBLIGATION_PAGE, sql: SQL_READ_REFUND_OBLIGATION_PAGE, bind_count: 6, scope: "holding" };
+/// Native successor of the invoice bank read `finance_rd_invoice_bank_statements_paged`.
+pub const FINANCE_RD_INVOICE_BANK_STATEMENTS_PAGED: &str = "finance_rd_invoice_bank_statements_paged";
+const SQL_READ_INVOICE_BANK_STATEMENTS_PAGED: &str = r#"SELECT s.*,a.currency,c.base_currency,s.statement_date AS page_key FROM finance_bank_statements s JOIN finance_accounts a ON a.id=s.bank_account AND a.company_id=s.company_id JOIN finance_charts c ON c.id=a.chart_id AND c.company_id=s.company_id WHERE s.company_id=? AND (?='' OR a.chart_id=?)"#;
+const READ_INVOICE_BANK_STATEMENTS_PAGED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICE_BANK_STATEMENTS_PAGED, sql: SQL_READ_INVOICE_BANK_STATEMENTS_PAGED, bind_count: 3, scope: "holding" };
+
+/// Native successor of the invoice bank read `finance_rd_invoice_bank_statements`.
+pub const FINANCE_RD_INVOICE_BANK_STATEMENTS: &str = "finance_rd_invoice_bank_statements";
+const SQL_READ_INVOICE_BANK_STATEMENTS: &str = r#"SELECT s.*,a.currency,c.base_currency,s.statement_date AS page_key FROM finance_bank_statements s JOIN finance_accounts a ON a.id=s.bank_account AND a.company_id=s.company_id JOIN finance_charts c ON c.id=a.chart_id AND c.company_id=s.company_id WHERE s.company_id=? AND (?='' OR a.chart_id=?) ORDER BY s.statement_date DESC,s.id"#;
+const READ_INVOICE_BANK_STATEMENTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICE_BANK_STATEMENTS, sql: SQL_READ_INVOICE_BANK_STATEMENTS, bind_count: 3, scope: "holding" };
+
+/// Native successor of the invoice bank read `finance_rd_invoice_bank_transactions_paged`.
+pub const FINANCE_RD_INVOICE_BANK_TRANSACTIONS_PAGED: &str = "finance_rd_invoice_bank_transactions_paged";
+const SQL_READ_INVOICE_BANK_TRANSACTIONS_PAGED: &str = r#"SELECT t.*,s.bank_account,s.statement_number,t.transaction_date AS page_key FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id JOIN finance_accounts a ON a.id=s.bank_account AND a.company_id=t.company_id WHERE t.company_id=? AND (?='' OR a.chart_id=?) AND (?<>'unmatched' OR t.match_status<>'matched') AND (?='' OR strpos(lower(t.external_id||' '||COALESCE(t.description,'')),lower(?))>0)"#;
+const READ_INVOICE_BANK_TRANSACTIONS_PAGED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICE_BANK_TRANSACTIONS_PAGED, sql: SQL_READ_INVOICE_BANK_TRANSACTIONS_PAGED, bind_count: 6, scope: "holding" };
+
+/// Native successor of the invoice bank read `finance_rd_invoice_bank_transactions`.
+pub const FINANCE_RD_INVOICE_BANK_TRANSACTIONS: &str = "finance_rd_invoice_bank_transactions";
+const SQL_READ_INVOICE_BANK_TRANSACTIONS: &str = r#"SELECT t.*,s.bank_account,s.statement_number,t.transaction_date AS page_key FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id JOIN finance_accounts a ON a.id=s.bank_account AND a.company_id=t.company_id WHERE t.company_id=? AND (?='' OR a.chart_id=?) AND (?<>'unmatched' OR t.match_status<>'matched') AND (?='' OR strpos(lower(t.external_id||' '||COALESCE(t.description,'')),lower(?))>0) ORDER BY t.transaction_date DESC,t.id"#;
+const READ_INVOICE_BANK_TRANSACTIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICE_BANK_TRANSACTIONS, sql: SQL_READ_INVOICE_BANK_TRANSACTIONS, bind_count: 6, scope: "holding" };
+
 
 
 
@@ -6829,6 +6849,10 @@ const READS: &[NativeReadStatement] = &[
     READ_REFUND_OBLIGATION_WORK,
     READ_REFUND_OBLIGATION_ALL,
     READ_REFUND_OBLIGATION_PAGE,
+    READ_INVOICE_BANK_STATEMENTS_PAGED,
+    READ_INVOICE_BANK_STATEMENTS,
+    READ_INVOICE_BANK_TRANSACTIONS_PAGED,
+    READ_INVOICE_BANK_TRANSACTIONS,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -7995,7 +8019,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 736);
+        assert_eq!(READS.len(), 740);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

@@ -4,7 +4,7 @@ import {
   financeInvoicesPageNative,
   financeOverviewCountsNative,
 } from './native-lane-2/client';
-import {FINANCE_RD_INVOICE_CHART_EXISTS,FINANCE_RD_INVOICE_OPEN_PERIOD_LIST,FINANCE_RD_INVOICE_WORKSPACE_PARTIES,FINANCE_RD_INVOICE_PERIOD_DATES,FINANCE_RD_INVOICE_PERIOD_EXISTS,FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,FINANCE_RD_BANK_TRANSACTION_STATEMENT,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INVOICE_ASSET_ACCOUNTS} from './native-finance-read';
+import {FINANCE_RD_INVOICE_BANK_STATEMENTS_PAGED,FINANCE_RD_INVOICE_BANK_STATEMENTS,FINANCE_RD_INVOICE_BANK_TRANSACTIONS_PAGED,FINANCE_RD_INVOICE_BANK_TRANSACTIONS,nativeFinanceReadStatement,FINANCE_RD_INVOICE_CHART_EXISTS,FINANCE_RD_INVOICE_OPEN_PERIOD_LIST,FINANCE_RD_INVOICE_WORKSPACE_PARTIES,FINANCE_RD_INVOICE_PERIOD_DATES,FINANCE_RD_INVOICE_PERIOD_EXISTS,FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,FINANCE_RD_BANK_TRANSACTION_STATEMENT,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INVOICE_ASSET_ACCOUNTS} from './native-finance-read';
 
 import { financeInvoiceListNative } from './native-lane-7/client';
 
@@ -123,23 +123,25 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
         invoicesPage: async (actor, query) => financeInvoicesPageNative(actor, query),
         bankWorkspace: async (actor, query) => {
             const write = await db(actor);
-            const statementSql = `SELECT s.*,a.currency,c.base_currency,s.statement_date AS page_key FROM finance_bank_statements s JOIN finance_accounts a ON a.id=s.bank_account AND a.company_id=s.company_id JOIN finance_charts c ON c.id=a.chart_id AND c.company_id=s.company_id WHERE s.company_id=? AND (?='' OR a.chart_id=?)`;
-            const transactionSql = `SELECT t.*,s.bank_account,s.statement_number,t.transaction_date AS page_key FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id JOIN finance_accounts a ON a.id=s.bank_account AND a.company_id=t.company_id WHERE t.company_id=? AND (?='' OR a.chart_id=?) AND (?<>'unmatched' OR t.match_status<>'matched') AND (?='' OR strpos(lower(t.external_id||' '||COALESCE(t.description,'')),lower(?))>0)`;
             const statementArgs = [actor.companyId, query?.chart ?? '', query?.chart ?? ''];
             const transactionArgs = [...statementArgs, query?.view ?? '', query?.q ?? '', query?.q ?? ''];
             const paged = !!query && query.print !== '1';
             const [accounts, statements, transactions, payments, selectedTransaction] = await Promise.all([
                 !query || query.new === '1' ? (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_ASSET_ACCOUNTS,[actor.companyId],write)) : { results: [] as FinanceRow[] },
-                paged ? readListPage<FinanceRow & {
-                    id: string;
-                    page_key: string;
-                }>(write, { sql: statementSql, args: statementArgs, cursor: query.statementCursor, descending: true, scope: [actor.companyId, 'bank-statements', query?.chart ?? ''] }).then(page => ({ results: page.items, page })) :
-                    write.prepare(`${statementSql} ORDER BY s.statement_date DESC,s.id`).bind(...statementArgs).all<FinanceRow>().then(result => ({ ...result, page: null })),
-                paged ? readListPage<FinanceRow & {
-                    id: string;
-                    page_key: string;
-                }>(write, { sql: transactionSql, args: transactionArgs, cursor: query.transactionCursor, descending: true, scope: [actor.companyId, 'bank-transactions', query?.chart ?? '', query?.view ?? '', query?.q ?? ''] }).then(page => ({ results: page.items, page })) :
-                    write.prepare(`${transactionSql} ORDER BY t.transaction_date DESC,t.id`).bind(...transactionArgs).all<FinanceRow>().then(result => ({ ...result, page: null })),
+                paged ? (async () => {
+                    const plan = await nativeFinanceReadStatement(FINANCE_RD_INVOICE_BANK_STATEMENTS_PAGED, statementArgs);
+                    return readListPage<FinanceRow & {
+                        id: string;
+                        page_key: string;
+                    }>(write, { sql: plan.sql, args: [...plan.values], cursor: query.statementCursor, descending: true, scope: [actor.companyId, 'bank-statements', query?.chart ?? ''] }).then(page => ({ results: page.items, page }));
+                })() : nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_BANK_STATEMENTS, statementArgs, write).then(result => ({ ...result, page: null })),
+                paged ? (async () => {
+                    const plan = await nativeFinanceReadStatement(FINANCE_RD_INVOICE_BANK_TRANSACTIONS_PAGED, transactionArgs);
+                    return readListPage<FinanceRow & {
+                        id: string;
+                        page_key: string;
+                    }>(write, { sql: plan.sql, args: [...plan.values], cursor: query.transactionCursor, descending: true, scope: [actor.companyId, 'bank-transactions', query?.chart ?? '', query?.view ?? '', query?.q ?? ''] }).then(page => ({ results: page.items, page }));
+                })() : nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_BANK_TRANSACTIONS, transactionArgs, write).then(result => ({ ...result, page: null })),
                 !query || query.match ? nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_RELEASED_PAYMENTS,[actor.companyId],write) : { results: [] as FinanceRow[] },
                 query?.match ? nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_BANK_TRANSACTION_STATEMENT,[query.match,actor.companyId],write) : null,
             ]);
