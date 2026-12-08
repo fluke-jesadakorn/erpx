@@ -65,6 +65,7 @@ pub const PP_LOCK_PAYROLL_RUN_COMPANY_ROW: &str = "pp_lock_payroll_run_company_r
 pub const PP_LOCK_PAYROLL_AUTHORITY_ASSIGNMENT_SHARE: &str = "pp_lock_payroll_authority_assignment_share";
 pub const PP_LOCK_PAYROLL_OTHER_SHARE: &str = "pp_lock_payroll_other_share";
 pub const PP_LOCK_PAYROLL_OTHER_SRE: &str = "pp_lock_payroll_other_sre";
+pub const PP_LOCK_PERFORMANCE_SOURCE_TABLES: &str = "pp_lock_performance_source_tables";
 
 pub const PP_LOCK_TABLE_PAYROLL_ADDON: &str = "pp_lock_table_payroll_addon";
 pub const PP_LOCK_TABLE_BENEFIT_PAYROLL: &str = "pp_lock_table_benefit_payroll";
@@ -313,6 +314,11 @@ const LOCKS: &[NativeLockStatement] = &[
         bind_count: 0,
     },
     NativeLockStatement {
+        kind: PP_LOCK_PERFORMANCE_SOURCE_TABLES,
+        sql: "LOCK TABLE hr_evaluation_definitions,hr_evaluation_definition_history,hr_evaluation_assessments,hr_evaluation_assessment_history,hr_evaluation_evidence,hr_evaluation_pay_basis,hr_evaluation_compensation_drafts,hr_evaluation_ai_jobs,hr_compensation_revisions,hr_people,hr_engagements,hr_pay_groups,hr_payroll_runs,hr_payroll_items IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
         kind: PP_LOCK_PAYROLL_OTHER_SRE,
         sql: "LOCK TABLE hr_payroll_runs,hr_payroll_postings,hr_payroll_items,hr_payroll_statutory_remittances IN SHARE ROW EXCLUSIVE MODE",
         bind_count: 0,
@@ -515,7 +521,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 89);
+        assert_eq!(LOCKS.len(), 90);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")

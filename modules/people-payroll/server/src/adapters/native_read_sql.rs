@@ -3375,6 +3375,16 @@ const SQL_READ_DIRECTORY_SELECTED_ARCHIVED: &str = r#"SELECT p.id AS person_id,e
     AND (?::text IS NULL OR e.branch_id=?)
     AND (?::text IS NULL OR e.department_id=?) AND e.id=?"#;
 const READ_DIRECTORY_SELECTED_ARCHIVED: NativeReadStatement = NativeReadStatement { kind: RD_DIRECTORY_SELECTED_ARCHIVED, sql: SQL_READ_DIRECTORY_SELECTED_ARCHIVED, bind_count: 6 };
+/// Native successor of the performance source image read.
+pub const RD_PERFORMANCE_SOURCE_IMAGE: &str = "people_payroll_rd_performance_source_image";
+const SQL_READ_PERFORMANCE_SOURCE_IMAGE: &str = r#"SELECT jsonb_build_object('hr_evaluation_definitions',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_evaluation_definitions row WHERE row.company_id=?),'hr_evaluation_definition_history',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_evaluation_definition_history row WHERE row.company_id=?),'hr_evaluation_assessments',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_evaluation_assessments row WHERE row.company_id=?),'hr_evaluation_assessment_history',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_evaluation_assessment_history row WHERE row.company_id=?),'hr_evaluation_evidence',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_evaluation_evidence row WHERE row.company_id=?),'hr_evaluation_pay_basis',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_evaluation_pay_basis row WHERE row.company_id=?),'hr_evaluation_compensation_drafts',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_evaluation_compensation_drafts row WHERE row.company_id=?),'hr_evaluation_ai_jobs',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_evaluation_ai_jobs row WHERE row.company_id=?),'hr_compensation_revisions',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_compensation_revisions row JOIN hr_engagements placement ON placement.id=row.engagement_id WHERE placement.company_id=?),'hr_people',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_people row WHERE row.company_id=?),'hr_engagements',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_engagements row WHERE row.company_id=?),'hr_pay_groups',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_pay_groups row WHERE row.company_id=?),'hr_payroll_runs',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_payroll_runs row WHERE row.company_id=?),'hr_payroll_items',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM hr_payroll_items row JOIN hr_payroll_runs run ON run.id=row.run_id WHERE run.company_id=?))::text image"#;
+const READ_PERFORMANCE_SOURCE_IMAGE: NativeReadStatement = NativeReadStatement { kind: RD_PERFORMANCE_SOURCE_IMAGE, sql: SQL_READ_PERFORMANCE_SOURCE_IMAGE, bind_count: 14 };
+
+/// Native successor of the evaluation definition cycle read.
+pub const RD_PERFORMANCE_DEFINITION_CYCLE: &str = "people_payroll_rd_performance_definition_cycle";
+const SQL_READ_PERFORMANCE_DEFINITION_CYCLE: &str = r#"SELECT payload_json,EXISTS(SELECT 1 FROM hr_evaluation_assessments a WHERE a.cycle_id=cycle.id AND a.company_id=cycle.company_id AND a.status<>'confirmed') unfinished FROM hr_evaluation_definitions cycle WHERE cycle.id=? AND cycle.company_id=? AND cycle.kind='cycle'"#;
+const READ_PERFORMANCE_DEFINITION_CYCLE: NativeReadStatement = NativeReadStatement { kind: RD_PERFORMANCE_DEFINITION_CYCLE, sql: SQL_READ_PERFORMANCE_DEFINITION_CYCLE, bind_count: 2 };
+
 
 
 
@@ -3897,6 +3907,8 @@ const READS: &[NativeReadStatement] = &[
     READ_DIRECTORY_ARCHIVED,
     READ_DIRECTORY_SELECTED_CURRENT,
     READ_DIRECTORY_SELECTED_ARCHIVED,
+    READ_PERFORMANCE_SOURCE_IMAGE,
+    READ_PERFORMANCE_DEFINITION_CYCLE,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -4237,7 +4249,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 498);
+        assert_eq!(READS.len(), 500);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4262,7 +4274,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 498);
+        assert_eq!(READS.len(), 500);
     }
 
     #[test]

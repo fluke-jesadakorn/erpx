@@ -18,11 +18,13 @@ import {peopleEvaluationTaskSourceLocks,peopleEvaluationTaskSourceImage} from '@
 import {peopleEvaluationProjectSourceLocks,peopleEvaluationProjectSourceImage} from '@erpx/projects-server/public/people-evaluation-facts';
 import {peopleEvaluationLearningSourceLocks,peopleEvaluationLearningSourceImage} from '@erpx/learning-server/public/people-evaluation-facts';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {nativePpLock} from './native-people-payroll-command';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PERFORMANCE_SOURCE_IMAGE,PEOPLE_PAYROLL_RD_PERFORMANCE_DEFINITION_CYCLE} from './native-people-payroll-read';
 
-const tables=['hr_evaluation_definitions','hr_evaluation_definition_history','hr_evaluation_assessments','hr_evaluation_assessment_history','hr_evaluation_evidence','hr_evaluation_pay_basis','hr_evaluation_compensation_drafts','hr_evaluation_ai_jobs','hr_compensation_revisions','hr_people','hr_engagements','hr_pay_groups','hr_payroll_runs','hr_payroll_items'];
+
 /** Evaluation/compensation source writer leases establish no data snapshot. */
-export function performanceSourceReadLocks(database:SqlDatabase){return [database.prepare(`LOCK TABLE ${tables.join(',')} IN SHARE ROW EXCLUSIVE MODE`)];}
-export function performanceSourceImage(database:SqlDatabase,companyId:string){return database.prepare(`SELECT jsonb_build_object(${tables.map(table=>`'${table}',(SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row)::text) FROM ${table} row ${table==='hr_compensation_revisions'?'JOIN hr_engagements placement ON placement.id=row.engagement_id WHERE placement.company_id=?':table==='hr_payroll_items'?'JOIN hr_payroll_runs run ON run.id=row.run_id WHERE run.company_id=?':'WHERE row.company_id=?'})`).join(',')})::text image`).bind(...tables.map(()=>companyId)).first<string>('image');}
+export function performanceSourceReadLocks(database:SqlDatabase){return [nativePpLock('pp_lock_performance_source_tables',[]).withContext({db:database})];}
+export function performanceSourceImage(database:SqlDatabase,companyId:string){return nativePeoplePayrollReadAll<{image:string}>(PEOPLE_PAYROLL_RD_PERFORMANCE_SOURCE_IMAGE,Array(14).fill(companyId),database).then(result=>result.results[0]?.image??null);}
 async function referenceSourceLeases(database:SqlDatabase){await peopleEvaluationTaskSourceLocks(database);await database.batch([...peopleEvaluationProjectSourceLocks(database),...peopleEvaluationLearningSourceLocks(database)]);}
 async function referenceSourceImage(database:SqlDatabase,actor:WorkContext){const tasks=await peopleEvaluationTaskSourceImage(database,actor),projects=await peopleEvaluationProjectSourceImage(database,actor),learning=await peopleEvaluationLearningSourceImage(database,actor);return JSON.stringify({tasks,projects,learning});}
 async function completeSourceImage(database:SqlDatabase,actor:WorkContext){return JSON.stringify({native:await performanceSourceImage(database,actor.companyId),references:await referenceSourceImage(database,actor)});}
@@ -56,7 +58,7 @@ export async function performanceDefinitionPurpose(database:SqlDatabase,actor:Wo
  if(!hasPermission(actor,'organization.manage')||!hasPermission(actor,'people.manage'))return 'new-work';
  if(!input||typeof input!=='object'||!('id'in input)||typeof input.id!=='string'||!('kind'in input)||input.kind!=='cycle'||!('data'in input)||!input.data||typeof input.data!=='object')return 'new-work';
  const data=input.data;if(!('status'in data)||data.status!=='closed')return 'new-work';
- const row=await database.prepare("SELECT payload_json,EXISTS(SELECT 1 FROM hr_evaluation_assessments a WHERE a.cycle_id=cycle.id AND a.company_id=cycle.company_id AND a.status<>'confirmed') unfinished FROM hr_evaluation_definitions cycle WHERE cycle.id=? AND cycle.company_id=? AND cycle.kind='cycle'").bind(input.id,actor.companyId).first<{payload_json:string;unfinished:boolean}>();if(!row)return 'new-work';
+ const row=await nativePeoplePayrollReadAll<{payload_json:string;unfinished:boolean}>(PEOPLE_PAYROLL_RD_PERFORMANCE_DEFINITION_CYCLE,[input.id,actor.companyId],database).then(result=>result.results[0]??null);if(!row)return 'new-work';
  const prior:unknown=JSON.parse(row.payload_json);if(!prior||typeof prior!=='object'||!('status'in prior))return 'new-work';
  const stable=(value:object)=>JSON.stringify(Object.entries(value).filter(([key])=>key!=='status').sort(([a],[b])=>a.localeCompare(b)));
  if(stable(prior)!==stable(data))return 'new-work';
