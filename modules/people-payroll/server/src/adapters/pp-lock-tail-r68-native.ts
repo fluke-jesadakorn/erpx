@@ -14,6 +14,7 @@ export const PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_ADVANCE = 'pp_lock_attachment_sou
 export const PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY = 'pp_lock_attachment_source_payroll_final_pay';
 export const PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_CLAIM = 'pp_lock_attachment_source_expense_claim';
 export const PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_PAYMENT = 'pp_lock_attachment_source_expense_payment';
+export const PP_LOCK_LEARNING_WORKER_SOURCES = 'pp_lock_learning_worker_sources';
 export const PP_LOCK_LEAVE_REQUEST_OWNED_ROW = 'pp_lock_leave_request_owned_row';
 export const PP_LOCK_LEAVE_POLICY_ASSIGNMENT_ROW = 'pp_lock_leave_policy_assignment_row';
 export const PP_LOCK_OVERTIME_REQUEST_ROW = 'pp_lock_overtime_request_row';

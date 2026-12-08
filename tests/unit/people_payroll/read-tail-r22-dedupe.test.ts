@@ -35,7 +35,7 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
   test('each family has one shared symbol and composed callers keep no local copy', () => {
     const families = [
       { name: 'PP_RD22_ENGAGEMENT_JSONB_AGG_SQL', literal: PP_RD22_ENGAGEMENT_JSONB_AGG_SQL, callers: [
-        ['learning-worker-references.ts', 1], ['project-worker-references.ts', 1],
+        ['project-worker-references.ts', 1],
       ] as [string, number][] },
       { name: 'PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL', literal: PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL, callers: [
         ['last-audit-owner-projection-sources.ts', 1], ['platform-owner-projection-sources.ts', 1],
@@ -55,7 +55,7 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
         expect(s.match(new RegExp(f.name, 'g')) ?? [], name).toHaveLength(count + 1);
       }
     }
-    expect(src('learning-worker-references.ts')).toContain('(${PP_RD22_ENGAGEMENT_JSONB_AGG_SQL})) ORDER BY p.id');
+    expect(src('learning-worker-references.ts')).toContain('PEOPLE_PAYROLL_RD_LEARNING_WORKER_WITNESS');
     expect(src('last-audit-owner-projection-sources.ts')).toContain('leave_requests: PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL');
     expect(src('attachment-read.ts')).toContain('`${PP_RD22_WORKFORCE_SCOPE_SQL}${current.where}`');
     expect(src('self-service-product-entry.ts')).toContain('`${PP_RD22_WORKFORCE_SCOPE_SQL}(${current.where}) AND EXISTS');
