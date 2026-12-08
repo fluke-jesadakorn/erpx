@@ -43,7 +43,7 @@ describe('People Payroll read-tail r24 byte-identical / parameterized family ded
 
   test('each family has one shared symbol and composed callers keep no local copy', () => {
     const families = [
-      { name: 'PP_RD24_UNCLAIMED_EXPENSE_GUARD', literal: PP_RD24_UNCLAIMED_EXPENSE_GUARD, callers: [['commerce-expense-payment-effects.ts', 1]] as [string, number][] },
+      { name: 'PP_RD24_UNCLAIMED_EXPENSE_GUARD', literal: PP_RD24_UNCLAIMED_EXPENSE_GUARD, callers: [] as [string, number][] },
       { name: 'PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD', literal: PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD, callers: [['expense-ai.ts', 2]] as [string, number][] },
       { name: 'PP_RD24_PEOPLE_PERSON_USER_SAME_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_SAME_SQL, callers: [] as [string, number][] },
       { name: 'PP_RD24_PEOPLE_PERSON_USER_OK_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_OK_SQL, callers: [] as [string, number][] },

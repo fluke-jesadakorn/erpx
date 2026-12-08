@@ -191,6 +191,9 @@ pub const PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE: &str = "pp_guard_attachmen
 pub const PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY: &str = "pp_guard_attachment_source_payroll_final_pay";
 pub const PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_CLAIM: &str = "pp_guard_attachment_source_expense_claim";
 pub const PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT: &str = "pp_guard_attachment_source_expense_payment";
+pub const PP_GUARD_COMMERCE_EXPENSE_CLAIMANT: &str = "pp_guard_commerce_expense_claimant";
+pub const PP_GUARD_COMMERCE_EXPENSE_VERSION: &str = "pp_guard_commerce_expense_version";
+pub const PP_GUARD_COMMERCE_EXPENSE_UNCLAIMED: &str = "pp_guard_commerce_expense_unclaimed";
 
 pub const PP_GUARD_LIFECYCLE_CASE_VERSION_CURRENT: &str = "pp_guard_lifecycle_case_version_current";
 pub const PP_GUARD_LIFECYCLE_CASE_NOOP: &str = "pp_guard_lifecycle_case_noop";
@@ -1166,6 +1169,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: r#"(SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at','claim',to_jsonb(e)-'version'-'updated_at')::text image FROM expense_payment_drafts t JOIN finance_expenses e ON e.id=t.expense_id AND e.company_id=t.company_id WHERE t.id=? AND t.company_id=?)=?"#,
         bind_count: 3,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_COMMERCE_EXPENSE_CLAIMANT,
+        condition: r#"EXISTS(SELECT 1 FROM hr_people WHERE id=? AND user_id IS DISTINCT FROM ?)"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_COMMERCE_EXPENSE_VERSION,
+        condition: r#"EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND version=? AND status = ANY(string_to_array(?::text,',')))"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_COMMERCE_EXPENSE_UNCLAIMED,
+        condition: r#"NOT EXISTS(SELECT 1 FROM hr_payment_batches WHERE source_type='expense' AND source_id=? AND status!='cancelled')"#,
+        bind_count: 1,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -1178,7 +1196,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 182);
+        assert_eq!(GUARDS.len(), 185);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

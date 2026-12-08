@@ -36,12 +36,6 @@ type Row = {
 // Binds are the original call-site arrays/tuples, in original order; ? count is checked.
 const oracles: Row[] = [
   {
-    file: 'commerce-expense-payment-effects.ts', render: () => ppRd57PeopleIdGuard(' AND user_id IS DISTINCT FROM ?'),
-    literal: peopleUser, call: 'ppRd57PeopleIdGuard(" AND user_id IS DISTINCT FROM ?")',
-    inline: '"EXISTS(SELECT 1 FROM hr_people WHERE id=? AND user_id IS DISTINCT FROM ?)"',
-    binds: 'assertion(db,key,label,ppRd57PeopleIdGuard(" AND user_id IS DISTINCT FROM ?"),values)',
-  },
-  {
     file: 'people-directory.ts', render: () => ppRd57PeopleIdGuard(" AND version=? AND status!='archived'"),
     literal: peopleVersionStatus, call: `ppRd57PeopleIdGuard(" AND version=? AND status!='archived'")`,
     inline: `"EXISTS(SELECT 1 FROM hr_people WHERE id=? AND version=? AND status!='archived')"`,
@@ -77,14 +71,14 @@ const oracles: Row[] = [
 // owned by native_read_sql.rs; the delegate column is '' because each caller
 // names its kind directly. The builder itself is unchanged and still exported.
 const migrated: Array<[string, string, string, string, string, string]> = [
-  ['people-evaluation.ts', oracles[3].call, compApprovedOrders, 'PEOPLE_PAYROLL_RD_EVAL_WORKSPACE_WAGES', '', 'nativePeoplePayrollReadAll<Compensation>(PEOPLE_PAYROLL_RD_EVAL_WORKSPACE_WAGES, [id, date, date2], database)'],
-  ['people-evaluation.ts', oracles[4].call, compStatesOrders, 'PEOPLE_PAYROLL_RD_EVAL_DETAIL_SALARY', '', 'nativePeoplePayrollReadAll<Compensation>(PEOPLE_PAYROLL_RD_EVAL_DETAIL_SALARY, [id], database)'],
-  ['people-evaluation.ts', oracles[5].call, compApproved, 'PEOPLE_PAYROLL_RD_EVAL_DRAFT_WAGES', '', 'nativePeoplePayrollReadAll<Compensation & { components_json: string }>(PEOPLE_PAYROLL_RD_EVAL_DRAFT_WAGES, [id, effectiveFrom, effectiveFrom2], database)'],
+  ['people-evaluation.ts', oracles[2].call, compApprovedOrders, 'PEOPLE_PAYROLL_RD_EVAL_WORKSPACE_WAGES', '', 'nativePeoplePayrollReadAll<Compensation>(PEOPLE_PAYROLL_RD_EVAL_WORKSPACE_WAGES, [id, date, date2], database)'],
+  ['people-evaluation.ts', oracles[3].call, compStatesOrders, 'PEOPLE_PAYROLL_RD_EVAL_DETAIL_SALARY', '', 'nativePeoplePayrollReadAll<Compensation>(PEOPLE_PAYROLL_RD_EVAL_DETAIL_SALARY, [id], database)'],
+  ['people-evaluation.ts', oracles[4].call, compApproved, 'PEOPLE_PAYROLL_RD_EVAL_DRAFT_WAGES', '', 'nativePeoplePayrollReadAll<Compensation & { components_json: string }>(PEOPLE_PAYROLL_RD_EVAL_DRAFT_WAGES, [id, effectiveFrom, effectiveFrom2], database)'],
 ];
 
 describe('People Payroll read-tail r57 dedupe', () => {
   test('two owner-local builders render six byte-identical, read-only heads', () => {
-    expect(oracles).toHaveLength(6);
+    expect(oracles).toHaveLength(5);
     for (const o of oracles) {
       expect(o.render(), o.file + ' ' + o.call).toBe(o.literal);
       readOnly(o.literal);
@@ -111,7 +105,7 @@ describe('People Payroll read-tail r57 dedupe', () => {
       expect(src(o.file), o.file + ' imports r57 builders').toContain("from './pp-read-tail-r57-sources'");
       expect(flat(src(o.file)), o.file + ' unchanged binds').toContain(flat(o.binds));
     }
-    expect(uses('commerce-expense-payment-effects.ts', 'ppRd57PeopleIdGuard')).toBe(1);
+    expect(src('commerce-expense-payment-effects.ts')).toContain('PP_GUARD_COMMERCE_EXPENSE_CLAIMANT');
     expect(uses('people-directory.ts', 'ppRd57PeopleIdGuard')).toBe(2);
     for (const name of ['commerce-expense-payment-effects.ts', 'people-directory.ts']) {
       expect(src(name), name + ' has no foreign r57 symbol').not.toMatch(/ppRd57(?!PeopleIdGuard)/);

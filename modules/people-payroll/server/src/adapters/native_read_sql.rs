@@ -114,6 +114,9 @@ const READ_RD_CALENDAR_TASK_ASSIGNEE: NativeReadStatement = NativeReadStatement 
 
 pub const RD_CALENDAR_UNLINKED_USER: &str = "people_payroll_rd_calendar_unlinked_user";
 const READ_RD_CALENDAR_UNLINKED_USER: NativeReadStatement = NativeReadStatement { kind: RD_CALENDAR_UNLINKED_USER, sql: "SELECT id FROM hr_people WHERE company_id=? AND user_id=? AND merged_into_id IS NULL LIMIT 1", bind_count: 2 };
+pub const RD_COMMERCE_EXPENSE_EFFECTS_READ: &str = "people_payroll_rd_commerce_expense_effects_read";
+const READ_RD_COMMERCE_EXPENSE_EFFECTS_READ: NativeReadStatement = NativeReadStatement { kind: RD_COMMERCE_EXPENSE_EFFECTS_READ, sql: "SELECT x.*,p.user_id claimant_user_id FROM finance_expenses x JOIN hr_people p ON p.id=x.employee_id WHERE x.id=? AND x.invoice_id=? AND x.company_id=?", bind_count: 3 };
+
 
 
 
@@ -2624,6 +2627,7 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_CALENDAR_PERSON_ID,
     READ_RD_CALENDAR_TASK_ASSIGNEE,
     READ_RD_CALENDAR_UNLINKED_USER,
+    READ_RD_COMMERCE_EXPENSE_EFFECTS_READ,
     READ_RD_LEAVE_BALANCE_EFFECT,
     READ_RD_PEOPLE_ACCESS_CUTOFF,
     READ_RD_EXEC_LIBRARY_ACCESS,
@@ -3305,7 +3309,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 426);
+        assert_eq!(READS.len(), 427);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3330,7 +3334,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 426);
+        assert_eq!(READS.len(), 427);
     }
 
     #[test]

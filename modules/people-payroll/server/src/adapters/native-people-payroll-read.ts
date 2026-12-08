@@ -104,6 +104,7 @@ export const PEOPLE_PAYROLL_RD_CALENDAR_TASK_ROW = 'people_payroll_rd_calendar_t
 export const PEOPLE_PAYROLL_RD_CALENDAR_PERSON_ID = 'people_payroll_rd_calendar_person_id';
 export const PEOPLE_PAYROLL_RD_CALENDAR_TASK_ASSIGNEE = 'people_payroll_rd_calendar_task_assignee';
 export const PEOPLE_PAYROLL_RD_CALENDAR_UNLINKED_USER = 'people_payroll_rd_calendar_unlinked_user';
+export const PEOPLE_PAYROLL_RD_COMMERCE_EXPENSE_EFFECTS_READ = 'people_payroll_rd_commerce_expense_effects_read';
 export const PEOPLE_PAYROLL_RD_LEAVE_BALANCE_EFFECT = 'people_payroll_rd_leave_balance_effect';
 export const PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_CUTOFF = 'people_payroll_rd_people_access_cutoff';
 export const PEOPLE_PAYROLL_RD_EXEC_LIBRARY_ACCESS = 'people_payroll_rd_exec_library_access';

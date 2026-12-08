@@ -23,7 +23,6 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
   ];
   const f3: Array<[string, string, string, string]> = [
     ['leave.ts', 'leave_requests', 'state', 'ppRd37IdVersionInGuard("leave_requests", "state", states.map(() => "?").join(","))'],
-    ['commerce-expense-payment-effects.ts', 'finance_expenses', 'status', 'ppRd37IdVersionInGuard("finance_expenses", "status", states.map(()=>"?").join(","))'],
   ];
   test('the three shared builders own one byte-identical read-only literal each', () => {
     for (const [, args, expected] of f1) { expect(ppRd37StatusGuard5(...(args as [string, string, string, string, string]))).toBe(expected); readOnly(expected); }
@@ -41,7 +40,6 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
     for (const [name, call] of all) expect(src(name), name).toContain(call);
     const expectedCounts: Record<string, number> = {
       'finance-journal-people-facts.ts': 2, 'leave.ts': 1,
-      'commerce-expense-payment-effects.ts': 1,
     };
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
       const total = ['ppRd37StatusGuard5', 'ppRd37CoalesceLegalName', 'ppRd37IdVersionInGuard']
