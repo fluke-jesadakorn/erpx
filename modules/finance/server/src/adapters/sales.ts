@@ -4,7 +4,7 @@ export{ensureCustomerReceipt};
 
 import "server-only";
 import {nativeFinanceLockEffect,FINANCE_LOCK_SALES_DEFAULTS_ROWU,FINANCE_LOCK_SALES_DEFAULTS_ROWS} from './native-finance-lock';
-import {nativeFinanceGuard,nativeFinanceReadScalarFirst,FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,FINANCE_RD_SALES_DOCUMENT_NUMBER_INV,nativeFinanceReadAll,FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO,FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadScalarFirst,nativeFinanceReadFirst,nativeFinanceReadAll,FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,FINANCE_RD_SALES_DOCUMENT_NUMBER_INV,FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO,FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE,FINANCE_RD_SALES_WORKSPACE_SUMMARY,FINANCE_RD_SALES_WORKSPACE_RECEIVED,FINANCE_RD_SALES_COMPLETION_RECEIPT,FINANCE_RD_SALES_CUSTOMER_RECEIPTS} from './native-finance-read';
 
 import { z } from "zod";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
@@ -28,7 +28,6 @@ import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {createInvoice} from '@erpx/finance-server/public/finance';
 import {salesDefaultsReferences,withSalesPostingCommand} from '@erpx/finance-server/adapters/sales-posting-setup';
 import { withFinancePurchasedCommand } from '@erpx/finance-server/adapters/purchase-boundary';
-import {standaloneSalesCompletionReceiptQuery} from '@erpx/finance-server/adapters/sales-completion-proof';
 import {salesPostingDefaultsSchema,salesPostingDecisionSchema} from '@erpx/finance-server/domain/sales-posting-setup';
 type Row = Record<string, string | number | null>;
 async function database(actor: WorkContext, permission = "finance.read") { requirePermission(actor, permission); return (await holdingResources(actor.holdingId)).write; }
@@ -89,8 +88,8 @@ export async function salesWorkspace(actor: WorkContext, raw: z.input<typeof sal
   const db = await database(actor), query = salesQuerySchema.parse(raw);
   const start = query.startDate ?? "", end = query.endDate ?? "", common = [actor.companyId, ...scopeArgs(actor), query.q, query.q, start, start, end, end];
   const invoiceWhere = `i.company_id=? AND i.kind='receivable' AND ${invoiceScope} AND (?='' OR strpos(lower(i.invoice_number||' '||party.name),lower(?))>0) AND (?='' OR i.invoice_date>=?) AND (?='' OR i.invoice_date<=?)`;
-  const summary = await db.prepare(`SELECT i.currency,COALESCE(SUM(CASE WHEN i.status IN ('posted','partially_paid') THEN i.outstanding_minor ELSE 0 END),0) awaiting_minor,COALESCE(SUM(CASE WHEN i.status IN ('posted','partially_paid') AND i.due_date<(now() AT TIME ZONE 'Asia/Bangkok')::date::text THEN i.outstanding_minor ELSE 0 END),0) overdue_minor FROM finance_invoices i JOIN finance_parties party ON party.id=i.party_id WHERE ${invoiceWhere} GROUP BY i.currency ORDER BY i.currency`).bind(...common).all<Row>();
-  const received = await db.prepare(`SELECT p.currency,COALESCE(SUM(p.amount_minor),0) received_minor FROM finance_payments p LEFT JOIN finance_customer_receipts r ON r.payment_id=p.id JOIN finance_parties party ON party.id=p.party_id JOIN finance_journals j ON j.id=p.journal_id WHERE p.company_id=? AND p.kind='receipt' AND p.status='settled' AND j.status='posted' AND ${receiptScope} AND (?='' OR strpos(lower(COALESCE(r.document_number,'')||' '||party.name||' '||p.payment_number),lower(?))>0 OR EXISTS(SELECT 1 FROM finance_allocations a JOIN finance_invoices related ON related.id=a.invoice_id WHERE a.payment_id=p.id AND strpos(lower(related.invoice_number),lower(?))>0)) AND (?='' OR p.payment_date>=?) AND (?='' OR p.payment_date<=?) GROUP BY p.currency ORDER BY p.currency`).bind(actor.companyId, ...receiptScopeArgs(actor), query.q, query.q, query.q, start, start, end, end).all<Row>();
+  const summary = await nativeFinanceReadAll<Row>(FINANCE_RD_SALES_WORKSPACE_SUMMARY, common, db);
+  const received = await nativeFinanceReadAll<Row>(FINANCE_RD_SALES_WORKSPACE_RECEIVED, [actor.companyId, ...receiptScopeArgs(actor), query.q, query.q, query.q, start, start, end, end], db);
   let page;
   if (query.tab === "quotations" || query.tab === "orders") {
     if (!hasPermission(actor, "commerce.read")) return { query, summary: summary.results, received: received.results, page: null, permissionRequired: "commerce.read" };
@@ -121,14 +120,11 @@ export async function createSalesInvoiceDraft(actor: WorkContext, raw: z.input<t
 
 export async function invoiceSalesCompletion(actor: WorkContext, invoiceId: string) {
   const db = await database(actor);
-  const receipt = await db.prepare(`SELECT sales_completion.result_json FROM finance_invoices i
-    CROSS JOIN LATERAL (${standaloneSalesCompletionReceiptQuery("i")}) sales_completion
-    WHERE i.id=? AND i.company_id=? AND ${invoiceScope}
-      AND i.kind='receivable' AND i.source_type='standalone' AND i.source_id IS NULL`).bind(invoiceId, actor.companyId, ...scopeArgs(actor)).first<{result_json:string}>();
+  const receipt = await nativeFinanceReadFirst<{result_json:string}>(FINANCE_RD_SALES_COMPLETION_RECEIPT, [invoiceId, actor.companyId, ...scopeArgs(actor)], db);
   return receipt ? (JSON.parse(receipt.result_json).completionEvidence ?? null) as { note: string; confirmedBy: string; confirmedAt: number; invoiceRevision: number } | null : null;
 }
 
 export async function invoiceCustomerReceipts(actor: WorkContext, invoiceId: string) {
   const db = await database(actor);
-  return (await db.prepare(`SELECT r.id,r.document_number,r.currency,a.amount_minor,p.status payment_status FROM finance_customer_receipts r JOIN finance_payments p ON p.id=r.payment_id JOIN finance_allocations a ON a.payment_id=p.id JOIN finance_invoices i ON i.id=a.invoice_id WHERE i.id=? AND i.company_id=? AND r.company_id=i.company_id AND ${invoiceScope} ORDER BY r.issued_at,r.id`).bind(invoiceId, actor.companyId, ...scopeArgs(actor)).all<Row>()).results;
+  return (await nativeFinanceReadAll<Row>(FINANCE_RD_SALES_CUSTOMER_RECEIPTS, [invoiceId, actor.companyId, ...scopeArgs(actor)], db)).results;
 }
