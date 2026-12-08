@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31276,
+    "revision": 31282,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T21:45:57.644Z",
-      "expiresAt": "2026-12-08T22:15:57.644Z",
+      "heartbeatAt": "2026-12-08T21:48:14.761Z",
+      "expiresAt": "2026-12-08T22:18:14.761Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -337426,6 +337426,72 @@
         "nextAction": "Closed at the record presentation commit: audit 485 -> 483.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.sales-service-product-locks",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance sales service product finance leases via native lock kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales-service-product-sources.ts",
+          "tests/unit/finance/**",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "48f24386bf87e0b56110cca17c1f5b1e52217fb3",
+        "implementedCommit": "52856d8a6872eb60dce9399a758a97e1158f012d",
+        "lastPushedSha": "52856d8a6872eb60dce9399a758a97e1158f012d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "52856d8a6872eb60dce9399a758a97e1158f012d",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.sales-service-product-locks: both finance lease literals now use the existing FINANCE_LOCK_PRODUCT_SALES_DEFAULTS_SHARE and FINANCE_LOCK_PRODUCT_MONEY_SNAPSHOTS_SRE / FINANCE_LOCK_MONEY_SNAPSHOTS_SHARE native lock kinds. Global static audit 483 -> 481; no registry or SELECT pin change. The pre-existing commerce application headers-outside-request-scope failures are unrelated."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "52856d8a6872eb60dce9399a758a97e1158f012d"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "52856d8a6872eb60dce9399a758a97e1158f012d",
+            "note": "229 passed."
+          },
+          {
+            "command": "finance native read-plan and commerce native-read suites",
+            "result": "passed",
+            "sourceSha": "52856d8a6872eb60dce9399a758a97e1158f012d",
+            "note": "190/190 and 55/55 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "52856d8a6872eb60dce9399a758a97e1158f012d",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "52856d8a6872eb60dce9399a758a97e1158f012d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the sales service product lock commit: audit 483 -> 481.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -337434,21 +337500,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2919,
-      "migratedPackets": 2479,
+      "totalPackets": 2920,
+      "migratedPackets": 2480,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2479,
+        "migrated": 2480,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T21:47:22.533Z",
+    "updatedAt": "2026-12-08T21:50:38.561Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "25164d307ba728cd492055f20929e219b04346e6",
