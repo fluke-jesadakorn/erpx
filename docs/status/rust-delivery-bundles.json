@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30771,
+    "revision": 30778,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T13:22:14.230Z",
-      "expiresAt": "2026-12-08T13:52:14.230Z",
+      "heartbeatAt": "2026-12-08T13:31:02.637Z",
+      "expiresAt": "2026-12-08T14:01:02.637Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -331697,6 +331697,91 @@
         "nextAction": "Closed at cc381e3d6: expense record reads are native; audit 720 -> 716.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.expense-workflow-guards",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll expense accounting category, period and receipt guard cutover",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expense-workflow.ts",
+          "modules/people-payroll/server/src/adapters/pp-read-tail-r67-native.ts",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "ae4aefdfd53cdc1e017b50a9d998138e7904358f",
+        "implementedCommit": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd",
+        "lastPushedSha": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.expense-workflow-guards: the accounting category (3 binds), accounting category both (4), open finance period (4), and receipt V2/V1 (1) conditions now use nativePpGuard. The open-period and receipt V1/V2 conditions already existed byte-identically in the guard registry; two category kinds were added (GUARDS 173 -> 175). Global static audit 716 -> 712; payroll SELECT pin stays 708 because no literal text lived in this adapter."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd",
+            "note": "287 passed, 0 failed; guard registry 175 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd",
+            "note": "5 passed; expense-workflow now asserts the native open-period kind."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd",
+            "note": "20 passed; GUARDS pin 175."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd",
+            "note": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd",
+            "note": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a1286a4ab5fdd218bb61ded6bb19bde60f8c17fd"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at a1286a4ab: expense workflow guards are native; audit 716 -> 712.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -331705,21 +331790,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2842,
-      "migratedPackets": 2402,
+      "totalPackets": 2843,
+      "migratedPackets": 2403,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2402,
+        "migrated": 2403,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T13:29:32.921Z",
+    "updatedAt": "2026-12-08T13:38:32.408Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8",
