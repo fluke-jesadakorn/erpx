@@ -23,7 +23,7 @@ import {headers as nextHeaders} from 'next/headers';
 import {nativePeriodCloseWorkspace} from '@erpx/finance-ui/public/server';
 import {financeWorkspaceReturnJoinSql} from '@erpx/commerce-server/public/finance-obligation-sources';
 import {nativeSetupCounts, type SetupCounts} from './native-lane-3/setup-client';
-import {FINANCE_RD_WORKSPACE_CHART_LIST,FINANCE_RD_WORKSPACE_CONTROL_COUNT,FINANCE_RD_WORKSPACE_DUE_AMOUNTS,FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS,FINANCE_RD_WORKSPACE_PARTIES,FINANCE_RD_WORKSPACE_PROFILE_COUNT,FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_WORKSPACE_PENDING_VAT,FINANCE_RD_WORKSPACE_REFUNDS} from './native-finance-read';
+import {FINANCE_RD_WORKSPACE_CHART_LIST,FINANCE_RD_WORKSPACE_CONTROL_COUNT,FINANCE_RD_WORKSPACE_DUE_AMOUNTS,FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS,FINANCE_RD_WORKSPACE_PARTIES,FINANCE_RD_WORKSPACE_PROFILE_COUNT,FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_WORKSPACE_PENDING_VAT,FINANCE_RD_WORKSPACE_REFUNDS,FINANCE_RD_WORKSPACE_WORKBENCH_COUNTERS} from './native-finance-read';
 export type {FinanceAttention,PaymentObligation,PaymentObligationFilters,ClosePeriodRow} from '@erpx/finance-server/domain/workspace';
 const readinessUnavailable=(status=503,code='NATIVE_FINANCE_PERIOD_CLOSE_UNAVAILABLE'):never=>{throw new ApiError(status,code,'The native Finance period-close readiness is unavailable.');};
 /** Exact native readiness projection. The native owner computes the count; a
@@ -61,44 +61,7 @@ function nativeFinanceWorkspace(provided?:SqlDatabase){let write:SqlDatabase;
       WHERE ${clauses.join(" AND ")}`,
     args, scope: [actor.holdingId,actor.companyId,"finance-payment-records",search,query.status], cursor: query.cursor, limit:query.limit, descending: true,
   });
-},peoplePayments:actor=>financeWorkspacePeoplePayments(write,actor.companyId),workbenchCounters:async(actor,today)=>write
-    .prepare(`SELECT
-      (${companyCountSql('finance_invoices', " AND status='draft'")}) draft_invoices,
-      (${companyCountSql('finance_invoices', " AND kind='receivable' AND status IN ('posted','partially_paid') AND outstanding_minor>0 AND due_date<?")}) overdue_receivables,
-      (SELECT COALESCE(sum(outstanding_minor),0) FROM finance_invoices WHERE company_id=? AND kind='receivable' AND status IN ('posted','partially_paid') AND outstanding_minor>0 AND due_date<?) overdue_receivable_minor,
-      (${companyCountSql('finance_invoices', " AND kind='payable' AND status IN ('posted','partially_paid') AND outstanding_minor>0 AND due_date<=?")}) due_payables,
-      (SELECT COALESCE(sum(outstanding_minor),0) FROM finance_invoices WHERE company_id=? AND kind='payable' AND status IN ('posted','partially_paid') AND outstanding_minor>0 AND due_date<=?) due_payable_minor,
-      (${companyCountSql('finance_journals', " AND status IN ('draft','in_review')")}) draft_journals,
-      ((${companyCountSql('finance_payments', " AND status NOT IN ('settled','voided') AND outstanding_minor>0")})
-        + (SELECT count(*) FROM finance_supplier_batches b WHERE b.company_id=? AND b.status IN ('draft','approved','exported') AND (b.status IN ('draft','approved') OR EXISTS (SELECT 1 FROM finance_supplier_instructions i WHERE i.batch_id=b.id AND i.status IN ('exported','unknown','failed'))))
-        + (${companyCountSql('finance_refund_obligations', " AND status IN ('pending','approved') AND outstanding_minor>0")})
-        + ${financeWorkspacePendingPeopleSql}) pending_payments,
-      (${UNMATCHED_BANK_TXN_COUNT_SQL}) unmatched_bank,
-      ${financeWorkspaceReadyExpenseAiSql} ready_ai_proposals,
-      (${companyCountSql('finance_periods', " AND state='closing'")}) closing_periods,
-      (${companyCountSql('finance_periods', " AND state='open' AND end_date<?")}) expired_open_periods`)
-    .bind(
-      actor.companyId,
-      actor.companyId,
-      today,
-      actor.companyId,
-      today,
-      actor.companyId,
-      today,
-      actor.companyId,
-      today,
-      actor.companyId,
-      actor.companyId,
-      actor.companyId,
-      actor.companyId,
-      actor.companyId,
-      actor.companyId,
-      actor.companyId,
-      actor.companyId,
-      actor.companyId,
-      today,
-    )
-    .first<CountRow>(),
+},peoplePayments:actor=>financeWorkspacePeoplePayments(write,actor.companyId),workbenchCounters:async(actor,today)=>nativeFinanceReadFirst<CountRow>(FINANCE_RD_WORKSPACE_WORKBENCH_COUNTERS,[actor.companyId,today,actor.companyId,today,actor.companyId,today,actor.companyId,today,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,today],write),
 firstCurrency:async(actor)=>{const currency=(await setupFacts(actor)).firstCurrency;return currency===null?null:{base_currency:currency};},
 dueAmounts:async(actor,today)=>(await nativeFinanceReadAll<{kind:string;currency:string;amount_minor:number}>(FINANCE_RD_WORKSPACE_DUE_AMOUNTS,[actor.companyId,today,today],write)).results,
 genericPayments:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>(FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS,[actor.companyId],write)).results,

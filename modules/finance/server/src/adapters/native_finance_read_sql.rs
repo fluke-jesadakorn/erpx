@@ -1231,6 +1231,10 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_WORKSPACE_WORKBENCH_COUNTERS: &str = "finance_rd_workspace_workbench_counters";
+const SQL_RD_WORKSPACE_WORKBENCH_COUNTERS: &str = "SELECT\n      (SELECT count(*) FROM finance_invoices WHERE company_id=? AND status='draft') draft_invoices,\n      (SELECT count(*) FROM finance_invoices WHERE company_id=? AND kind='receivable' AND status IN ('posted','partially_paid') AND outstanding_minor>0 AND due_date<?) overdue_receivables,\n      (SELECT COALESCE(sum(outstanding_minor),0) FROM finance_invoices WHERE company_id=? AND kind='receivable' AND status IN ('posted','partially_paid') AND outstanding_minor>0 AND due_date<?) overdue_receivable_minor,\n      (SELECT count(*) FROM finance_invoices WHERE company_id=? AND kind='payable' AND status IN ('posted','partially_paid') AND outstanding_minor>0 AND due_date<=?) due_payables,\n      (SELECT COALESCE(sum(outstanding_minor),0) FROM finance_invoices WHERE company_id=? AND kind='payable' AND status IN ('posted','partially_paid') AND outstanding_minor>0 AND due_date<=?) due_payable_minor,\n      (SELECT count(*) FROM finance_journals WHERE company_id=? AND status IN ('draft','in_review')) draft_journals,\n      ((SELECT count(*) FROM finance_payments WHERE company_id=? AND status NOT IN ('settled','voided') AND outstanding_minor>0)\n        + (SELECT count(*) FROM finance_supplier_batches b WHERE b.company_id=? AND b.status IN ('draft','approved','exported') AND (b.status IN ('draft','approved') OR EXISTS (SELECT 1 FROM finance_supplier_instructions i WHERE i.batch_id=b.id AND i.status IN ('exported','unknown','failed'))))\n        + (SELECT count(*) FROM finance_refund_obligations WHERE company_id=? AND status IN ('pending','approved') AND outstanding_minor>0)\n        + (SELECT count(*) FROM hr_payment_batches b WHERE b.company_id=? AND b.status IN ('draft','approved','exported','partially_settled'))) pending_payments,\n      (SELECT count(*) FROM finance_bank_transactions WHERE company_id=? AND match_status<>'matched') unmatched_bank,\n      (SELECT count(*) FROM expense_ai_proposals WHERE company_id=? AND state='ready') ready_ai_proposals,\n      (SELECT count(*) FROM finance_periods WHERE company_id=? AND state='closing') closing_periods,\n      (SELECT count(*) FROM finance_periods WHERE company_id=? AND state='open' AND end_date<?) expired_open_periods";
+const READ_WORKSPACE_WORKBENCH_COUNTERS: NativeReadStatement = NativeReadStatement { kind: RD_WORKSPACE_WORKBENCH_COUNTERS, sql: SQL_RD_WORKSPACE_WORKBENCH_COUNTERS, bind_count: 19, scope: "holding" };
+
 pub const RD_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY: &str = "finance_rd_customer_receipt_by_payment_company";
 const SQL_RD_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY: &str = "SELECT id FROM finance_customer_receipts WHERE payment_id=? AND company_id=?";
 const READ_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY: NativeReadStatement = NativeReadStatement { kind: RD_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY, sql: SQL_RD_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY, bind_count: 2, scope: "holding" };
@@ -5516,6 +5520,7 @@ const READS: &[NativeReadStatement] = &[
     READ_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY,
     READ_CUSTOMER_RECEIPT_BY_PAYMENT,
     READ_SALES_DOCUMENT_NUMBER_RC,
+    READ_WORKSPACE_WORKBENCH_COUNTERS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6594,7 +6599,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 610);
+        assert_eq!(READS.len(), 611);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
