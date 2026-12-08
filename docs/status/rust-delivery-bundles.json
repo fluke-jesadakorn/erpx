@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31445,
+    "revision": 31446,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -339248,7 +339248,7 @@
         "owner": "legal",
         "title": "Legal law-corpus source-clean guard",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -339262,21 +339262,65 @@
         "resources": [
           "owner:legal"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-08T23:29:25.470Z",
-          "heartbeatAt": "2026-12-08T23:29:25.470Z",
-          "expiresAt": "2026-12-08T23:59:25.470Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
+        "claim": null,
+        "baseSha": "e09b6031a184d163c185ffb6096529384dfabfd0",
+        "implementedCommit": "6aba848180c6dbed667e62c89db53ad656d70771",
+        "lastPushedSha": "6aba848180c6dbed667e62c89db53ad656d70771",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6aba848180c6dbed667e62c89db53ad656d70771",
+            "before": 2,
+            "after": 1,
+            "note": "Scoped to retire.legal.law-corpus-source-clean-guard: the 4-bind corpus source-clean guard is a native Legal guard kind. The law/document review decision UPDATE remains and is recorded as retainedLegacy under retire.legal.law-corpus-review-write. Global static audit 429 -> 428; legal guard kinds 29 -> 30; Legal SELECT pin held at 23.",
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/legal/law-corpus.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.law-corpus-review-write",
+                "removalCondition": "Add the review-decision write kind to the native Legal command registry, cut over decideReview, then delete the remaining TypeScript UPDATE prepare."
+              }
+            ]
+          },
+          {
+            "command": "cargo check -p erpx-legal-server",
+            "result": "passed",
+            "sourceSha": "6aba848180c6dbed667e62c89db53ad656d70771"
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "6aba848180c6dbed667e62c89db53ad656d70771",
+            "note": "176 passed; guard digest updated."
+          },
+          {
+            "command": "legal package-obligations-native and application suites",
+            "result": "passed",
+            "sourceSha": "6aba848180c6dbed667e62c89db53ad656d70771",
+            "note": "15/15 and 73/73 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "6aba848180c6dbed667e62c89db53ad656d70771",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6aba848180c6dbed667e62c89db53ad656d70771"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/legal/server/src/adapters/legal/law-corpus.ts",
+            "removalTaskId": "retire.legal.law-corpus-review-write",
+            "removalCondition": "Add the review-decision write kind to the native Legal command registry, cut over decideReview, then delete the remaining TypeScript UPDATE prepare."
+          }
+        ],
         "blocker": null,
-        "nextAction": "Lead integrates the frozen corpus source-clean guard.",
+        "nextAction": "Closed at the corpus guard commit: audit 429 -> 428; review UPDATE retained under retire.legal.law-corpus-review-write.",
         "handoff": {
           "runId": "run-20261209-g5-lead-r2",
           "agentId": "g5-lead",
@@ -339329,20 +339373,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2948,
-      "migratedPackets": 2506,
+      "migratedPackets": 2507,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2506,
+        "integrating": 0,
+        "migrated": 2507,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T23:32:09.702Z",
+    "updatedAt": "2026-12-08T23:32:30.514Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "0298ffc68fd443d4b3b297487ee0850b6212828b",
