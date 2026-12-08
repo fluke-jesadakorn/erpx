@@ -334371,9 +334371,9 @@
     "updatedAt": "2026-12-08T17:00:24.739Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "897c5288b3bd3c423ce55110b325545c2a5f00a5",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 897c5288b3bd3c423ce55110b325545c2a5f00a5 before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed 897c5288b (Finance landed-cost posted/source receipt reads plus posted-receipt guard; read registry 694 -> 696; 3 sites). The strict audit fell 596 -> 593 with executeCommand 0. Finance lib 229/229; native finance plan suite 190/190; runtime executive-connections 8/8; typecheck passes. Migrated 2498, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 593 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "a35fbc77589041a46010fd5440d67a242dfc47e9",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched a35fbc77589041a46010fd5440d67a242dfc47e9 before the final docs/ledger commit.",
+      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed a35fbc775 (Finance journal planning account id array plus open-period/posting-account guards; read registry 696 -> 697; 3 sites). The strict audit fell 593 -> 590 with executeCommand 0. Finance lib 229/229; native finance plan suite 190/190; r46 6/8 with unchanged pre-existing failures; runtime executive-connections 8/8; typecheck passes. Migrated 2499, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 590 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -334383,10 +334383,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:593 at 897c5288b (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 897c5288b.",
-        "typecheck": "bun run typecheck exit 0 at 897c5288b.",
-        "finance": "cargo test -p erpx-finance-server --lib: 229/229; read registry 696; lock registry 115; native finance plan suite 190/190; SELECT pin 899.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:590 at a35fbc775 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at a35fbc775.",
+        "typecheck": "bun run typecheck exit 0 at a35fbc775.",
+        "finance": "cargo test -p erpx-finance-server --lib: 229/229; read registry 697; lock registry 115; native finance plan suite 190/190; SELECT pin 899.",
         "commerce": "Earlier checks remain: cargo test -p erpx-commerce-server --lib 122/122; STATEMENTS 193; native-read suite 55/55.",
         "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; reads 456; locks 85; SELECT pin 668.",
         "work_projection": "Earlier checks remain: cargo test -p erpx-work-projection-server --lib 145/145; all work_projection unit suites pass; module SELECT pin 16.",
@@ -334406,7 +334406,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "897c5288b3bd3c423ce55110b325545c2a5f00a5",
+    "lastPushedSha": "a35fbc77589041a46010fd5440d67a242dfc47e9",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -334475,5 +334475,5 @@
       }
     ]
   },
-  "lastPushedSha": "897c5288b3bd3c423ce55110b325545c2a5f00a5"
+  "lastPushedSha": "a35fbc77589041a46010fd5440d67a242dfc47e9"
 }
