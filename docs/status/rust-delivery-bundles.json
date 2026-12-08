@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30387,
+    "revision": 30393,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:40:41.624Z",
-      "expiresAt": "2026-12-08T07:10:41.624Z",
+      "heartbeatAt": "2026-12-08T06:44:27.141Z",
+      "expiresAt": "2026-12-08T07:14:27.141Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -326995,6 +326995,73 @@
         "nextAction": "Closed at 22895de82: due-draft and invoice asset reads are native; audit 949 -> 947.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.workspace-pending-vat",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance workspace pending VAT review read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-workspace.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "e9918ef4efc24c64370bf318984af15bee736290",
+        "implementedCommit": "8dcccfb75c7cba29cf0d91a9daf3cfb6249a91bc",
+        "lastPushedSha": "8dcccfb75c7cba29cf0d91a9daf3cfb6249a91bc",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8dcccfb75c7cba29cf0d91a9daf3cfb6249a91bc",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.workspace-pending-vat: the pending VAT review template and the workspace refunds list are native kinds (Commerce return join expanded verbatim). Global static audit 947 -> 946; the pending-VAT identifier prepare was not counted by the strict audit, the refunds literal was."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "8dcccfb75c7cba29cf0d91a9daf3cfb6249a91bc"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "8dcccfb75c7cba29cf0d91a9daf3cfb6249a91bc",
+            "note": "229 passed, 0 failed; read registry pin raised from 598 to 600 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "8dcccfb75c7cba29cf0d91a9daf3cfb6249a91bc",
+            "note": "187 passed, 0 failed; exact finance SELECT pin follows 1019 -> 1018."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "8dcccfb75c7cba29cf0d91a9daf3cfb6249a91bc",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8dcccfb75c7cba29cf0d91a9daf3cfb6249a91bc"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 8dcccfb75: workspace VAT/refund reads are native; audit 947 -> 946.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -327003,21 +327070,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2785,
-      "migratedPackets": 2345,
+      "totalPackets": 2786,
+      "migratedPackets": 2346,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2345,
+        "migrated": 2346,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T06:44:02.238Z",
+    "updatedAt": "2026-12-08T06:47:56.957Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "22895de820a2fe2c6e39bcf60dd83f1a53ace7d2",
