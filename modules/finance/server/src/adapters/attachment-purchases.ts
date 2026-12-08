@@ -1,3 +1,4 @@
+import {nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_SUPPLIER_BATCH_IMAGE,FINANCE_GUARD_SUPPLIER_BATCH_OWNER} from './native-finance-read';
 import {manufacturingFinanceSourceReadLocks} from "@erpx/manufacturing-server/public/finance-record-sources";
 import {nativeFieldFinanceSourceReadLocks} from "@erpx/field-service-server/public/finance-record-sources";
 import {nativeFinanceLock,nativeFinanceLockEffect,FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE,FINANCE_LOCK_RECEIPTS_INVENTORY_SRE,FINANCE_LOCK_ASSIGNMENTS_ROWS} from './native-finance-lock';
@@ -24,7 +25,6 @@ const advanced=new Set(["finance_book_adjustment","finance_instrument","finance_
 const banking=new Set(["finance_bank_match_group","finance_bank_statement","finance_bank_transaction","finance_payment","finance_refund_obligation","finance_supplier_batch","invoice_payment"]);
 const accounting=new Set(["finance_billing_correction","finance_business_bill","finance_plan_edition","finance_book_rule","finance_collection_case","finance_business_contract","finance_recognition_run","finance_asset_policy","finance_asset_policy_run","finance_journal","finance_accrual_schedule","finance_asset","finance_tax_identity","finance_revenue_contract","supplier_bill"]);
 export type FinanceAttachmentPurchase={companyId:string;capability:string;purpose:CapabilityPurpose;actor?:WorkContext;document?:{kind:FinanceDocumentKind;id:string;commerceProof?:"ordinary"|"retained"};supplierBatchWitness?:string;strictPurchase?:true};
-const supplierBatchFileImage=`SELECT jsonb_build_object('batch',to_jsonb(b)-'version'-'updated_at','instructions',(SELECT jsonb_agg(to_jsonb(i)-'version'-'updated_at' ORDER BY i.id) FROM finance_supplier_instructions i WHERE i.batch_id=b.id))::text image FROM finance_supplier_batches b WHERE b.id=? AND b.company_id=?`;
 /** Files invokes these at the start of its named atomic unit, before any
  * business snapshot. A preflight on the pool is never its source lease. */
 export async function financeAttachmentSourceReadLocks(database:SqlDatabase,scopes:readonly FinanceAttachmentPurchase[]){
@@ -47,7 +47,7 @@ export async function financeAttachmentPurchaseScopes(database:SqlDatabase,actor
   if(targetType==="finance_journal"||targetType==="finance_payment"||targetType==="finance_refund_obligation"||targetType==="finance_supplier_batch"){
     const kind=targetType==="finance_journal"?"journal" as const:targetType==="finance_refund_obligation"?"refund" as const:targetType==="finance_supplier_batch"?"supplier-batch" as const:"payment" as const;
     const access=await requireFinanceDocumentHistory(database,actor,kind,targetId,purpose);
-    const supplierBatchWitness=kind==="supplier-batch"?await database.prepare(supplierBatchFileImage).bind(targetId,actor.companyId).first<string>("image"):undefined;
+    const supplierBatchWitness=kind==="supplier-batch"?await nativeFinanceReadFirst<string>(FINANCE_RD_SUPPLIER_BATCH_IMAGE,[targetId,actor.companyId],database):undefined;
     return [{companyId:actor.companyId,capability:access.capability,purpose,actor,...(initial?{strictPurchase:true as const}:{}),document:{kind,id:targetId,commerceProof:access.commerceProof},...(supplierBatchWitness?{supplierBatchWitness}:{})},...access.additionalCapabilities.map(capability=>({companyId:actor.companyId,capability,purpose,actor,...(initial?{strictPurchase:true as const}:{})}))];
   }
   if(targetType==="supplier_bill"||targetType==="invoice_payment"){
@@ -93,7 +93,7 @@ export async function financeAttachmentCommandBoundary(database:SqlDatabase,scop
     if(!scope.document||!scope.actor)continue;
     const key=`finance-file-source-${phase}:${crypto.randomUUID()}`;
     const guards=await financeDocumentSourceGuards(database,scope.actor,scope.document.kind,scope.document.id,scope.capability,key,scope.document.commerceProof);
-    const batch=scope.supplierBatchWitness?[assertion(database,key,"finance-supplier-batch-owner",`(${supplierBatchFileImage})=?`,[scope.document.id,scope.companyId,scope.supplierBatchWitness])]:[];
+    const batch=scope.supplierBatchWitness?[nativeFinanceGuard(FINANCE_GUARD_SUPPLIER_BATCH_OWNER,key,"finance-supplier-batch-owner",[scope.document.id,scope.companyId,scope.supplierBatchWitness])]:[];
     steps.push(...(guards.length||batch.length?[...guards,...batch,clearWorkflowCommandAssertions(database,key)]:[]));
   }return steps;};
   return {before:[...boundaries.flatMap(item=>item.boundary.before),...authority("before"),...(await source("before"))],after:[...financeDeferredEffectStatements(database),...authority("after"),...(await source("after")),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database,item.key))],observe:mode==="shadow"?observePurchaseResults:undefined};

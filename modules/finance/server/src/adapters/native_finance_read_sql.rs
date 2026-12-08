@@ -1222,6 +1222,15 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_SUPPLIER_BATCH_IMAGE: &str = "finance_rd_supplier_batch_image";
+const SQL_RD_SUPPLIER_BATCH_IMAGE: &str = "SELECT jsonb_build_object('batch',to_jsonb(b)-'version'-'updated_at','instructions',(SELECT jsonb_agg(to_jsonb(i)-'version'-'updated_at' ORDER BY i.id) FROM finance_supplier_instructions i WHERE i.batch_id=b.id))::text image FROM finance_supplier_batches b WHERE b.id=? AND b.company_id=?";
+const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BATCH_IMAGE,
+    sql: SQL_RD_SUPPLIER_BATCH_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_BOOK_ADJUSTMENT_ROW: &str = "finance_rd_book_adjustment_row";
 const SQL_RD_BOOK_ADJUSTMENT_ROW: &str = "SELECT * FROM finance_book_adjustments WHERE id=? AND company_id=?";
 const READ_BOOK_ADJUSTMENT_ROW: NativeReadStatement = NativeReadStatement {
@@ -5174,6 +5183,7 @@ const READS: &[NativeReadStatement] = &[
     READ_MONEY_SETTINGS_IMAGE,
     READ_MONEY_TXN_SNAPSHOT_SOURCE,
     READ_BOOK_ADJUSTMENT_ROW,
+    READ_SUPPLIER_BATCH_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5623,6 +5633,10 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successor of the supplier-batch owner witness guard.
+pub const FINANCE_GUARD_SUPPLIER_BATCH_OWNER: &str = "finance_guard_supplier_batch_owner";
+const GUARD_FINANCE_GUARD_SUPPLIER_BATCH_OWNER: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_SUPPLIER_BATCH_OWNER, condition: "(SELECT jsonb_build_object('batch',to_jsonb(b)-'version'-'updated_at','instructions',(SELECT jsonb_agg(to_jsonb(i)-'version'-'updated_at' ORDER BY i.id) FROM finance_supplier_instructions i WHERE i.batch_id=b.id))::text image FROM finance_supplier_batches b WHERE b.id=? AND b.company_id=?)=?", bind_count: 3 };
+
 /// Native successor of the tax identity decision status/version guard.
 pub const FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: &str = "finance_guard_tax_identity_status_version";
 const GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION, condition: "EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
@@ -5722,6 +5736,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_COMMERCE_PARTY_VERSION,
     GUARD_FINANCE_GUARD_TAX_VAT_CORRECTION_VOLUME,
     GUARD_FINANCE_GUARD_TAX_STATUTORY_PACKAGE_OPEN,
+    GUARD_FINANCE_GUARD_SUPPLIER_BATCH_OWNER,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,
@@ -6119,7 +6134,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 557);
+        assert_eq!(READS.len(), 558);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
