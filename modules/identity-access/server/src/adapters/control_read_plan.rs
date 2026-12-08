@@ -84,6 +84,8 @@ pub const PC_LEGACY_DIRECTORY_STALE: &str = "pc_legacy_directory_stale";
 pub const PC_LEGACY_WITNESS_VALID: &str = "pc_legacy_witness_valid";
 pub const PC_LEGACY_TRANSITION_DEADLINE: &str = "pc_legacy_transition_deadline";
 pub const PC_STAFF_COMPANY_AUTHORITY: &str = "pc_staff_company_authority";
+pub const PC_STAFF_PERSON_ASSIGNMENT_GUARD: &str = "pc_staff_person_assignment_guard";
+pub const PC_STAFF_COMPANY_AUTHORITY_GUARD: &str = "pc_staff_company_authority_guard";
 pub const PC_STAFF_REQUEST_ROUTE: &str = "pc_staff_request_route";
 pub const PC_LEGACY_LOCK_TIMEOUT: &str = "pc_legacy_lock_timeout";
 pub const PC_LEGACY_TABLE_LOCK: &str = "pc_legacy_table_lock";
@@ -503,6 +505,11 @@ pub const SQL_LEGACY_TRANSITION_DEADLINE: &str = r#"WITH boundaries AS (
   ) SELECT min(stamp) AS deadline FROM boundaries WHERE stamp>?"#;
 pub const SQL_STAFF_COMPANY_AUTHORITY: &str = r#"SELECT 1 FROM assignments WHERE id=? AND company_id=? AND iam_role_allows(role,company_id,?) AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
     AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? LIMIT 1"#;
+pub const SQL_STAFF_PERSON_ASSIGNMENT_GUARD: &str = r#"(SELECT COUNT(*) FROM (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id
+    WHERE iam_same_person(p.user_id,?,p.company_id) AND p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active'
+    AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))=1
+    AND EXISTS(SELECT 1 FROM assignments WHERE iam_same_person(user_id,?,company_id) AND company_id=? AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?)"#;
+pub const SQL_STAFF_COMPANY_AUTHORITY_GUARD: &str = r#"EXISTS(SELECT 1 FROM assignments WHERE id=? AND company_id=? AND iam_role_allows(role,company_id,?) AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?)"#;
 pub const SQL_STAFF_REQUEST_ROUTE: &str = r#"SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND iam_role_allows(role,company_id,'workflow.people_manager') AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND iam_assignment_active(id,?) AND (scope_kind='holding' OR scope_kind='branch' AND scope_node_id=? OR scope_kind='department' AND scope_node_id=?)"#;
 pub const SQL_LEGACY_LOCK_TIMEOUT: &str = "SET LOCAL lock_timeout='5s'";
 pub const SQL_LEGACY_TABLE_LOCK: &str = r#"LOCK TABLE assignments,iam_roles,iam_role_revisions,iam_members,iam_identities,iam_connections,
@@ -1429,6 +1436,14 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_STAFF_COMPANY_AUTHORITY => (
             SQL_STAFF_COMPANY_AUTHORITY,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int],
+        ),
+        PC_STAFF_PERSON_ASSIGNMENT_GUARD => (
+            SQL_STAFF_PERSON_ASSIGNMENT_GUARD,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int],
+        ),
+        PC_STAFF_COMPANY_AUTHORITY_GUARD => (
+            SQL_STAFF_COMPANY_AUTHORITY_GUARD,
             &[Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int],
         ),
         PC_STAFF_REQUEST_ROUTE => (
@@ -3681,7 +3696,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 120] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 122] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3747,6 +3762,8 @@ mod tests {
             (PC_LEGACY_WITNESS_VALID, SQL_LEGACY_WITNESS_VALID, "47c95ec99441f70580cdda26b59c9aac0d624f6d723f1f5f62535f0d845b3f36", 416, vec![Value::from(1_700_000_000_000_i64), Value::from("[]"), Value::from("c1")]),
             (PC_LEGACY_TRANSITION_DEADLINE, SQL_LEGACY_TRANSITION_DEADLINE, "93f5bb85c5df1083685f1f2d78d73ffce7489be8f362bb669b57844112d8477a", 820, vec![Value::from("c1"), Value::from("c1"), Value::from("c1"), Value::from("c1"), Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
             (PC_STAFF_COMPANY_AUTHORITY, SQL_STAFF_COMPANY_AUTHORITY, "e4185f3f5f1e87a3c31a13578351b3d9336493022df39ab27d3f94ab8569d522", 467, vec![Value::from("a1"), Value::from("c1"), Value::from("workflow.manage"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_STAFF_PERSON_ASSIGNMENT_GUARD, SQL_STAFF_PERSON_ASSIGNMENT_GUARD, "d5414674831275d080e180c5eaf298a56b8adfe61fbf0d0ee3bb1a4dcbac6848", 1318, vec![Value::from("u1"), Value::from("c1"), Value::from("u2"), Value::from("c2"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_STAFF_COMPANY_AUTHORITY_GUARD, SQL_STAFF_COMPANY_AUTHORITY_GUARD, "19c3653539adc5d52b6ce0ab7d87882032c3d7ec48570b4bd91fa15c78445ccd", 463, vec![Value::from("a1"), Value::from("c1"), Value::from("workflow.manage"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_STAFF_REQUEST_ROUTE, SQL_STAFF_REQUEST_ROUTE, "5ee74052a4a01e8f49bb6263174e6dc203f96e20077fdd070118931bdb112360", 329, vec![Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1"), Value::from("d1")]),
             (PC_LEGACY_LOCK_TIMEOUT, SQL_LEGACY_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LEGACY_TABLE_LOCK, SQL_LEGACY_TABLE_LOCK, "cc6ce2a3ee46366abd40a652fc51cb1bfed3f1a5f5d2db144b00df81a03e7cb4", 223, vec![]),
