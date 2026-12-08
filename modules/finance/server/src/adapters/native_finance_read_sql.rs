@@ -1222,6 +1222,33 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_POSTING_RECEIPT_RECORD: &str = "finance_rd_posting_receipt_record";
+const SQL_RD_POSTING_RECEIPT_RECORD: &str = "SELECT record_id FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_POSTING_RECEIPT_RECORD: NativeReadStatement = NativeReadStatement {
+    kind: RD_POSTING_RECEIPT_RECORD,
+    sql: SQL_RD_POSTING_RECEIPT_RECORD,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const RD_POSTING_RECEIPT_IMAGE: &str = "finance_rd_posting_receipt_image";
+const SQL_RD_POSTING_RECEIPT_IMAGE: &str = "SELECT to_jsonb(r)::text image,r.record_id FROM command_receipts r WHERE r.command_id=? AND r.operation=? AND r.actor_id=? AND r.authority_json::jsonb->>'companyId'=?";
+const READ_POSTING_RECEIPT_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_POSTING_RECEIPT_IMAGE,
+    sql: SQL_RD_POSTING_RECEIPT_IMAGE,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const RD_FINANCE_RECEIPT_IMAGE: &str = "finance_rd_finance_receipt_image";
+const SQL_RD_FINANCE_RECEIPT_IMAGE: &str = "SELECT to_jsonb(r)::text image FROM command_receipts r WHERE r.command_id=?";
+const READ_FINANCE_RECEIPT_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_FINANCE_RECEIPT_IMAGE,
+    sql: SQL_RD_FINANCE_RECEIPT_IMAGE,
+    bind_count: 1,
+    scope: "holding",
+};
+
 pub const RD_POSTING_PREREQ_PERIODS: &str = "finance_rd_posting_prereq_periods";
 const SQL_RD_POSTING_PREREQ_PERIODS: &str = "SELECT p.id,p.name,p.start_date,p.end_date,p.state,p.close_version version,to_jsonb(p)::text source FROM finance_periods p WHERE p.company_id=? ORDER BY p.id";
 const READ_POSTING_PREREQ_PERIODS: NativeReadStatement = NativeReadStatement {
@@ -4974,6 +5001,9 @@ const READS: &[NativeReadStatement] = &[
     READ_POSTING_PREREQ_PERIODS,
     READ_POSTING_PREREQ_FX_RATES,
     READ_POSTING_PREREQ_MONEY_IMAGE,
+    READ_POSTING_RECEIPT_RECORD,
+    READ_POSTING_RECEIPT_IMAGE,
+    READ_FINANCE_RECEIPT_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5919,7 +5949,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 537);
+        assert_eq!(READS.len(), 540);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

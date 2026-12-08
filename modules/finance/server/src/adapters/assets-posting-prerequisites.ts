@@ -1,7 +1,6 @@
 import 'server-only';
 import {FINANCE_LOCK_CHARTS_SETTINGS_SHARE,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_WRITER_ACCOUNT_SRE,FINANCE_LOCK_WRITER_CHART_SRE,FINANCE_LOCK_WRITER_PERIOD_SRE,FINANCE_LOCK_WRITER_RATE_SRE,nativeFinanceLock} from './native-finance-lock';
-import { POSTING_COMMAND_RECEIPT_RECORD_SQL } from "./posting-prerequisites-dedupe-sql";
-import {nativeFinanceReadAll,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE} from "./native-finance-read";
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_RECORD} from "./native-finance-read";
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {decimalUnits} from '@erpx/finance-ui/lib/company-money';
@@ -84,7 +83,7 @@ function createdReferenceMatches(rows:References,kind:Kind,id:string,actor:WorkC
 export async function withAssetsPostingPrerequisiteCommand<Result extends {id:string}>(actor:WorkContext,kind:Kind,request:Request,key:string,run:(database:SqlDatabase)=>Promise<Result>):Promise<Result>{
  const operation=operations[kind],permission=kind==='rate'?'finance.approve':'finance.write';
  try{return await (await assetsFinancialOwner(actor)).transaction(async database=>{
-  await leases(database,actor.companyId,kind);const current=await requireAssetsFinancialAuthority(database,actor,permission),receipt=await database.prepare(POSTING_COMMAND_RECEIPT_RECORD_SQL).bind(key,operation,actor.userId,actor.companyId).first<{record_id:string}>(),purpose=receipt?'history' as const:'new-work' as const,guard=`assets-posting-prerequisite:${randomUUID()}`;
+  await leases(database,actor.companyId,kind);const current=await requireAssetsFinancialAuthority(database,actor,permission),receipt=await nativeFinanceReadFirst<{record_id:string}>(FINANCE_RD_POSTING_RECEIPT_RECORD,[key,operation,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const,guard=`assets-posting-prerequisite:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));await database.batch(boundaries.flatMap(item=>item.boundary.before));
   const before=await references(database,actor);let result:Result;
