@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31222,
+    "revision": 31228,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261209-g5-lead-r1",
+      "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-08T18:36:09.822Z",
-      "heartbeatAt": "2026-12-08T19:45:31.445Z",
-      "expiresAt": "2026-12-08T20:15:31.445Z",
-      "generation": 333,
-      "tokenHash": "ac144c7d40842136a51c2c7edad9b15e9f4df57b4e261a0a588cc0ee2445980f"
+      "startedAt": "2026-12-08T21:15:50.463Z",
+      "heartbeatAt": "2026-12-08T21:15:50.463Z",
+      "expiresAt": "2026-12-08T21:45:50.465Z",
+      "generation": 334,
+      "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-07T17:00:00Z",
@@ -336823,6 +336823,73 @@
         "nextAction": "Closed at the inventory consumption commit: audit 503 -> 501.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.due-draft-workspace-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance due-draft workspace and worker candidate reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-due-drafts.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "fdf37353267c6e72c56d819a6c5bfffc80892ab6",
+        "implementedCommit": "2e17b87ee20fcc723e0bb4e6ec9dabfa97a8a7a3",
+        "lastPushedSha": "2e17b87ee20fcc723e0bb4e6ec9dabfa97a8a7a3",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2e17b87ee20fcc723e0bb4e6ec9dabfa97a8a7a3",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.due-draft-workspace-reads: the due-draft workspace (1 bind) and worker candidates (3) are fixed native kinds in open/enforced variants; the local purchaseSql builder and clock imports were removed. Global static audit 501 -> 499; finance read registry 743 -> 747; finance SELECT pin 853 -> 851."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "2e17b87ee20fcc723e0bb4e6ec9dabfa97a8a7a3"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "2e17b87ee20fcc723e0bb4e6ec9dabfa97a8a7a3",
+            "note": "229 passed; read registry 747."
+          },
+          {
+            "command": "finance native read-plan and r46 suites",
+            "result": "passed",
+            "sourceSha": "2e17b87ee20fcc723e0bb4e6ec9dabfa97a8a7a3",
+            "note": "190/190 and 8/8 passed; the r19 clock-site list now excludes the retired due-draft reads."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "2e17b87ee20fcc723e0bb4e6ec9dabfa97a8a7a3",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2e17b87ee20fcc723e0bb4e6ec9dabfa97a8a7a3"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the due-draft workspace commit: audit 501 -> 499.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -336831,21 +336898,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2910,
-      "migratedPackets": 2470,
+      "totalPackets": 2911,
+      "migratedPackets": 2471,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2470,
+        "migrated": 2471,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 333,
-    "updatedAt": "2026-12-08T19:48:06.633Z",
+    "lastCoordinatorGeneration": 334,
+    "updatedAt": "2026-12-08T21:19:48.335Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "cfb3fa9411796d220ab791f08890205ec7ec7e8a",
@@ -336878,10 +336945,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261208-g5-lead-r88",
-      "runId": "run-20261209-g5-lead-r1",
-      "at": "2026-12-08T18:36:09.824Z",
-      "reason": "Lease expired at 18:35Z while closing the payslip guard slice; worktree WIP reviewed (other writers procurement RFQ and inventory consumption-facts files untouched), previous run stopped.",
+      "previousRunId": "run-20261209-g5-lead-r1",
+      "runId": "run-20261209-g5-lead-r2",
+      "at": "2026-12-08T21:15:50.465Z",
+      "reason": "Lease expired at 20:15Z after closing the inventory consumption slice; worktree WIP reviewed (procurement RFQ and inventory consumption-facts files untouched), previous run stopped.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
