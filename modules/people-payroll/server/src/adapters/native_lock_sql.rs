@@ -14,6 +14,11 @@ pub struct NativeLockStatement {
 }
 
 pub const PP_LOCK_ENGAGEMENT: &str = "pp_lock_engagement";
+pub const PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_RUN: &str = "pp_lock_attachment_source_payroll_run";
+pub const PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_ADVANCE: &str = "pp_lock_attachment_source_payroll_advance";
+pub const PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY: &str = "pp_lock_attachment_source_payroll_final_pay";
+pub const PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_CLAIM: &str = "pp_lock_attachment_source_expense_claim";
+pub const PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_PAYMENT: &str = "pp_lock_attachment_source_expense_payment";
 pub const PP_LOCK_DEFINITION: &str = "pp_lock_definition";
 pub const PP_LOCK_ASSESSMENT: &str = "pp_lock_assessment";
 pub const PP_LOCK_COMPENSATION_ENGAGEMENT: &str = "pp_lock_compensation_engagement";
@@ -455,6 +460,11 @@ const LOCKS: &[NativeLockStatement] = &[
         sql: "ROLLBACK",
         bind_count: 0,
     },
+    NativeLockStatement { kind: PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_RUN, sql: "SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at')::text image FROM hr_payroll_runs t WHERE t.id=? AND t.company_id=? FOR SHARE OF t", bind_count: 2 },
+    NativeLockStatement { kind: PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_ADVANCE, sql: "SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at', 'engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id))::text image FROM hr_payroll_advances t JOIN hr_engagements e ON e.id=t.engagement_id AND e.company_id=t.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE t.id=? AND t.company_id=? FOR SHARE OF t,e,p", bind_count: 2 },
+    NativeLockStatement { kind: PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY, sql: "SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at', 'engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id),'task',jsonb_build_object('id',task.id,'companyId',task.company_id,'status',task.status,'assigneeId',task.assignee_id,'completedBy',task.completed_by,'clearanceType',task.clearance_type))::text image FROM hr_payroll_final_pay_preparations t JOIN hr_engagements e ON e.id=t.engagement_id AND e.company_id=t.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id JOIN people_preparation_tasks task ON task.id=t.task_id AND task.company_id=t.company_id WHERE t.id=? AND t.company_id=? FOR SHARE OF t,e,p,task", bind_count: 2 },
+    NativeLockStatement { kind: PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_CLAIM, sql: "SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at')::text image FROM finance_expenses t WHERE t.id=? AND t.company_id=? FOR SHARE OF t", bind_count: 2 },
+    NativeLockStatement { kind: PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_PAYMENT, sql: "SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at','claim',to_jsonb(e)-'version'-'updated_at')::text image FROM expense_payment_drafts t JOIN finance_expenses e ON e.id=t.expense_id AND e.company_id=t.company_id WHERE t.id=? AND t.company_id=? FOR SHARE OF t,e", bind_count: 2 },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -467,7 +477,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 72);
+        assert_eq!(LOCKS.len(), 77);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")

@@ -40,6 +40,11 @@ export const PP_GUARD_EXPENSE_AI_EXISTS = 'pp_guard_expense_ai_exists';
 export const PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT = 'pp_guard_expense_payment_cancel_parent';
 export const PP_GUARD_EXPENSE_PAYMENT_CANCEL_NATIVE_SOURCE = 'pp_guard_expense_payment_cancel_native_source';
 export const PP_GUARD_EXPENSE_PAYMENT_CANCEL_TREASURY = 'pp_guard_expense_payment_cancel_treasury';
+export const PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_RUN = 'pp_guard_attachment_source_payroll_run';
+export const PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE = 'pp_guard_attachment_source_payroll_advance';
+export const PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY = 'pp_guard_attachment_source_payroll_final_pay';
+export const PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_CLAIM = 'pp_guard_attachment_source_expense_claim';
+export const PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT = 'pp_guard_attachment_source_expense_payment';
 export const PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT = 'pp_guard_expense_payment_cancel_draft';
 
 export const PP_LOCK_ROSTER_ASSIGNMENT_AUTHORITY = 'pp_lock_roster_assignment_authority';

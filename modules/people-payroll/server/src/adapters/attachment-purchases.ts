@@ -3,7 +3,6 @@ import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {AttachmentOperation} from "@erpx/files-server/public/attachments/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {checkPurchasedCapability,peoplePackageEnforcementMode,purchaseCommandBoundary,observePurchaseResults} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -11,30 +10,26 @@ import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packa
 import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finance-transactions";
 import {requirePayrollCurrentAuthority} from "@erpx/people-payroll-server/adapters/payroll-purchases";
 import {nativePpLock,nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import {PP_LOCK_ASSIGNMENT_SHARE} from './pp-lock-tail-r68-native';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_RUN,PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_EXPENSE_CLAIM,PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT} from './native-people-payroll-read';
+import {PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_RUN,PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_CLAIM,PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_PAYMENT,PP_LOCK_ASSIGNMENT_SHARE} from './pp-lock-tail-r68-native';
+import {PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_RUN,PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_CLAIM,PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT} from './pp-read-tail-r69-native';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
-const tables={payroll_run:"hr_payroll_runs",payroll_advance:"hr_payroll_advances",payroll_final_pay:"hr_payroll_final_pay_preparations",expense_claim:"finance_expenses",expense_payment:"expense_payment_drafts"} as const;
-type Target=keyof typeof tables;
+const attachmentSourceKinds:Record<string,{read:string;lock:string;guard:string}>={
+ payroll_run:{read:PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_RUN,lock:PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_RUN,guard:PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_RUN},
+ payroll_advance:{read:PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,lock:PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,guard:PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE},
+ payroll_final_pay:{read:PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,lock:PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,guard:PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY},
+ expense_claim:{read:PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_EXPENSE_CLAIM,lock:PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_CLAIM,guard:PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_CLAIM},
+ expense_payment:{read:PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT,lock:PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_PAYMENT,guard:PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT},
+};
+type Target=keyof typeof attachmentSourceKinds;
 export type PayrollAttachmentPurchase={companyId:string;capability:"people.payroll"|"people.expenses";purpose:CapabilityPurpose;actor:WorkContext;targetType:Target;targetId:string;sourceImage:string;authorityImage?:string};
 const capability=(targetType:Target)=>targetType==="expense_claim"||targetType==="expense_payment"?"people.expenses":"people.payroll";
-function target(value:string):value is Target{return Object.hasOwn(tables,value);}
-/** Only the existing sensitive owner policy may authorize a file. The witness
- * retains actual owner/employee/clearance identity through deferred effects;
- * the original Files record bind may increment version and updated_at. */
-function source(targetType:Target){
- if(targetType==="expense_claim")return `SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at')::text image FROM finance_expenses t WHERE t.id=? AND t.company_id=?`;
- if(targetType==="expense_payment")return `SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at','claim',to_jsonb(e)-'version'-'updated_at')::text image FROM expense_payment_drafts t JOIN finance_expenses e ON e.id=t.expense_id AND e.company_id=t.company_id WHERE t.id=? AND t.company_id=?`;
- const engagement=targetType==="payroll_run"?"":` JOIN hr_engagements e ON e.id=t.engagement_id AND e.company_id=t.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id`;
- const task=targetType==="payroll_final_pay"?" JOIN people_preparation_tasks task ON task.id=t.task_id AND task.company_id=t.company_id":"";
- const related=targetType==="payroll_run"?"":`, 'engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id)`;
- const clearance=targetType==="payroll_final_pay"?",'task',jsonb_build_object('id',task.id,'companyId',task.company_id,'status',task.status,'assigneeId',task.assignee_id,'completedBy',task.completed_by,'clearanceType',task.clearance_type)":"";
- return `SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at'${related}${clearance})::text image FROM ${tables[targetType]} t${engagement}${task} WHERE t.id=? AND t.company_id=?`;
-}
+function target(value:string):value is Target{return Object.hasOwn(attachmentSourceKinds,value);}
 export async function payrollAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,targetType:string,targetId:string,purpose:CapabilityPurpose="settle-existing"):Promise<PayrollAttachmentPurchase|null>{
  if(!target(targetType)||await peoplePackageEnforcementMode()==="disabled")return null;
- const image=await database.prepare(source(targetType)).bind(targetId,actor.companyId).first<string>("image");
+ const image=await nativePeoplePayrollReadAll<{image:string}>(attachmentSourceKinds[targetType].read,[targetId,actor.companyId],database).then(result=>result.results[0]?.image??null);
  if(!image)throw new ApiError(409,"PAYROLL_ATTACHMENT_SOURCE_CHANGED","The actual Payroll file owner changed. Refresh its retained source.");
  return {companyId:actor.companyId,capability:capability(targetType),purpose,actor,targetType,targetId,sourceImage:image,...(capability(targetType)==="people.expenses"?{authorityImage:await expenseCurrentAuthorityImage(database,actor)}:{})};
 }
@@ -53,7 +48,7 @@ export async function payrollAttachmentCommandBoundary(database:SqlDatabase,scop
  const actors=[...new Map(scopes.map(scope=>[scope.actor.assignmentId,scope.actor])).values()];
  const guards=(phase:string)=>[
   ...actors.flatMap(actor=>{const key=`payroll-file-${phase}:${crypto.randomUUID()}`;return [nativePpLock(PP_LOCK_ASSIGNMENT_SHARE,[actor.assignmentId,actor.companyId]).withContext({db:database}),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),nativePpGuard("pp_guard_payroll_file_assignment",key,"payroll-file-assignment",[actor.assignmentId,actor.companyId,actor.userId,actor.role,actor.branchId,actor.branchId]),clearWorkflowCommandAssertions(database, key)];}),
-  ...scopes.flatMap(scope=>{const key=`payroll-file-source-${phase}:${crypto.randomUUID()}`,owners=scope.targetType==="payroll_run"||scope.targetType==="expense_claim"?"t":scope.targetType==="expense_payment"?"t,e":scope.targetType==="payroll_final_pay"?"t,e,p,task":"t,e,p";return [database.prepare(`${source(scope.targetType)} FOR SHARE OF ${owners}`).bind(scope.targetId,scope.companyId),assertion(database,key,"payroll-file-owner",`(${source(scope.targetType)})=?`,[scope.targetId,scope.companyId,scope.sourceImage]),clearWorkflowCommandAssertions(database, key)];}),
+  ...scopes.flatMap(scope=>{const key=`payroll-file-source-${phase}:${crypto.randomUUID()}`,kinds=attachmentSourceKinds[scope.targetType];return [nativePpLock(kinds.lock,[scope.targetId,scope.companyId]).withContext({companyId:scope.companyId,db:database}),nativePpGuard(kinds.guard,key,"payroll-file-owner",[scope.targetId,scope.companyId,scope.sourceImage]),clearWorkflowCommandAssertions(database, key)];}),
  ];
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...guards("before")],after:[...financeDeferredEffectStatements(database),...guards("after"),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database, item.key))],observe:mode==="shadow"?observePurchaseResults:undefined};
 }
@@ -64,6 +59,6 @@ export async function assertExpenseAttachmentPurchases(database:SqlDatabase,scop
  for(const scope of scopes){if(scope.capability!=='people.expenses')continue;
   await checkPurchasedCapability(database,mode,scope);await requireExpensePurchasedHistory(database,scope.actor);
   if(!scope.authorityImage||await expenseCurrentAuthorityImage(database,scope.actor)!==scope.authorityImage)throw new ApiError(403,"EXPENSE_ACCESS_CHANGED","The original Expense evidence authority changed before commit.");
-  if(await database.prepare(source(scope.targetType)).bind(scope.targetId,scope.companyId).first<string>('image')!==scope.sourceImage)throw new ApiError(409,'EXPENSE_ATTACHMENT_SOURCE_CHANGED','The actual Expense evidence owner changed before commit.');
+  if(await nativePeoplePayrollReadAll<{image:string}>(attachmentSourceKinds[scope.targetType].read,[scope.targetId,scope.companyId],database).then(result=>result.results[0]?.image??null)!==scope.sourceImage)throw new ApiError(409,'EXPENSE_ATTACHMENT_SOURCE_CHANGED','The actual Expense evidence owner changed before commit.');
  }
 }

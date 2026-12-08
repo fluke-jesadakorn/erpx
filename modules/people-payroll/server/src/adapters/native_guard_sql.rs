@@ -186,6 +186,11 @@ pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT: &str = "pp_guard_expense_payme
 pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT: &str = "pp_guard_expense_payment_cancel_draft";
 pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_NATIVE_SOURCE: &str = "pp_guard_expense_payment_cancel_native_source";
 pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_TREASURY: &str = "pp_guard_expense_payment_cancel_treasury";
+pub const PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_RUN: &str = "pp_guard_attachment_source_payroll_run";
+pub const PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE: &str = "pp_guard_attachment_source_payroll_advance";
+pub const PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY: &str = "pp_guard_attachment_source_payroll_final_pay";
+pub const PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_CLAIM: &str = "pp_guard_attachment_source_expense_claim";
+pub const PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT: &str = "pp_guard_attachment_source_expense_payment";
 
 pub const PP_GUARD_LIFECYCLE_CASE_VERSION_CURRENT: &str = "pp_guard_lifecycle_case_version_current";
 pub const PP_GUARD_LIFECYCLE_CASE_NOOP: &str = "pp_guard_lifecycle_case_noop";
@@ -1136,6 +1141,31 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: "EXISTS(SELECT 1 FROM hr_people WHERE id=? AND company_id=? AND version=? AND status='active' AND merged_into_id IS NULL)",
         bind_count: 3,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_RUN,
+        condition: r#"(SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at')::text image FROM hr_payroll_runs t WHERE t.id=? AND t.company_id=?)=?"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,
+        condition: r#"(SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at', 'engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id))::text image FROM hr_payroll_advances t JOIN hr_engagements e ON e.id=t.engagement_id AND e.company_id=t.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE t.id=? AND t.company_id=?)=?"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,
+        condition: r#"(SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at', 'engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id),'task',jsonb_build_object('id',task.id,'companyId',task.company_id,'status',task.status,'assigneeId',task.assignee_id,'completedBy',task.completed_by,'clearanceType',task.clearance_type))::text image FROM hr_payroll_final_pay_preparations t JOIN hr_engagements e ON e.id=t.engagement_id AND e.company_id=t.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id JOIN people_preparation_tasks task ON task.id=t.task_id AND task.company_id=t.company_id WHERE t.id=? AND t.company_id=?)=?"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_CLAIM,
+        condition: r#"(SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at')::text image FROM finance_expenses t WHERE t.id=? AND t.company_id=?)=?"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT,
+        condition: r#"(SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at','claim',to_jsonb(e)-'version'-'updated_at')::text image FROM expense_payment_drafts t JOIN finance_expenses e ON e.id=t.expense_id AND e.company_id=t.company_id WHERE t.id=? AND t.company_id=?)=?"#,
+        bind_count: 3,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -1148,7 +1178,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 177);
+        assert_eq!(GUARDS.len(), 182);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
