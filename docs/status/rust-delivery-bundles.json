@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30527,
+    "revision": 30534,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T10:53:31.507Z",
-      "expiresAt": "2026-12-08T11:23:31.507Z",
+      "heartbeatAt": "2026-12-08T10:56:42.870Z",
+      "expiresAt": "2026-12-08T11:26:42.870Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -328694,6 +328694,98 @@
         "nextAction": "Closed at 1a84b593e: leave self-service reads are native; audit 878 -> 873.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.people-directory-guards",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll directory manager, version and email guards plus cutoff read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/people-directory.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "24e2b820aed257666598114c7958d31a367daab3",
+        "implementedCommit": "7dee2c37c009362e38cd2eba6abab2ce18f17413",
+        "lastPushedSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413",
+            "before": 6,
+            "after": 0,
+            "note": "Scoped to retire.payroll.people-directory-guards: the optional-manager, engagement-version, email-unique, archived-version and version guards plus the access-cutoff read are native payroll kinds. Global static audit 873 -> 867; payroll SELECT pin 782 -> 781; guards 139 -> 144."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413",
+            "note": "287 passed, 0 failed; read registry 346 kinds and guard registry 144 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7dee2c37c009362e38cd2eba6abab2ce18f17413"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 7dee2c37c: people directory guards are native; audit 873 -> 867.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -328702,21 +328794,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2807,
-      "migratedPackets": 2367,
+      "totalPackets": 2808,
+      "migratedPackets": 2368,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2367,
+        "migrated": 2368,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T10:55:53.072Z",
+    "updatedAt": "2026-12-08T10:58:49.296Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca",
