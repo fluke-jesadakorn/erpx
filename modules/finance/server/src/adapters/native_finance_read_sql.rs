@@ -5402,6 +5402,19 @@ const READ_MFG_POSTING_PERIOD: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the payroll remittance posted run read.
+pub const RD_PAYROLL_REMITTANCE_POSTED_RUN: &str = "finance_rd_payroll_remittance_posted_run";
+const SQL_RD_PAYROLL_REMITTANCE_POSTED_RUN: &str = r#"SELECT r.id,r.version,r.currency,r.period_end,j.chart_id,p.journal_id
+    FROM (SELECT "id","company_id","pay_group_id","country_pack_id","period_start","period_end","pay_date","currency","mode","status","revision","totals_json","input_digest","error_message","version","created_by","approved_by","posted_by","created_at","updated_at","scope_engagement_id","submitted_by","submitted_digest","submitted_at","adjustment_of_run_id" FROM hr_payroll_runs) r JOIN (SELECT "id","run_id","journal_id","created_at","account_mapping_id","account_mapping_version" FROM hr_payroll_postings) p ON p.run_id=r.id
+    JOIN finance_journals j ON j.id=p.journal_id AND j.status='posted'
+    WHERE r.id=? AND r.company_id=? AND r.status='posted'"#;
+const READ_PAYROLL_REMITTANCE_POSTED_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_REMITTANCE_POSTED_RUN,
+    sql: SQL_RD_PAYROLL_REMITTANCE_POSTED_RUN,
+    bind_count: 2,
+    scope: "holding",
+};
+
 /// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
 pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
 const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
@@ -6867,6 +6880,7 @@ const READS: &[NativeReadStatement] = &[
     READ_PMS_RECORD_CONTROL_ROWS,
     READ_PMS_RECORD_CONTROL_BALANCE,
     READ_MFG_POSTING_PERIOD,
+    READ_PAYROLL_REMITTANCE_POSTED_RUN,
     READ_DUE_WORKSPACE_SCOPED,
     READ_DUE_CANDIDATES_OPEN,
     READ_DUE_CANDIDATES_SCOPED,
@@ -7848,6 +7862,9 @@ const GUARD_FINANCE_GUARD_MFG_ACCOUNT_ASSET: NativeFinanceGuard = NativeFinanceG
 pub const FINANCE_GUARD_MFG_ACCOUNT_SCRAP: &str = "finance_guard_mfg_account_scrap";
 const GUARD_FINANCE_GUARD_MFG_ACCOUNT_SCRAP: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_MFG_ACCOUNT_SCRAP, condition: r#"EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND status='active' AND control_kind='none' AND category IN ('expense','other_expense'))"#, bind_count: 3 };
 pub const FINANCE_GUARD_MFG_ACCOUNT_CONVERSION: &str = "finance_guard_mfg_account_conversion";
+pub const FINANCE_GUARD_PAYROLL_REMITTANCE_LIABILITY: &str = "finance_guard_payroll_remittance_liability";
+const GUARD_FINANCE_GUARD_PAYROLL_REMITTANCE_LIABILITY: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYROLL_REMITTANCE_LIABILITY, condition: r#"(SELECT COALESCE(SUM(credit_minor-debit_minor),0) FROM finance_journal_lines WHERE journal_id=? AND description=?)
+      >= ? + (SELECT COALESCE(SUM(amount_minor),0) FROM (SELECT "id","company_id","run_id","kind","amount_minor","liability_account_id","bank_account_id","bank_transaction_id","journal_id","bank_reference","recorded_by","recorded_at" FROM hr_payroll_statutory_remittances) hr_payroll_statutory_remittances WHERE run_id=? AND kind=?)"#, bind_count: 5 };
 const GUARD_FINANCE_GUARD_MFG_ACCOUNT_CONVERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_MFG_ACCOUNT_CONVERSION, condition: r#"EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND status='active' AND control_kind='none' AND category IN ('liability','expense'))"#, bind_count: 3 };
 const GUARD_FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING, condition: r#"EXISTS(SELECT 1 FROM commerce_settings s JOIN finance_charts c ON c.id=s.chart_id
     JOIN finance_accounts inventory ON inventory.id=s.inventory_account_id AND inventory.company_id=s.company_id AND inventory.chart_id=s.chart_id AND inventory.category='asset' AND inventory.status='active'
@@ -8096,6 +8113,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_MFG_ACCOUNT_ASSET,
     GUARD_FINANCE_GUARD_MFG_ACCOUNT_SCRAP,
     GUARD_FINANCE_GUARD_MFG_ACCOUNT_CONVERSION,
+    GUARD_FINANCE_GUARD_PAYROLL_REMITTANCE_LIABILITY,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -8426,7 +8444,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 760);
+        assert_eq!(READS.len(), 761);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
