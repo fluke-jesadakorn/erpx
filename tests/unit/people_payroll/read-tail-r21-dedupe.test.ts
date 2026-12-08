@@ -44,9 +44,7 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
         ['final-pay-cancellation-terminal-sources.ts', 1], ['learning-package-obligations.ts', 1],
         ['performance-package-obligations.ts', 1], ['project-package-obligations.ts', 1], ['talent-package-obligations.ts', 1],
       ] as [string, number][] },
-      { name: 'ppRd21IdCompanyStatusVersionGuard', literal: ppRd21IdCompanyStatusVersionGuard('hr_payroll_runs', 'posted'), callers: [
-        ['payroll-remittance.ts', 1],
-      ] as [string, number][] },
+      { name: 'ppRd21IdCompanyStatusVersionGuard', literal: ppRd21IdCompanyStatusVersionGuard('hr_payroll_runs', 'posted'), callers: [] as [string, number][] },
       { name: 'ppRd21IdVersionStatusGuard', literal: ppRd21IdVersionStatusGuard('expense_payment_drafts', 'draft'), callers: [
       ] as [string, number][] },
     ];
