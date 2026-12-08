@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31058,
+    "revision": 31065,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T17:28:06.287Z",
-      "expiresAt": "2026-12-08T17:58:06.287Z",
+      "heartbeatAt": "2026-12-08T17:31:04.034Z",
+      "expiresAt": "2026-12-08T18:01:04.034Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -334980,6 +334980,79 @@
         "nextAction": "Closed at the workflow document commit: audit 570 -> 567.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.tax-signature-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance tax signature identity image, version and actor scope reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/tax-signature-attachment-read.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "5130602fadfea1cbec57599f4a894c926478f245",
+        "implementedCommit": "53062a9c0199196837ba478f6627b043ea36b612",
+        "lastPushedSha": "53062a9c0199196837ba478f6627b043ea36b612",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "53062a9c0199196837ba478f6627b043ea36b612",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.tax-signature-reads: tax identity image (plain and approval-masked, 2 binds), version (2) and workforce actor-scope plain (19) / context (25) reads are native Finance kinds. Global static audit 567 -> 564; read registry 726 -> 731; finance SELECT pin 867 -> 866; r35 and r53 oracles refreshed."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "53062a9c0199196837ba478f6627b043ea36b612"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "53062a9c0199196837ba478f6627b043ea36b612",
+            "note": "229 passed; read registry 731."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "53062a9c0199196837ba478f6627b043ea36b612",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r53-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "53062a9c0199196837ba478f6627b043ea36b612",
+            "note": "3 passed; the same 4 pre-existing stale count/oracle failures occur at HEAD."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "53062a9c0199196837ba478f6627b043ea36b612",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "53062a9c0199196837ba478f6627b043ea36b612"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the tax signature commit: audit 567 -> 564.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -334988,21 +335061,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2883,
-      "migratedPackets": 2443,
+      "totalPackets": 2884,
+      "migratedPackets": 2444,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2443,
+        "migrated": 2444,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T17:30:04.638Z",
+    "updatedAt": "2026-12-08T17:33:25.893Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "02077e69c82d3a87c459f37b1e65025d9311fdcc",
