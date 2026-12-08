@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30231,
+    "revision": 30237,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T05:11:44.679Z",
-      "expiresAt": "2026-12-08T05:41:44.679Z",
+      "heartbeatAt": "2026-12-08T05:13:39.230Z",
+      "expiresAt": "2026-12-08T05:43:39.230Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -325245,6 +325245,73 @@
         "nextAction": "Closed at c7971aa37: book adjustment row reads are owner-planned; audit 1046 -> 1044.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.attachment-supplier-batch-image",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance attachment supplier-batch image read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/attachment-purchases.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "7d13d8f4bbff4e6208b5d9f1673de1fc702bc871",
+        "implementedCommit": "50d6d8508ddeaab14e79f993e52167c5c75e06d9",
+        "lastPushedSha": "50d6d8508ddeaab14e79f993e52167c5c75e06d9",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "50d6d8508ddeaab14e79f993e52167c5c75e06d9",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.attachment-supplier-batch-image: the supplier-batch file image is a native read and the witness comparison is a native guard, so the shared TS literal and both uses are gone. Global static audit 1044 -> 1042."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "50d6d8508ddeaab14e79f993e52167c5c75e06d9"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "50d6d8508ddeaab14e79f993e52167c5c75e06d9",
+            "note": "229 passed, 0 failed; read registry pin raised from 557 to 558 kinds and the guard registry gained finance_guard_supplier_batch_owner."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "50d6d8508ddeaab14e79f993e52167c5c75e06d9",
+            "note": "187 passed, 0 failed; exact finance SELECT pins follow 1058 -> 1056."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "50d6d8508ddeaab14e79f993e52167c5c75e06d9",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "50d6d8508ddeaab14e79f993e52167c5c75e06d9"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 50d6d8508: supplier-batch image read and owner guard are native; audit 1044 -> 1042.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -325253,21 +325320,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2759,
-      "migratedPackets": 2319,
+      "totalPackets": 2760,
+      "migratedPackets": 2320,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2319,
+        "migrated": 2320,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T05:13:17.074Z",
+    "updatedAt": "2026-12-08T05:16:22.002Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c7971aa373195f7e098b5b4843bc6c4dbe126faf",
