@@ -2852,6 +2852,174 @@ const SQL_READ_ADDON_FACTS_EXPENSE: &str = r#"SELECT * FROM (WITH scope AS(SELEC
  UNION ALL SELECT 'ai-reservation',u.id,1,u.state,to_jsonb(u),u.state='reserved' FROM expense_ai_usage u,scope WHERE u.company_id=scope.company_id
  ) SELECT kind,id,version,state,image,COALESCE(pending,true) pending FROM facts ORDER BY kind,id) addon_facts"#;
 const READ_ADDON_FACTS_EXPENSE: NativeReadStatement = NativeReadStatement { kind: RD_ADDON_FACTS_EXPENSE, sql: SQL_READ_ADDON_FACTS_EXPENSE, bind_count: 1 };
+/// Native successor of the expense visible read `people_payroll_rd_expense_visible_list`.
+pub const RD_EXPENSE_VISIBLE_LIST: &str = "people_payroll_rd_expense_visible_list";
+const SQL_READ_EXPENSE_VISIBLE_LIST: &str = r#"SELECT x.*,COALESCE(p.legal_name,x.claimant_name,'Company member') legal_name,COALESCE(x.claimant_user_id,p.user_id) claimant_user_id,a.name category_name,i.invoice_number,i.outstanding_minor
+  FROM finance_expenses x LEFT JOIN hr_people p ON p.id=x.employee_id
+  LEFT JOIN (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a ON a.id=x.category_account_id LEFT JOIN (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) i ON i.id=x.invoice_id WHERE x.company_id=? AND (iam_same_person(COALESCE(x.claimant_user_id,p.user_id),?,x.company_id) OR iam_same_person(x.created_by,?,x.company_id) OR iam_same_person(x.approved_by,?,x.company_id) OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='expense' AND ai.record_id=x.id AND ai.company_id=x.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))) OR
+      ((?::text IS NULL OR x.branch_id=?) AND (?::text IS NULL OR x.department_id=?) AND ?=1 AND x.status IN ('in_review','approved','posted','reimbursed')) OR
+      (x.workflow_version=2 AND x.status IN ('in_review','approved','posted','reimbursed') AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) access WHERE access.id=? AND access.company_id=x.company_id AND iam_role_allows(access.role,access.company_id,'expense.review.read') AND access.revoked_at IS NULL AND iam_assignment_active(access.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(access.user_id,access.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND access.valid_from<=? AND access.valid_until>? AND (access.scope_kind='holding' OR (access.scope_kind='branch' AND access.scope_node_id=x.branch_id) OR (access.scope_kind='department' AND access.scope_node_id=x.department_id))))
+      OR (x.cancelled_at IS NOT NULL AND (EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.id=? AND a.user_id=? AND a.company_id=x.company_id
+  AND iam_role_allows(a.role,a.company_id,'expense.pay') AND iam_role_allows(a.role,a.company_id,'workflow.treasury')
+  AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+  AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=x.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=x.department_id))
+  AND NOT COALESCE(iam_same_person(x.claimant_user_id,a.user_id,a.company_id),false) AND NOT COALESCE(iam_same_person(x.created_by,a.user_id,a.company_id),false)
+  AND NOT COALESCE(iam_same_person(x.prepared_by,a.user_id,a.company_id),false) AND NOT COALESCE(iam_same_person(COALESCE(x.accounting_json::jsonb->>'preparedBy',''),a.user_id,a.company_id),false)
+  AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","record_type","record_id","phase","cycle","requester_user_id","assignee_user_id","state","current_step","blocked_reason","version","created_at","updated_at","insertion_order" FROM approval_instances) i JOIN (SELECT "id","instance_id","ordinal","approver_user_id","authority","state","approver_pool_json","required_role","stage","route_snapshot_json" FROM approval_steps) s ON s.instance_id=i.id
+   WHERE i.record_type='expense' AND i.record_id=x.id AND i.company_id=x.company_id AND s.state='approved' AND iam_same_person(s.approver_user_id,a.user_id,a.company_id)
+    AND i.cycle=(SELECT MAX(cycle) FROM (SELECT "id","company_id","branch_id","department_id","record_type","record_id","phase","cycle","requester_user_id","assignee_user_id","state","current_step","blocked_reason","version","created_at","updated_at","insertion_order" FROM approval_instances) WHERE record_type='expense' AND record_id=x.id AND company_id=x.company_id)))) AND EXISTS(SELECT 1 FROM expense_payment_drafts duty
+        WHERE duty.expense_id=x.id AND duty.company_id=x.company_id AND duty.payment_id IS NULL
+        AND ((duty.status='draft' AND EXISTS(SELECT 1 FROM (SELECT d.id,d.expense_id,d.company_id FROM expense_payment_drafts d JOIN command_receipts prepared
+ ON prepared.operation='expense.payment.prepare' AND prepared.record_id=d.expense_id
+ AND prepared.actor_id=d.created_by AND prepared.authority_json::jsonb->>'companyId'=d.company_id
+ AND d.id='expense-payment-'||prepared.command_id AND prepared.result_json::jsonb->>'id'=d.expense_id
+ AND prepared.result_json::jsonb->>'draftId'=d.id) native WHERE native.id=duty.id AND native.company_id=duty.company_id))
+         OR (duty.status='cancelled' AND EXISTS(SELECT 1 FROM (SELECT d.id,d.expense_id,d.company_id,d.version,c.actor_id,
+ c.result_json::jsonb->>'reason' reason,(c.result_json::jsonb->>'version')::bigint cancelled_version
+ FROM expense_payment_drafts d JOIN finance_expenses e ON e.id=d.expense_id AND e.company_id=d.company_id
+ JOIN command_receipts c ON c.operation='expense.payment.cancel' AND c.record_id=d.id
+  AND c.authority_json::jsonb->>'companyId'=d.company_id
+  AND c.result_json::jsonb->>'id'=d.id AND c.result_json::jsonb->>'expenseId'=d.expense_id
+  AND c.result_json::jsonb->>'status'='cancelled' AND c.result_json::jsonb->>'paymentNotExecuted'='true'
+ WHERE d.status='cancelled' AND d.payment_id IS NULL
+  AND c.result_json::jsonb->>'version'~'^[1-9][0-9]*$'
+  AND c.result_json::jsonb->>'expenseVersion'~'^[1-9][0-9]*$'
+  AND (c.result_json::jsonb->>'expenseVersion')::bigint<=e.version
+  AND length(trim(c.result_json::jsonb->>'reason')) BETWEEN 3 AND 2000
+  AND EXISTS(SELECT 1 FROM command_receipts prepared WHERE prepared.operation='expense.payment.prepare'
+   AND prepared.record_id=e.id AND prepared.authority_json::jsonb->>'companyId'=e.company_id
+   AND prepared.actor_id=d.created_by AND d.id='expense-payment-'||prepared.command_id
+   AND prepared.result_json::jsonb->>'id'=e.id AND prepared.result_json::jsonb->>'draftId'=d.id)
+  AND NOT EXISTS(SELECT 1 FROM command_receipts confirmed WHERE confirmed.operation='expense.payment.confirm' AND confirmed.record_id=d.id)
+  AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT (c.result_json::jsonb->>'version')::bigint
+   UNION SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding
+    ON binding.previous_version=versions.version AND binding.company_id=d.company_id
+    AND binding.target_type='expense_payment' AND binding.target_id=d.id WHERE binding.next_version<=d.version)
+   SELECT 1 FROM versions WHERE version=d.version)) terminal WHERE terminal.id=duty.id AND terminal.company_id=duty.company_id)))))) ORDER BY x.created_at DESC LIMIT 250"#;
+const READ_EXPENSE_VISIBLE_LIST: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_VISIBLE_LIST, sql: SQL_READ_EXPENSE_VISIBLE_LIST, bind_count: 16 };
+
+/// Native successor of the expense visible read `people_payroll_rd_expense_visible_row`.
+pub const RD_EXPENSE_VISIBLE_ROW: &str = "people_payroll_rd_expense_visible_row";
+const SQL_READ_EXPENSE_VISIBLE_ROW: &str = r#"SELECT x.*,COALESCE(p.legal_name,x.claimant_name,'Company member') legal_name,COALESCE(x.claimant_user_id,p.user_id) claimant_user_id,a.name category_name,i.invoice_number,i.outstanding_minor
+  FROM finance_expenses x LEFT JOIN hr_people p ON p.id=x.employee_id
+  LEFT JOIN (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a ON a.id=x.category_account_id LEFT JOIN (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) i ON i.id=x.invoice_id WHERE x.id=? AND x.company_id=? AND (iam_same_person(COALESCE(x.claimant_user_id,p.user_id),?,x.company_id) OR iam_same_person(x.created_by,?,x.company_id) OR iam_same_person(x.approved_by,?,x.company_id) OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='expense' AND ai.record_id=x.id AND ai.company_id=x.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))) OR
+      ((?::text IS NULL OR x.branch_id=?) AND (?::text IS NULL OR x.department_id=?) AND ?=1 AND x.status IN ('in_review','approved','posted','reimbursed')) OR
+      (x.workflow_version=2 AND x.status IN ('in_review','approved','posted','reimbursed') AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) access WHERE access.id=? AND access.company_id=x.company_id AND iam_role_allows(access.role,access.company_id,'expense.review.read') AND access.revoked_at IS NULL AND iam_assignment_active(access.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(access.user_id,access.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND access.valid_from<=? AND access.valid_until>? AND (access.scope_kind='holding' OR (access.scope_kind='branch' AND access.scope_node_id=x.branch_id) OR (access.scope_kind='department' AND access.scope_node_id=x.department_id))))
+      OR (x.cancelled_at IS NOT NULL AND (EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.id=? AND a.user_id=? AND a.company_id=x.company_id
+  AND iam_role_allows(a.role,a.company_id,'expense.pay') AND iam_role_allows(a.role,a.company_id,'workflow.treasury')
+  AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+  AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=x.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=x.department_id))
+  AND NOT COALESCE(iam_same_person(x.claimant_user_id,a.user_id,a.company_id),false) AND NOT COALESCE(iam_same_person(x.created_by,a.user_id,a.company_id),false)
+  AND NOT COALESCE(iam_same_person(x.prepared_by,a.user_id,a.company_id),false) AND NOT COALESCE(iam_same_person(COALESCE(x.accounting_json::jsonb->>'preparedBy',''),a.user_id,a.company_id),false)
+  AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","record_type","record_id","phase","cycle","requester_user_id","assignee_user_id","state","current_step","blocked_reason","version","created_at","updated_at","insertion_order" FROM approval_instances) i JOIN (SELECT "id","instance_id","ordinal","approver_user_id","authority","state","approver_pool_json","required_role","stage","route_snapshot_json" FROM approval_steps) s ON s.instance_id=i.id
+   WHERE i.record_type='expense' AND i.record_id=x.id AND i.company_id=x.company_id AND s.state='approved' AND iam_same_person(s.approver_user_id,a.user_id,a.company_id)
+    AND i.cycle=(SELECT MAX(cycle) FROM (SELECT "id","company_id","branch_id","department_id","record_type","record_id","phase","cycle","requester_user_id","assignee_user_id","state","current_step","blocked_reason","version","created_at","updated_at","insertion_order" FROM approval_instances) WHERE record_type='expense' AND record_id=x.id AND company_id=x.company_id)))) AND EXISTS(SELECT 1 FROM expense_payment_drafts duty
+        WHERE duty.expense_id=x.id AND duty.company_id=x.company_id AND duty.payment_id IS NULL
+        AND ((duty.status='draft' AND EXISTS(SELECT 1 FROM (SELECT d.id,d.expense_id,d.company_id FROM expense_payment_drafts d JOIN command_receipts prepared
+ ON prepared.operation='expense.payment.prepare' AND prepared.record_id=d.expense_id
+ AND prepared.actor_id=d.created_by AND prepared.authority_json::jsonb->>'companyId'=d.company_id
+ AND d.id='expense-payment-'||prepared.command_id AND prepared.result_json::jsonb->>'id'=d.expense_id
+ AND prepared.result_json::jsonb->>'draftId'=d.id) native WHERE native.id=duty.id AND native.company_id=duty.company_id))
+         OR (duty.status='cancelled' AND EXISTS(SELECT 1 FROM (SELECT d.id,d.expense_id,d.company_id,d.version,c.actor_id,
+ c.result_json::jsonb->>'reason' reason,(c.result_json::jsonb->>'version')::bigint cancelled_version
+ FROM expense_payment_drafts d JOIN finance_expenses e ON e.id=d.expense_id AND e.company_id=d.company_id
+ JOIN command_receipts c ON c.operation='expense.payment.cancel' AND c.record_id=d.id
+  AND c.authority_json::jsonb->>'companyId'=d.company_id
+  AND c.result_json::jsonb->>'id'=d.id AND c.result_json::jsonb->>'expenseId'=d.expense_id
+  AND c.result_json::jsonb->>'status'='cancelled' AND c.result_json::jsonb->>'paymentNotExecuted'='true'
+ WHERE d.status='cancelled' AND d.payment_id IS NULL
+  AND c.result_json::jsonb->>'version'~'^[1-9][0-9]*$'
+  AND c.result_json::jsonb->>'expenseVersion'~'^[1-9][0-9]*$'
+  AND (c.result_json::jsonb->>'expenseVersion')::bigint<=e.version
+  AND length(trim(c.result_json::jsonb->>'reason')) BETWEEN 3 AND 2000
+  AND EXISTS(SELECT 1 FROM command_receipts prepared WHERE prepared.operation='expense.payment.prepare'
+   AND prepared.record_id=e.id AND prepared.authority_json::jsonb->>'companyId'=e.company_id
+   AND prepared.actor_id=d.created_by AND d.id='expense-payment-'||prepared.command_id
+   AND prepared.result_json::jsonb->>'id'=e.id AND prepared.result_json::jsonb->>'draftId'=d.id)
+  AND NOT EXISTS(SELECT 1 FROM command_receipts confirmed WHERE confirmed.operation='expense.payment.confirm' AND confirmed.record_id=d.id)
+  AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT (c.result_json::jsonb->>'version')::bigint
+   UNION SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding
+    ON binding.previous_version=versions.version AND binding.company_id=d.company_id
+    AND binding.target_type='expense_payment' AND binding.target_id=d.id WHERE binding.next_version<=d.version)
+   SELECT 1 FROM versions WHERE version=d.version)) terminal WHERE terminal.id=duty.id AND terminal.company_id=duty.company_id))))))"#;
+const READ_EXPENSE_VISIBLE_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_VISIBLE_ROW, sql: SQL_READ_EXPENSE_VISIBLE_ROW, bind_count: 17 };
+
+/// Native successor of the expense visible read `people_payroll_rd_expense_visible_ids`.
+pub const RD_EXPENSE_VISIBLE_IDS: &str = "people_payroll_rd_expense_visible_ids";
+const SQL_READ_EXPENSE_VISIBLE_IDS: &str = r#"SELECT x.*,COALESCE(p.legal_name,x.claimant_name,'Company member') legal_name,COALESCE(x.claimant_user_id,p.user_id) claimant_user_id,a.name category_name,i.invoice_number,i.outstanding_minor
+  FROM finance_expenses x LEFT JOIN hr_people p ON p.id=x.employee_id
+  LEFT JOIN (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a ON a.id=x.category_account_id LEFT JOIN (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) i ON i.id=x.invoice_id WHERE x.id IN(SELECT value FROM erpx_json_each(?)) AND x.company_id=? AND (iam_same_person(COALESCE(x.claimant_user_id,p.user_id),?,x.company_id) OR iam_same_person(x.created_by,?,x.company_id) OR iam_same_person(x.approved_by,?,x.company_id) OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='expense' AND ai.record_id=x.id AND ai.company_id=x.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))) OR
+      ((?::text IS NULL OR x.branch_id=?) AND (?::text IS NULL OR x.department_id=?) AND ?=1 AND x.status IN ('in_review','approved','posted','reimbursed')) OR
+      (x.workflow_version=2 AND x.status IN ('in_review','approved','posted','reimbursed') AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) access WHERE access.id=? AND access.company_id=x.company_id AND iam_role_allows(access.role,access.company_id,'expense.review.read') AND access.revoked_at IS NULL AND iam_assignment_active(access.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(access.user_id,access.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND access.valid_from<=? AND access.valid_until>? AND (access.scope_kind='holding' OR (access.scope_kind='branch' AND access.scope_node_id=x.branch_id) OR (access.scope_kind='department' AND access.scope_node_id=x.department_id))))
+      OR (x.cancelled_at IS NOT NULL AND (EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.id=? AND a.user_id=? AND a.company_id=x.company_id
+  AND iam_role_allows(a.role,a.company_id,'expense.pay') AND iam_role_allows(a.role,a.company_id,'workflow.treasury')
+  AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+  AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=x.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=x.department_id))
+  AND NOT COALESCE(iam_same_person(x.claimant_user_id,a.user_id,a.company_id),false) AND NOT COALESCE(iam_same_person(x.created_by,a.user_id,a.company_id),false)
+  AND NOT COALESCE(iam_same_person(x.prepared_by,a.user_id,a.company_id),false) AND NOT COALESCE(iam_same_person(COALESCE(x.accounting_json::jsonb->>'preparedBy',''),a.user_id,a.company_id),false)
+  AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","record_type","record_id","phase","cycle","requester_user_id","assignee_user_id","state","current_step","blocked_reason","version","created_at","updated_at","insertion_order" FROM approval_instances) i JOIN (SELECT "id","instance_id","ordinal","approver_user_id","authority","state","approver_pool_json","required_role","stage","route_snapshot_json" FROM approval_steps) s ON s.instance_id=i.id
+   WHERE i.record_type='expense' AND i.record_id=x.id AND i.company_id=x.company_id AND s.state='approved' AND iam_same_person(s.approver_user_id,a.user_id,a.company_id)
+    AND i.cycle=(SELECT MAX(cycle) FROM (SELECT "id","company_id","branch_id","department_id","record_type","record_id","phase","cycle","requester_user_id","assignee_user_id","state","current_step","blocked_reason","version","created_at","updated_at","insertion_order" FROM approval_instances) WHERE record_type='expense' AND record_id=x.id AND company_id=x.company_id)))) AND EXISTS(SELECT 1 FROM expense_payment_drafts duty
+        WHERE duty.expense_id=x.id AND duty.company_id=x.company_id AND duty.payment_id IS NULL
+        AND ((duty.status='draft' AND EXISTS(SELECT 1 FROM (SELECT d.id,d.expense_id,d.company_id FROM expense_payment_drafts d JOIN command_receipts prepared
+ ON prepared.operation='expense.payment.prepare' AND prepared.record_id=d.expense_id
+ AND prepared.actor_id=d.created_by AND prepared.authority_json::jsonb->>'companyId'=d.company_id
+ AND d.id='expense-payment-'||prepared.command_id AND prepared.result_json::jsonb->>'id'=d.expense_id
+ AND prepared.result_json::jsonb->>'draftId'=d.id) native WHERE native.id=duty.id AND native.company_id=duty.company_id))
+         OR (duty.status='cancelled' AND EXISTS(SELECT 1 FROM (SELECT d.id,d.expense_id,d.company_id,d.version,c.actor_id,
+ c.result_json::jsonb->>'reason' reason,(c.result_json::jsonb->>'version')::bigint cancelled_version
+ FROM expense_payment_drafts d JOIN finance_expenses e ON e.id=d.expense_id AND e.company_id=d.company_id
+ JOIN command_receipts c ON c.operation='expense.payment.cancel' AND c.record_id=d.id
+  AND c.authority_json::jsonb->>'companyId'=d.company_id
+  AND c.result_json::jsonb->>'id'=d.id AND c.result_json::jsonb->>'expenseId'=d.expense_id
+  AND c.result_json::jsonb->>'status'='cancelled' AND c.result_json::jsonb->>'paymentNotExecuted'='true'
+ WHERE d.status='cancelled' AND d.payment_id IS NULL
+  AND c.result_json::jsonb->>'version'~'^[1-9][0-9]*$'
+  AND c.result_json::jsonb->>'expenseVersion'~'^[1-9][0-9]*$'
+  AND (c.result_json::jsonb->>'expenseVersion')::bigint<=e.version
+  AND length(trim(c.result_json::jsonb->>'reason')) BETWEEN 3 AND 2000
+  AND EXISTS(SELECT 1 FROM command_receipts prepared WHERE prepared.operation='expense.payment.prepare'
+   AND prepared.record_id=e.id AND prepared.authority_json::jsonb->>'companyId'=e.company_id
+   AND prepared.actor_id=d.created_by AND d.id='expense-payment-'||prepared.command_id
+   AND prepared.result_json::jsonb->>'id'=e.id AND prepared.result_json::jsonb->>'draftId'=d.id)
+  AND NOT EXISTS(SELECT 1 FROM command_receipts confirmed WHERE confirmed.operation='expense.payment.confirm' AND confirmed.record_id=d.id)
+  AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT (c.result_json::jsonb->>'version')::bigint
+   UNION SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding
+    ON binding.previous_version=versions.version AND binding.company_id=d.company_id
+    AND binding.target_type='expense_payment' AND binding.target_id=d.id WHERE binding.next_version<=d.version)
+   SELECT 1 FROM versions WHERE version=d.version)) terminal WHERE terminal.id=duty.id AND terminal.company_id=duty.company_id))))))"#;
+const READ_EXPENSE_VISIBLE_IDS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_VISIBLE_IDS, sql: SQL_READ_EXPENSE_VISIBLE_IDS, bind_count: 17 };
+
 
 
 
@@ -3331,6 +3499,9 @@ const READS: &[NativeReadStatement] = &[
     READ_ADDON_EVIDENCE_EXPENSE,
     READ_ADDON_FACTS_PAYROLL,
     READ_ADDON_FACTS_EXPENSE,
+    READ_EXPENSE_VISIBLE_LIST,
+    READ_EXPENSE_VISIBLE_ROW,
+    READ_EXPENSE_VISIBLE_IDS,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -3671,7 +3842,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 466);
+        assert_eq!(READS.len(), 469);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3696,7 +3867,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 466);
+        assert_eq!(READS.len(), 469);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { ppRdRound2ByIdCompanyConstant } from './pp-read-tail-round2-sources';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_AUDIT_ASSIGNMENT,PEOPLE_PAYROLL_RD_EXPENSE_PARTICIPANT,PEOPLE_PAYROLL_RD_EXPENSE_LEGACY_IDS,PEOPLE_PAYROLL_RD_EXPENSE_LEGACY_VERSION_ROW} from './native-people-payroll-read';
+import {PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_LIST,PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_ROW,PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_IDS,nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_AUDIT_ASSIGNMENT,PEOPLE_PAYROLL_RD_EXPENSE_PARTICIPANT,PEOPLE_PAYROLL_RD_EXPENSE_LEGACY_IDS,PEOPLE_PAYROLL_RD_EXPENSE_LEGACY_VERSION_ROW} from './native-people-payroll-read';
 import {expensePaymentCancellations,expensePreparedPaymentSources,expensePaymentTreasurySql} from '@erpx/people-payroll-server/adapters/expense-payment-cancellation-sources';
 
 import {peoplePackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -96,9 +96,9 @@ export function originalNativeExpenseReads(write: SqlDatabase, actor: WorkContex
     },
     async initializeApproval(context, id) { await approvalView(write, "expense", id, context); },
     async visibleRows() {
-      return (await write.prepare(`${expenseSelect} WHERE ${scope.sql} ORDER BY x.created_at DESC LIMIT 250`).bind(...scope.args).all<ExpenseRow>()).results;
+      return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_LIST,scope.args,write)).results;
     },
-    visibleRow: (_context, id) => write.prepare(`${expenseSelect} WHERE x.id=? AND ${scope.sql}`).bind(id, ...scope.args).first<ExpenseRow>(),
+    visibleRow: (_context, id) => nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_ROW,[id, ...scope.args],write).then(result=>result.results[0]??null),
     canRead: (context, row) => currentExpenseReader(write, context, row),
     decorate: (context, row) => approvalFields(write, context, row),
     prepareBatch: options.batch === false ? undefined : async(context,rows) => {
@@ -138,7 +138,7 @@ export async function expensePresentationRows(database:SqlDatabase,actor:WorkCon
 export async function expenseVisibleRecordIds(database:SqlDatabase,actor:StaffActor,ids:readonly string[],inspection=false){
  const scope=visibility(actor),permitted=new Set<string>();
  for(let start=0;start<ids.length;start+=250){
-  const rows=(await database.prepare(`${expenseSelect} WHERE x.id IN(SELECT value FROM erpx_json_each(?)) AND ${scope.sql}`).bind(JSON.stringify(ids.slice(start,start+250)),...scope.args).all<ExpenseRow>()).results;
+  const rows=(await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_IDS,[JSON.stringify(ids.slice(start,start+250)),...scope.args],database)).results;
   for(const row of rows)if(await currentExpenseReader(database,actor,row,undefined,inspection))permitted.add(String(row.id));
  }
  return permitted;
