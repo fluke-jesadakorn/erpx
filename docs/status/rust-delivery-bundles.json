@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29922,
+    "revision": 29923,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -322034,7 +322034,7 @@
         "owner": "identity-access",
         "title": "Identity Access session existence and delegated assignment guards",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -322048,23 +322048,45 @@
         "resources": [
           "owner:identity-access"
         ],
-        "claim": {
-          "runId": "run-20261208-g5-lead-r86",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-08T01:22:34.515Z",
-          "heartbeatAt": "2026-12-08T01:22:34.515Z",
-          "expiresAt": "2026-12-08T01:52:34.515Z",
-          "generation": 330
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [
-          "sessionExistsSql and assignmentVersionSql survive as byte-identity oracles in iam-probe-sql.ts and read-tail-family-r28.ts."
+        "claim": null,
+        "baseSha": "10f6cb5e283a0ddb675b0809396ca043d189eaa6",
+        "implementedCommit": "fc2e596895b87553a9978c8a7321fc0bf616341e",
+        "lastPushedSha": "fc2e596895b87553a9978c8a7321fc0bf616341e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "fc2e596895b87553a9978c8a7321fc0bf616341e",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.session-delegation-guard-reads: the push session existence and delegated assignment guard reads are owner-planned. Global static audit 1174 -> 1172. sessionExistsSql and assignmentVersionSql survive as oracle helpers only."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "fc2e596895b87553a9978c8a7321fc0bf616341e"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "fc2e596895b87553a9978c8a7321fc0bf616341e",
+            "note": "197 passed, 1 filtered env-dependent PostgreSQL test; new registry cases pin 65/168 bytes and SHA-256; push session SQL hash matches the r20 oracle 5606aeeb."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "fc2e596895b87553a9978c8a7321fc0bf616341e",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "fc2e596895b87553a9978c8a7321fc0bf616341e"
+          }
         ],
+        "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates the frozen session and delegated assignment guards.",
+        "nextAction": "Closed at fc2e59689: both guards are owner-planned; audit 1174 -> 1172.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -322076,20 +322098,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2708,
-      "migratedPackets": 2267,
+      "migratedPackets": 2268,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2267,
+        "integrating": 0,
+        "migrated": 2268,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 330,
-    "updatedAt": "2026-12-08T01:25:02.289Z",
+    "updatedAt": "2026-12-08T01:25:29.459Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "52f26be2a7f59d49c715de0a11bcec69e21096a3",
