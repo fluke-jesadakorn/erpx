@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30393,
+    "revision": 30399,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:44:27.141Z",
-      "expiresAt": "2026-12-08T07:14:27.141Z",
+      "heartbeatAt": "2026-12-08T06:48:21.932Z",
+      "expiresAt": "2026-12-08T07:18:21.932Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -327062,6 +327062,73 @@
         "nextAction": "Closed at 8dcccfb75: workspace VAT/refund reads are native; audit 947 -> 946.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.ai-quota-read",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance AI quota read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-ai.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "4af47f14b354c97f762e38c8efec0297a862d2f1",
+        "implementedCommit": "c3b6b20e1204ebe6c95a5d24721e7b46a19dd07f",
+        "lastPushedSha": "c3b6b20e1204ebe6c95a5d24721e7b46a19dd07f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c3b6b20e1204ebe6c95a5d24721e7b46a19dd07f",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.ai-quota-read: the AI quota read is a native kind (7 binds) rendered from the live cross-owner quota projections (social, expense, workflow request, finance usage, agent usage, allowance). Global static audit 946 -> 945."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "c3b6b20e1204ebe6c95a5d24721e7b46a19dd07f"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "c3b6b20e1204ebe6c95a5d24721e7b46a19dd07f",
+            "note": "229 passed, 0 failed; read registry pin raised from 600 to 601 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "c3b6b20e1204ebe6c95a5d24721e7b46a19dd07f",
+            "note": "187 passed, 0 failed; AI read counts follow the added delegation and exact finance SELECT pin follows 1018 -> 1014."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "c3b6b20e1204ebe6c95a5d24721e7b46a19dd07f",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c3b6b20e1204ebe6c95a5d24721e7b46a19dd07f"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at c3b6b20e1: AI quota read is native; audit 946 -> 945.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -327070,21 +327137,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2786,
-      "migratedPackets": 2346,
+      "totalPackets": 2787,
+      "migratedPackets": 2347,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2346,
+        "migrated": 2347,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T06:47:56.957Z",
+    "updatedAt": "2026-12-08T06:52:00.230Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "8dcccfb75c7cba29cf0d91a9daf3cfb6249a91bc",
