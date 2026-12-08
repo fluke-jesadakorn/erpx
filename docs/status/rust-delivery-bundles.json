@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30974,
+    "revision": 30981,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T16:47:19.629Z",
-      "expiresAt": "2026-12-08T17:17:19.629Z",
+      "heartbeatAt": "2026-12-08T16:51:34.748Z",
+      "expiresAt": "2026-12-08T17:21:34.748Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -334139,6 +334139,73 @@
         "nextAction": "Closed at the deferred constraint commit: audit 602 -> 599.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.inventory-count-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance inventory count currency, variance config and open-period guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/inventory-counts-sources.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "7d982a69871e5610a1b15e28309f9966a4ada1a8",
+        "implementedCommit": "ae2051833811ebdf6f3402b6a25aa8c41d057a01",
+        "lastPushedSha": "ae2051833811ebdf6f3402b6a25aa8c41d057a01",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ae2051833811ebdf6f3402b6a25aa8c41d057a01",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.inventory-count-reads: the inventory-count functional-currency read (1 bind), variance posting config read (1) and open-period guard (1) are native Finance kinds. Global static audit 599 -> 596; read registry 692 -> 694; finance SELECT pin 905 -> 902."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "ae2051833811ebdf6f3402b6a25aa8c41d057a01"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "ae2051833811ebdf6f3402b6a25aa8c41d057a01",
+            "note": "229 passed; read registry 694."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "ae2051833811ebdf6f3402b6a25aa8c41d057a01",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "ae2051833811ebdf6f3402b6a25aa8c41d057a01",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ae2051833811ebdf6f3402b6a25aa8c41d057a01"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the inventory count commit: audit 599 -> 596.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -334147,21 +334214,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2871,
-      "migratedPackets": 2431,
+      "totalPackets": 2872,
+      "migratedPackets": 2432,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2431,
+        "migrated": 2432,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T16:50:30.272Z",
+    "updatedAt": "2026-12-08T16:54:10.030Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "2718b70963239e12541e72ff1a7e3493597e3ab9",
