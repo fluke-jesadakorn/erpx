@@ -5878,6 +5878,18 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successors of the business contract command guards.
+pub const FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION: &str = "finance_guard_business_contract_active_version";
+const GUARD_FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION, condition: "EXISTS(SELECT 1 FROM finance_business_contracts WHERE id=? AND company_id=? AND status='active' AND version=?)", bind_count: 3 };
+pub const FINANCE_GUARD_BUSINESS_CONTRACT_RETAINED_VERSION: &str = "finance_guard_business_contract_retained_version";
+const GUARD_FINANCE_GUARD_BUSINESS_CONTRACT_RETAINED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BUSINESS_CONTRACT_RETAINED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_business_contracts WHERE id=? AND company_id=? AND status IN ('active','cancelled','superseded') AND version=?)", bind_count: 3 };
+pub const FINANCE_GUARD_CONTRACT_INVOICE_DRAFT_VOIDED: &str = "finance_guard_contract_invoice_draft_voided";
+const GUARD_FINANCE_GUARD_CONTRACT_INVOICE_DRAFT_VOIDED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_CONTRACT_INVOICE_DRAFT_VOIDED, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND version=? AND status IN ('draft','voided') AND journal_id IS NULL AND posted_at IS NULL)", bind_count: 3 };
+pub const FINANCE_GUARD_RECOGNITION_DRAFT_VERSION: &str = "finance_guard_recognition_draft_version";
+const GUARD_FINANCE_GUARD_RECOGNITION_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_RECOGNITION_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_recognition_runs WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+pub const FINANCE_GUARD_RECOGNITION_POSTED_VERSION: &str = "finance_guard_recognition_posted_version";
+const GUARD_FINANCE_GUARD_RECOGNITION_POSTED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_RECOGNITION_POSTED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_recognition_runs WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
+
 /// Native successors of the reporting statement and year-closing guards.
 pub const FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION: &str = "finance_guard_statement_package_draft_version";
 const GUARD_FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_statement_packages WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
@@ -6072,6 +6084,11 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION,
     GUARD_FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION,
     GUARD_FINANCE_GUARD_EARLIER_PERIODS_CLOSED,
+    GUARD_FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION,
+    GUARD_FINANCE_GUARD_BUSINESS_CONTRACT_RETAINED_VERSION,
+    GUARD_FINANCE_GUARD_CONTRACT_INVOICE_DRAFT_VOIDED,
+    GUARD_FINANCE_GUARD_RECOGNITION_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_RECOGNITION_POSTED_VERSION,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,

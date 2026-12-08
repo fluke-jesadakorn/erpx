@@ -1,7 +1,7 @@
 import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONTRACT_CUSTOMER, FINANCE_RD_CONTRACT_DIMENSIONS, FINANCE_RD_CONTRACT_DIMENSION_VALUE, FINANCE_RD_CONTRACT_TAX_CODE, FINANCE_RD_CONTRACT_BILLING_RUN, FINANCE_RD_CONTRACT_BILLING_EXISTS, FINANCE_RD_CONTRACT_BILL_SOURCE, FINANCE_RD_CONTRACT_POSTED_CORRECTION, FINANCE_RD_CONTRACT_POINT, FINANCE_RD_CONTRACT_CHART_POINT, FINANCE_RD_CONTRACT_SECONDARY_RULE, FINANCE_RD_CONTRACT_BILLED_WINDOW, FINANCE_RD_CONTRACT_POSTED_CREDIT, FINANCE_RD_CONTRACT_CHILD_BILL, FINANCE_RD_CONTRACT_RECOGNITION_EXISTS, FINANCE_RD_CONTRACT_BILL_CONTRACT_ID, FINANCE_RD_CONTRACT_RECOGNITION_INVOICE, FINANCE_RD_CONTRACT_OPEN_PERIOD, FINANCE_RD_CONTRACT_RECOGNITION_ITEM_EXISTS, FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION, FINANCE_GUARD_BUSINESS_BILLING_RUN_VERSION, FINANCE_GUARD_BUSINESS_BILLING_RUN_DRAFT, FINANCE_RD_CONTRACT_RECOGNITION_ROW, FINANCE_RD_CONTRACT_POSTED_RECOGNITION_ROW, FINANCE_RD_CONTRACT_ZERO_BILL_ROW, FINANCE_RD_CONTRACT_PARENT_BILL_ROW, FINANCE_RD_CONTRACT_WORKSPACE_CONTRACTS, FINANCE_RD_CONTRACT_WORKSPACE_BILLS, FINANCE_RD_CONTRACT_WORKSPACE_RECOGNITIONS, FINANCE_RD_CONTRACT_WORKSPACE_ACCOUNTS, FINANCE_RD_CONTRACT_WORKSPACE_CUSTOMERS, FINANCE_RD_CONTRACT_WORKSPACE_CHARTS, FINANCE_RD_CONTRACT_WORKSPACE_PERIODS, FINANCE_RD_CONTRACT_WORKSPACE_CORRECTIONS } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONTRACT_CUSTOMER, FINANCE_RD_CONTRACT_DIMENSIONS, FINANCE_RD_CONTRACT_DIMENSION_VALUE, FINANCE_RD_CONTRACT_TAX_CODE, FINANCE_RD_CONTRACT_BILLING_RUN, FINANCE_RD_CONTRACT_BILLING_EXISTS, FINANCE_RD_CONTRACT_BILL_SOURCE, FINANCE_RD_CONTRACT_POSTED_CORRECTION, FINANCE_RD_CONTRACT_POINT, FINANCE_RD_CONTRACT_CHART_POINT, FINANCE_RD_CONTRACT_SECONDARY_RULE, FINANCE_RD_CONTRACT_BILLED_WINDOW, FINANCE_RD_CONTRACT_POSTED_CREDIT, FINANCE_RD_CONTRACT_CHILD_BILL, FINANCE_RD_CONTRACT_RECOGNITION_EXISTS, FINANCE_RD_CONTRACT_BILL_CONTRACT_ID, FINANCE_RD_CONTRACT_RECOGNITION_INVOICE, FINANCE_RD_CONTRACT_OPEN_PERIOD, FINANCE_RD_CONTRACT_RECOGNITION_ITEM_EXISTS, FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION, FINANCE_GUARD_BUSINESS_BILLING_RUN_VERSION, FINANCE_GUARD_BUSINESS_BILLING_RUN_DRAFT, FINANCE_RD_CONTRACT_RECOGNITION_ROW, FINANCE_RD_CONTRACT_POSTED_RECOGNITION_ROW, FINANCE_RD_CONTRACT_ZERO_BILL_ROW, FINANCE_RD_CONTRACT_PARENT_BILL_ROW, FINANCE_RD_CONTRACT_WORKSPACE_CONTRACTS, FINANCE_RD_CONTRACT_WORKSPACE_BILLS, FINANCE_RD_CONTRACT_WORKSPACE_RECOGNITIONS, FINANCE_RD_CONTRACT_WORKSPACE_ACCOUNTS, FINANCE_RD_CONTRACT_WORKSPACE_CUSTOMERS, FINANCE_RD_CONTRACT_WORKSPACE_CHARTS, FINANCE_RD_CONTRACT_WORKSPACE_PERIODS, FINANCE_RD_CONTRACT_WORKSPACE_CORRECTIONS ,FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION,FINANCE_GUARD_BUSINESS_CONTRACT_RETAINED_VERSION,FINANCE_GUARD_CONTRACT_INVOICE_DRAFT_VOIDED,FINANCE_GUARD_RECOGNITION_DRAFT_VERSION,FINANCE_GUARD_RECOGNITION_POSTED_VERSION} from './native-finance-read';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
 import { recognitionRunSchema } from '@erpx/finance-server/domain/due-inputs';
 import { billingRevisionSchema } from '@erpx/finance-server/domain/business-billing-revision';
@@ -83,7 +83,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_BILLED_WINDOW, [root_id, startDate], db);
         }, guardContractParent(key: string, value: "contract-parent", id: string | number | null, companyId: string, value2: number) {
             const db = read();
-            return assertion(db, key, value, idCompanyStatusVersionGuard("finance_business_contracts", "active"), [id, companyId, value2]);
+            return nativeFinanceGuard(FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION,key,value,[id, companyId, value2]);
         }, async prepareContract(id: string, companyId: string, root: string, value: string | number | null, number: string, name: string, chartId: string, partyId: string, startDate: string, endDate: string, edition: number, value2: string, sourceHash: string, userId: string, reason: string, now: number, now2: number) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'prepare_contract', [id, companyId, root, value, number, name, chartId, partyId, startDate, endDate, edition, value2, sourceHash, userId, reason, now, now2]);
@@ -116,7 +116,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return nativeFinanceGuard(FINANCE_GUARD_BUSINESS_BILLING_RUN_VERSION, key, value, [id, companyId, version, id2]);
         }, guardParentInvoice(key: string, value: "billing-parent-invoice", invoice_id: string | number, companyId: string, original_invoice_version: string | number | null) {
             const db = read();
-            return assertion(db, key, value, INVOICE_EXISTS_PREFIX + " AND version=? AND status IN ('draft','voided') AND journal_id IS NULL AND posted_at IS NULL)", [
+            return nativeFinanceGuard(FINANCE_GUARD_CONTRACT_INVOICE_DRAFT_VOIDED,key,value,[
                 invoice_id,
                 companyId,
                 original_invoice_version,
@@ -126,7 +126,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'void_contract_invoice', [now, invoice_id, companyId]);
         }, guardBillingContract(key: string, value: "contract-version", contractId: string, companyId: string, version: number, retainedEdition: boolean) {
             const db = read();
-            return assertion(db, key, value, `EXISTS(SELECT 1 FROM finance_business_contracts WHERE id=? AND company_id=? AND status ${retainedEdition ? "IN ('active','cancelled','superseded')" : "='active'"} AND version=?)`, [contractId, companyId, version]);
+            return nativeFinanceGuard(retainedEdition ? FINANCE_GUARD_BUSINESS_CONTRACT_RETAINED_VERSION : FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION,key,value,[contractId, companyId, version]);
         }, async prepareBill(id: string, companyId: string, contractId: string, root_id: string | number | null, version: number, billingKey: string, serviceFrom: string, serviceTo: string, value: string, value2: string, sourceHash: string, value3: string | null, value4: number | null, value5: string | number, now: number, value6: "draft" | null, value7: string | number | null, value8: string | number | null, value9: number, value10: string | null, value11: string | null) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'prepare_bill', [id, companyId, contractId, root_id, version, billingKey, serviceFrom, serviceTo, value, value2, sourceHash, value3, value4, value5, now, value6, value7, value8, value9, value10, value11]);
@@ -155,7 +155,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_RECOGNITION_ROW, [id, companyId], db);
         }, guardRecognitionDraft(key: string, value: "recognition-version", id: string, companyId: string, expectedVersion: number) {
             const db = read();
-            return assertion(db, key, value, idCompanyStatusVersionGuard("finance_recognition_runs", "draft"), [id, companyId, expectedVersion]);
+            return nativeFinanceGuard(FINANCE_GUARD_RECOGNITION_DRAFT_VERSION,key,value,[id, companyId, expectedVersion]);
         }, async decideRecognition(status: "rejected" | "posted", version: number, userId: string, value: string | null, reason: string, now: number, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'decide_recognition', [status, version, userId, value, reason, now, id]);
@@ -164,7 +164,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_POSTED_RECOGNITION_ROW, [id, companyId], db);
         }, guardPostedRecognition(key: string, value: "recognition-version", id: string, companyId: string, expectedVersion: number) {
             const db = read();
-            return assertion(db, key, value, idCompanyStatusVersionGuard("finance_recognition_runs", "posted"), [id, companyId, expectedVersion]);
+            return nativeFinanceGuard(FINANCE_GUARD_RECOGNITION_POSTED_VERSION,key,value,[id, companyId, expectedVersion]);
         }, async reverseRecognition(reversalId: string, reason: string, now: number, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'reverse_recognition', [reversalId, reason, now, id]);

@@ -841,7 +841,7 @@ describe('finance read-tail r20 byte-identical SQL dedupe', () => {
       }
       calls += (text.match(/idCompanyStatusVersionGuard\(/g) ?? []).length;
     }
-    expect(calls).toBe(6);
+    expect(calls).toBe(3);
   });
 
   it('backs the 12 company-only plus 3 variant jsonb_agg sites with the helper and keeps COALESCE outside', async () => {
@@ -1143,7 +1143,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -1349,7 +1349,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -1393,7 +1393,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -1436,7 +1436,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -1481,7 +1481,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -1558,7 +1558,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -1609,7 +1609,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -1689,7 +1689,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -1744,7 +1744,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -1846,7 +1846,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -1960,7 +1960,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -2080,7 +2080,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(1021);
+    expect(total).toBe(1020);
   });
 });
 
@@ -2445,7 +2445,7 @@ describe('finance native business-contracts point/list read family cutover', () 
     expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(24);
     for (const [, sql] of FAMILY) expect(adapter.split(sql).length - 1).toBeLessThanOrEqual(2);
     expect(adapter.match(/\.prepare\(["']SELECT/g)?.length ?? 0).toBe(0);
-    expect(adapter.match(/assertion\(/g)?.length).toBe(5);
+    expect(adapter.match(/assertion\(/g)?.length ?? 0).toBe(0);
     expect(adapter).toContain('configurationAccounts');
   });
 });
