@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30261,
+    "revision": 30267,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T05:27:27.991Z",
-      "expiresAt": "2026-12-08T05:57:27.991Z",
+      "heartbeatAt": "2026-12-08T05:31:46.098Z",
+      "expiresAt": "2026-12-08T06:01:46.098Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -325585,6 +325585,73 @@
         "nextAction": "Closed at c9486b2e7: active-chart and payroll line reads are owner-planned; audit 1021 -> 1019.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.manufacturing-existing-posting-image",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance manufacturing existing-posting aggregate image",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/manufacturing-existing-posting-setup.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "112a744e7837ebf8ad30039e3ac18d05f2baad2d",
+        "implementedCommit": "0fd3c2f7968e5464127b227683512bd1b3b1a09e",
+        "lastPushedSha": "0fd3c2f7968e5464127b227683512bd1b3b1a09e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0fd3c2f7968e5464127b227683512bd1b3b1a09e",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.manufacturing-existing-posting-image: the WITH/CTE aggregate image is expanded verbatim into finance_rd_manufacturing_existing_posting_image (5 binds). Global static audit 1019 -> 1018."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "0fd3c2f7968e5464127b227683512bd1b3b1a09e"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "0fd3c2f7968e5464127b227683512bd1b3b1a09e",
+            "note": "229 passed, 0 failed; read registry pin raised from 564 to 565 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "0fd3c2f7968e5464127b227683512bd1b3b1a09e",
+            "note": "187 passed, 0 failed; the r22 manufacturing money site oracle now asserts the native delegation and exact finance SELECT pin 1052 -> 1041."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "0fd3c2f7968e5464127b227683512bd1b3b1a09e",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0fd3c2f7968e5464127b227683512bd1b3b1a09e"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 0fd3c2f79: manufacturing existing-posting image is owner-planned; audit 1019 -> 1018.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -325593,21 +325660,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2764,
-      "migratedPackets": 2324,
+      "totalPackets": 2765,
+      "migratedPackets": 2325,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2324,
+        "migrated": 2325,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T05:31:20.371Z",
+    "updatedAt": "2026-12-08T05:34:53.558Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c9486b2e7530bc92464068e0fac2ce0937d51a29",
