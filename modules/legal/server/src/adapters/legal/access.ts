@@ -14,7 +14,7 @@ import {legalItemSelectSql} from '../legal-read-tail-r16-sources';
 import {legalMemberEditExistsSql} from '../legal-read-tail-r25-sources';
 import {legalReleasedItemGuardSql} from '../legal-read-tail-r38-sources';
 import {nativeLegalLock,LEGAL_LOCK_COMPANY_ADVISORY,LEGAL_LOCK_FILES_ADVISORY} from '../native-legal-lock';
-import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_DESTRUCTION_ACTIVE,LEGAL_GUARD_ITEMS_PREPARATION,LEGAL_GUARD_SETTINGS_ENABLED_TRUE,LEGAL_RD_ELIGIBLE_PROBE,LEGAL_RD_FACT_COMPLIANCE,LEGAL_RD_FACT_CONTRACT,LEGAL_RD_FACT_CORPORATE,LEGAL_RD_FACT_COUNSEL,LEGAL_RD_FACT_IP,LEGAL_RD_FACT_LICENSE,LEGAL_RD_FACT_MATTER,LEGAL_RD_FACT_OBLIGATION,LEGAL_RD_FACT_PRIVACY,LEGAL_RD_FACT_REQUEST,LEGAL_RD_FACT_RULE,LEGAL_RD_FACT_TEMPLATE,LEGAL_RD_MEMBER_EDIT_POINT,LEGAL_RD_SETTINGS_ENABLED} from '../native-legal-read';
+import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_DESTRUCTION_ACTIVE,LEGAL_GUARD_ITEMS_PREPARATION,LEGAL_GUARD_SETTINGS_ENABLED_TRUE,LEGAL_GUARD_VISIBLE_ITEM_CURRENT,LEGAL_GUARD_VISIBLE_ITEM_CURRENT_EDIT,LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT,LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT_EDIT,LEGAL_RD_ELIGIBLE_PROBE,LEGAL_RD_FACT_COMPLIANCE,LEGAL_RD_FACT_CONTRACT,LEGAL_RD_FACT_CORPORATE,LEGAL_RD_FACT_COUNSEL,LEGAL_RD_FACT_IP,LEGAL_RD_FACT_LICENSE,LEGAL_RD_FACT_MATTER,LEGAL_RD_FACT_OBLIGATION,LEGAL_RD_FACT_PRIVACY,LEGAL_RD_FACT_REQUEST,LEGAL_RD_FACT_RULE,LEGAL_RD_FACT_TEMPLATE,LEGAL_RD_MEMBER_EDIT_POINT,LEGAL_RD_SETTINGS_ENABLED,LEGAL_RD_VISIBLE_ITEM,LEGAL_RD_VISIBLE_ITEM_REQUEST} from '../native-legal-read';
 import contract from '../legal-access-sources.json' with {type:'json'};
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
@@ -81,7 +81,7 @@ export async function enabled(db: SqlDatabase, a: WorkContext) {
 function application(db:SqlDatabase,a:WorkContext){
  const scope=visibility(a);
  return createLegalAccessApplication({actor:a,require:permission=>requirePermission(a,permission),error:(status,code,message)=>new ApiError(status,code,message),repository:{
-  visible:id=>db.prepare(`${legalItemSelectSql}i.id=? AND ${scope.sql}`).bind(id,...scope.values).first<Omit<LegalItem,"data">>(),
+  visible:id=>nativeLegalReadFirst<Omit<LegalItem,"data">>(a.role==='legal_requester'?LEGAL_RD_VISIBLE_ITEM_REQUEST:LEGAL_RD_VISIBLE_ITEM,[id,...scope.values],db),
   enabled:()=>enabled(db,a),
   editor:async id=>Boolean(await nativeLegalReadFirst(LEGAL_RD_MEMBER_EDIT_POINT,[id,a.userId],db)),
   data:(id,kind)=>nativeLegalReadFirst<{data:LegalItem["data"]}>(factReads[kind],[id],db),
@@ -125,12 +125,14 @@ export function guards(
       [a.companyId],
       db,
     ),
-    assertion(
-      db,
+    nativeLegalGuard(
+      a.role==='legal_requester'
+        ? (edit ? LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT_EDIT : LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT)
+        : (edit ? LEGAL_GUARD_VISIBLE_ITEM_CURRENT_EDIT : LEGAL_GUARD_VISIBLE_ITEM_CURRENT),
       key,
       "legal-access",
-      `EXISTS(${legalReleasedItemGuardSql('version')} AND ${v.sql}${edit ? " AND "+legalMemberEditExistsSql("em") : ""})`,
       [id, version, ...v.values, ...(edit ? [a.userId] : [])],
+      db,
     ),
   ];
 }

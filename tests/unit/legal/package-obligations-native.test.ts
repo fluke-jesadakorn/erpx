@@ -509,6 +509,8 @@ const fixedKinds = [
   'legal_rd_runtime_capability',
   'legal_rd_runtime_capability_ai',
   'legal_rd_runtime_health',
+  'legal_rd_visible_item',
+  'legal_rd_visible_item_request',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -528,6 +530,8 @@ describe('native Legal fixed read cutover', () => {
         kind === LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED
       )
         expect(binds).toBe(6);
+      else if (kind === 'legal_rd_visible_item') expect(binds).toBe(7);
+      else if (kind === 'legal_rd_visible_item_request') expect(binds).toBe(8);
       else expect(binds).toBeLessThanOrEqual(5);
       expect(sql).not.toContain(';');
     }
@@ -965,7 +969,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 146]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 148]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');
