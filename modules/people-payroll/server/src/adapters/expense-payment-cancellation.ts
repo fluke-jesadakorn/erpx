@@ -3,6 +3,7 @@ import { ppRd29FinanceExpenseTreasurySql } from './pp-read-tail-r29-sources';
 import { PP_LOCK_EXPENSE_PAYMENT_DRAFT_ROW, PP_LOCK_EXPENSE_ROW, ppLockFirst } from './pp-lock-tail-r68-native';
 import { PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT, PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT } from './pp-read-tail-r69-native';
 import { nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CANCEL_IMAGE_TERMINAL,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CANCEL_IMAGE_CURRENT} from './native-people-payroll-read';
 import { nativePeopleBatchA } from '@erpx/collaboration-server/public/native/native-people-batch-a';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -39,13 +40,13 @@ function nativeCancellation(database:SqlDatabase){
   history:async(actor,expenseId,id,input)=>{
    const read=await payment(actor,id);
    if(read.expense.id!==expenseId||read.draft.expense_id!==expenseId||read.draft.status!=='cancelled'||Number(read.draft.version)<input.expectedVersion+1||!(await expensePayers(database,read.expense)).includes(actor.userId))throw new ApiError(403,'EXPENSE_PAYMENT_HISTORY_UNAVAILABLE','The cancelled payment preparation is not available to the current independent Treasury role.');
-   const current=await database.prepare(ppRd52PaymentImage(true)).bind(id,expenseId,actor.companyId,actor.assignmentId,actor.userId).first<{draft:string;expense:string}>();
+   const current=(await nativePeoplePayrollReadAll<{draft:string;expense:string}>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CANCEL_IMAGE_TERMINAL,[id,expenseId,actor.companyId,actor.assignmentId,actor.userId],database)).results[0];
    if(!current)throw new ApiError(409,'EXPENSE_PAYMENT_HISTORY_UNAVAILABLE','The exact native payment cancellation history is unavailable.');
    const authority=await expenseAuthoritySnapshot(database,actor.companyId);
    expenseFinalRead(database,actor,async()=>{const valid=await database.prepare(ppRd52PaymentValidity(false,'','',authority.query)).bind(id,actor.companyId,current.draft,current.expense,actor.assignmentId,actor.userId,...authority.args).first<boolean>('ok');if(valid!==true)throw new ApiError(409,'EXPENSE_PAYMENT_CHANGED','The original cancellation history or Treasury authority changed before recovery completed.');});
   },payers:row=>expensePayers(database,row),
   prepare:async(actor,id,expenseId,input,key)=>{
-   const now=Date.now(),source=await database.prepare(ppRd52PaymentImage(false)).bind(id,expenseId,actor.companyId).first<{draft:string;expense:string}>();
+   const now=Date.now(),source=(await nativePeoplePayrollReadAll<{draft:string;expense:string}>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CANCEL_IMAGE_CURRENT,[id,expenseId,actor.companyId],database)).results[0];
    if(!source)throw new ApiError(409,'EXPENSE_PAYMENT_CHANGED','The original payment preparation changed.');
    const authority=await expenseAuthoritySnapshot(database,actor.companyId),expectedDraft={...JSON.parse(source.draft),status:'cancelled',version:input.expectedVersion+1,updated_at:now};
    const independent=ppRd29FinanceExpenseTreasurySql(expensePaymentTreasurySql('e'));

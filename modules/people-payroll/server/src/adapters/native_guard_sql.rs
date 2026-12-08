@@ -138,6 +138,7 @@ pub const PP_GUARD_ORG_PERSON_ACTIVE_LEVEL: &str = "pp_guard_org_person_active_l
 pub const PP_GUARD_EXPENSE_PAYMENT_STAGE: &str = "pp_guard_expense_payment_stage";
 pub const PP_GUARD_EXPENSE_PAYMENT_TREASURY: &str = "pp_guard_expense_payment_treasury";
 pub const PP_GUARD_EXPENSE_PAYMENT_INDEPENDENT: &str = "pp_guard_expense_payment_independent";
+pub const PP_GUARD_PAYROLL_FILE_ASSIGNMENT: &str = "pp_guard_payroll_file_assignment";
 pub const PP_GUARD_EXPENSE_AI_BUDGET: &str = "pp_guard_expense_ai_budget";
 pub const PP_GUARD_EXPENSE_AI_QUOTA: &str = "pp_guard_expense_ai_quota";
 pub const PP_GUARD_EXPENSE_AI_JOB_LEASE: &str = "pp_guard_expense_ai_job_lease";
@@ -816,6 +817,11 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 9,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_PAYROLL_FILE_ASSIGNMENT,
+        condition: r#"EXISTS(SELECT 1 FROM assignments WHERE id=? AND company_id=? AND user_id=? AND role=? AND valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND revoked_at IS NULL AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?))"#,
+        bind_count: 6,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_AI_BUDGET,
         condition: r#"(SELECT count(*) FROM (SELECT company_id,business_date FROM (SELECT "id","proposal_id","company_id","actor_id","month","business_date","state","input_tokens","output_tokens","lease_until","created_at" FROM finance_ai_usage) finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD') FROM expense_ai_proposals WHERE finance_policy_version IS NOT NULL) calls WHERE company_id=? AND business_date=?)<? AND (SELECT count(*) FROM (SELECT company_id,month FROM (SELECT "id","proposal_id","company_id","actor_id","month","business_date","state","input_tokens","output_tokens","lease_until","created_at" FROM finance_ai_usage) finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') FROM expense_ai_proposals WHERE finance_policy_version IS NOT NULL) calls WHERE company_id=? AND month=?)<?"#,
         bind_count: 7,
@@ -960,7 +966,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 150);
+        assert_eq!(GUARDS.len(), 151);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

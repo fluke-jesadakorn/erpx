@@ -10,6 +10,8 @@ import {checkPurchasedCapability,peoplePackageEnforcementMode,purchaseCommandBou
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finance-transactions";
 import {requirePayrollCurrentAuthority} from "@erpx/people-payroll-server/adapters/payroll-purchases";
+import {nativePpLock,nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {PP_LOCK_ASSIGNMENT_SHARE} from './pp-lock-tail-r68-native';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
@@ -50,7 +52,7 @@ export async function payrollAttachmentCommandBoundary(database:SqlDatabase,scop
  const boundaries=unique.map(scope=>{const key=`payroll-file-purchase:${crypto.randomUUID()}`;return {key,boundary:purchaseCommandBoundary(database,mode,key,scope)!};});
  const actors=[...new Map(scopes.map(scope=>[scope.actor.assignmentId,scope.actor])).values()];
  const guards=(phase:string)=>[
-  ...actors.flatMap(actor=>{const key=`payroll-file-${phase}:${crypto.randomUUID()}`;return [database.prepare("SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE").bind(actor.assignmentId,actor.companyId),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),assertion(database,key,"payroll-file-assignment",`EXISTS(SELECT 1 FROM assignments WHERE id=? AND company_id=? AND user_id=? AND role=? AND valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND revoked_at IS NULL AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?))`,[actor.assignmentId,actor.companyId,actor.userId,actor.role,actor.branchId,actor.branchId]),clearWorkflowCommandAssertions(database, key)];}),
+  ...actors.flatMap(actor=>{const key=`payroll-file-${phase}:${crypto.randomUUID()}`;return [nativePpLock(PP_LOCK_ASSIGNMENT_SHARE,[actor.assignmentId,actor.companyId]).withContext({db:database}),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),nativePpGuard("pp_guard_payroll_file_assignment",key,"payroll-file-assignment",[actor.assignmentId,actor.companyId,actor.userId,actor.role,actor.branchId,actor.branchId]),clearWorkflowCommandAssertions(database, key)];}),
   ...scopes.flatMap(scope=>{const key=`payroll-file-source-${phase}:${crypto.randomUUID()}`,owners=scope.targetType==="payroll_run"||scope.targetType==="expense_claim"?"t":scope.targetType==="expense_payment"?"t,e":scope.targetType==="payroll_final_pay"?"t,e,p,task":"t,e,p";return [database.prepare(`${source(scope.targetType)} FOR SHARE OF ${owners}`).bind(scope.targetId,scope.companyId),assertion(database,key,"payroll-file-owner",`(${source(scope.targetType)})=?`,[scope.targetId,scope.companyId,scope.sourceImage]),clearWorkflowCommandAssertions(database, key)];}),
  ];
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...guards("before")],after:[...financeDeferredEffectStatements(database),...guards("after"),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database, item.key))],observe:mode==="shadow"?observePurchaseResults:undefined};
