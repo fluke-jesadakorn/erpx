@@ -1231,6 +1231,16 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_MONEY_INVOICE_SNAPSHOT_EXISTS: &str = "finance_rd_money_invoice_snapshot_exists";
+const SQL_RD_MONEY_INVOICE_SNAPSHOT_EXISTS: &str = "SELECT 1 FROM money_transaction_snapshots WHERE company_id=? AND source_type='finance_invoice' AND source_id=? AND amount_kind=?";
+const READ_MONEY_INVOICE_SNAPSHOT_EXISTS: NativeReadStatement = NativeReadStatement { kind: RD_MONEY_INVOICE_SNAPSHOT_EXISTS, sql: SQL_RD_MONEY_INVOICE_SNAPSHOT_EXISTS, bind_count: 3, scope: "holding" };
+pub const RD_MONEY_PAYMENT_SNAPSHOT_EXISTS: &str = "finance_rd_money_payment_snapshot_exists";
+const SQL_RD_MONEY_PAYMENT_SNAPSHOT_EXISTS: &str = "SELECT 1 FROM money_transaction_snapshots WHERE company_id=? AND source_type='finance_payment' AND source_id=? AND amount_kind=?";
+const READ_MONEY_PAYMENT_SNAPSHOT_EXISTS: NativeReadStatement = NativeReadStatement { kind: RD_MONEY_PAYMENT_SNAPSHOT_EXISTS, sql: SQL_RD_MONEY_PAYMENT_SNAPSHOT_EXISTS, bind_count: 3, scope: "holding" };
+pub const RD_ADJUSTMENT_ACCOUNTS: &str = "finance_rd_adjustment_accounts";
+const SQL_RD_ADJUSTMENT_ACCOUNTS: &str = "SELECT id,category FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND currency=? AND id IN (?,?)";
+const READ_ADJUSTMENT_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: RD_ADJUSTMENT_ACCOUNTS, sql: SQL_RD_ADJUSTMENT_ACCOUNTS, bind_count: 5, scope: "holding" };
+
 pub const RD_CONSOLIDATION_PROPOSED_PENDING: &str = "finance_rd_consolidation_proposed_pending";
 const SQL_RD_CONSOLIDATION_PROPOSED_PENDING: &str = "SELECT 1 FROM finance_consolidation_eliminations WHERE run_id=? AND status='proposed' LIMIT 1";
 const READ_CONSOLIDATION_PROPOSED_PENDING: NativeReadStatement = NativeReadStatement { kind: RD_CONSOLIDATION_PROPOSED_PENDING, sql: SQL_RD_CONSOLIDATION_PROPOSED_PENDING, bind_count: 1, scope: "holding" };
@@ -5403,6 +5413,9 @@ const READS: &[NativeReadStatement] = &[
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
+    READ_MONEY_INVOICE_SNAPSHOT_EXISTS,
+    READ_MONEY_PAYMENT_SNAPSHOT_EXISTS,
+    READ_ADJUSTMENT_ACCOUNTS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5852,6 +5865,10 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successor of the active account version guard.
+pub const FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION: &str = "finance_guard_active_account_version";
+const GUARD_FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND version=? AND status='active')", bind_count: 3 };
+
 /// Native successors of the withholding remittance guards.
 pub const FINANCE_GUARD_WITHHOLDING_REMITTED_BIT: &str = "finance_guard_withholding_remitted_bit";
 const GUARD_FINANCE_GUARD_WITHHOLDING_REMITTED_BIT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_REMITTED_BIT, condition: "EXISTS(SELECT 1 FROM finance_withholding_remittance_items i JOIN finance_withholding_remittances r ON r.id=i.remittance_id WHERE i.assessment_id=? AND r.status='confirmed')::integer=?", bind_count: 2 };
@@ -6011,6 +6028,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_WITHHOLDING_PACKAGE_DRAFT_VERSION,
     GUARD_FINANCE_GUARD_WITHHOLDING_PACKAGE_APPROVED_VERSION,
     GUARD_FINANCE_GUARD_WITHHOLDING_REMITTANCE_CONFIRMED_VERSION,
+    GUARD_FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,
@@ -6408,7 +6426,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 585);
+        assert_eq!(READS.len(), 588);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
