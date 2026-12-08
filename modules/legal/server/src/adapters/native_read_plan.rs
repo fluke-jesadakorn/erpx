@@ -193,9 +193,12 @@ pub const LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL: &str = "legal_rd_backfill_attac
 pub const LEGAL_RD_QUEUED_JOB_AI: &str = "legal_rd_queued_job_ai";
 pub const LEGAL_RD_QUEUED_JOB_PROCESSING: &str = "legal_rd_queued_job_processing";
 pub const LEGAL_RD_QUEUED_PROCESSING_SOURCE_GUARD: &str = "legal_rd_queued_processing_source_guard";
+pub const LEGAL_RD_RUNTIME_CAPABILITY: &str = "legal_rd_runtime_capability";
+pub const LEGAL_RD_RUNTIME_CAPABILITY_AI: &str = "legal_rd_runtime_capability_ai";
+pub const LEGAL_RD_RUNTIME_HEALTH: &str = "legal_rd_runtime_health";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 143] = [
+pub const LEGAL_RD_KINDS: [&str; 146] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -339,6 +342,9 @@ pub const LEGAL_RD_KINDS: [&str; 143] = [
     LEGAL_RD_QUEUED_JOB_AI,
     LEGAL_RD_QUEUED_JOB_PROCESSING,
     LEGAL_RD_QUEUED_PROCESSING_SOURCE_GUARD,
+    LEGAL_RD_RUNTIME_CAPABILITY,
+    LEGAL_RD_RUNTIME_CAPABILITY_AI,
+    LEGAL_RD_RUNTIME_HEALTH,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -606,7 +612,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "9be794849192472d90ffefe312527ec5595ec39c4216663332dc4d039782f1c5"
+            "92ed5cc5afdabe7b135598ff7e1416d8fcab90af74994039c2b2bbb333bd82c8"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -615,7 +621,7 @@ mod tests {
             assert!(sql.starts_with("SELECT "), "{kind}");
             assert!(!sql.ends_with(';'), "{kind}");
             let binds = legal_read_plan_bind_count(kind).unwrap();
-            if [LEGAL_RD_DESTRUCTION_DRAIN, LEGAL_RD_BACKFILL_ATTACHMENT_DOCUMENTS, LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL].contains(&kind) {
+            if [LEGAL_RD_DESTRUCTION_DRAIN, LEGAL_RD_BACKFILL_ATTACHMENT_DOCUMENTS, LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL, LEGAL_RD_RUNTIME_HEALTH].contains(&kind) {
                 assert_eq!(binds, 0, "{kind}");
             } else if [
                 LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN,
