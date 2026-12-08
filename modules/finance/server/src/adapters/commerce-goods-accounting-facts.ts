@@ -1,14 +1,13 @@
-import { ACTIVE_ACCOUNT_CATEGORY_PROBE_SQL } from './finance-read-tail-r40-sql';
 import { accountChartGuardSql } from './finance-read-tail-r46-sql';
 import {financeOwnedSnapshotSources as commerceSnapshotSources} from "@erpx/commerce-server/public/finance-owned-snapshot-sources";
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {nativeFinanceReadFirst,FINANCE_RD_ACTIVE_ACCOUNT_CATEGORY_PROBE,FINANCE_RD_ACTIVE_ACCOUNT_CHART_ID} from './native-finance-read';
 import type {Row} from "@erpx/commerce-server/public/commerce-contracts";
-import { ACTIVE_ACCOUNT_CHART_ID_SQL } from './finance-read-tail-r34-sql';
 export function CommerceGoodsFinanceFacts(db:SqlDatabase){return {
-readFinanceAccounts1:(facts:{id:string;companyId:string;chartId:string;currency:string;category:"other_income" | "other_expense";})=>db.prepare(ACTIVE_ACCOUNT_CATEGORY_PROBE_SQL).bind(facts.id,facts.companyId,facts.chartId,facts.currency,facts.category).first(),
-readFinanceAccounts2:(facts:{debit_account_id:string | number | null;companyId:string;})=>db.prepare(ACTIVE_ACCOUNT_CHART_ID_SQL).bind(facts.debit_account_id,facts.companyId).first<{chart_id:string}>(),
+readFinanceAccounts1:(facts:{id:string;companyId:string;chartId:string;currency:string;category:"other_income" | "other_expense";})=>nativeFinanceReadFirst<Record<string, unknown>>(FINANCE_RD_ACTIVE_ACCOUNT_CATEGORY_PROBE,[facts.id,facts.companyId,facts.chartId,facts.currency,facts.category],db),
+readFinanceAccounts2:(facts:{debit_account_id:string | number | null;companyId:string;})=>nativeFinanceReadFirst<{chart_id:string}>(FINANCE_RD_ACTIVE_ACCOUNT_CHART_ID,[facts.debit_account_id,facts.companyId],db),
 readFinanceJournalLines1:(facts:{debit_account_id:string | number | null;debit_account_id2:string | number | null;id:string | number | null;companyId:string;chartId:string;branchId:string | null;branchId2:string | null;departmentId:string | null;departmentId2:string | null;})=>db.prepare(`SELECT f.id,f.version,j.id journal_id,j.version journal_version,j.currency,j.fx_rate_micros,
       c.base_currency,o.currency document_currency,fl.id line_id,fl.quantity_milli,fl.value_minor,fl.subtotal_minor,fl.tax_minor,fl.stock_currency,
       (SELECT SUM(l.base_credit_minor-l.base_debit_minor) FROM finance_journal_lines l WHERE l.journal_id=j.id AND l.account_id=?) clearing_base,
