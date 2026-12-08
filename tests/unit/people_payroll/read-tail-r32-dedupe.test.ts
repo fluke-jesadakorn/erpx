@@ -20,16 +20,15 @@ describe('People Payroll read-tail r32 two-column projection family dedupe', () 
   });
 
   test('callers that still compose keep no local copy and use the shared builder', () => {
-    const callers: Array<[string, string, string]> = [
-      ['payroll-purchases.ts', 'SELECT source_type,source_id FROM hr_payment_batches WHERE id=? AND company_id=?', "ppRd32TwoColProjection('source_type,source_id', 'hr_payment_batches', 'id', 'company_id')"],
-    ];
+    const callers: Array<[string, string, string]> = [];
     for (const [name, literal, call] of callers) {
       expect(src(name), name).not.toContain(`"${literal}"`);
       expect(src(name), name).not.toContain(`'${literal}'`);
       expect(src(name), name).toContain(call);
     }
     expect(uses('workflow-approvals-facts.ts', 'ppRd32TwoColProjection\\(')).toBe(0);
-    expect(uses('payroll-purchases.ts', 'ppRd32TwoColProjection\\(')).toBe(2);
+    expect(uses('payroll-purchases.ts', 'ppRd32TwoColProjection\\(')).toBe(0);
+    expect(src('payroll-purchases.ts')).toContain('PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE');
     // payroll-payslips.ts export-byte read is native-lane-8 delegated.
     expect(uses('payroll-payslips.ts', 'ppRd32TwoColProjection\\(')).toBe(0);
     expect(src('payroll-payslips.ts')).toContain('readExportBytes');
@@ -86,6 +85,6 @@ describe('People Payroll read-tail r32 two-column projection family dedupe', () 
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1409);
-    expect(total).toBe(603);
+    expect(total).toBe(602);
   });
 });

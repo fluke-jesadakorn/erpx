@@ -62,6 +62,7 @@ pub const PP_LOCK_OVERTIME_REQUEST_ROW: &str = "pp_lock_overtime_request_row";
 pub const PP_LOCK_OVERTIME_ENGAGEMENT_ROW: &str = "pp_lock_overtime_engagement_row";
 pub const PP_LOCK_PAYROLL_BATCH_SHARE: &str = "pp_lock_payroll_batch_share";
 pub const PP_LOCK_PAYROLL_RUN_COMPANY_ROW: &str = "pp_lock_payroll_run_company_row";
+pub const PP_LOCK_PAYROLL_AUTHORITY_ASSIGNMENT_SHARE: &str = "pp_lock_payroll_authority_assignment_share";
 
 pub const PP_LOCK_TABLE_PAYROLL_ADDON: &str = "pp_lock_table_payroll_addon";
 pub const PP_LOCK_TABLE_BENEFIT_PAYROLL: &str = "pp_lock_table_benefit_payroll";
@@ -305,6 +306,13 @@ const LOCKS: &[NativeLockStatement] = &[
         bind_count: 2,
     },
     NativeLockStatement {
+        kind: PP_LOCK_PAYROLL_AUTHORITY_ASSIGNMENT_SHARE,
+        sql: r#"SELECT id FROM assignments WHERE id=? AND user_id=? AND role=? AND company_id=?
+    AND valid_from<=? AND valid_until>? AND revoked_at IS NULL
+    AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) FOR SHARE"#,
+        bind_count: 8,
+    },
+    NativeLockStatement {
         kind: PP_LOCK_PAYROLL_RUN_COMPANY_ROW,
         sql: "SELECT id FROM hr_payroll_runs WHERE id=? AND company_id=? FOR UPDATE",
         bind_count: 2,
@@ -495,7 +503,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 86);
+        assert_eq!(LOCKS.len(), 87);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")

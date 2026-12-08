@@ -1,7 +1,7 @@
 import "server-only";
 import {commandReceiptPrior} from './pp-read-tail-r53-native';
 import {PP_LOCK_PAYROLL_BATCH_SHARE, ppLockFirst} from './pp-lock-tail-r68-native';
-import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE} from './native-people-payroll-read';
 import { randomUUID } from "node:crypto";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";
@@ -22,10 +22,7 @@ type PayrollActor = Pick<WorkContext,"userId"|"assignmentId"|"role"|"companyId"|
  * Company/record/version, independent review and source-money policies. */
 export async function requirePayrollCurrentAuthority(database: SqlDatabase, actor: PayrollActor, key: string) {
   const now = Date.now();
-  const assignment = await database.prepare(`SELECT id FROM assignments WHERE id=? AND user_id=? AND role=? AND company_id=?
-    AND valid_from<=? AND valid_until>? AND revoked_at IS NULL
-    AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) FOR SHARE`)
-    .bind(actor.assignmentId, actor.userId, actor.role, actor.companyId, now, now, actor.branchId, actor.branchId).first();
+  const assignment = await ppLockFirst<{ id: string }>('pp_lock_payroll_authority_assignment_share', [actor.assignmentId, actor.userId, actor.role, actor.companyId, now, now, actor.branchId, actor.branchId], database, actor.companyId);
   if (!assignment) throw new ApiError(403, "PAYROLL_ACCESS_CHANGED", "Choose a current payroll assignment.");
   await database.batch([...workContextGuards(database, actor, key), ...iamMutationGuards(database, actor, key), clearWorkflowCommandAssertions(database, key)]);
 }
@@ -98,7 +95,7 @@ export async function withPayrollPaymentCommand<Result>(actor: WorkContext, batc
     const source = await ppLockFirst<{source_type:string;source_id:string}>(PP_LOCK_PAYROLL_BATCH_SHARE, [batchId, actor.companyId], transaction, actor.companyId);
     const result = source?.source_type === "payroll" ? await withPayrollPurchasedCommand(actor, command, run, transaction) : await run(transaction);
     await flushFinanceDeferredEffects(transaction);
-    const current = await transaction.prepare(ppRd32TwoColProjection('source_type,source_id', 'hr_payment_batches', 'id', 'company_id')).bind(batchId, actor.companyId).first();
+    const current = await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE,[batchId, actor.companyId],transaction).then(result=>result.results[0]??null);
     if (JSON.stringify(source) !== JSON.stringify(current)) throw new ApiError(409, "PAYMENT_SOURCE_CHANGED", "The payment owner changed. Refresh the original obligation.");
     return result;
   });
@@ -106,7 +103,7 @@ export async function withPayrollPaymentCommand<Result>(actor: WorkContext, batc
 export async function withPayrollPaymentRead<Result>(actor: WorkContext, batchId: string, run: (database?: SqlDatabase) => Promise<Result>) {
   if (await peoplePackageEnforcementMode() === "disabled") return run();
   const database = (await holdingResources(actor.holdingId)).write;
-  const source = await database.prepare(ppRd32TwoColProjection("source_type","hr_payment_batches","id","company_id")).bind(batchId, actor.companyId).first<{ source_type: string }>();
+  const source = await nativePeoplePayrollReadAll<{ source_type: string }>(PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE,[batchId, actor.companyId],database).then(result=>result.results[0]??null);
   return source?.source_type === "payroll" ? withPayrollPurchasedRead(actor, run, database) : run();
 }
 

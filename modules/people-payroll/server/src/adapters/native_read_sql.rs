@@ -3058,6 +3058,11 @@ const READ_IAM_PURCHASE_AUTHORITY: NativeReadStatement = NativeReadStatement { k
 pub const RD_IAM_PACKAGE_REVISION: &str = "people_payroll_rd_iam_package_revision";
 const SQL_READ_IAM_PACKAGE_REVISION: &str = r#"SELECT * FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?"#;
 const READ_IAM_PACKAGE_REVISION: NativeReadStatement = NativeReadStatement { kind: RD_IAM_PACKAGE_REVISION, sql: SQL_READ_IAM_PACKAGE_REVISION, bind_count: 3 };
+/// Native successor of the payment batch source projection.
+pub const RD_PAYROLL_BATCH_SOURCE: &str = "people_payroll_rd_payroll_batch_source";
+const SQL_READ_PAYROLL_BATCH_SOURCE: &str = r#"SELECT source_type,source_id FROM hr_payment_batches WHERE id=? AND company_id=?"#;
+const READ_PAYROLL_BATCH_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_BATCH_SOURCE, sql: SQL_READ_PAYROLL_BATCH_SOURCE, bind_count: 2 };
+
 
 
 
@@ -3551,6 +3556,7 @@ const READS: &[NativeReadStatement] = &[
     READ_IAM_PURCHASE_RECEIPT,
     READ_IAM_PURCHASE_AUTHORITY,
     READ_IAM_PACKAGE_REVISION,
+    READ_PAYROLL_BATCH_SOURCE,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -3891,7 +3897,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 476);
+        assert_eq!(READS.len(), 477);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3916,7 +3922,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 476);
+        assert_eq!(READS.len(), 477);
     }
 
     #[test]

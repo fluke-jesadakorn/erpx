@@ -489,6 +489,7 @@ export const PEOPLE_PAYROLL_RD_EVALUATION_AI_DRAIN = 'people_payroll_rd_evaluati
 export const PEOPLE_PAYROLL_RD_IAM_PURCHASE_RECEIPT = 'people_payroll_rd_iam_purchase_receipt';
 export const PEOPLE_PAYROLL_RD_IAM_PURCHASE_AUTHORITY = 'people_payroll_rd_iam_purchase_authority';
 export const PEOPLE_PAYROLL_RD_IAM_PACKAGE_REVISION = 'people_payroll_rd_iam_package_revision';
+export const PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE = 'people_payroll_rd_payroll_batch_source';
 export const PEOPLE_PAYROLL_RD_ADDON_FACTS_EXPENSE = 'people_payroll_rd_addon_facts_expense';
 export const PEOPLE_PAYROLL_RD_ADDON_RECEIPTS_EXPENSE = 'people_payroll_rd_addon_receipts_expense';
 export const PEOPLE_PAYROLL_RD_ADDON_EVIDENCE_PAYROLL = 'people_payroll_rd_addon_evidence_payroll';
