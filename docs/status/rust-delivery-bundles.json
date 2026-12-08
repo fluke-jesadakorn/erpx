@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31128,
+    "revision": 31133,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -335730,6 +335730,75 @@
         "nextAction": "Closed at the expense visible reads commit: audit 549 -> 546.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.attachment-facts-guard-reads",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal attachment owner version guard and file preservation read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/attachments-service-facts.ts",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/legal-guard-plan-sources.json",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "0b1456bbd011d3680a88e3a7a99ed49488261320",
+        "implementedCommit": "5c9a8404adfebb688a592a9c19a1d800e694e47b",
+        "lastPushedSha": "5c9a8404adfebb688a592a9c19a1d800e694e47b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5c9a8404adfebb688a592a9c19a1d800e694e47b",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.legal.attachment-facts-guard-reads: the attachment owner version guard is now legal_guard_attachment_owner_version (3 binds) and the filled file-preservation read is legal_rd_attachment_file_preservations (2 binds) in the native Legal contracts. The unreachable version-step UPDATE (recordVersionTables was empty for every target) was removed. Global static audit 546 -> 543; read kinds 137 -> 138; guard kinds 24 -> 25."
+          },
+          {
+            "command": "cargo check -p erpx-legal-server",
+            "result": "passed",
+            "sourceSha": "5c9a8404adfebb688a592a9c19a1d800e694e47b"
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "5c9a8404adfebb688a592a9c19a1d800e694e47b",
+            "note": "176 passed; read kinds 138; guard kinds 25."
+          },
+          {
+            "command": "ral legal suites (application/package-obligations-native/native-lane-26)",
+            "result": "passed",
+            "sourceSha": "5c9a8404adfebb688a592a9c19a1d800e694e47b",
+            "note": "73/15/27 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "5c9a8404adfebb688a592a9c19a1d800e694e47b",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "5c9a8404adfebb688a592a9c19a1d800e694e47b"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the legal attachment facts commit: audit 546 -> 543.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -335738,21 +335807,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2894,
-      "migratedPackets": 2454,
+      "totalPackets": 2895,
+      "migratedPackets": 2455,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2454,
+        "migrated": 2455,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T18:21:50.931Z",
+    "updatedAt": "2026-12-08T18:28:59.105Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "109384f2c49149345a8010d8d67160a6e3d43b10",
