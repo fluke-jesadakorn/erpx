@@ -21,6 +21,21 @@ pub struct NativeReadStatement {
 /// posted-payroll-run supplement rows read. The owner plans this literal; the
 /// caller executes it on its open unit with the same
 /// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_EXPENSE_AI_POLICY: &str = "people_payroll_rd_expense_ai_policy";
+const SQL_RD_EXPENSE_AI_POLICY: &str = "SELECT version,timezone,daily_limit,monthly_limit FROM (SELECT \"company_id\",\"enabled\",\"version\",\"kinds_json\",\"timezone\",\"daily_limit\",\"monthly_limit\",\"owner_actor_json\",\"reason\",\"changed_by\",\"changed_at\",\"next_scan_at\",\"last_error\" FROM finance_ai_policies) finance_ai_policies WHERE company_id=? AND enabled AND version=? AND jsonb_exists(kinds_json::jsonb,'receipt_extraction')";
+const READ_RD_EXPENSE_AI_POLICY: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_POLICY, sql: SQL_RD_EXPENSE_AI_POLICY, bind_count: 2 };
+pub const RD_EXPENSE_AI_POLICY_VERSION: &str = "people_payroll_rd_expense_ai_policy_version";
+const SQL_RD_EXPENSE_AI_POLICY_VERSION: &str = "SELECT version FROM (SELECT \"company_id\",\"enabled\",\"version\",\"kinds_json\",\"timezone\",\"daily_limit\",\"monthly_limit\",\"owner_actor_json\",\"reason\",\"changed_by\",\"changed_at\",\"next_scan_at\",\"last_error\" FROM finance_ai_policies) finance_ai_policies WHERE company_id=? AND enabled AND jsonb_exists(kinds_json::jsonb,'receipt_extraction')";
+const READ_RD_EXPENSE_AI_POLICY_VERSION: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_POLICY_VERSION, sql: SQL_RD_EXPENSE_AI_POLICY_VERSION, bind_count: 1 };
+pub const RD_EXPENSE_AI_ACCOUNTS: &str = "people_payroll_rd_expense_ai_accounts";
+const SQL_RD_EXPENSE_AI_ACCOUNTS: &str = "SELECT a.id,a.name,a.code,a.currency FROM (SELECT \"id\",\"chart_id\",\"company_id\",\"code\",\"name\",\"category\",\"parent_id\",\"currency\",\"is_control\",\"status\",\"version\",\"created_at\",\"updated_at\",\"control_kind\" FROM finance_accounts) a JOIN (SELECT \"company_id\",\"chart_id\",\"currency\",\"receivable_account_id\",\"payable_account_id\",\"revenue_account_id\",\"inventory_account_id\",\"clearing_account_id\",\"cogs_account_id\",\"input_tax_account_id\",\"output_tax_account_id\",\"cash_account_id\" FROM commerce_settings) s ON s.chart_id=a.chart_id AND s.company_id=a.company_id WHERE a.company_id=? AND a.category='expense' AND a.status='active'";
+const READ_RD_EXPENSE_AI_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_ACCOUNTS, sql: SQL_RD_EXPENSE_AI_ACCOUNTS, bind_count: 1 };
+pub const RD_EXPENSE_AI_PERIODS: &str = "people_payroll_rd_expense_ai_periods";
+const SQL_RD_EXPENSE_AI_PERIODS: &str = "SELECT id,name,start_date,end_date FROM (SELECT \"id\",\"company_id\",\"name\",\"start_date\",\"end_date\",\"state\",\"close_version\",\"closed_by\",\"closed_at\",\"created_at\",\"close_started_by\",\"reconciliation_hash\" FROM finance_periods) finance_periods WHERE company_id=? AND state='open'";
+const READ_RD_EXPENSE_AI_PERIODS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_PERIODS, sql: SQL_RD_EXPENSE_AI_PERIODS, bind_count: 1 };
+pub const RD_EXPENSE_AI_QUOTA: &str = "people_payroll_rd_expense_ai_quota";
+const SQL_RD_EXPENSE_AI_QUOTA: &str = "SELECT (SELECT COUNT(*) FROM (SELECT \"id\",\"company_id\",\"actor_id\",\"month\",\"state\",\"input_tokens\",\"output_tokens\",\"lease_until\",\"created_at\" FROM social_ai_usage) social_ai_usage WHERE company_id=? AND month=?)+(SELECT COUNT(*) FROM (SELECT company_id,month FROM expense_ai_usage UNION ALL SELECT company_id,month FROM (SELECT \"id\",\"company_id\",\"actor_id\",\"month\",\"state\",\"lease_until\",\"input_tokens\",\"output_tokens\",\"created_at\" FROM request_ai_usage) request_ai_usage UNION ALL SELECT company_id,month FROM (SELECT \"id\",\"proposal_id\",\"company_id\",\"actor_id\",\"month\",\"business_date\",\"state\",\"input_tokens\",\"output_tokens\",\"lease_until\",\"created_at\" FROM finance_ai_usage) finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT \"id\",\"company_id\",\"user_id\",\"assignment_id\",\"scope_key\",\"conversation_key\",\"question\",\"paths_json\",\"sources_json\",\"answer_json\",\"state\",\"error\",\"created_at\",\"updated_at\",\"english_answer_json\",\"private_session_id\" FROM ai_workspace_turns) ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT \"id\",\"report_id\",\"company_id\",\"user_id\",\"assignment_id\",\"scope_key\",\"question\",\"input_json\",\"actor_json\",\"provider_json\",\"state\",\"proposal_json\",\"error\",\"lease_token\",\"lease_until\",\"attempts\",\"created_at\",\"updated_at\" FROM executive_generation_jobs) executive_generation_jobs) WHERE company_id=? AND month=?) used,COALESCE((SELECT ai_monthly_limit FROM (SELECT \"company_id\",\"member_limit\",\"branch_limit\",\"ai_monthly_limit\",\"storage_bytes\",\"created_at\" FROM beta_policy) beta_policy WHERE company_id=?),100) allowance,(SELECT COUNT(*) FROM expense_ai_usage WHERE company_id=? AND state='reserved' AND lease_until>?) busy";
+const READ_RD_EXPENSE_AI_QUOTA: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_QUOTA, sql: SQL_RD_EXPENSE_AI_QUOTA, bind_count: 7 };
 pub const RD_EXPENSE_HISTORY: &str = "people_payroll_rd_expense_history";
 const SQL_RD_EXPENSE_HISTORY: &str = "SELECT a.id,a.action,a.created_at,COALESCE(p.legal_name,a.actor_id) actor_name FROM (SELECT \"id\",\"command_id\",\"actor_id\",\"assignment_id\",\"action\",\"record_type\",\"record_id\",\"record_version\",\"purpose\",\"created_at\",\"authority_json\" FROM audit_events) a LEFT JOIN hr_people p ON p.user_id=a.actor_id AND p.company_id=? AND p.merged_into_id IS NULL WHERE a.record_id IN (?,?) ORDER BY a.created_at DESC LIMIT 50";
 const READ_RD_EXPENSE_HISTORY: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_HISTORY, sql: SQL_RD_EXPENSE_HISTORY, bind_count: 3 };
@@ -2231,6 +2246,11 @@ const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_RD_EXPENSE_PAYEES,
     READ_RD_EXPENSE_HISTORY,
+    READ_RD_EXPENSE_AI_POLICY,
+    READ_RD_EXPENSE_AI_POLICY_VERSION,
+    READ_RD_EXPENSE_AI_ACCOUNTS,
+    READ_RD_EXPENSE_AI_PERIODS,
+    READ_RD_EXPENSE_AI_QUOTA,
     READ_RD_EXPENSE_PAYMENTS,
     READ_RD_EXPENSE_ACCOUNTS,
     READ_RD_EXPENSE_OPEN_PERIODS,
@@ -2886,7 +2906,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 319);
+        assert_eq!(READS.len(), 324);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2911,7 +2931,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 319);
+        assert_eq!(READS.len(), 324);
     }
 
     #[test]

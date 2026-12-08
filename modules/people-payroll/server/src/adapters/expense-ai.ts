@@ -3,6 +3,7 @@ import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-p
 import { expenseAiProposals, expenseAiExisting, expenseAiProposalRow, expenseAiLease, expenseAiQueued } from './pp-read-tail-r66-native';
 import { PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD } from './pp-read-tail-r24-sources';
 import { ppRd43AiReservationProjection } from './pp-read-tail-r43-sources';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_AI_POLICY,PEOPLE_PAYROLL_RD_EXPENSE_AI_POLICY_VERSION,PEOPLE_PAYROLL_RD_EXPENSE_AI_ACCOUNTS,PEOPLE_PAYROLL_RD_EXPENSE_AI_PERIODS,PEOPLE_PAYROLL_RD_EXPENSE_AI_QUOTA} from './native-people-payroll-read';
 import {peoplePackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {captureExpenseQueueActor,withExpensePurchasedRead,withExpensePurchasedCommand,expenseFinalRead} from "@erpx/people-payroll-server/adapters/expense-purchases";
 import {withExpenseAiPurchasedClaim,withExpenseAiPurchasedMutation,expenseJobUnavailable} from "@erpx/people-payroll-server/adapters/expense-ai-purchases";
@@ -88,7 +89,7 @@ function providerGuards(db: SqlDatabase, key: string, snapshot: Providers) {
 
 async function receiptPolicy(db: SqlDatabase, companyId: string, version?: number | null) {
   if (version == null) return null;
-  const policy = await db.prepare(`SELECT version,timezone,daily_limit,monthly_limit FROM (${financeProjectionSources.finance_ai_policies}) finance_ai_policies WHERE company_id=? AND enabled AND version=? AND jsonb_exists(kinds_json::jsonb,'receipt_extraction')`).bind(companyId,version).first<{version:number;timezone:string;daily_limit:number;monthly_limit:number}>();
+  const policy = (await nativePeoplePayrollReadAll<{version:number;timezone:string;daily_limit:number;monthly_limit:number}>(PEOPLE_PAYROLL_RD_EXPENSE_AI_POLICY,[companyId,version],db)).results[0];
   if (!policy) throw new ApiError(409,"AI_STALE","The Company Finance AI policy changed. Prepare receipt suggestions manually or review the policy.");
   await assertProductionModuleEnabled(db,companyId,"finance");
   return policy;
@@ -114,8 +115,7 @@ export function nativeExpenseAiStatus(db: SqlDatabase, env: BetaEnvironment) {
       }
     },
     async financePolicyVersion(actor) {
-      const policy = await db.prepare(`SELECT version FROM (${financeProjectionSources.finance_ai_policies}) finance_ai_policies WHERE company_id=? AND enabled AND jsonb_exists(kinds_json::jsonb,'receipt_extraction')`)
-        .bind(actor.companyId).first<{ version: number }>();
+      const policy = (await nativePeoplePayrollReadAll<{ version: number }>(PEOPLE_PAYROLL_RD_EXPENSE_AI_POLICY_VERSION,[actor.companyId],db)).results[0];
       return policy?.version;
     },
   });
@@ -139,20 +139,7 @@ function originalNativeExpenseAiQueue(db: SqlDatabase, env: BetaEnvironment) {
     )).results[0] ?? null,
     now: Date.now,
     month: now => new Date(now).toISOString().slice(0, 7),
-    async quota(actor, month, now) { return await db
-    .prepare(
-      `SELECT (SELECT COUNT(*) FROM (${collaborationProjectionSources.social_ai_usage}) social_ai_usage WHERE company_id=? AND month=?)+(SELECT COUNT(*) FROM (SELECT company_id,month FROM expense_ai_usage UNION ALL SELECT company_id,month FROM (${recordsProjectionSources.request_ai_usage}) request_ai_usage UNION ALL SELECT company_id,month FROM (${financeProjectionSources.finance_ai_usage}) finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (${agentProjectionSources.ai_workspace_turns}) ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (${runtimeProjectionSources.executive_generation_jobs}) executive_generation_jobs) WHERE company_id=? AND month=?) used,COALESCE((SELECT ai_monthly_limit FROM (${manage_erpxProjectionSources.beta_policy}) beta_policy WHERE company_id=?),100) allowance,(SELECT COUNT(*) FROM expense_ai_usage WHERE company_id=? AND state='reserved' AND lease_until>?) busy`,
-    )
-    .bind(
-      actor.companyId,
-      month,
-      actor.companyId,
-      month,
-      actor.companyId,
-      actor.companyId,
-      now,
-    )
-    .first<{ used: number; allowance: number; busy: number }>(); },
+    async quota(actor, month, now) { return (await nativePeoplePayrollReadAll<{ used: number; allowance: number; busy: number }>(PEOPLE_PAYROLL_RD_EXPENSE_AI_QUOTA,[actor.companyId,month,actor.companyId,month,actor.companyId,actor.companyId,now],db)).results[0]; },
     async prepareQueue(actor, id, input, key, capturedSource, capturedConfiguration, financePolicy, capturedAuthority, existing, now, month) {
       const source = capturedSource.native as Awaited<ReturnType<typeof expenseAiSource>>;
       const configuration = capturedConfiguration.native as Awaited<ReturnType<typeof providers>>;
@@ -257,8 +244,8 @@ export function nativeExpenseAiWorker(db: SqlDatabase, files: FileStore, env: Be
     source: async (companyId, id, paymentId) => { const native = await expenseAiSource(db, companyId, id, paymentId); return { ...native, native }; },
     configuration: async companyId => { const native = await providers(db, companyId, env); return { snapshot: JSON.stringify(native.snapshot), native }; },
     allowed: (actor, claim, paymentId) => expenseAiAllowed(db, actor, claim, paymentId,"settle-existing"),
-    async accounts(companyId) { return (await db.prepare(`SELECT a.id,a.name,a.code,a.currency FROM (${financeProjectionSources.finance_accounts}) a JOIN (${commerceProjectionSources.commerce_settings}) s ON s.chart_id=a.chart_id AND s.company_id=a.company_id WHERE a.company_id=? AND a.category='expense' AND a.status='active'`).bind(companyId).all<{ id: string; name: string; currency: string }>()).results; },
-    async periods(companyId) { return (await db.prepare(`SELECT id,name,start_date,end_date FROM (${financeProjectionSources.finance_periods}) finance_periods WHERE company_id=? AND state='open'`).bind(companyId).all<{ id: string }>()).results; },
+    async accounts(companyId) { return (await nativePeoplePayrollReadAll<{ id: string; name: string; currency: string }>(PEOPLE_PAYROLL_RD_EXPENSE_AI_ACCOUNTS,[companyId],db)).results; },
+    async periods(companyId) { return (await nativePeoplePayrollReadAll<{ id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_AI_PERIODS,[companyId],db)).results; },
     async renew(id, lease) { await withExpenseAiPurchasedMutation(db,id,async database=>{await nativePpStatement('pp_expense_ai_renew').bind(Date.now()+120000,id,lease).run();}); },
     async imageContent(context, batch) {
       const content: Exclude<AiMessage["content"], string> = [
