@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31360,
+    "revision": 31361,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -338306,7 +338306,7 @@
         "owner": "organization",
         "title": "Organization staff-default leave policy and assignment reads",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -338318,21 +338318,51 @@
         "resources": [
           "owner:organization"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-08T22:37:33.874Z",
-          "heartbeatAt": "2026-12-08T22:37:33.874Z",
-          "expiresAt": "2026-12-08T23:07:33.874Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "9bea14a8e65f007bbb63b1502600806e8915b980",
+        "implementedCommit": "305950cf75f490f65646f8d55d02f42c3c0e98cb",
+        "lastPushedSha": "305950cf75f490f65646f8d55d02f42c3c0e98cb",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "305950cf75f490f65646f8d55d02f42c3c0e98cb",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.organization.staff-default-leave-reads: the 2-bind leave-default policy point read and 3-bind effective assignment lookup are native Organization kinds; the source/helper imports were removed. Global static audit 457 -> 455; organization SELECT pin 112 -> 111."
+          },
+          {
+            "command": "cargo check -p erpx-organization-server",
+            "result": "passed",
+            "sourceSha": "305950cf75f490f65646f8d55d02f42c3c0e98cb"
+          },
+          {
+            "command": "cargo test -p erpx-organization-server --lib",
+            "result": "passed",
+            "sourceSha": "305950cf75f490f65646f8d55d02f42c3c0e98cb",
+            "note": "119 passed; both staff-default leave kinds are SELECT-only allow-listed."
+          },
+          {
+            "command": "organization.native-read-tail.unit",
+            "result": "passed",
+            "sourceSha": "305950cf75f490f65646f8d55d02f42c3c0e98cb",
+            "note": "55/55 passed with the SELECT pin at 111."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "305950cf75f490f65646f8d55d02f42c3c0e98cb",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "305950cf75f490f65646f8d55d02f42c3c0e98cb"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates the frozen staff-default leave reads.",
+        "nextAction": "Closed at the staff-default leave commit: audit 457 -> 455. Pre-existing organization integration failure recorded in the plan.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -338344,20 +338374,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2933,
-      "migratedPackets": 2492,
+      "migratedPackets": 2493,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2492,
+        "integrating": 0,
+        "migrated": 2493,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:40:05.152Z",
+    "updatedAt": "2026-12-08T22:40:18.093Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "381eab947546063a5ed0e91a170fa038b9021f7f",
