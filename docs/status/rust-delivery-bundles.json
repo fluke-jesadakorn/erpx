@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30799,
+    "revision": 30806,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T13:56:03.765Z",
-      "expiresAt": "2026-12-08T14:26:03.765Z",
+      "heartbeatAt": "2026-12-08T14:10:06.379Z",
+      "expiresAt": "2026-12-08T14:40:06.379Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -332049,6 +332049,100 @@
         "nextAction": "Closed at f4c867964: organization impact/change reads are native; audit 704 -> 700.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.calendar-commands-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll calendar command task, person and assignee reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/calendar-commands-facts.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "92c19a272bb9e821eca976589f64ce37a07580fa",
+        "implementedCommit": "2cf3e6acb02a2ffc5684668bf9187ddd93054454",
+        "lastPushedSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.calendar-commands-reads: the preparation-task row (with organization positions projection), the hr_people id read, the assignee/responsibility projection and the unlinked-user LIMIT 1 read are native People Payroll kinds (2 binds each). Global static audit 700 -> 696; read registry 422 -> 426; payroll SELECT pin 703 -> 702."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454",
+            "note": "287 passed, 0 failed; read registry 426 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r32-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454",
+            "note": "20 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454",
+            "note": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454",
+            "note": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2cf3e6acb02a2ffc5684668bf9187ddd93054454"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 2cf3e6acb: calendar command reads are native; audit 700 -> 696.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -332057,21 +332151,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2846,
-      "migratedPackets": 2406,
+      "totalPackets": 2847,
+      "migratedPackets": 2407,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2406,
+        "migrated": 2407,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T14:08:12.427Z",
+    "updatedAt": "2026-12-08T14:18:21.782Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "f4c8679646389e553718056efcb857f5dffca48e",
