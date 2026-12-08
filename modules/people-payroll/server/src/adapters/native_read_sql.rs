@@ -124,6 +124,18 @@ const READ_RD_LEARNING_WORKER_PLACEMENT: NativeReadStatement = NativeReadStateme
 
 pub const RD_LEARNING_WORKER_WITNESS: &str = "people_payroll_rd_learning_worker_witness";
 const READ_RD_LEARNING_WORKER_WITNESS: NativeReadStatement = NativeReadStatement { kind: RD_LEARNING_WORKER_WITNESS, sql: "SELECT jsonb_agg(jsonb_build_object('person',to_jsonb(p),\n 'engagements',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM hr_engagements e WHERE e.person_id=p.id AND e.company_id=p.company_id)) ORDER BY p.id)::text image\n FROM hr_people p WHERE p.company_id=? AND (?::text IS NULL OR p.user_id=?)", bind_count: 3 };
+pub const RD_HIRE_HANDOFF_RECEIPT: &str = "people_payroll_rd_hire_handoff_receipt";
+const READ_RD_HIRE_HANDOFF_RECEIPT: NativeReadStatement = NativeReadStatement { kind: RD_HIRE_HANDOFF_RECEIPT, sql: "SELECT id,person_id,engagement_id,compensation_id,source_offer_version,source_candidate_version,created_at FROM talent_hire_consumption_receipts WHERE handoff_id=? AND company_id=?", bind_count: 2 };
+
+pub const RD_HIRE_HANDOFF_PAY_GROUPS: &str = "people_payroll_rd_hire_handoff_pay_groups";
+const READ_RD_HIRE_HANDOFF_PAY_GROUPS: NativeReadStatement = NativeReadStatement { kind: RD_HIRE_HANDOFF_PAY_GROUPS, sql: "SELECT id,name,currency,frequency FROM hr_pay_groups WHERE company_id=? AND currency=? AND status='active' ORDER BY name,id", bind_count: 2 };
+
+pub const RD_HIRE_HANDOFF_PEOPLE: &str = "people_payroll_rd_hire_handoff_people";
+const READ_RD_HIRE_HANDOFF_PEOPLE: NativeReadStatement = NativeReadStatement { kind: RD_HIRE_HANDOFF_PEOPLE, sql: "SELECT id,legal_name,version,status,merged_into_id FROM hr_people WHERE company_id=? AND lower(email)=lower(?) ORDER BY id", bind_count: 2 };
+
+pub const RD_HIRE_HANDOFF_OFFER: &str = "people_payroll_rd_hire_handoff_offer";
+const READ_RD_HIRE_HANDOFF_OFFER: NativeReadStatement = NativeReadStatement { kind: RD_HIRE_HANDOFF_OFFER, sql: "SELECT application_id FROM talent_offers WHERE id=? AND company_id=?", bind_count: 2 };
+
 
 
 
@@ -2640,6 +2652,10 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_LEARNING_WORKER_CHOICES,
     READ_RD_LEARNING_WORKER_PLACEMENT,
     READ_RD_LEARNING_WORKER_WITNESS,
+    READ_RD_HIRE_HANDOFF_RECEIPT,
+    READ_RD_HIRE_HANDOFF_PAY_GROUPS,
+    READ_RD_HIRE_HANDOFF_PEOPLE,
+    READ_RD_HIRE_HANDOFF_OFFER,
     READ_RD_LEAVE_BALANCE_EFFECT,
     READ_RD_PEOPLE_ACCESS_CUTOFF,
     READ_RD_EXEC_LIBRARY_ACCESS,
@@ -3321,7 +3337,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 430);
+        assert_eq!(READS.len(), 434);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3346,7 +3362,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 430);
+        assert_eq!(READS.len(), 434);
     }
 
     #[test]

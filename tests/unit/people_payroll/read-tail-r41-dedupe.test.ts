@@ -54,8 +54,6 @@ const f: Row[] = [
   ["overtime.ts", "ppRd32TwoColProjection", "\"eligible\",\"overtime_eligibility\",\"company_id\",\"engagement_id\"", "SELECT eligible FROM overtime_eligibility WHERE company_id=? AND engagement_id=?", false],
   ["overtime.ts", "ppRd32TwoColProjection", "\"legal_name\",\"hr_people\",\"company_id\",\"user_id\"", "SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=?", false],
   ["overtime.ts", "ppRd32TwoColProjection", "\"version\",\"overtime_eligibility\",\"company_id\",\"engagement_id\"", "SELECT version FROM overtime_eligibility WHERE company_id=? AND engagement_id=?", false],
-  ["hire-handoff-workspace.ts", "ppRd32TwoColProjection", "\"id,person_id,engagement_id,compensation_id,source_offer_version,source_candidate_version,created_at\",\"talent_hire_consumption_receipts\",\"handoff_id\",\"company_id\"", "SELECT id,person_id,engagement_id,compensation_id,source_offer_version,source_candidate_version,created_at FROM talent_hire_consumption_receipts WHERE handoff_id=? AND company_id=?", false],
-  ["hire-handoff-workspace.ts", "ppRd32TwoColProjection", "\"application_id\",\"talent_offers\",\"id\",\"company_id\"", "SELECT application_id FROM talent_offers WHERE id=? AND company_id=?", false],
   ["clearance-document-sources.ts", "ppRd32TwoColProjection", "\"S status,L label\",\"T\",\"id\",\"company_id\"", "SELECT S status,L label FROM T WHERE id=? AND company_id=?", true],
   ["expense-ai-source.ts", "ppRd36TwoPredTail", "\"*\",\"finance_expenses\",\"id\",\"company_id\",\" AND workflow_version=2\"", "SELECT * FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=2", false],
   ["people-evaluation.ts", "ppRd36TwoPredTail", "\"id,source_type,source_id,description,observed_on,created_by,created_at\",\"hr_evaluation_evidence\",\"assessment_id\",\"company_id\",\" ORDER BY created_at,id\"", "SELECT id,source_type,source_id,description,observed_on,created_by,created_at FROM hr_evaluation_evidence WHERE assessment_id=? AND company_id=? ORDER BY created_at,id", false],
@@ -83,7 +81,7 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
       expect(literal, sym + ' ' + argsJson).toBe(expected);
       readOnly(literal);
     }
-    expect(f.length).toBe(35);
+    expect(f.length).toBe(33);
   });
 
   test('each caller uses the shared builder and keeps no local copy', () => {
@@ -96,7 +94,6 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
       "expense-drafts.ts": 2,
       "expense-routing.ts": 1,
       "hire-handoff-pay-group.ts": 1,
-      "hire-handoff-workspace.ts": 2,
       "leave-self-service.ts": 1,
       "operations-leave-self-service-facts.ts": 1,
       "operations-people-evaluation-facts.ts": 1,
@@ -117,6 +114,7 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
       const total = uses(name, 'ppRd32TwoColProjection') + uses(name, 'ppRd36TwoPredTail');
       expect(total, name).toBeGreaterThanOrEqual(expectedCount);
     }
+    expect(src('hire-handoff-workspace.ts')).toContain('PEOPLE_PAYROLL_RD_HIRE_HANDOFF_RECEIPT');
   });
 
   test('migrated callers name native read-plan kinds instead of the builders', () => {

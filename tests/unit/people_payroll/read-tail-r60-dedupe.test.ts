@@ -75,7 +75,7 @@ describe('People Payroll read-tail r60 dedupe', () => {
   });
 
   test('both callers delegate with unchanged binds and no inline copy', () => {
-    for (const o of oracles.filter(o => o.file !== 'people-app-entrypoint-facts.ts')) {
+    for (const o of oracles.filter(o => o.file !== 'people-app-entrypoint-facts.ts' && o.file !== 'hire-handoff-workspace.ts')) {
       expect(src(o.file), o.file + ' builder call').toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
       expect(src(o.file), o.file + ' imports r60 builder').toContain("from './pp-read-tail-r60-sources'");
@@ -83,7 +83,8 @@ describe('People Payroll read-tail r60 dedupe', () => {
       expect(src(o.file), o.file + ' no foreign r60 symbol').not.toMatch(/ppRd60(?!PayGroupsByCompanySql)/);
     }
     expect(uses('people-app-entrypoint-facts.ts', 'ppRd60PayGroupsByCompanySql')).toBe(0);
-    expect(uses('hire-handoff-workspace.ts', 'ppRd60PayGroupsByCompanySql')).toBe(1);
+    expect(uses('hire-handoff-workspace.ts', 'ppRd60PayGroupsByCompanySql')).toBe(0);
+    expect(src('hire-handoff-workspace.ts')).toContain('PEOPLE_PAYROLL_RD_HIRE_HANDOFF_PAY_GROUPS');
   });
 
   test('helper owns exactly one SELECT head with no write, lock, advisory or native text', () => {
