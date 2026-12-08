@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31116,
+    "revision": 31123,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T18:03:42.865Z",
-      "expiresAt": "2026-12-08T18:33:42.865Z",
+      "heartbeatAt": "2026-12-08T18:05:16.872Z",
+      "expiresAt": "2026-12-08T18:35:16.872Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -335601,6 +335601,68 @@
         "nextAction": "Closed at the addon obligation facts commit: audit 552 -> 551.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.attachment-guard-plans",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll attachment version guards via native assertion statements",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/attachments-finance-facts.ts",
+          "modules/people-payroll/server/src/adapters/attachments-sensitive-facts.ts",
+          "modules/people-payroll/server/src/adapters/native_command_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "f6fd57559ac54f05d01b8a1661837204442703c6",
+        "implementedCommit": "109384f2c49149345a8010d8d67160a6e3d43b10",
+        "lastPushedSha": "109384f2c49149345a8010d8d67160a6e3d43b10",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "109384f2c49149345a8010d8d67160a6e3d43b10",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.attachment-guard-plans: ten native command statements write command_assertions with the exact table/version EXISTS condition (5 binds), so attachments-finance-facts and attachments-sensitive-facts no longer build guard SQL in TypeScript. Global static audit 551 -> 549; payroll SELECT pin 613 -> 611; native statement registry 280 -> 290."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "109384f2c49149345a8010d8d67160a6e3d43b10",
+            "note": "287 passed; statement registry 290."
+          },
+          {
+            "command": "people_payroll native suites (r26/r32/r53/r65/r66/r68/r70/r71)",
+            "result": "passed",
+            "sourceSha": "109384f2c49149345a8010d8d67160a6e3d43b10",
+            "note": "4/6/5/5/20/4/7/6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "109384f2c49149345a8010d8d67160a6e3d43b10",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "109384f2c49149345a8010d8d67160a6e3d43b10"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the attachment guard commit: audit 551 -> 549.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -335609,21 +335671,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2892,
-      "migratedPackets": 2452,
+      "totalPackets": 2893,
+      "migratedPackets": 2453,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2452,
+        "migrated": 2453,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T18:03:42.872Z",
+    "updatedAt": "2026-12-08T18:16:56.001Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "9106fb0b21e2294843ef7c49ba716062ed3cd54d",
