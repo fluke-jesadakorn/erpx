@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30375,
+    "revision": 30381,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:35:40.443Z",
-      "expiresAt": "2026-12-08T07:05:40.443Z",
+      "heartbeatAt": "2026-12-08T06:37:46.046Z",
+      "expiresAt": "2026-12-08T07:07:46.046Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -326860,6 +326860,73 @@
         "nextAction": "Closed at 39c4316eb: asset carrying reads are native; audit 955 -> 953.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.planning-guards-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance planning book, parent and edition guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-planning.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "9e69dcc255f69ac90796f701017cd94a2033c846",
+        "implementedCommit": "607c36b2c5756dc6cd42d4ec2c529b0812259dd4",
+        "lastPushedSha": "607c36b2c5756dc6cd42d4ec2c529b0812259dd4",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "607c36b2c5756dc6cd42d4ec2c529b0812259dd4",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.finance.planning-guards-reads: the planning book read reuses finance_rd_active_chart_base_currency, the parent read is a new kind, and the plan-edition approved/draft version checks are native guards. Global static audit 953 -> 949."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "607c36b2c5756dc6cd42d4ec2c529b0812259dd4"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "607c36b2c5756dc6cd42d4ec2c529b0812259dd4",
+            "note": "229 passed, 0 failed; read registry pin raised from 595 to 596 kinds and the guard registry gained two entries."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "607c36b2c5756dc6cd42d4ec2c529b0812259dd4",
+            "note": "187 passed, 0 failed; planning native read counts follow the two added delegations."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "607c36b2c5756dc6cd42d4ec2c529b0812259dd4",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "607c36b2c5756dc6cd42d4ec2c529b0812259dd4"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 607c36b2c: planning book/parent/edition guards are native; audit 953 -> 949.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -326868,21 +326935,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2783,
-      "migratedPackets": 2343,
+      "totalPackets": 2784,
+      "migratedPackets": 2344,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2343,
+        "migrated": 2344,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T06:37:21.770Z",
+    "updatedAt": "2026-12-08T06:40:16.417Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "39c4316ebe1064db48b4f48475c1d5c799e72cf6",
