@@ -3,9 +3,8 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import {loadIamAuthority} from '@erpx/identity-access-server/adapters/iam-store';
 import {runtimeEnv} from '../../../../../platform/runtime/server/src/public/runtime';
 import {userIdNameEmailInSql} from './read-tail-family-r28';
-import {assignmentCompanyUsersSql} from './read-tail-family-r33';
 import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,planIdentityStatement,PC_USER_EXTENDED_NAME_EMAIL,PC_WORKER_STARTUP_EVIDENCE,PC_WORKER_STARTUP_JOB_AUTHORITY,PC_WORKER_STARTUP_LINKAGE,PC_WORKER_STARTUP_MEMBERS,PC_WORKER_STARTUP_RETAINED} from './native-control-read-plan';
+import {planIdentityControlRead,planIdentityStatement,PC_USER_EXTENDED_NAME_EMAIL,PC_WORKER_STARTUP_EVIDENCE,PC_WORKER_STARTUP_JOB_AUTHORITY,PC_WORKER_STARTUP_LINKAGE,PC_WORKER_STARTUP_MEMBERS,PC_WORKER_STARTUP_RETAINED,PC_WORKER_STARTUP_SUBJECTS} from './native-control-read-plan';
 /** Explicit already-authorized Company account only. A name/email never
  * chooses a Person, creates an account or grants Company membership. */
 export async function projectWorkerStartupSubject(database:SqlDatabase,companyId:string,accountId:string){
@@ -20,7 +19,7 @@ export async function projectWorkerStartupSubject(database:SqlDatabase,companyId
 
 /** Exact current Company membership options; search never infers a Person. */
 export async function projectWorkerStartupAccountOptions(database:SqlDatabase,companyId:string,query:string){
- const subjects=(await database.prepare(assignmentCompanyUsersSql("iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) ORDER BY a.user_id")).bind(companyId).all<{user_id:string}>()).results;
+ const subjects=(await executeNativeAll<{user_id:string}>(database, await planIdentityControlRead(PC_WORKER_STARTUP_SUBJECTS, [companyId]))).results;
  if(!subjects.length)return [];
  const control=(await runtimeEnv()).CONTROL_DB;
  const rows=(await control.prepare(userIdNameEmailInSql(subjects.map(()=>'?').join(',')+') AND (?=\'\' OR position(lower(?) in lower(name||\' \'||email))>0) ORDER BY lower(name),id LIMIT 50')).bind(...subjects.map(row=>row.user_id),query,query).all<{id:string;name:string;email:string}>()).results;

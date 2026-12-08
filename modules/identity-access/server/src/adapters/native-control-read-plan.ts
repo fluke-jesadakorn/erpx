@@ -109,6 +109,8 @@ export const PC_DIRECTORY_USER_EMAIL = 'pc_directory_user_email';
 export const PC_DIRECTORY_USER_ID_NAME_EMAIL = 'pc_directory_user_id_name_email';
 export const PC_USER_IDS_NAME_EMAIL_JSON = 'pc_user_ids_name_email_json';
 export const PC_PMS_COMMAND_RECIPIENTS = 'pc_pms_command_recipients';
+export const PC_WORKER_STARTUP_SUBJECTS = 'pc_worker_startup_subjects';
+export const PC_ATTACHMENT_READ_LOCKS = 'pc_attachment_read_locks';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -621,6 +623,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_DIRECTORY_USER_ID_NAME_EMAIL]: ['text'],
   [PC_USER_IDS_NAME_EMAIL_JSON]: ['text'],
   [PC_PMS_COMMAND_RECIPIENTS]: ['text', 'int', 'int', 'text-or-null'],
+  [PC_WORKER_STARTUP_SUBJECTS]: ['text'],
+  [PC_ATTACHMENT_READ_LOCKS]: [],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -899,6 +903,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_DIRECTORY_USER_ID_NAME_EMAIL]: 'b57a8f5b814d9c140b84fa0b94945357db5f2d53c0a4a92698f33e0a4a9d05e7',
   [PC_USER_IDS_NAME_EMAIL_JSON]: 'f360b07cfb7ce09af411940f537097f203ed148d7fe03e5207cae62b82217c0e',
   [PC_PMS_COMMAND_RECIPIENTS]: '8298570d0d599a20f63dbf6ca2cfd5f257ec16ce58291e636f24c39af5ec0aac',
+  [PC_WORKER_STARTUP_SUBJECTS]: '584edeb24c9bfd9808d6948221277c418dc7dde92879329cabbfd6563717b152',
+  [PC_ATTACHMENT_READ_LOCKS]: '55ab577e24162ca37c0a21865a008c1a04a822cc29f8f56cb6ee88d01103f4ee',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
