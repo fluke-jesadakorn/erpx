@@ -1231,6 +1231,10 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_WITHHOLDING_MONTHLY_ROWS: &str = "finance_rd_withholding_monthly_rows";
+const SQL_RD_WITHHOLDING_MONTHLY_ROWS: &str = "SELECT a.id,a.version,a.payment_id,a.payment_date,a.tax_minor,a.income_minor,a.source_fingerprint,a.source_snapshot_json,p.version payment_version,p.journal_id,j.entry_date confirmed_date,\n  (SELECT d.id FROM finance_issued_thai_documents d WHERE d.assessment_id=a.id AND NOT EXISTS(SELECT 1 FROM finance_thai_document_events e WHERE e.document_id=d.id AND e.action IN ('cancelled','superseded')) ORDER BY d.edition DESC LIMIT 1) document_id,\n  EXISTS(EXISTS(SELECT 1 FROM finance_withholding_remittance_items i JOIN finance_withholding_remittances r ON r.id=i.remittance_id WHERE i.assessment_id=a.id AND r.status='confirmed')) already_remitted\n  FROM finance_withholding_assessments a JOIN finance_payments p ON p.id=a.payment_id AND p.company_id=a.company_id JOIN finance_journals j ON j.id=p.journal_id\n  WHERE a.company_id=? AND substring(j.entry_date,1,7)=? AND a.form_kind=? AND a.status='consumed' AND p.status='settled' AND a.tax_minor>0 AND j.status='posted' ORDER BY j.entry_date,a.id";
+const READ_WITHHOLDING_MONTHLY_ROWS: NativeReadStatement = NativeReadStatement { kind: RD_WITHHOLDING_MONTHLY_ROWS, sql: SQL_RD_WITHHOLDING_MONTHLY_ROWS, bind_count: 3, scope: "holding" };
+
 pub const RD_INITIAL_STOCK_COUNT_IMAGE: &str = "finance_rd_initial_stock_count_image";
 const SQL_RD_INITIAL_STOCK_COUNT_IMAGE: &str = "SELECT jsonb_build_object('chart',to_jsonb(c),'inventory',to_jsonb(i),'variance',to_jsonb(a),'periods',COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM finance_periods p WHERE p.company_id=c.company_id AND p.state='open' AND p.start_date<=? AND p.end_date>=?),'[]'::jsonb))::text image FROM finance_charts c JOIN finance_accounts i ON i.id=? AND i.company_id=c.company_id AND i.chart_id=c.id AND i.currency=c.base_currency AND i.category='asset' AND i.control_kind='none' AND i.status='active' JOIN finance_accounts a ON a.id=? AND a.company_id=c.company_id AND a.chart_id=c.id AND a.currency=c.base_currency AND a.category='expense' AND a.code='5400' AND a.status='active' WHERE c.id=? AND c.company_id=? AND c.status='active'";
 const READ_INITIAL_STOCK_COUNT_IMAGE: NativeReadStatement = NativeReadStatement { kind: RD_INITIAL_STOCK_COUNT_IMAGE, sql: SQL_RD_INITIAL_STOCK_COUNT_IMAGE, bind_count: 6, scope: "holding" };
@@ -5498,6 +5502,7 @@ const READS: &[NativeReadStatement] = &[
     READ_DUE_SOURCE_ASSET,
     READ_DUE_SOURCE_INSTRUMENT,
     READ_INITIAL_STOCK_COUNT_IMAGE,
+    READ_WITHHOLDING_MONTHLY_ROWS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6576,7 +6581,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 606);
+        assert_eq!(READS.len(), 607);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
