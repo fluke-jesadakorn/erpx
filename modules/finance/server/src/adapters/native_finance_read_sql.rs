@@ -5445,6 +5445,422 @@ const READ_RECORD_PRESENTATION_PAYMENT: NativeReadStatement = NativeReadStatemen
     scope: "holding",
 };
 
+/// Native successor of the hospitality addon obligation read `hospitality_addon_pos_restaurant`.
+pub const RD_HOSPITALITY_ADDON_POS_RESTAURANT: &str = "hospitality_addon_pos_restaurant";
+const SQL_READ_HOSPITALITY_ADDON_POS_RESTAURANT: &str = r#"WITH scope AS (SELECT ?::text company_id,?::text package_id),
+    sales AS MATERIALIZED (SELECT s.* FROM (SELECT package_id,company_id,id,version,state,invoice_id,currency,total_minor,accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) source) s,scope WHERE s.company_id=scope.company_id AND s.package_id=scope.package_id),
+    postings AS MATERIALIZED (SELECT p.* FROM (SELECT source.package_id,source.source_id expected_source_id,source.currency expected_currency,source.accounts_json expected_accounts_json,p.* FROM pos_postings p JOIN (SELECT s.package_id,s.company_id,'sale:'||s.id source_key,s.id source_id,s.currency,s.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s
+  UNION SELECT s.package_id,s.company_id,'allocate:'||s.id,s.id,s.currency,s.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s
+  UNION SELECT s.package_id,s.company_id,'room-reversal:'||s.id,s.id,s.currency,s.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s
+  UNION SELECT p.package_id,p.company_id,'receipt:'||p.id,s.id,s.currency,s.accounts_json FROM (SELECT s.package_id,p.* FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_payments p ON p.sale_id=s.id AND p.company_id=s.company_id) p JOIN (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s ON s.id=p.sale_id AND s.package_id=p.package_id AND s.company_id=p.company_id
+  UNION SELECT f.package_id,f.company_id,prefix||f.id,f.id,f.currency,f.accounts_json FROM (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f CROSS JOIN (VALUES ('consume:'),('deliver:'),('waste:')) source(prefix)
+  UNION SELECT r.package_id,r.company_id,'refund:'||r.id,r.id,s.currency,s.accounts_json FROM (SELECT s.package_id,r.* FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_refunds r ON r.sale_id=s.id AND r.company_id=s.company_id) r JOIN (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s ON s.id=r.sale_id AND s.package_id=r.package_id AND s.company_id=r.company_id
+  UNION SELECT r.package_id,r.company_id,'return:'||r.id||':'||l.id,r.id,s.currency,s.accounts_json FROM (SELECT s.package_id,r.* FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_refunds r ON r.sale_id=s.id AND r.company_id=s.company_id) r JOIN pos_lines l ON l.sale_id=r.sale_id JOIN (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s ON s.id=r.sale_id AND s.package_id=r.package_id AND s.company_id=r.company_id
+  UNION SELECT rp.package_id,rp.company_id,'refund-payment:'||rp.id,rp.refund_id,s.currency,s.accounts_json FROM (SELECT r.package_id,r.company_id,r.sale_id,p.* FROM (SELECT s.package_id,r.* FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_refunds r ON r.sale_id=s.id AND r.company_id=s.company_id) r JOIN pos_refund_payments p ON p.refund_id=r.id) rp JOIN (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s ON s.id=rp.sale_id AND s.package_id=rp.package_id AND s.company_id=rp.company_id
+  -- Old cash/shift rows do not capture currency/account policy. Bind their
+  -- exact native source and memo; never reinterpret history using today's settings.
+  UNION SELECT s.package_id,s.company_id,'shift:'||s.id,s.id,NULL::text,NULL::text FROM (SELECT DISTINCT 'pos-restaurant'::text package_id,s.* FROM pos_shifts s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE r.mode='restaurant' OR EXISTS(SELECT 1 FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) sale WHERE sale.package_id='pos-restaurant' AND sale.company_id=s.company_id AND sale.shift_id=s.id)) s
+  UNION SELECT s.package_id,s.company_id,'cash:'||m.id,s.id,NULL::text,NULL::text FROM (SELECT DISTINCT 'pos-restaurant'::text package_id,s.* FROM pos_shifts s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE r.mode='restaurant' OR EXISTS(SELECT 1 FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) sale WHERE sale.package_id='pos-restaurant' AND sale.company_id=s.company_id AND sale.shift_id=s.id)) s JOIN pos_cash_movements m ON m.shift_id=s.id) source ON source.company_id=p.company_id AND source.source_key=p.source_key) p,scope WHERE p.company_id=scope.company_id AND p.package_id=scope.package_id)
+    SELECT 'pos-invoice' kind,s.id,COALESCE(i.version,0) version,COALESCE(i.status,'missing') state,COALESCE(i.outstanding_minor,0)::text amount FROM sales s LEFT JOIN finance_invoices i ON i.id=s.invoice_id AND i.company_id=s.company_id AND i.source_type='pos' AND i.source_id=s.id
+      WHERE s.invoice_id IS NOT NULL AND (i.id IS NULL OR i.currency<>s.currency OR i.kind IS DISTINCT FROM 'receivable' OR i.total_minor IS DISTINCT FROM s.total_minor OR i.status NOT IN ('paid','voided') OR i.outstanding_minor<>0)
+    UNION ALL SELECT 'pos-payment',p.id,COALESCE(f.version,0),COALESCE(f.status,'missing'),COALESCE(f.outstanding_minor,0)::text FROM (SELECT package_id,company_id,id,sale_id,state,version,finance_payment_id,amount_minor,method FROM (SELECT s.package_id,p.* FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_payments p ON p.sale_id=s.id AND p.company_id=s.company_id) source) p JOIN sales s ON s.id=p.sale_id AND s.package_id=p.package_id
+      LEFT JOIN finance_payments f ON f.id=p.finance_payment_id AND f.company_id=p.company_id LEFT JOIN postings receipt ON receipt.source_key='receipt:'||p.id
+      WHERE p.state='succeeded' AND (f.id IS NULL OR f.status NOT IN ('settled','voided') OR f.outstanding_minor<>0 OR f.kind IS DISTINCT FROM 'receipt' OR f.currency IS DISTINCT FROM s.currency OR f.amount_minor IS DISTINCT FROM p.amount_minor OR f.payment_number IS DISTINCT FROM 'POS-R-'||p.id OR f.journal_id IS DISTINCT FROM receipt.journal_id OR f.bank_account IS DISTINCT FROM CASE p.method WHEN 'cash' THEN s.accounts_json::jsonb->>'cash' WHEN 'transfer' THEN s.accounts_json::jsonb->>'bank' WHEN 'edc' THEN s.accounts_json::jsonb->>'edc' ELSE s.accounts_json::jsonb->>'stripe' END)
+    UNION ALL SELECT 'pos-required-posting',required.source_key,0,'missing','0' FROM (SELECT s.package_id,s.company_id,prefix||s.id source_key FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s CROSS JOIN (VALUES ('sale:'),('allocate:')) source(prefix) WHERE s.invoice_id IS NOT NULL AND s.total_minor>0
+    UNION SELECT p.package_id,p.company_id,'receipt:'||p.id FROM (SELECT s.package_id,p.* FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_payments p ON p.sale_id=s.id AND p.company_id=s.company_id) p WHERE p.state='succeeded' AND p.amount_minor>0
+    UNION SELECT f.package_id,f.company_id,'consume:'||f.id FROM (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f WHERE f.cost_minor>0
+    UNION SELECT f.package_id,f.company_id,'deliver:'||f.id FROM (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f WHERE f.kind='recipe' AND f.state='delivered' AND f.cost_minor>0
+    UNION SELECT f.package_id,f.company_id,'waste:'||f.id FROM (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f WHERE f.kind='recipe' AND f.state='cancelled' AND f.cost_minor>0
+    UNION SELECT r.package_id,r.company_id,'refund:'||r.id FROM (SELECT s.package_id,r.* FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_refunds r ON r.sale_id=s.id AND r.company_id=s.company_id) r WHERE r.state IN ('processing','completed') AND r.amount_minor>0
+    UNION SELECT rp.package_id,rp.company_id,'refund-payment:'||rp.id FROM (SELECT r.package_id,r.company_id,r.sale_id,p.* FROM (SELECT s.package_id,r.* FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_refunds r ON r.sale_id=s.id AND r.company_id=s.company_id) r JOIN pos_refund_payments p ON p.refund_id=r.id) rp WHERE rp.state='succeeded'
+    UNION SELECT s.package_id,s.company_id,'room-reversal:'||s.id FROM (SELECT 'pos-restaurant'::text package_id,s.* FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE s.service_mode IN ('dine_in','takeaway') OR r.mode='restaurant' OR EXISTS(SELECT 1 FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id WHERE l.sale_id=s.id AND f.kind='recipe')) s JOIN pos_room_charge_reversals r ON r.sale_id=s.id AND r.company_id=s.company_id WHERE r.restored_cost_minor+r.wasted_cost_minor>0) required,scope WHERE required.company_id=scope.company_id AND required.package_id=scope.package_id AND NOT EXISTS(SELECT 1 FROM postings p WHERE p.source_key=required.source_key)
+    UNION ALL SELECT 'pos-posting',p.source_key,COALESCE(j.version,0),COALESCE(j.status,'missing'),COALESCE(sum(l.base_debit_minor-l.base_credit_minor),0)::text FROM postings p LEFT JOIN finance_journals j ON j.id=p.journal_id AND j.company_id=p.company_id LEFT JOIN finance_journal_lines l ON l.journal_id=j.id
+      GROUP BY p.source_key,p.expected_source_id,p.expected_currency,j.id,j.version,j.status HAVING j.id IS NULL OR j.status<>'posted' OR j.source_type IS DISTINCT FROM 'pos' OR j.source_id IS DISTINCT FROM p.expected_source_id OR j.memo IS DISTINCT FROM p.source_key OR (p.expected_currency IS NOT NULL AND j.currency IS DISTINCT FROM p.expected_currency) OR count(l.id)<2 OR sum(l.base_debit_minor-l.base_credit_minor)<>0
+    UNION ALL SELECT 'pos-source-balance',concat(l.account_id,':',p.expected_currency),0,'unsettled',sum(l.debit_minor-l.credit_minor)::text FROM postings p JOIN finance_journals j ON j.id=p.journal_id AND j.company_id=p.company_id AND j.status='posted' JOIN finance_journal_lines l ON l.journal_id=j.id
+      WHERE p.expected_accounts_json IS NOT NULL AND j.currency=p.expected_currency AND l.account_id IN (p.expected_accounts_json::jsonb->>'advance',p.expected_accounts_json::jsonb->>'receivable',p.expected_accounts_json::jsonb->>'refund',p.expected_accounts_json::jsonb->>'wip')
+      GROUP BY l.account_id,p.expected_currency HAVING sum(l.debit_minor-l.credit_minor)<>0
+    ORDER BY kind,id"#;
+const READ_HOSPITALITY_ADDON_POS_RESTAURANT: NativeReadStatement = NativeReadStatement { kind: RD_HOSPITALITY_ADDON_POS_RESTAURANT, sql: SQL_READ_HOSPITALITY_ADDON_POS_RESTAURANT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the hospitality addon obligation read `hospitality_addon_pos_hotel`.
+pub const RD_HOSPITALITY_ADDON_POS_HOTEL: &str = "hospitality_addon_pos_hotel";
+const SQL_READ_HOSPITALITY_ADDON_POS_HOTEL: &str = r#"WITH scope AS (SELECT ?::text company_id,?::text package_id),
+    sales AS MATERIALIZED (SELECT s.* FROM (SELECT package_id,company_id,id,version,state,invoice_id,currency,total_minor,accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) source) s,scope WHERE s.company_id=scope.company_id AND s.package_id=scope.package_id),
+    postings AS MATERIALIZED (SELECT p.* FROM (SELECT source.package_id,source.source_id expected_source_id,source.currency expected_currency,source.accounts_json expected_accounts_json,p.* FROM pos_postings p JOIN (SELECT s.package_id,s.company_id,'sale:'||s.id source_key,s.id source_id,s.currency,s.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s
+  UNION SELECT s.package_id,s.company_id,'allocate:'||s.id,s.id,s.currency,s.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s
+  UNION SELECT s.package_id,s.company_id,'room-reversal:'||s.id,s.id,s.currency,s.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s
+  UNION SELECT p.package_id,p.company_id,'receipt:'||p.id,s.id,s.currency,s.accounts_json FROM (SELECT s.package_id,p.* FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_payments p ON p.sale_id=s.id AND p.company_id=s.company_id) p JOIN (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s ON s.id=p.sale_id AND s.package_id=p.package_id AND s.company_id=p.company_id
+  UNION SELECT f.package_id,f.company_id,prefix||f.id,f.id,f.currency,f.accounts_json FROM (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f CROSS JOIN (VALUES ('consume:'),('deliver:'),('waste:')) source(prefix)
+  UNION SELECT r.package_id,r.company_id,'refund:'||r.id,r.id,s.currency,s.accounts_json FROM (SELECT s.package_id,r.* FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_refunds r ON r.sale_id=s.id AND r.company_id=s.company_id) r JOIN (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s ON s.id=r.sale_id AND s.package_id=r.package_id AND s.company_id=r.company_id
+  UNION SELECT r.package_id,r.company_id,'return:'||r.id||':'||l.id,r.id,s.currency,s.accounts_json FROM (SELECT s.package_id,r.* FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_refunds r ON r.sale_id=s.id AND r.company_id=s.company_id) r JOIN pos_lines l ON l.sale_id=r.sale_id JOIN (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s ON s.id=r.sale_id AND s.package_id=r.package_id AND s.company_id=r.company_id
+  UNION SELECT rp.package_id,rp.company_id,'refund-payment:'||rp.id,rp.refund_id,s.currency,s.accounts_json FROM (SELECT r.package_id,r.company_id,r.sale_id,p.* FROM (SELECT s.package_id,r.* FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_refunds r ON r.sale_id=s.id AND r.company_id=s.company_id) r JOIN pos_refund_payments p ON p.refund_id=r.id) rp JOIN (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s ON s.id=rp.sale_id AND s.package_id=rp.package_id AND s.company_id=rp.company_id
+  -- Old cash/shift rows do not capture currency/account policy. Bind their
+  -- exact native source and memo; never reinterpret history using today's settings.
+  UNION SELECT s.package_id,s.company_id,'shift:'||s.id,s.id,NULL::text,NULL::text FROM (SELECT DISTINCT 'pos-restaurant'::text package_id,s.* FROM pos_shifts s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE r.mode='restaurant' OR EXISTS(SELECT 1 FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) sale WHERE sale.package_id='pos-restaurant' AND sale.company_id=s.company_id AND sale.shift_id=s.id)) s
+  UNION SELECT s.package_id,s.company_id,'cash:'||m.id,s.id,NULL::text,NULL::text FROM (SELECT DISTINCT 'pos-restaurant'::text package_id,s.* FROM pos_shifts s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=s.company_id
+  WHERE r.mode='restaurant' OR EXISTS(SELECT 1 FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) sale WHERE sale.package_id='pos-restaurant' AND sale.company_id=s.company_id AND sale.shift_id=s.id)) s JOIN pos_cash_movements m ON m.shift_id=s.id) source ON source.company_id=p.company_id AND source.source_key=p.source_key) p,scope WHERE p.company_id=scope.company_id AND p.package_id=scope.package_id)
+    SELECT 'pos-invoice' kind,s.id,COALESCE(i.version,0) version,COALESCE(i.status,'missing') state,COALESCE(i.outstanding_minor,0)::text amount FROM sales s LEFT JOIN finance_invoices i ON i.id=s.invoice_id AND i.company_id=s.company_id AND i.source_type='pos' AND i.source_id=s.id
+      WHERE s.invoice_id IS NOT NULL AND (i.id IS NULL OR i.currency<>s.currency OR i.kind IS DISTINCT FROM 'receivable' OR i.total_minor IS DISTINCT FROM s.total_minor OR i.status NOT IN ('paid','voided') OR i.outstanding_minor<>0)
+    UNION ALL SELECT 'pos-payment',p.id,COALESCE(f.version,0),COALESCE(f.status,'missing'),COALESCE(f.outstanding_minor,0)::text FROM (SELECT package_id,company_id,id,sale_id,state,version,finance_payment_id,amount_minor,method FROM (SELECT s.package_id,p.* FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_payments p ON p.sale_id=s.id AND p.company_id=s.company_id) source) p JOIN sales s ON s.id=p.sale_id AND s.package_id=p.package_id
+      LEFT JOIN finance_payments f ON f.id=p.finance_payment_id AND f.company_id=p.company_id LEFT JOIN postings receipt ON receipt.source_key='receipt:'||p.id
+      WHERE p.state='succeeded' AND (f.id IS NULL OR f.status NOT IN ('settled','voided') OR f.outstanding_minor<>0 OR f.kind IS DISTINCT FROM 'receipt' OR f.currency IS DISTINCT FROM s.currency OR f.amount_minor IS DISTINCT FROM p.amount_minor OR f.payment_number IS DISTINCT FROM 'POS-R-'||p.id OR f.journal_id IS DISTINCT FROM receipt.journal_id OR f.bank_account IS DISTINCT FROM CASE p.method WHEN 'cash' THEN s.accounts_json::jsonb->>'cash' WHEN 'transfer' THEN s.accounts_json::jsonb->>'bank' WHEN 'edc' THEN s.accounts_json::jsonb->>'edc' ELSE s.accounts_json::jsonb->>'stripe' END)
+    UNION ALL SELECT 'pos-required-posting',required.source_key,0,'missing','0' FROM (SELECT s.package_id,s.company_id,prefix||s.id source_key FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s CROSS JOIN (VALUES ('sale:'),('allocate:')) source(prefix) WHERE s.invoice_id IS NOT NULL AND s.total_minor>0
+    UNION SELECT p.package_id,p.company_id,'receipt:'||p.id FROM (SELECT s.package_id,p.* FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_payments p ON p.sale_id=s.id AND p.company_id=s.company_id) p WHERE p.state='succeeded' AND p.amount_minor>0
+    UNION SELECT f.package_id,f.company_id,'consume:'||f.id FROM (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f WHERE f.cost_minor>0
+    UNION SELECT f.package_id,f.company_id,'deliver:'||f.id FROM (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f WHERE f.kind='recipe' AND f.state='delivered' AND f.cost_minor>0
+    UNION SELECT f.package_id,f.company_id,'waste:'||f.id FROM (SELECT DISTINCT s.package_id,f.company_id,f.id,f.version,f.state,f.kind,f.cost_minor,f.quantity_milli,f.currency,f.accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_lines l ON l.sale_id=s.id JOIN pos_fulfillments f ON f.id=l.fulfillment_id AND f.company_id=s.company_id) f WHERE f.kind='recipe' AND f.state='cancelled' AND f.cost_minor>0
+    UNION SELECT r.package_id,r.company_id,'refund:'||r.id FROM (SELECT s.package_id,r.* FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_refunds r ON r.sale_id=s.id AND r.company_id=s.company_id) r WHERE r.state IN ('processing','completed') AND r.amount_minor>0
+    UNION SELECT rp.package_id,rp.company_id,'refund-payment:'||rp.id FROM (SELECT r.package_id,r.company_id,r.sale_id,p.* FROM (SELECT s.package_id,r.* FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_refunds r ON r.sale_id=s.id AND r.company_id=s.company_id) r JOIN pos_refund_payments p ON p.refund_id=r.id) rp WHERE rp.state='succeeded'
+    UNION SELECT s.package_id,s.company_id,'room-reversal:'||s.id FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) s JOIN pos_room_charge_reversals r ON r.sale_id=s.id AND r.company_id=s.company_id WHERE r.restored_cost_minor+r.wasted_cost_minor>0) required,scope WHERE required.company_id=scope.company_id AND required.package_id=scope.package_id AND NOT EXISTS(SELECT 1 FROM postings p WHERE p.source_key=required.source_key)
+    UNION ALL SELECT 'pos-posting',p.source_key,COALESCE(j.version,0),COALESCE(j.status,'missing'),COALESCE(sum(l.base_debit_minor-l.base_credit_minor),0)::text FROM postings p LEFT JOIN finance_journals j ON j.id=p.journal_id AND j.company_id=p.company_id LEFT JOIN finance_journal_lines l ON l.journal_id=j.id
+      GROUP BY p.source_key,p.expected_source_id,p.expected_currency,j.id,j.version,j.status HAVING j.id IS NULL OR j.status<>'posted' OR j.source_type IS DISTINCT FROM 'pos' OR j.source_id IS DISTINCT FROM p.expected_source_id OR j.memo IS DISTINCT FROM p.source_key OR (p.expected_currency IS NOT NULL AND j.currency IS DISTINCT FROM p.expected_currency) OR count(l.id)<2 OR sum(l.base_debit_minor-l.base_credit_minor)<>0
+    UNION ALL SELECT 'pos-source-balance',concat(l.account_id,':',p.expected_currency),0,'unsettled',sum(l.debit_minor-l.credit_minor)::text FROM postings p JOIN finance_journals j ON j.id=p.journal_id AND j.company_id=p.company_id AND j.status='posted' JOIN finance_journal_lines l ON l.journal_id=j.id
+      WHERE p.expected_accounts_json IS NOT NULL AND j.currency=p.expected_currency AND l.account_id IN (p.expected_accounts_json::jsonb->>'advance',p.expected_accounts_json::jsonb->>'receivable',p.expected_accounts_json::jsonb->>'refund',p.expected_accounts_json::jsonb->>'wip')
+      GROUP BY l.account_id,p.expected_currency HAVING sum(l.debit_minor-l.credit_minor)<>0
+    ORDER BY kind,id"#;
+const READ_HOSPITALITY_ADDON_POS_HOTEL: NativeReadStatement = NativeReadStatement { kind: RD_HOSPITALITY_ADDON_POS_HOTEL, sql: SQL_READ_HOSPITALITY_ADDON_POS_HOTEL, bind_count: 2, scope: "holding" };
+
+/// Native successor of the hospitality addon obligation read `hospitality_addon_pms_hotel`.
+pub const RD_HOSPITALITY_ADDON_PMS_HOTEL: &str = "hospitality_addon_pms_hotel";
+const SQL_READ_HOSPITALITY_ADDON_PMS_HOTEL: &str = r#"WITH scope AS (SELECT ?::text company_id,?::text package_id),
+    postings AS MATERIALIZED (SELECT p.* FROM (WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pos-hotel-charge'::text package_id,p.company_id,s.property_id,s.source_key,s.record_id entry_id,sale.total_minor expected_total FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id
+      JOIN (SELECT package_id,company_id,id,version,state,invoice_id,currency,total_minor,accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) source) sale ON sale.company_id=p.company_id AND s.source_key='pos:'||sale.id||':'||sale.id),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')) SELECT DISTINCT source.package_id,p.company_id,pp.property_id,pp.source_key,pp.journal_id,p.id expected_source_id,p.config_json::jsonb->>'currency' expected_currency FROM pms_postings pp JOIN pms_properties p ON p.id=pp.property_id JOIN (
+    SELECT package_id,company_id,property_id,id FROM financial_entries UNION SELECT package_id,company_id,property_id,id FROM movements WHERE data->>'kind' IN ('minibar.charge','linen.receive')) source
+    ON source.company_id=p.company_id AND source.property_id=pp.property_id AND source.id=pp.record_id) p,scope WHERE p.company_id=scope.company_id AND p.package_id=scope.package_id),
+    accounts AS MATERIALIZED (SELECT a.* FROM (WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pos-hotel-charge'::text package_id,p.company_id,s.property_id,s.source_key,s.record_id entry_id,sale.total_minor expected_total FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id
+      JOIN (SELECT package_id,company_id,id,version,state,invoice_id,currency,total_minor,accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) source) sale ON sale.company_id=p.company_id AND s.source_key='pos:'||sale.id||':'||sale.id),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')) SELECT a.package_id,a.company_id,a.property_id,a.id,a.track_due,r.version,r.data FROM accounts a LEFT JOIN records r ON r.id=a.id AND r.property_id=a.property_id AND r.kind='guest_account') a,scope WHERE a.company_id=scope.company_id AND a.package_id=scope.package_id)
+    SELECT 'pms-required-posting' kind,concat(required.property_id,':',required.source_key) id,0::bigint version,'missing' state,'0' amount FROM (WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pos-hotel-charge'::text package_id,p.company_id,s.property_id,s.source_key,s.record_id entry_id,sale.total_minor expected_total FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id
+      JOIN (SELECT package_id,company_id,id,version,state,invoice_id,currency,total_minor,accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) source) sale ON sale.company_id=p.company_id AND s.source_key='pos:'||sale.id||':'||sale.id),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')) SELECT e.package_id,e.company_id,e.property_id,r.id||':charge' source_key FROM financial_entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE r.data->>'kind'='charge' AND r.data->>'method' IS DISTINCT FROM 'opening' AND (r.data->>'total')::bigint>0
+    UNION SELECT e.package_id,e.company_id,e.property_id,r.id||':reverse' FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+    UNION SELECT e.package_id,e.company_id,e.property_id,r.id||CASE WHEN r.data->>'description'='Receive OTA / company remittance' THEN ':settlement' ELSE ':receipt' END FROM financial_entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE r.data->>'kind' IN ('payment','deposit') AND r.data->>'method' IN ('cash','transfer','edc','stripe') AND (r.data->>'total')::bigint>0
+    UNION SELECT e.package_id,e.company_id,e.property_id,r.id||':refund' FROM financial_entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE r.data->>'kind'='refund' AND r.data->>'method' IN ('cash','transfer','edc','stripe') AND (r.data->>'total')::bigint<0
+    UNION SELECT m.package_id,m.company_id,m.property_id,'stock:'||m.id FROM movements m JOIN pms_stock_moves stock ON stock.id=m.id AND stock.property_id=m.property_id WHERE stock.value_minor<>0) required,scope
+      WHERE required.company_id=scope.company_id AND required.package_id=scope.package_id AND NOT EXISTS(SELECT 1 FROM postings p WHERE p.property_id=required.property_id AND p.source_key=required.source_key)
+    UNION ALL SELECT 'pms-posting',concat(p.property_id,':',p.source_key),COALESCE(j.version,0),COALESCE(j.status,'missing'),COALESCE(sum(l.base_debit_minor-l.base_credit_minor),0)::text FROM postings p LEFT JOIN finance_journals j ON j.id=p.journal_id AND j.company_id=p.company_id LEFT JOIN finance_journal_lines l ON l.journal_id=j.id
+      GROUP BY p.property_id,p.source_key,p.expected_source_id,p.expected_currency,j.id,j.version,j.status HAVING j.id IS NULL OR j.status<>'posted' OR j.source_type IS DISTINCT FROM 'pms' OR j.source_id IS DISTINCT FROM p.expected_source_id OR j.memo IS DISTINCT FROM p.source_key OR j.currency IS DISTINCT FROM p.expected_currency OR count(l.id)<2 OR sum(l.base_debit_minor-l.base_credit_minor)<>0
+    UNION ALL SELECT 'pms-payment',concat(p.property_id,':',p.entry_id,':',coalesce(p.document_id,'missing')),COALESCE(f.version,p.version),COALESCE(f.status,'missing'),COALESCE(f.outstanding_minor,0)::text FROM (WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pos-hotel-charge'::text package_id,p.company_id,s.property_id,s.source_key,s.record_id entry_id,sale.total_minor expected_total FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id
+      JOIN (SELECT package_id,company_id,id,version,state,invoice_id,currency,total_minor,accounts_json FROM (SELECT 'pos-hotel-charge'::text package_id,s.* FROM pos_sales s WHERE EXISTS(
+    SELECT 1 FROM (SELECT p.company_id,s.property_id,s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE s.source_key LIKE 'pos:%') source JOIN (SELECT id,company_id,branch_id,config_json FROM pms_properties) p ON p.id=source.property_id AND p.company_id=source.company_id
+    WHERE source.company_id=s.company_id AND p.branch_id=s.branch_id AND source.source_key='pos:'||s.id||':'||s.id)
+    OR EXISTS(SELECT 1 FROM pos_room_charge_reversal_requests request WHERE request.company_id=s.company_id AND request.sale_id=s.id)) source) sale ON sale.company_id=p.company_id AND s.source_key='pos:'||sale.id||':'||sale.id),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')), expected AS MATERIALIZED (SELECT e.package_id,e.company_id,e.property_id,r.id entry_id,r.version,r.data,
+      CASE WHEN r.data->>'kind'='refund' THEN 'refund' ELSE 'receipt' END expected_kind,abs((r.data->>'total')::bigint) expected_amount,
+      p.config_json::jsonb->>'currency' expected_currency,CASE r.data->>'method' WHEN 'cash' THEN p.config_json::jsonb#>>'{accounts,cash}' WHEN 'transfer' THEN p.config_json::jsonb#>>'{accounts,bank}' ELSE p.config_json::jsonb#>>'{accounts,edc}' END expected_bank_account
+    FROM financial_entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id JOIN pms_properties p ON p.id=r.property_id AND p.company_id=e.company_id
+    WHERE r.data->>'method' IN ('cash','transfer','edc','stripe') AND (r.data->>'kind' IN ('payment','deposit') AND (r.data->>'total')::bigint>0 OR r.data->>'kind'='refund' AND (r.data->>'total')::bigint<0))
+    SELECT e.package_id,e.company_id,e.property_id,e.entry_id,e.version,e.expected_kind,e.expected_amount,e.expected_currency,e.expected_bank_account,
+      d.id document_id,d.finance_id,count(d.id) OVER(PARTITION BY e.package_id,e.company_id,e.property_id,e.entry_id) document_count,
+      -- Preserve document()'s original first-source-key journal selection: a
+      -- taxable advance may point to its advance-tax posting, not receipt.
+      (SELECT pp.journal_id FROM pms_postings pp WHERE pp.property_id=e.property_id AND pp.record_id=e.entry_id ORDER BY pp.source_key LIMIT 1) expected_journal_id,
+      d.snapshot_json::jsonb->>'amount' document_amount,d.snapshot_json::jsonb#>>'{property,currency}' document_currency,
+      CASE WHEN jsonb_typeof(d.snapshot_json::jsonb->'entries')='array' THEN jsonb_array_length(d.snapshot_json::jsonb->'entries') ELSE 0 END snapshot_entry_count,
+      d.snapshot_json::jsonb#>>'{entries,0,data,kind}' snapshot_entry_kind,d.snapshot_json::jsonb#>>'{entries,0,data,method}' snapshot_entry_method,d.snapshot_json::jsonb#>>'{entries,0,data,total}' snapshot_entry_total,
+      e.data->>'kind' entry_kind,e.data->>'method' entry_method,e.data->>'total' entry_total
+    FROM expected e LEFT JOIN pms_documents d ON d.property_id=e.property_id AND d.kind=e.expected_kind AND d.snapshot_json::jsonb#>>'{entries,0,id}'=e.entry_id) p CROSS JOIN scope LEFT JOIN finance_payments f ON f.id=p.finance_id AND f.company_id=p.company_id
+      WHERE p.company_id=scope.company_id AND p.package_id=scope.package_id AND (p.document_count<>1 OR p.document_id IS NULL OR p.finance_id IS DISTINCT FROM p.document_id OR f.id IS NULL OR f.id IS DISTINCT FROM p.document_id OR f.kind IS DISTINCT FROM p.expected_kind OR f.payment_number IS DISTINCT FROM 'PMS-R-'||p.document_id OR f.currency IS DISTINCT FROM p.expected_currency OR f.amount_minor IS DISTINCT FROM p.expected_amount OR f.status IS DISTINCT FROM 'settled' OR f.outstanding_minor<>0 OR f.bank_account IS DISTINCT FROM p.expected_bank_account OR p.expected_journal_id IS NULL OR f.journal_id IS DISTINCT FROM p.expected_journal_id OR p.document_amount IS DISTINCT FROM p.expected_amount::text OR p.document_currency IS DISTINCT FROM p.expected_currency OR p.snapshot_entry_count<>1 OR p.snapshot_entry_kind IS DISTINCT FROM p.entry_kind OR p.snapshot_entry_method IS DISTINCT FROM p.entry_method OR p.snapshot_entry_total IS DISTINCT FROM p.entry_total)
+    -- The native guest-account is the settlement unit, including reviewed
+    -- imported opening pockets. Its opening journal can cover other bills:
+    -- never allocate or sweep that aggregate journal into this addon.
+    UNION ALL SELECT 'pms-source-balance',concat(a.property_id,':',a.id,':',pocket.kind),a.version,'unsettled',pocket.amount::text FROM accounts a CROSS JOIN LATERAL (VALUES
+      ('receivable',CASE WHEN a.track_due THEN COALESCE((a.data->>'due')::bigint,0) ELSE 0 END),
+      ('advance',COALESCE((a.data->>'advance')::bigint,0)),
+      ('refund-reserved',COALESCE((a.data->>'refundReserved')::bigint,0)),
+      ('deposit-refund-reserved',COALESCE((a.data->>'depositRefundReserved')::bigint,0))) pocket(kind,amount)
+      WHERE pocket.amount<>0
+    ORDER BY kind,id"#;
+const READ_HOSPITALITY_ADDON_PMS_HOTEL: NativeReadStatement = NativeReadStatement { kind: RD_HOSPITALITY_ADDON_PMS_HOTEL, sql: SQL_READ_HOSPITALITY_ADDON_PMS_HOTEL, bind_count: 2, scope: "holding" };
+
+/// Native successor of the hospitality addon obligation read `hospitality_addon_pms_minibar`.
+pub const RD_HOSPITALITY_ADDON_PMS_MINIBAR: &str = "hospitality_addon_pms_minibar";
+const SQL_READ_HOSPITALITY_ADDON_PMS_MINIBAR: &str = r#"WITH scope AS (SELECT ?::text company_id,?::text package_id),
+    postings AS MATERIALIZED (SELECT p.* FROM (WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,m.company_id,m.property_id,'minibar:'||m.id source_key,s.record_id entry_id,NULL::bigint expected_total FROM records m LEFT JOIN pms_sources s ON s.property_id=m.property_id AND s.source_key='minibar:'||m.id
+      WHERE m.kind='movement' AND m.data->>'kind'='minibar.charge'),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')) SELECT DISTINCT source.package_id,p.company_id,pp.property_id,pp.source_key,pp.journal_id,p.id expected_source_id,p.config_json::jsonb->>'currency' expected_currency FROM pms_postings pp JOIN pms_properties p ON p.id=pp.property_id JOIN (
+    SELECT package_id,company_id,property_id,id FROM financial_entries UNION SELECT package_id,company_id,property_id,id FROM movements WHERE data->>'kind' IN ('minibar.charge','linen.receive')) source
+    ON source.company_id=p.company_id AND source.property_id=pp.property_id AND source.id=pp.record_id) p,scope WHERE p.company_id=scope.company_id AND p.package_id=scope.package_id),
+    accounts AS MATERIALIZED (SELECT a.* FROM (WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,m.company_id,m.property_id,'minibar:'||m.id source_key,s.record_id entry_id,NULL::bigint expected_total FROM records m LEFT JOIN pms_sources s ON s.property_id=m.property_id AND s.source_key='minibar:'||m.id
+      WHERE m.kind='movement' AND m.data->>'kind'='minibar.charge'),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')) SELECT a.package_id,a.company_id,a.property_id,a.id,a.track_due,r.version,r.data FROM accounts a LEFT JOIN records r ON r.id=a.id AND r.property_id=a.property_id AND r.kind='guest_account') a,scope WHERE a.company_id=scope.company_id AND a.package_id=scope.package_id)
+    SELECT 'pms-required-posting' kind,concat(required.property_id,':',required.source_key) id,0::bigint version,'missing' state,'0' amount FROM (WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,m.company_id,m.property_id,'minibar:'||m.id source_key,s.record_id entry_id,NULL::bigint expected_total FROM records m LEFT JOIN pms_sources s ON s.property_id=m.property_id AND s.source_key='minibar:'||m.id
+      WHERE m.kind='movement' AND m.data->>'kind'='minibar.charge'),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')) SELECT e.package_id,e.company_id,e.property_id,r.id||':charge' source_key FROM financial_entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE r.data->>'kind'='charge' AND r.data->>'method' IS DISTINCT FROM 'opening' AND (r.data->>'total')::bigint>0
+    UNION SELECT e.package_id,e.company_id,e.property_id,r.id||':reverse' FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+    UNION SELECT e.package_id,e.company_id,e.property_id,r.id||CASE WHEN r.data->>'description'='Receive OTA / company remittance' THEN ':settlement' ELSE ':receipt' END FROM financial_entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE r.data->>'kind' IN ('payment','deposit') AND r.data->>'method' IN ('cash','transfer','edc','stripe') AND (r.data->>'total')::bigint>0
+    UNION SELECT e.package_id,e.company_id,e.property_id,r.id||':refund' FROM financial_entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE r.data->>'kind'='refund' AND r.data->>'method' IN ('cash','transfer','edc','stripe') AND (r.data->>'total')::bigint<0
+    UNION SELECT m.package_id,m.company_id,m.property_id,'stock:'||m.id FROM movements m JOIN pms_stock_moves stock ON stock.id=m.id AND stock.property_id=m.property_id WHERE stock.value_minor<>0) required,scope
+      WHERE required.company_id=scope.company_id AND required.package_id=scope.package_id AND NOT EXISTS(SELECT 1 FROM postings p WHERE p.property_id=required.property_id AND p.source_key=required.source_key)
+    UNION ALL SELECT 'pms-posting',concat(p.property_id,':',p.source_key),COALESCE(j.version,0),COALESCE(j.status,'missing'),COALESCE(sum(l.base_debit_minor-l.base_credit_minor),0)::text FROM postings p LEFT JOIN finance_journals j ON j.id=p.journal_id AND j.company_id=p.company_id LEFT JOIN finance_journal_lines l ON l.journal_id=j.id
+      GROUP BY p.property_id,p.source_key,p.expected_source_id,p.expected_currency,j.id,j.version,j.status HAVING j.id IS NULL OR j.status<>'posted' OR j.source_type IS DISTINCT FROM 'pms' OR j.source_id IS DISTINCT FROM p.expected_source_id OR j.memo IS DISTINCT FROM p.source_key OR j.currency IS DISTINCT FROM p.expected_currency OR count(l.id)<2 OR sum(l.base_debit_minor-l.base_credit_minor)<>0
+    UNION ALL SELECT 'pms-payment',concat(p.property_id,':',p.entry_id,':',coalesce(p.document_id,'missing')),COALESCE(f.version,p.version),COALESCE(f.status,'missing'),COALESCE(f.outstanding_minor,0)::text FROM (WITH RECURSIVE records AS MATERIALIZED (SELECT p.company_id,r.id,r.property_id,r.kind,r.version,r.data_json::jsonb data FROM pms_records r JOIN pms_properties p ON p.id=r.property_id),
+  origins AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,m.company_id,m.property_id,'minibar:'||m.id source_key,s.record_id entry_id,NULL::bigint expected_total FROM records m LEFT JOIN pms_sources s ON s.property_id=m.property_id AND s.source_key='minibar:'||m.id
+      WHERE m.kind='movement' AND m.data->>'kind'='minibar.charge'),
+  entries(package_id,company_id,property_id,id) AS (
+    SELECT o.package_id,o.company_id,e.property_id,e.id FROM origins o JOIN records e ON e.property_id=o.property_id AND e.id=o.entry_id AND e.kind='entry'
+    UNION SELECT e.package_id,e.company_id,r.property_id,r.id FROM entries e JOIN records r ON r.property_id=e.property_id AND r.kind='entry' AND r.data->>'originalId'=e.id),
+  account_entries AS MATERIALIZED (SELECT e.package_id,e.company_id,r.property_id,r.data->>'guestAccountId' id,
+      r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 track_due
+    FROM entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id WHERE
+      r.data->>'kind'='adjustment' AND (r.data->>'total')::bigint<0
+      OR r.data->>'kind' IN ('charge','transfer') AND (r.data->>'total')::bigint>0 AND NOT EXISTS(
+        SELECT 1 FROM entries child JOIN records changed ON changed.id=child.id AND changed.property_id=child.property_id
+        WHERE child.package_id=e.package_id AND child.company_id=e.company_id AND changed.data->>'originalId'=e.id AND (changed.data->>'total')::bigint<0)),
+  accounts AS MATERIALIZED (SELECT package_id,company_id,property_id,id,bool_or(track_due) track_due FROM account_entries GROUP BY package_id,company_id,property_id,id),
+  financial_entries AS MATERIALIZED (SELECT * FROM entries UNION SELECT a.package_id,a.company_id,r.property_id,r.id FROM accounts a JOIN records r ON r.property_id=a.property_id AND r.kind='entry' AND r.data->>'guestAccountId'=a.id),
+  movements AS MATERIALIZED (SELECT 'pms-minibar-linen'::text package_id,r.company_id,r.property_id,r.id,r.version,r.data,
+      i.data->>'warehouseId' warehouse_id,i.data->>'productId' product_id
+    FROM records r LEFT JOIN records i ON i.id=r.data->>'itemId' AND i.property_id=r.property_id AND i.kind='item'
+    WHERE r.kind='movement' AND r.data->>'kind' IN ('minibar.charge','linen.receive','linen.issue','linen.return','linen.wash','linen.clean','linen.loss')), expected AS MATERIALIZED (SELECT e.package_id,e.company_id,e.property_id,r.id entry_id,r.version,r.data,
+      CASE WHEN r.data->>'kind'='refund' THEN 'refund' ELSE 'receipt' END expected_kind,abs((r.data->>'total')::bigint) expected_amount,
+      p.config_json::jsonb->>'currency' expected_currency,CASE r.data->>'method' WHEN 'cash' THEN p.config_json::jsonb#>>'{accounts,cash}' WHEN 'transfer' THEN p.config_json::jsonb#>>'{accounts,bank}' ELSE p.config_json::jsonb#>>'{accounts,edc}' END expected_bank_account
+    FROM financial_entries e JOIN records r ON r.id=e.id AND r.property_id=e.property_id JOIN pms_properties p ON p.id=r.property_id AND p.company_id=e.company_id
+    WHERE r.data->>'method' IN ('cash','transfer','edc','stripe') AND (r.data->>'kind' IN ('payment','deposit') AND (r.data->>'total')::bigint>0 OR r.data->>'kind'='refund' AND (r.data->>'total')::bigint<0))
+    SELECT e.package_id,e.company_id,e.property_id,e.entry_id,e.version,e.expected_kind,e.expected_amount,e.expected_currency,e.expected_bank_account,
+      d.id document_id,d.finance_id,count(d.id) OVER(PARTITION BY e.package_id,e.company_id,e.property_id,e.entry_id) document_count,
+      -- Preserve document()'s original first-source-key journal selection: a
+      -- taxable advance may point to its advance-tax posting, not receipt.
+      (SELECT pp.journal_id FROM pms_postings pp WHERE pp.property_id=e.property_id AND pp.record_id=e.entry_id ORDER BY pp.source_key LIMIT 1) expected_journal_id,
+      d.snapshot_json::jsonb->>'amount' document_amount,d.snapshot_json::jsonb#>>'{property,currency}' document_currency,
+      CASE WHEN jsonb_typeof(d.snapshot_json::jsonb->'entries')='array' THEN jsonb_array_length(d.snapshot_json::jsonb->'entries') ELSE 0 END snapshot_entry_count,
+      d.snapshot_json::jsonb#>>'{entries,0,data,kind}' snapshot_entry_kind,d.snapshot_json::jsonb#>>'{entries,0,data,method}' snapshot_entry_method,d.snapshot_json::jsonb#>>'{entries,0,data,total}' snapshot_entry_total,
+      e.data->>'kind' entry_kind,e.data->>'method' entry_method,e.data->>'total' entry_total
+    FROM expected e LEFT JOIN pms_documents d ON d.property_id=e.property_id AND d.kind=e.expected_kind AND d.snapshot_json::jsonb#>>'{entries,0,id}'=e.entry_id) p CROSS JOIN scope LEFT JOIN finance_payments f ON f.id=p.finance_id AND f.company_id=p.company_id
+      WHERE p.company_id=scope.company_id AND p.package_id=scope.package_id AND (p.document_count<>1 OR p.document_id IS NULL OR p.finance_id IS DISTINCT FROM p.document_id OR f.id IS NULL OR f.id IS DISTINCT FROM p.document_id OR f.kind IS DISTINCT FROM p.expected_kind OR f.payment_number IS DISTINCT FROM 'PMS-R-'||p.document_id OR f.currency IS DISTINCT FROM p.expected_currency OR f.amount_minor IS DISTINCT FROM p.expected_amount OR f.status IS DISTINCT FROM 'settled' OR f.outstanding_minor<>0 OR f.bank_account IS DISTINCT FROM p.expected_bank_account OR p.expected_journal_id IS NULL OR f.journal_id IS DISTINCT FROM p.expected_journal_id OR p.document_amount IS DISTINCT FROM p.expected_amount::text OR p.document_currency IS DISTINCT FROM p.expected_currency OR p.snapshot_entry_count<>1 OR p.snapshot_entry_kind IS DISTINCT FROM p.entry_kind OR p.snapshot_entry_method IS DISTINCT FROM p.entry_method OR p.snapshot_entry_total IS DISTINCT FROM p.entry_total)
+    -- The native guest-account is the settlement unit, including reviewed
+    -- imported opening pockets. Its opening journal can cover other bills:
+    -- never allocate or sweep that aggregate journal into this addon.
+    UNION ALL SELECT 'pms-source-balance',concat(a.property_id,':',a.id,':',pocket.kind),a.version,'unsettled',pocket.amount::text FROM accounts a CROSS JOIN LATERAL (VALUES
+      ('receivable',CASE WHEN a.track_due THEN COALESCE((a.data->>'due')::bigint,0) ELSE 0 END),
+      ('advance',COALESCE((a.data->>'advance')::bigint,0)),
+      ('refund-reserved',COALESCE((a.data->>'refundReserved')::bigint,0)),
+      ('deposit-refund-reserved',COALESCE((a.data->>'depositRefundReserved')::bigint,0))) pocket(kind,amount)
+      WHERE pocket.amount<>0
+    ORDER BY kind,id"#;
+const READ_HOSPITALITY_ADDON_PMS_MINIBAR: NativeReadStatement = NativeReadStatement { kind: RD_HOSPITALITY_ADDON_PMS_MINIBAR, sql: SQL_READ_HOSPITALITY_ADDON_PMS_MINIBAR, bind_count: 2, scope: "holding" };
+
 /// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
 pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
 const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
@@ -6914,6 +7330,10 @@ const READS: &[NativeReadStatement] = &[
     READ_RECORD_PRESENTATION_PARTIES,
     READ_RECORD_PRESENTATION_INVOICE,
     READ_RECORD_PRESENTATION_PAYMENT,
+    READ_HOSPITALITY_ADDON_POS_RESTAURANT,
+    READ_HOSPITALITY_ADDON_POS_HOTEL,
+    READ_HOSPITALITY_ADDON_PMS_HOTEL,
+    READ_HOSPITALITY_ADDON_PMS_MINIBAR,
     READ_DUE_WORKSPACE_SCOPED,
     READ_DUE_CANDIDATES_OPEN,
     READ_DUE_CANDIDATES_SCOPED,
@@ -8477,7 +8897,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 764);
+        assert_eq!(READS.len(), 768);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
