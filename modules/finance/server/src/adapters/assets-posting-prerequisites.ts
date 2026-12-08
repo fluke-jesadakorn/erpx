@@ -1,6 +1,7 @@
 import 'server-only';
 import {FINANCE_LOCK_CHARTS_SETTINGS_SHARE,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_WRITER_ACCOUNT_SRE,FINANCE_LOCK_WRITER_CHART_SRE,FINANCE_LOCK_WRITER_PERIOD_SRE,FINANCE_LOCK_WRITER_RATE_SRE,nativeFinanceLock} from './native-finance-lock';
-import { POSTING_FINANCE_PERIODS_SQL, POSTING_COMPANY_FX_RATES_SQL, POSTING_COMPANY_MONEY_IMAGE_SQL, POSTING_COMMAND_RECEIPT_RECORD_SQL } from "./posting-prerequisites-dedupe-sql";
+import { POSTING_COMMAND_RECEIPT_RECORD_SQL } from "./posting-prerequisites-dedupe-sql";
+import {nativeFinanceReadAll,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE} from "./native-finance-read";
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {decimalUnits} from '@erpx/finance-ui/lib/company-money';
@@ -29,9 +30,9 @@ type Rate=Native&{currency:string;effective_date:string;currency_per_usd:string;
 async function references(database:SqlDatabase,actor:WorkContext){
  const [finance,periods,rates,money]=await Promise.all([
   commercePostingFinanceReferences(database,actor),
-  database.prepare(POSTING_FINANCE_PERIODS_SQL).bind(actor.companyId).all<Period>(),
-  database.prepare(POSTING_COMPANY_FX_RATES_SQL).bind(actor.companyId).all<Rate>(),
-  database.prepare(POSTING_COMPANY_MONEY_IMAGE_SQL).bind(actor.companyId,actor.companyId).all<{kind:string;source:string}>(),
+  (await nativeFinanceReadAll<Period>(FINANCE_RD_POSTING_PREREQ_PERIODS,[actor.companyId],database)),
+  (await nativeFinanceReadAll<Rate>(FINANCE_RD_POSTING_PREREQ_FX_RATES,[actor.companyId],database)),
+  (await nativeFinanceReadAll<{kind:string;source:string}>(FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,[actor.companyId,actor.companyId],database)),
  ]);
  return {chart:finance.charts,account:finance.accounts,period:periods.results,rate:rates.results,money:money.results};
 }

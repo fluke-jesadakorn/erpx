@@ -1222,6 +1222,33 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_POSTING_PREREQ_PERIODS: &str = "finance_rd_posting_prereq_periods";
+const SQL_RD_POSTING_PREREQ_PERIODS: &str = "SELECT p.id,p.name,p.start_date,p.end_date,p.state,p.close_version version,to_jsonb(p)::text source FROM finance_periods p WHERE p.company_id=? ORDER BY p.id";
+const READ_POSTING_PREREQ_PERIODS: NativeReadStatement = NativeReadStatement {
+    kind: RD_POSTING_PREREQ_PERIODS,
+    sql: SQL_RD_POSTING_PREREQ_PERIODS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_POSTING_PREREQ_FX_RATES: &str = "finance_rd_posting_prereq_fx_rates";
+const SQL_RD_POSTING_PREREQ_FX_RATES: &str = "SELECT r.id,r.currency,r.effective_date,r.currency_per_usd::text,r.confirmed_at,to_jsonb(r)::text source FROM company_fx_rates r WHERE r.company_id=? ORDER BY r.id";
+const READ_POSTING_PREREQ_FX_RATES: NativeReadStatement = NativeReadStatement {
+    kind: RD_POSTING_PREREQ_FX_RATES,
+    sql: SQL_RD_POSTING_PREREQ_FX_RATES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_POSTING_PREREQ_MONEY_IMAGE: &str = "finance_rd_posting_prereq_money_image";
+const SQL_RD_POSTING_PREREQ_MONEY_IMAGE: &str = "SELECT 'settings' kind,to_jsonb(s)::text source FROM company_money_settings s WHERE s.company_id=? UNION ALL SELECT 'scale:'||s.currency kind,to_jsonb(s)::text source FROM company_currency_scales s WHERE s.company_id=? ORDER BY kind";
+const READ_POSTING_PREREQ_MONEY_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_POSTING_PREREQ_MONEY_IMAGE,
+    sql: SQL_RD_POSTING_PREREQ_MONEY_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_SETTLEMENT_INVOICE_SHARE: &str = "finance_rd_settlement_invoice_share";
 const SQL_RD_SETTLEMENT_INVOICE_SHARE: &str = "SELECT * FROM finance_invoices WHERE id=? AND company_id=? FOR SHARE";
 const READ_SETTLEMENT_INVOICE_SHARE: NativeReadStatement = NativeReadStatement {
@@ -4944,6 +4971,9 @@ const READS: &[NativeReadStatement] = &[
     READ_LEDGER_DIMENSION_VALUES,
     READ_ACTIVE_ACCOUNT_CATEGORY_PROBE,
     READ_SETTLEMENT_INVOICE_SHARE,
+    READ_POSTING_PREREQ_PERIODS,
+    READ_POSTING_PREREQ_FX_RATES,
+    READ_POSTING_PREREQ_MONEY_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5889,7 +5919,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 534);
+        assert_eq!(READS.len(), 537);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
