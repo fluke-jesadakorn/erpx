@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30736,
+    "revision": 30742,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:50:01.898Z",
-      "expiresAt": "2026-12-08T13:20:01.898Z",
+      "heartbeatAt": "2026-12-08T12:55:37.309Z",
+      "expiresAt": "2026-12-08T13:25:37.309Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -331274,6 +331274,45 @@
         "nextAction": "Closed at a1d6380df: executive evidence reads are native; audit 740 -> 736.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.sales-workspace-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance sales workspace summary, received, completion and receipt reads",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": {
+          "runId": "run-20261208-g5-lead-r88",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-08T12:57:18.706Z",
+          "heartbeatAt": "2026-12-08T12:57:18.706Z",
+          "expiresAt": "2026-12-08T13:27:18.706Z",
+          "generation": 332
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [
+          "salesWorkspace invoice/receipt list SQL passed to readListPage remains TS-assembled; it is tracked by the shared work-projection list-page SQL contract, not this direct-prepare slice."
+        ],
+        "blocker": null,
+        "nextAction": "Lead integrates the frozen sales workspace reads.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -331282,13 +331321,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2837,
+      "totalPackets": 2838,
       "migratedPackets": 2397,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2397,
         "blocked": 420,
         "deferred": 0,
@@ -331296,7 +331335,7 @@
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:54:40.848Z",
+    "updatedAt": "2026-12-08T12:59:10.516Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a1d6380dfd68d6b155259b311186fca48ffe8c82",
