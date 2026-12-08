@@ -1,4 +1,5 @@
 import { PP_RD21_SCOPE_COMPANY_SQL } from './pp-read-tail-r21-sources';
+import { nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_ADDON_RECEIPTS_PAYROLL,PEOPLE_PAYROLL_RD_ADDON_RECEIPTS_EXPENSE,PEOPLE_PAYROLL_RD_ADDON_EVIDENCE_PAYROLL,PEOPLE_PAYROLL_RD_ADDON_EVIDENCE_EXPENSE } from './native-people-payroll-read';
 import { PP_LOCK_TABLE_PAYROLL_ADDON, ppLockRows } from './pp-lock-tail-r68-native';
 import { PP_RD29_FINAL_PAY_TERMINAL_SQL } from './pp-read-tail-r29-sources';
 import { PP_RD20_PAYROLL_RUNS_SQL, PP_RD20_PAYROLL_POSTINGS_SQL, PP_RD20_STATUTORY_REMITTANCES_SQL, PP_RD20_PAYROLL_ITEMS_SQL, PP_RD20_PAYMENT_BATCHES_SQL, PP_RD20_PAYMENT_BATCH_ITEMS_SQL, PP_RD20_PAYROLL_PAYMENT_SETTLEMENTS_SQL, PP_RD20_PAYROLL_RECOVERIES_SQL, PP_RD20_PAYROLL_ADVANCES_SQL, PP_RD20_PAYROLL_ADVANCE_REPAYMENTS_SQL } from './pp-read-tail-r20-sources';
@@ -108,19 +109,7 @@ export async function peopleAddonPackageObligations(owner:PostgresDatabase,datab
  if(input.moduleId!=='people_payroll'||!['people-payroll','people-expenses'].includes(input.packageId)||input.packageVersion!==1||!Number.isSafeInteger(input.now)||input.now<0)throw Error('PEOPLE_ADDON_PACKAGE_OBLIGATION_SCOPE_REQUIRED');
  const payroll=input.packageId==='people-payroll';
  const facts=(await database.prepare(payroll?payrollFacts:expenseFacts).bind(input.companyId).all<Fact>()).results;
- const receipts=(await database.prepare(`SELECT to_jsonb(receipt)::text image FROM command_receipts receipt WHERE receipt.authority_json::jsonb->>'companyId'=? AND ${payroll?"(receipt.operation LIKE 'people.payroll%' OR receipt.operation LIKE 'payroll.%' OR receipt.operation LIKE 'people.payment-batch.%')":"receipt.operation LIKE 'expense.%'"} ORDER BY receipt.command_id`).bind(input.companyId).all()).results;
- const evidence=(await database.prepare(payroll?`SELECT kind,id,image FROM (
- SELECT 'cancellation' kind,x.id,to_jsonb(x) image FROM hr_payroll_run_cancellations x WHERE x.company_id=?
- UNION ALL SELECT 'deduction',x.id,to_jsonb(x) FROM hr_payroll_deduction_consumptions x WHERE x.company_id=?
- UNION ALL SELECT 'adjustment-revision',x.id,to_jsonb(x) FROM hr_payroll_adjustment_revisions x JOIN hr_payroll_adjustments a ON a.run_id=x.run_id WHERE a.company_id=?
- UNION ALL SELECT 'adjustment-time',x.run_id||':'||x.source_revision||':'||x.time_entry_id,to_jsonb(x) FROM hr_payroll_adjustment_time_claims x JOIN hr_payroll_adjustments a ON a.run_id=x.run_id WHERE a.company_id=?
- UNION ALL SELECT 'advance-event',x.id,to_jsonb(x) FROM hr_payroll_advance_events x WHERE x.company_id=?
- UNION ALL SELECT 'recovery-event',x.id,to_jsonb(x) FROM hr_payroll_recovery_events x WHERE x.company_id=?
- UNION ALL SELECT 'correction-event',x.id,to_jsonb(x) FROM hr_payroll_correction_events x WHERE x.company_id=?
- UNION ALL SELECT 'final-pay-event',x.id,to_jsonb(x) FROM hr_payroll_final_pay_events x WHERE x.company_id=?
- UNION ALL SELECT 'batch-item',x.id,to_jsonb(x) FROM hr_payment_batch_items x JOIN hr_payment_batches b ON b.id=x.batch_id WHERE b.company_id=? AND b.source_type='payroll'
- UNION ALL SELECT 'batch-export',x.id,to_jsonb(x) FROM hr_payment_batch_exports x JOIN hr_payment_batches b ON b.id=x.batch_id WHERE b.company_id=? AND b.source_type='payroll'
- ) evidence ORDER BY kind,id`:`SELECT d.id,to_jsonb(d) image FROM expense_decisions d JOIN finance_expenses e ON e.id=d.expense_id WHERE e.company_id=? ORDER BY d.id`)
- .bind(...(payroll?Array(10).fill(input.companyId):[input.companyId])).all()).results;
+ const receipts=(await nativePeoplePayrollReadAll<{image:string}>(payroll?PEOPLE_PAYROLL_RD_ADDON_RECEIPTS_PAYROLL:PEOPLE_PAYROLL_RD_ADDON_RECEIPTS_EXPENSE,[input.companyId],database)).results;
+ const evidence=(await nativePeoplePayrollReadAll(payroll?PEOPLE_PAYROLL_RD_ADDON_EVIDENCE_PAYROLL:PEOPLE_PAYROLL_RD_ADDON_EVIDENCE_EXPENSE,payroll?Array(10).fill(input.companyId):[input.companyId],database)).results;
  return {companyId:input.companyId,packageId:input.packageId,moduleId:input.moduleId,observedAt:input.now,revision:createHash('sha256').update(JSON.stringify({companyId:input.companyId,packageId:input.packageId,packageVersion:input.packageVersion,facts,receipts,evidence})).digest('hex'),outstanding:facts.filter(fact=>fact.pending).length};
 }

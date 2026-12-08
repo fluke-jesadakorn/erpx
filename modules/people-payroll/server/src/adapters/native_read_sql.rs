@@ -2641,6 +2641,37 @@ const SQL_READ_ATTACHMENT_PERSON: &str = r#"SELECT p.company_id,p.version,NULL::
         CASE WHEN EXISTS(SELECT 1 FROM hr_people h JOIN hr_engagements e ON e.person_id=h.id AND e.company_id=h.company_id WHERE h.company_id=p.company_id AND h.user_id=? AND h.status='active' AND h.merged_into_id IS NULL AND e.status='active') THEN 1 ELSE 0 END is_employee
       FROM (SELECT "id","company_id","name","provider","coverage_type","currency","employee_deduction_minor","employer_cost_minor","effective_from","effective_to","status","created_by","reviewed_by","version","created_at","updated_at","required_eligibility_code" FROM benefit_plans) p WHERE p.id=? AND p.company_id=?"#;
 const READ_ATTACHMENT_PERSON: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_PERSON, sql: SQL_READ_ATTACHMENT_PERSON, bind_count: 3 };
+/// Native successor of the addon obligation read `people_payroll_rd_addon_receipts_payroll`.
+pub const RD_ADDON_RECEIPTS_PAYROLL: &str = "people_payroll_rd_addon_receipts_payroll";
+const SQL_READ_ADDON_RECEIPTS_PAYROLL: &str = r#"SELECT to_jsonb(receipt)::text image FROM command_receipts receipt WHERE receipt.authority_json::jsonb->>'companyId'=? AND (receipt.operation LIKE 'people.payroll%' OR receipt.operation LIKE 'payroll.%' OR receipt.operation LIKE 'people.payment-batch.%') ORDER BY receipt.command_id"#;
+const READ_ADDON_RECEIPTS_PAYROLL: NativeReadStatement = NativeReadStatement { kind: RD_ADDON_RECEIPTS_PAYROLL, sql: SQL_READ_ADDON_RECEIPTS_PAYROLL, bind_count: 1 };
+
+/// Native successor of the addon obligation read `people_payroll_rd_addon_receipts_expense`.
+pub const RD_ADDON_RECEIPTS_EXPENSE: &str = "people_payroll_rd_addon_receipts_expense";
+const SQL_READ_ADDON_RECEIPTS_EXPENSE: &str = r#"SELECT to_jsonb(receipt)::text image FROM command_receipts receipt WHERE receipt.authority_json::jsonb->>'companyId'=? AND receipt.operation LIKE 'expense.%' ORDER BY receipt.command_id"#;
+const READ_ADDON_RECEIPTS_EXPENSE: NativeReadStatement = NativeReadStatement { kind: RD_ADDON_RECEIPTS_EXPENSE, sql: SQL_READ_ADDON_RECEIPTS_EXPENSE, bind_count: 1 };
+
+/// Native successor of the addon obligation read `people_payroll_rd_addon_evidence_payroll`.
+pub const RD_ADDON_EVIDENCE_PAYROLL: &str = "people_payroll_rd_addon_evidence_payroll";
+const SQL_READ_ADDON_EVIDENCE_PAYROLL: &str = r#"SELECT kind,id,image FROM (
+ SELECT 'cancellation' kind,x.id,to_jsonb(x) image FROM hr_payroll_run_cancellations x WHERE x.company_id=?
+ UNION ALL SELECT 'deduction',x.id,to_jsonb(x) FROM hr_payroll_deduction_consumptions x WHERE x.company_id=?
+ UNION ALL SELECT 'adjustment-revision',x.id,to_jsonb(x) FROM hr_payroll_adjustment_revisions x JOIN hr_payroll_adjustments a ON a.run_id=x.run_id WHERE a.company_id=?
+ UNION ALL SELECT 'adjustment-time',x.run_id||':'||x.source_revision||':'||x.time_entry_id,to_jsonb(x) FROM hr_payroll_adjustment_time_claims x JOIN hr_payroll_adjustments a ON a.run_id=x.run_id WHERE a.company_id=?
+ UNION ALL SELECT 'advance-event',x.id,to_jsonb(x) FROM hr_payroll_advance_events x WHERE x.company_id=?
+ UNION ALL SELECT 'recovery-event',x.id,to_jsonb(x) FROM hr_payroll_recovery_events x WHERE x.company_id=?
+ UNION ALL SELECT 'correction-event',x.id,to_jsonb(x) FROM hr_payroll_correction_events x WHERE x.company_id=?
+ UNION ALL SELECT 'final-pay-event',x.id,to_jsonb(x) FROM hr_payroll_final_pay_events x WHERE x.company_id=?
+ UNION ALL SELECT 'batch-item',x.id,to_jsonb(x) FROM hr_payment_batch_items x JOIN hr_payment_batches b ON b.id=x.batch_id WHERE b.company_id=? AND b.source_type='payroll'
+ UNION ALL SELECT 'batch-export',x.id,to_jsonb(x) FROM hr_payment_batch_exports x JOIN hr_payment_batches b ON b.id=x.batch_id WHERE b.company_id=? AND b.source_type='payroll'
+ ) evidence ORDER BY kind,id"#;
+const READ_ADDON_EVIDENCE_PAYROLL: NativeReadStatement = NativeReadStatement { kind: RD_ADDON_EVIDENCE_PAYROLL, sql: SQL_READ_ADDON_EVIDENCE_PAYROLL, bind_count: 10 };
+
+/// Native successor of the addon obligation read `people_payroll_rd_addon_evidence_expense`.
+pub const RD_ADDON_EVIDENCE_EXPENSE: &str = "people_payroll_rd_addon_evidence_expense";
+const SQL_READ_ADDON_EVIDENCE_EXPENSE: &str = r#"SELECT d.id,to_jsonb(d) image FROM expense_decisions d JOIN finance_expenses e ON e.id=d.expense_id WHERE e.company_id=? ORDER BY d.id"#;
+const READ_ADDON_EVIDENCE_EXPENSE: NativeReadStatement = NativeReadStatement { kind: RD_ADDON_EVIDENCE_EXPENSE, sql: SQL_READ_ADDON_EVIDENCE_EXPENSE, bind_count: 1 };
+
 
 
 
@@ -3112,6 +3143,10 @@ const READS: &[NativeReadStatement] = &[
     READ_ATTACHMENT_PROVISION,
     READ_ATTACHMENT_PAYROLL_RUN,
     READ_ATTACHMENT_PERSON,
+    READ_ADDON_RECEIPTS_PAYROLL,
+    READ_ADDON_RECEIPTS_EXPENSE,
+    READ_ADDON_EVIDENCE_PAYROLL,
+    READ_ADDON_EVIDENCE_EXPENSE,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -3452,7 +3487,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 460);
+        assert_eq!(READS.len(), 464);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3477,7 +3512,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 460);
+        assert_eq!(READS.len(), 464);
     }
 
     #[test]
