@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30499,
+    "revision": 30506,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T10:41:03.110Z",
-      "expiresAt": "2026-12-08T11:11:03.110Z",
+      "heartbeatAt": "2026-12-08T10:44:07.113Z",
+      "expiresAt": "2026-12-08T11:14:07.113Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -328326,6 +328326,98 @@
         "nextAction": "Closed at e90e8dce5: payment slip/guards are native; audit 899 -> 895.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.expense-read-guards-legacy",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll expense audit/participant guards and legacy lookups",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expense-read.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "b6cbd53f8da7c10f83ead5e2f8e174132c548128",
+        "implementedCommit": "2307c03877aa519761536813bdd85c7233fa9691",
+        "lastPushedSha": "2307c03877aa519761536813bdd85c7233fa9691",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.payroll.expense-read-guards-legacy: the audit-read assignment check, approval-participant decision join, legacy in-review id list and legacy-version row check are native payroll reads. Global static audit 895 -> 891; payroll SELECT pin 795 -> 792."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691",
+            "note": "287 passed, 0 failed; read registry pin raised from 328 to 332 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2307c03877aa519761536813bdd85c7233fa9691"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 2307c0387: expense read guards/legacy are native; audit 895 -> 891.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -328334,21 +328426,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2803,
-      "migratedPackets": 2363,
+      "totalPackets": 2804,
+      "migratedPackets": 2364,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2363,
+        "migrated": 2364,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T10:43:20.358Z",
+    "updatedAt": "2026-12-08T10:45:59.880Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "e90e8dce587bf68818f582f1308d93bea1f81313",
