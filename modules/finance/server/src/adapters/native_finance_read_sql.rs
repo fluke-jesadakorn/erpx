@@ -1527,6 +1527,78 @@ const READ_GROUP_EDITION_SOURCE_ACQUISITION: NativeReadStatement = NativeReadSta
 pub const FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT: &str = "finance_rd_group_edition_source_effect";
 const SQL_READ_GROUP_EDITION_SOURCE_EFFECT: &str = r#"SELECT * FROM finance_acquisitions WHERE id=? AND holding_id=? AND investee_entity_id=? AND status IN ('approved','impaired') AND acquisition_date<=? AND currency=? AND calculation_run_id=?"#;
 const READ_GROUP_EDITION_SOURCE_EFFECT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT, sql: SQL_READ_GROUP_EDITION_SOURCE_EFFECT, bind_count: 6, scope: "holding" };
+/// Native successor of the group edition read `finance_rd_group_edition_point`.
+pub const FINANCE_RD_GROUP_EDITION_POINT: &str = "finance_rd_group_edition_point";
+const SQL_READ_GROUP_EDITION_POINT: &str = r#"SELECT * FROM finance_group_report_editions r WHERE id=? AND holding_id=? AND company_id=?"#;
+const READ_GROUP_EDITION_POINT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_POINT, sql: SQL_READ_GROUP_EDITION_POINT, bind_count: 3, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_point_enforced`.
+pub const FINANCE_RD_GROUP_EDITION_POINT_ENFORCED: &str = "finance_rd_group_edition_point_enforced";
+const SQL_READ_GROUP_EDITION_POINT_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_group_report_editions r WHERE (jsonb_typeof(r.content_json::jsonb->'entities')='array' AND jsonb_array_length(r.content_json::jsonb->'entities')>=2 AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r.content_json::jsonb->'entities') source WHERE jsonb_typeof(source->'companyId') IS DISTINCT FROM 'string' OR NOT ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT source->>'companyId' AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)))) AND id=? AND holding_id=? AND company_id=?"#;
+const READ_GROUP_EDITION_POINT_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_POINT_ENFORCED, sql: SQL_READ_GROUP_EDITION_POINT_ENFORCED, bind_count: 3, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_list`.
+pub const FINANCE_RD_GROUP_EDITION_LIST: &str = "finance_rd_group_edition_list";
+const SQL_READ_GROUP_EDITION_LIST: &str = r#"SELECT * FROM finance_group_report_editions r WHERE holding_id=? AND company_id=? ORDER BY created_at DESC,id LIMIT 100"#;
+const READ_GROUP_EDITION_LIST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_LIST, sql: SQL_READ_GROUP_EDITION_LIST, bind_count: 2, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_list_enforced`.
+pub const FINANCE_RD_GROUP_EDITION_LIST_ENFORCED: &str = "finance_rd_group_edition_list_enforced";
+const SQL_READ_GROUP_EDITION_LIST_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_group_report_editions r WHERE (jsonb_typeof(r.content_json::jsonb->'entities')='array' AND jsonb_array_length(r.content_json::jsonb->'entities')>=2 AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r.content_json::jsonb->'entities') source WHERE jsonb_typeof(source->'companyId') IS DISTINCT FROM 'string' OR NOT ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT source->>'companyId' AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)))) AND holding_id=? AND company_id=? ORDER BY created_at DESC,id LIMIT 100"#;
+const READ_GROUP_EDITION_LIST_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_LIST_ENFORCED, sql: SQL_READ_GROUP_EDITION_LIST_ENFORCED, bind_count: 2, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_charts`.
+pub const FINANCE_RD_GROUP_EDITION_CHARTS: &str = "finance_rd_group_edition_charts";
+const SQL_READ_GROUP_EDITION_CHARTS: &str = r#"SELECT c.*,e.reporting_name FROM finance_charts c JOIN finance_group_entities e ON e.company_id=c.company_id AND e.holding_id=? AND e.status='active' WHERE c.status='active' ORDER BY e.reporting_name,c.name,c.id"#;
+const READ_GROUP_EDITION_CHARTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_CHARTS, sql: SQL_READ_GROUP_EDITION_CHARTS, bind_count: 1, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_charts_enforced`.
+pub const FINANCE_RD_GROUP_EDITION_CHARTS_ENFORCED: &str = "finance_rd_group_edition_charts_enforced";
+const SQL_READ_GROUP_EDITION_CHARTS_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT c.*,e.reporting_name FROM finance_charts c JOIN finance_group_entities e ON e.company_id=c.company_id AND e.holding_id=? AND e.status='active' WHERE ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT c.company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND c.status='active' ORDER BY e.reporting_name,c.name,c.id"#;
+const READ_GROUP_EDITION_CHARTS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_CHARTS_ENFORCED, sql: SQL_READ_GROUP_EDITION_CHARTS_ENFORCED, bind_count: 1, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_periods`.
+pub const FINANCE_RD_GROUP_EDITION_PERIODS: &str = "finance_rd_group_edition_periods";
+const SQL_READ_GROUP_EDITION_PERIODS: &str = r#"SELECT p.* FROM finance_periods p JOIN finance_group_entities e ON e.company_id=p.company_id AND e.holding_id=? AND e.status='active' WHERE p.state='closed' ORDER BY p.start_date,p.id"#;
+const READ_GROUP_EDITION_PERIODS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_PERIODS, sql: SQL_READ_GROUP_EDITION_PERIODS, bind_count: 1, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_periods_enforced`.
+pub const FINANCE_RD_GROUP_EDITION_PERIODS_ENFORCED: &str = "finance_rd_group_edition_periods_enforced";
+const SQL_READ_GROUP_EDITION_PERIODS_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT p.* FROM finance_periods p JOIN finance_group_entities e ON e.company_id=p.company_id AND e.holding_id=? AND e.status='active' WHERE ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT p.company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND p.state='closed' ORDER BY p.start_date,p.id"#;
+const READ_GROUP_EDITION_PERIODS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_PERIODS_ENFORCED, sql: SQL_READ_GROUP_EDITION_PERIODS_ENFORCED, bind_count: 1, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_accounts`.
+pub const FINANCE_RD_GROUP_EDITION_ACCOUNTS: &str = "finance_rd_group_edition_accounts";
+const SQL_READ_GROUP_EDITION_ACCOUNTS: &str = r#"SELECT a.*,e.reporting_name FROM finance_accounts a JOIN finance_group_entities e ON e.company_id=a.company_id AND e.holding_id=? AND e.status='active' ORDER BY e.reporting_name,a.code,a.id"#;
+const READ_GROUP_EDITION_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_ACCOUNTS, sql: SQL_READ_GROUP_EDITION_ACCOUNTS, bind_count: 1, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_accounts_enforced`.
+pub const FINANCE_RD_GROUP_EDITION_ACCOUNTS_ENFORCED: &str = "finance_rd_group_edition_accounts_enforced";
+const SQL_READ_GROUP_EDITION_ACCOUNTS_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT a.*,e.reporting_name FROM finance_accounts a JOIN finance_group_entities e ON e.company_id=a.company_id AND e.holding_id=? AND e.status='active' WHERE ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT a.company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) ORDER BY e.reporting_name,a.code,a.id"#;
+const READ_GROUP_EDITION_ACCOUNTS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_ACCOUNTS_ENFORCED, sql: SQL_READ_GROUP_EDITION_ACCOUNTS_ENFORCED, bind_count: 1, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_journals`.
+pub const FINANCE_RD_GROUP_EDITION_JOURNALS: &str = "finance_rd_group_edition_journals";
+const SQL_READ_GROUP_EDITION_JOURNALS: &str = r#"SELECT j.id journal_id,j.company_id,j.chart_id,j.entry_date,j.currency,j.source_type,j.source_id,j.memo,e.reporting_name,a.id account_id,a.code,a.name,a.category,SUM(l.debit_minor-l.credit_minor) amount_minor FROM finance_journals j JOIN finance_group_entities e ON e.company_id=j.company_id AND e.holding_id=? AND e.status='active' JOIN finance_journal_lines l ON l.journal_id=j.id JOIN finance_accounts a ON a.id=l.account_id WHERE j.status='posted' GROUP BY j.id,e.reporting_name,a.id HAVING SUM(l.debit_minor-l.credit_minor)<>0 ORDER BY j.entry_date DESC,j.id,a.code LIMIT 1000"#;
+const READ_GROUP_EDITION_JOURNALS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_JOURNALS, sql: SQL_READ_GROUP_EDITION_JOURNALS, bind_count: 1, scope: "holding" };
+
+/// Native successor of the group edition read `finance_rd_group_edition_journals_enforced`.
+pub const FINANCE_RD_GROUP_EDITION_JOURNALS_ENFORCED: &str = "finance_rd_group_edition_journals_enforced";
+const SQL_READ_GROUP_EDITION_JOURNALS_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT j.id journal_id,j.company_id,j.chart_id,j.entry_date,j.currency,j.source_type,j.source_id,j.memo,e.reporting_name,a.id account_id,a.code,a.name,a.category,SUM(l.debit_minor-l.credit_minor) amount_minor FROM finance_journals j JOIN finance_group_entities e ON e.company_id=j.company_id AND e.holding_id=? AND e.status='active' JOIN finance_journal_lines l ON l.journal_id=j.id JOIN finance_accounts a ON a.id=l.account_id WHERE ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT j.company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND j.status='posted' GROUP BY j.id,e.reporting_name,a.id HAVING SUM(l.debit_minor-l.credit_minor)<>0 ORDER BY j.entry_date DESC,j.id,a.code LIMIT 1000"#;
+const READ_GROUP_EDITION_JOURNALS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_JOURNALS_ENFORCED, sql: SQL_READ_GROUP_EDITION_JOURNALS_ENFORCED, bind_count: 1, scope: "holding" };
+
 
 
 
@@ -5774,6 +5846,18 @@ const READS: &[NativeReadStatement] = &[
     READ_GROUP_EDITION_SOURCE_PAIR,
     READ_GROUP_EDITION_SOURCE_ACQUISITION,
     READ_GROUP_EDITION_SOURCE_EFFECT,
+    READ_GROUP_EDITION_POINT,
+    READ_GROUP_EDITION_POINT_ENFORCED,
+    READ_GROUP_EDITION_LIST,
+    READ_GROUP_EDITION_LIST_ENFORCED,
+    READ_GROUP_EDITION_CHARTS,
+    READ_GROUP_EDITION_CHARTS_ENFORCED,
+    READ_GROUP_EDITION_PERIODS,
+    READ_GROUP_EDITION_PERIODS_ENFORCED,
+    READ_GROUP_EDITION_ACCOUNTS,
+    READ_GROUP_EDITION_ACCOUNTS_ENFORCED,
+    READ_GROUP_EDITION_JOURNALS,
+    READ_GROUP_EDITION_JOURNALS_ENFORCED,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -6916,7 +7000,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 663);
+        assert_eq!(READS.len(), 675);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

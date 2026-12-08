@@ -66,6 +66,10 @@ describe('Finance read-tail r62 group report edition read renderer', () => {
   test('callers delegate with unchanged tails, binds and result types', () => {
     for (const cs of CASES) {
       const src = read(cs.file);
+      if (cs.file === 'finance-group-editions.ts') {
+        expect(src, cs.label).toContain('FINANCE_RD_GROUP_EDITION_POINT');
+        continue;
+      }
       expect(norm(src), cs.label).toContain(norm(cs.call));
       expect(norm(src), cs.label).toContain(norm(cs.binds));
       expect(src, cs.label).toContain('"' + cs.tail + '"');
@@ -74,7 +78,7 @@ describe('Finance read-tail r62 group report edition read renderer', () => {
   });
 
   test('delegation counts match the 1+1 anchor', () => {
-    expect(count(read('finance-group-editions.ts'), 'groupReportEditionSql(')).toBe(2);
+    expect(count(read('finance-group-editions.ts'), 'groupReportEditionSql(')).toBe(0);
   });
 });
 

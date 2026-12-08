@@ -1,7 +1,6 @@
-import { groupReportEditionSql } from './finance-read-tail-r62-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { financeGroupEditions } from '@erpx/collaboration-server/public/native/native-finance-group-editions';
-import { groupCompanyPurchases, groupEditionPurchases, requireGroupCompanyHistory, groupHistoryPredicate, groupSourceSql, groupEditionHistorySql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
+import { groupCompanyPurchases, groupEditionPurchases, requireGroupCompanyHistory, groupHistoryPredicate } from "@erpx/finance-server/adapters/group-purchase-sources";
 import {groupReportingPersonNames} from '@erpx/people-payroll-server/public/finance-group-person-facts';
 import { intercompanyPairSchema } from '@erpx/finance-server/public/finance-intercompany-pairs';
 import { capturedFiscalClose } from "@erpx/finance-server/public/finance-fiscal-close-source";
@@ -13,7 +12,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-money-policy";
-import {FINANCE_GUARD_GROUP_EDITION_VERSION,FINANCE_RD_GROUP_EDITION_APPROVED_RUNS,FINANCE_RD_GROUP_EDITION_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_CALC,FINANCE_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY,FINANCE_RD_GROUP_EDITION_SOURCE_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_REGISTRATION,FINANCE_RD_GROUP_EDITION_SOURCE_PERIODS,FINANCE_RD_GROUP_EDITION_SOURCE_LINES,FINANCE_RD_GROUP_EDITION_SOURCE_PAIR,FINANCE_RD_GROUP_EDITION_SOURCE_ACQUISITION,FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_GUARD_GROUP_EDITION_VERSION,FINANCE_RD_GROUP_EDITION_APPROVED_RUNS,FINANCE_RD_GROUP_EDITION_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_CALC,FINANCE_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY,FINANCE_RD_GROUP_EDITION_SOURCE_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_REGISTRATION,FINANCE_RD_GROUP_EDITION_POINT,FINANCE_RD_GROUP_EDITION_POINT_ENFORCED,FINANCE_RD_GROUP_EDITION_LIST,FINANCE_RD_GROUP_EDITION_LIST_ENFORCED,FINANCE_RD_GROUP_EDITION_CHARTS,FINANCE_RD_GROUP_EDITION_CHARTS_ENFORCED,FINANCE_RD_GROUP_EDITION_PERIODS,FINANCE_RD_GROUP_EDITION_PERIODS_ENFORCED,FINANCE_RD_GROUP_EDITION_ACCOUNTS,FINANCE_RD_GROUP_EDITION_ACCOUNTS_ENFORCED,FINANCE_RD_GROUP_EDITION_JOURNALS,FINANCE_RD_GROUP_EDITION_JOURNALS_ENFORCED,FINANCE_RD_GROUP_OWNERSHIP_ROW,FINANCE_RD_GROUP_OWNERSHIP_ROW_ENFORCED,FINANCE_RD_GROUP_ACQUISITION_ROW,FINANCE_RD_GROUP_ACQUISITION_ROW_ENFORCED,FINANCE_RD_INTERCOMPANY_PAIR_POINT,FINANCE_RD_INTERCOMPANY_PAIR_POINT_ENFORCED,FINANCE_RD_GROUP_EDITION_SOURCE_PERIODS,FINANCE_RD_GROUP_EDITION_SOURCE_LINES,FINANCE_RD_GROUP_EDITION_SOURCE_PAIR,FINANCE_RD_GROUP_EDITION_SOURCE_ACQUISITION,FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { groupOwnershipWorkspace } from "@erpx/finance-server/public/finance-group-ownership";
 import { intercompanyPairWorkspace } from "@erpx/finance-server/public/finance-intercompany-pairs";
@@ -68,9 +67,8 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT,[value, holdingId, investee_entity_id, endDate, currency, id],database);
         },
         readGetR(id: string, holdingId: string, companyId: string) {
-            return database.prepare(groupSourceSql(groupReportEditionSql("id=? AND holding_id=? AND company_id=?"), [groupEditionHistorySql("r",historySql)]))
-                .bind(id, holdingId, companyId)
-                .first<Row>();
+            const kind = historySql("source->>'companyId'") === "TRUE" ? FINANCE_RD_GROUP_EDITION_POINT : FINANCE_RD_GROUP_EDITION_POINT_ENFORCED;
+            return nativeFinanceReadFirst<Row>(kind, [id, holdingId, companyId], database);
         },
         stagePrepareGroupReportEditionEffect(id: string, holdingId: string, companyId: string, value: string | number | null, value2: string | number, value3: number, startDate: string, endDate: string, currency: string, value4: string, value5: string, value6: string, hash: string, csv: string, exportHash: string, userId: string, reason: string, now: number, now2: number) {
             return financeGroupEditions(database, companyId).prepare([id, holdingId, companyId, value, value2, value3, startDate, endDate, currency, value4, value5, value6, hash, csv, exportHash, userId, reason, now, now2]);
@@ -85,38 +83,38 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return financeGroupEditions(database, holdingId).decide([value, userId, now, id]);
         },
         readGroupReportEditionWorkspaceEffect(holdingId: string, companyId: string) {
-            return database.prepare(groupSourceSql(groupReportEditionSql("holding_id=? AND company_id=? ORDER BY created_at DESC,id LIMIT 100"), [groupEditionHistorySql("r",historySql)]))
-                .bind(holdingId, companyId)
-                .all<Row>();
+            const kind = historySql("source->>'companyId'") === "TRUE" ? FINANCE_RD_GROUP_EDITION_LIST : FINANCE_RD_GROUP_EDITION_LIST_ENFORCED;
+            return nativeFinanceReadAll<Row>(kind, [holdingId, companyId], database);
         },
         readGroupExpansionWorkspaceEditionsownershippairschartsperiodsaccountsdocumentscalculations(holdingId: string) {
-            return database.prepare(groupSourceSql("SELECT c.*,e.reporting_name FROM finance_charts c JOIN finance_group_entities e ON e.company_id=c.company_id AND e.holding_id=? AND e.status='active' WHERE c.status='active' ORDER BY e.reporting_name,c.name,c.id", [historySql("c.company_id")]))
-                .bind(holdingId)
-                .all<Row>();
+            const kind = historySql("c.company_id") === "TRUE" ? FINANCE_RD_GROUP_EDITION_CHARTS : FINANCE_RD_GROUP_EDITION_CHARTS_ENFORCED;
+            return nativeFinanceReadAll<Row>(kind, [holdingId], database);
         },
         readGroupExpansionWorkspaceEditionsownershippairschartsperiodsaccountsdocumentscalculations2(holdingId: string) {
-            return database.prepare(groupSourceSql("SELECT p.* FROM finance_periods p JOIN finance_group_entities e ON e.company_id=p.company_id AND e.holding_id=? AND e.status='active' WHERE p.state='closed' ORDER BY p.start_date,p.id", [historySql("p.company_id")]))
-                .bind(holdingId)
-                .all<Row>();
+            const kind = historySql("p.company_id") === "TRUE" ? FINANCE_RD_GROUP_EDITION_PERIODS : FINANCE_RD_GROUP_EDITION_PERIODS_ENFORCED;
+            return nativeFinanceReadAll<Row>(kind, [holdingId], database);
         },
         readGroupExpansionWorkspaceEditionsownershippairschartsperiodsaccountsdocumentscalculations3(holdingId: string) {
-            return database.prepare(groupSourceSql("SELECT a.*,e.reporting_name FROM finance_accounts a JOIN finance_group_entities e ON e.company_id=a.company_id AND e.holding_id=? AND e.status='active' ORDER BY e.reporting_name,a.code,a.id", [historySql("a.company_id")]))
-                .bind(holdingId)
-                .all<Row>();
+            const kind = historySql("a.company_id") === "TRUE" ? FINANCE_RD_GROUP_EDITION_ACCOUNTS : FINANCE_RD_GROUP_EDITION_ACCOUNTS_ENFORCED;
+            return nativeFinanceReadAll<Row>(kind, [holdingId], database);
         },
         readGroupExpansionWorkspaceEditionsownershippairschartsperiodsaccountsdocumentscalculations4(holdingId: string) {
-            return database.prepare(groupSourceSql("SELECT j.id journal_id,j.company_id,j.chart_id,j.entry_date,j.currency,j.source_type,j.source_id,j.memo,e.reporting_name,a.id account_id,a.code,a.name,a.category,SUM(l.debit_minor-l.credit_minor) amount_minor FROM finance_journals j JOIN finance_group_entities e ON e.company_id=j.company_id AND e.holding_id=? AND e.status='active' JOIN finance_journal_lines l ON l.journal_id=j.id JOIN finance_accounts a ON a.id=l.account_id WHERE j.status='posted' GROUP BY j.id,e.reporting_name,a.id HAVING SUM(l.debit_minor-l.credit_minor)<>0 ORDER BY j.entry_date DESC,j.id,a.code LIMIT 1000", [historySql("j.company_id")]))
-                .bind(holdingId)
-                .all<Row>();
+            const kind = historySql("j.company_id") === "TRUE" ? FINANCE_RD_GROUP_EDITION_JOURNALS : FINANCE_RD_GROUP_EDITION_JOURNALS_ENFORCED;
+            return nativeFinanceReadAll<Row>(kind, [holdingId], database);
         },
         readGroupExpansionWorkspaceEditionsownershippairschartsperiodsaccountsdocumentscalculations5(holdingId: string, companyId: string) {
             return nativeFinanceReadAll<Row>(FINANCE_RD_GROUP_EDITION_APPROVED_RUNS,[holdingId,companyId],database);
         },
         readGroupRecordNamesPeople(companyId:string,ids:string[]){return groupReportingPersonNames(database,companyId,ids);},
         readGroupExpansionRecordRecord(holdingId: string, companyId: string, id: string, table: string) {
-            return database.prepare(groupSourceSql(`SELECT * FROM ${table} WHERE holding_id=? AND company_id=? AND id=?`, [table === "finance_group_report_editions" ? groupEditionHistorySql(table,historySql) : groupRecordHistorySql(table === "finance_ownership_interests" ? "ownership" : table === "finance_acquisitions" ? "acquisition" : "pair",table,historySql)]))
-                .bind(holdingId, companyId, id)
-                .first<Row>();
+            const kind = table === "finance_group_report_editions"
+                ? (historySql("source->>'companyId'") === "TRUE" ? FINANCE_RD_GROUP_EDITION_POINT : FINANCE_RD_GROUP_EDITION_POINT_ENFORCED)
+                : table === "finance_ownership_interests"
+                ? (historySql("ownership") === "TRUE" ? FINANCE_RD_GROUP_OWNERSHIP_ROW : FINANCE_RD_GROUP_OWNERSHIP_ROW_ENFORCED)
+                : table === "finance_acquisitions"
+                ? (historySql("acquisition") === "TRUE" ? FINANCE_RD_GROUP_ACQUISITION_ROW : FINANCE_RD_GROUP_ACQUISITION_ROW_ENFORCED)
+                : (historySql("pair") === "TRUE" ? FINANCE_RD_INTERCOMPANY_PAIR_POINT : FINANCE_RD_INTERCOMPANY_PAIR_POINT_ENFORCED);
+            return nativeFinanceReadFirst<Row>(kind, [id, holdingId, companyId], database);
         } };
     return { repository, parseIntercompanyPair: value => intercompanyPairSchema.parse(value), clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeFinanceCommandCommit(database, ...args) }, prepare: async (holding) => {
             historySql=await groupHistoryPredicate();
