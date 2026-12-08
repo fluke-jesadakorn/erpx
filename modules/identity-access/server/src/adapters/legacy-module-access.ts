@@ -8,7 +8,7 @@ import { effectiveWorkModules } from "@erpx/identity-access-server/domain/work-m
 import { legacyModuleCompatibility } from "@erpx/identity-access-server/domain/legacy-module-compatibility";
 import { effectiveAuthorityPermissions } from "@erpx/identity-access-server/application/authority";
 import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_LEGACY_ASSIGNMENTS_ROWS, PC_LEGACY_COMPANY_EXISTS, PC_LEGACY_DIRECTORY_STALE, PC_LEGACY_WITNESS_VALID, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_LEGACY_ASSIGNMENTS_ROWS, PC_LEGACY_COMPANY_EXISTS, PC_LEGACY_DIRECTORY_STALE, PC_LEGACY_TRANSITION_DEADLINE, PC_LEGACY_WITNESS_VALID, planIdentityControlRead } from "./native-control-read-plan";
 import type { LegacyCompanyModuleAccess, LegacyModuleWitness, LegacyModuleAccessLease } from "@erpx/identity-access-server/domain/legacy-module-access";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { lockLegacyOrganizationAccess, nextLegacyOrganizationTransition } from "@erpx/organization-server/public/commercial-companies";
@@ -37,17 +37,7 @@ async function legacyModuleAccessLease(owner: PostgresDatabase, database: SqlDat
   const observedAt = now();
   const stale = await executeNativeFirst(database, await planIdentityControlRead(PC_LEGACY_DIRECTORY_STALE, [companyId, observedAt, observedAt, observedAt - 300_000]));
   if (stale) throw new ApiError(409, "LEGACY_DIRECTORY_REFRESH_REQUIRED", "Refresh this Company's directory through IAM before reviewing legacy package coverage.");
-  const window = await database.prepare(`WITH boundaries AS (
-    SELECT valid_from AS stamp FROM assignments WHERE company_id=? AND revoked_at IS NULL
-    UNION ALL SELECT valid_until FROM assignments WHERE company_id=? AND revoked_at IS NULL
-    UNION ALL SELECT i.observed_at+300000 FROM iam_members m
-      JOIN iam_identities i ON i.id=m.identity_id AND i.company_id=m.company_id
-      WHERE m.company_id=? AND m.status='active' AND m.login_policy='directory'
-    UNION ALL SELECT expires_at FROM iam_access_subjects WHERE company_id=? AND status='active' AND kind='external'
-    UNION ALL SELECT CASE WHEN (definition->>'validUntil') ~ '^[0-9]+$' THEN (definition->>'validUntil')::bigint END
-      FROM um_candidates WHERE company_id=? AND status IN ('pending','active','rejected','blocked')
-  ) SELECT min(stamp) AS deadline FROM boundaries WHERE stamp>?`)
-    .bind(companyId, companyId, companyId, companyId, companyId, observedAt).first<{ deadline: number | null }>();
+  const window = await executeNativeFirst<{ deadline: number | null }>(database, await planIdentityControlRead(PC_LEGACY_TRANSITION_DEADLINE, [companyId, companyId, companyId, companyId, companyId, observedAt]));
   const boundaries = [window?.deadline == null ? null : Number(window.deadline),
     await nextLegacyOrganizationTransition(database, companyId, observedAt), await nextLegacyPeopleTransition(database, companyId, observedAt),nextLegacyRoutineTransition(observedAt)]
     .filter((value): value is number => value !== null);
