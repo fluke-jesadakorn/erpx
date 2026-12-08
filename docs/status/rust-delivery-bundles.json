@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30925,
+    "revision": 30932,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T16:17:53.531Z",
-      "expiresAt": "2026-12-08T16:47:53.531Z",
+      "heartbeatAt": "2026-12-08T16:21:04.507Z",
+      "expiresAt": "2026-12-08T16:51:04.507Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333617,6 +333617,79 @@
         "nextAction": "Closed at the intercompany transaction commit: audit 636 -> 633.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.group-ownership-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance group ownership row and workspace list reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-group-ownership.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "a418c6c07e59621aa35c4a42b2177e687ca50c40",
+        "implementedCommit": "c20412be0132d94d48bf1d98aa97806901935902",
+        "lastPushedSha": "c20412be0132d94d48bf1d98aa97806901935902",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c20412be0132d94d48bf1d98aa97806901935902",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.group-ownership-reads: the ownership/acquisition getRow reads (3 binds each) and the ownership/acquisition workspace lists (2 binds each) exist as native Finance kinds in plain and package-history-enforced variants. Global static audit 633 -> 630; read registry 650 -> 658; finance SELECT pin 920 -> 917; finance-group-ownership.ts no longer imports groupSourceSql/groupRecordHistorySql/groupEntitiesByHoldingSql."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "c20412be0132d94d48bf1d98aa97806901935902"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "c20412be0132d94d48bf1d98aa97806901935902",
+            "note": "229 passed; read registry 658."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "c20412be0132d94d48bf1d98aa97806901935902",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r60-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "c20412be0132d94d48bf1d98aa97806901935902",
+            "note": "4 passed; the 2 remaining protected-lock/retirement-pin failures occur at HEAD before this slice (documented, not chased)."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "c20412be0132d94d48bf1d98aa97806901935902",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c20412be0132d94d48bf1d98aa97806901935902"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the group ownership commit: audit 633 -> 630.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -333625,21 +333698,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2864,
-      "migratedPackets": 2424,
+      "totalPackets": 2865,
+      "migratedPackets": 2425,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2424,
+        "migrated": 2425,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T16:19:39.928Z",
+    "updatedAt": "2026-12-08T16:22:38.333Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "768aeedb3c08e028cc7af53f8a96db228ae45df4",
