@@ -575,6 +575,10 @@ pub const ORG_READ_SYSTEM_PERSON_LEVEL_HISTORY: &str = "org_read_system_person_l
 /// permission, scope and transaction decisions.
 pub const LIFECYCLE_GUARD_NODE_ACTIVE: &str = "lifecycle_guard_node_active";
 pub const LIFECYCLE_READ_POSITION_PAY: &str = "lifecycle_read_position_pay";
+/// Organization graph snapshot point read; five Company binds.
+pub const ORG_READ_ORGANIZATION_GRAPH: &str = "org_read_organization_graph";
+/// Caller-unit graph snapshot guard; five Company binds and the snapshot.
+pub const ORG_GUARD_ORGANIZATION_GRAPH: &str = "org_guard_organization_graph";
 /// Lifecycle worker rehire-eligibility engagement read; binds are level,
 /// manager and Company in that textual order.
 pub const LIFECYCLE_READ_REHIRE_ENGAGEMENT: &str = "lifecycle_read_rehire_engagement";
@@ -831,6 +835,8 @@ pub const KINDS: &[&str] = &[
     ORG_READ_SYSTEM_PERSON_LEVEL_HISTORY,
     LIFECYCLE_GUARD_NODE_ACTIVE,
     LIFECYCLE_READ_POSITION_PAY,
+    ORG_READ_ORGANIZATION_GRAPH,
+    ORG_GUARD_ORGANIZATION_GRAPH,
     LIFECYCLE_READ_REHIRE_ENGAGEMENT,
     LIFECYCLE_READ_LEAVE_DEFAULT,
     STAFF_DEFAULT_CATALOG_PAY,
@@ -1690,6 +1696,24 @@ fn sql(kind: &str) -> Option<&'static str> {
         LIFECYCLE_READ_POSITION_PAY => {
             "SELECT pay_group_id,currency,monthly_amount_minor FROM position_pay_defaults WHERE company_id=? AND position_id=? ORDER BY version DESC LIMIT 1"
         }
+        ORG_READ_ORGANIZATION_GRAPH => {
+            r#"SELECT jsonb_build_object(
+ 'people',(SELECT jsonb_agg(p.snapshot ORDER BY p.id) FROM (SELECT person.id,person.company_id,to_jsonb(person) snapshot FROM hr_people person) p WHERE p.company_id=?),
+ 'engagements',(SELECT jsonb_agg(e.snapshot ORDER BY e.id) FROM (SELECT engagement.id,engagement.company_id,to_jsonb(engagement) snapshot FROM hr_engagements engagement) e WHERE e.company_id=?),
+ 'positions',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM organization_positions p WHERE p.company_id=?),
+ 'levels',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM staff_levels l WHERE l.company_id=?),
+ 'nodes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM organization_nodes n WHERE n.company_id=?)
+)::text snapshot"#
+        }
+        ORG_GUARD_ORGANIZATION_GRAPH => {
+            r#"((SELECT jsonb_build_object(
+ 'people',(SELECT jsonb_agg(p.snapshot ORDER BY p.id) FROM (SELECT person.id,person.company_id,to_jsonb(person) snapshot FROM hr_people person) p WHERE p.company_id=?),
+ 'engagements',(SELECT jsonb_agg(e.snapshot ORDER BY e.id) FROM (SELECT engagement.id,engagement.company_id,to_jsonb(engagement) snapshot FROM hr_engagements engagement) e WHERE e.company_id=?),
+ 'positions',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM organization_positions p WHERE p.company_id=?),
+ 'levels',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM staff_levels l WHERE l.company_id=?),
+ 'nodes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM organization_nodes n WHERE n.company_id=?)
+)::text snapshot)::jsonb = ?::jsonb)"#
+        }
         LIFECYCLE_READ_REHIRE_ENGAGEMENT => {
             r#"SELECT 1 FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id JOIN staff_levels l ON l.id=e.level_id JOIN staff_levels target ON target.id=? WHERE p.id=? AND p.company_id=? AND p.status='active' AND e.status='active' AND l.level_number<target.level_number"#
         }
@@ -2294,6 +2318,13 @@ mod tests {
             (STAFF_DEFAULT_PAY_VERSION, "SELECT coalesce(max(version),0) version FROM position_pay_defaults WHERE company_id=? AND position_id=?"),
             (STAFF_DEFAULT_LEVEL, "SELECT level_number FROM staff_levels WHERE id=? AND company_id=? AND active=1"),
             (STAFF_DEFAULT_LEAVE_DEFAULT, r#"SELECT d.policy_version_id,p.effective_from FROM level_leave_defaults d JOIN (SELECT "id","company_id","policy_key","version","name","status","effective_from","effective_to","timezone","workweek_json","allow_negative","created_by","created_at" FROM leave_policy_versions) p ON p.id=d.policy_version_id WHERE d.company_id=? AND d.level_id=? ORDER BY d.version DESC LIMIT 1"#),
+            (ORG_READ_ORGANIZATION_GRAPH, r#"SELECT jsonb_build_object(
+ 'people',(SELECT jsonb_agg(p.snapshot ORDER BY p.id) FROM (SELECT person.id,person.company_id,to_jsonb(person) snapshot FROM hr_people person) p WHERE p.company_id=?),
+ 'engagements',(SELECT jsonb_agg(e.snapshot ORDER BY e.id) FROM (SELECT engagement.id,engagement.company_id,to_jsonb(engagement) snapshot FROM hr_engagements engagement) e WHERE e.company_id=?),
+ 'positions',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM organization_positions p WHERE p.company_id=?),
+ 'levels',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM staff_levels l WHERE l.company_id=?),
+ 'nodes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM organization_nodes n WHERE n.company_id=?)
+)::text snapshot"#),
             (LIFECYCLE_READ_REHIRE_ENGAGEMENT, r#"SELECT 1 FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id JOIN staff_levels l ON l.id=e.level_id JOIN staff_levels target ON target.id=? WHERE p.id=? AND p.company_id=? AND p.status='active' AND e.status='active' AND l.level_number<target.level_number"#),
             (LIFECYCLE_READ_LEAVE_DEFAULT, r#"SELECT d.policy_version_id,p.effective_from FROM level_leave_defaults d JOIN (SELECT "id","company_id","policy_key","version","name","status","effective_from","effective_to","timezone","workweek_json","allow_negative","created_by","created_at" FROM leave_policy_versions) p ON p.id=d.policy_version_id WHERE d.company_id=? AND d.level_id=? ORDER BY d.version DESC LIMIT 1"#),
             (STAFF_DEFAULT_EXISTING_LEAVE, r#"SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM (SELECT "id","company_id","engagement_id","policy_version_id","holiday_calendar_id","effective_from","effective_to","created_by","created_at","version" FROM leave_policy_assignments) a JOIN (SELECT "id","company_id","policy_key","version","name","status","effective_from","effective_to","timezone","workweek_json","allow_negative","created_by","created_at" FROM leave_policy_versions) p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND (a.effective_to IS NULL OR a.effective_to>=?) ORDER BY a.effective_from DESC LIMIT 1"#),
@@ -3986,6 +4017,28 @@ mod tests {
                 LIFECYCLE_READ_POSITION_PAY,
                 "SELECT pay_group_id,currency,monthly_amount_minor FROM position_pay_defaults WHERE company_id=? AND position_id=? ORDER BY version DESC LIMIT 1",
                 2,
+            ),
+            (
+                ORG_READ_ORGANIZATION_GRAPH,
+                r#"SELECT jsonb_build_object(
+ 'people',(SELECT jsonb_agg(p.snapshot ORDER BY p.id) FROM (SELECT person.id,person.company_id,to_jsonb(person) snapshot FROM hr_people person) p WHERE p.company_id=?),
+ 'engagements',(SELECT jsonb_agg(e.snapshot ORDER BY e.id) FROM (SELECT engagement.id,engagement.company_id,to_jsonb(engagement) snapshot FROM hr_engagements engagement) e WHERE e.company_id=?),
+ 'positions',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM organization_positions p WHERE p.company_id=?),
+ 'levels',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM staff_levels l WHERE l.company_id=?),
+ 'nodes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM organization_nodes n WHERE n.company_id=?)
+)::text snapshot"#,
+                5,
+            ),
+            (
+                ORG_GUARD_ORGANIZATION_GRAPH,
+                r#"((SELECT jsonb_build_object(
+ 'people',(SELECT jsonb_agg(p.snapshot ORDER BY p.id) FROM (SELECT person.id,person.company_id,to_jsonb(person) snapshot FROM hr_people person) p WHERE p.company_id=?),
+ 'engagements',(SELECT jsonb_agg(e.snapshot ORDER BY e.id) FROM (SELECT engagement.id,engagement.company_id,to_jsonb(engagement) snapshot FROM hr_engagements engagement) e WHERE e.company_id=?),
+ 'positions',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM organization_positions p WHERE p.company_id=?),
+ 'levels',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM staff_levels l WHERE l.company_id=?),
+ 'nodes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM organization_nodes n WHERE n.company_id=?)
+)::text snapshot)::jsonb = ?::jsonb)"#,
+                6,
             ),
             (
                 LIFECYCLE_READ_REHIRE_ENGAGEMENT,
