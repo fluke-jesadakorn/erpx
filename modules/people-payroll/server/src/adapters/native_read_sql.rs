@@ -21,6 +21,15 @@ pub struct NativeReadStatement {
 /// posted-payroll-run supplement rows read. The owner plans this literal; the
 /// caller executes it on its open unit with the same
 /// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_EXPENSE_HISTORY: &str = "people_payroll_rd_expense_history";
+const SQL_RD_EXPENSE_HISTORY: &str = "SELECT a.id,a.action,a.created_at,COALESCE(p.legal_name,a.actor_id) actor_name FROM (SELECT \"id\",\"command_id\",\"actor_id\",\"assignment_id\",\"action\",\"record_type\",\"record_id\",\"record_version\",\"purpose\",\"created_at\",\"authority_json\" FROM audit_events) a LEFT JOIN hr_people p ON p.user_id=a.actor_id AND p.company_id=? AND p.merged_into_id IS NULL WHERE a.record_id IN (?,?) ORDER BY a.created_at DESC LIMIT 50";
+const READ_RD_EXPENSE_HISTORY: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_HISTORY, sql: SQL_RD_EXPENSE_HISTORY, bind_count: 3 };
+pub const RD_EXPENSE_PAYMENTS: &str = "people_payroll_rd_expense_payments";
+const SQL_RD_EXPENSE_PAYMENTS: &str = "SELECT p.id,p.payment_number,p.payment_date,p.currency,a.amount_minor FROM (SELECT \"id\",\"company_id\",\"payment_id\",\"invoice_id\",\"amount_minor\",\"created_by\",\"created_at\",\"base_invoice_minor\",\"base_payment_minor\",\"realized_fx_minor\" FROM finance_allocations) a JOIN (SELECT \"id\",\"company_id\",\"party_id\",\"kind\",\"payment_number\",\"payment_date\",\"currency\",\"amount_minor\",\"outstanding_minor\",\"bank_account\",\"status\",\"journal_id\",\"version\",\"created_by\",\"approved_by\",\"released_by\",\"created_at\",\"updated_at\",\"payment_slip_id\",\"fx_rate_micros\",\"base_amount_minor\",\"fx_journal_id\",\"withholding_assessment_id\",\"withheld_minor\" FROM finance_payments) p ON p.id=a.payment_id WHERE a.invoice_id=? ORDER BY p.payment_date";
+const READ_RD_EXPENSE_PAYMENTS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PAYMENTS, sql: SQL_RD_EXPENSE_PAYMENTS, bind_count: 1 };
+pub const RD_EXPENSE_ACCOUNTS: &str = "people_payroll_rd_expense_accounts";
+const SQL_RD_EXPENSE_ACCOUNTS: &str = "SELECT a.id,a.name,a.code,a.currency FROM (SELECT \"id\",\"chart_id\",\"company_id\",\"code\",\"name\",\"category\",\"parent_id\",\"currency\",\"is_control\",\"status\",\"version\",\"created_at\",\"updated_at\",\"control_kind\" FROM finance_accounts) a JOIN (SELECT \"company_id\",\"chart_id\",\"currency\",\"receivable_account_id\",\"payable_account_id\",\"revenue_account_id\",\"inventory_account_id\",\"clearing_account_id\",\"cogs_account_id\",\"input_tax_account_id\",\"output_tax_account_id\",\"cash_account_id\" FROM commerce_settings) s ON s.chart_id=a.chart_id AND s.company_id=a.company_id WHERE a.company_id=? AND a.category='expense' AND a.status='active' ORDER BY CASE WHEN a.code='5100' THEN 0 ELSE 1 END,a.code";
+const READ_RD_EXPENSE_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_ACCOUNTS, sql: SQL_RD_EXPENSE_ACCOUNTS, bind_count: 1 };
 pub const RD_EXPENSE_PAYEES: &str = "people_payroll_rd_expense_payees";
 const SQL_RD_EXPENSE_PAYEES: &str = "SELECT id,name,currency FROM (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"credit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) finance_parties WHERE company_id=? AND kind='supplier' AND status='active' ORDER BY name";
 const READ_RD_EXPENSE_PAYEES: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PAYEES, sql: SQL_RD_EXPENSE_PAYEES, bind_count: 1 };
@@ -2221,6 +2230,9 @@ const READ_PEOPLE_ACCESS_PEOPLE: NativeReadStatement = NativeReadStatement {
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_RD_EXPENSE_PAYEES,
+    READ_RD_EXPENSE_HISTORY,
+    READ_RD_EXPENSE_PAYMENTS,
+    READ_RD_EXPENSE_ACCOUNTS,
     READ_RD_EXPENSE_OPEN_PERIODS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
     READ_ORG_MONTHLY_PAY_GROUPS,
@@ -2874,7 +2886,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 316);
+        assert_eq!(READS.len(), 319);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2899,7 +2911,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 316);
+        assert_eq!(READS.len(), 319);
     }
 
     #[test]

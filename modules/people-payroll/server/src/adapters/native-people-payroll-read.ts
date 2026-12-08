@@ -22,6 +22,9 @@ type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: 
 /** Read-kind ids shared with the Rust read registry in `native_read_sql.rs`. */
 export const PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS = 'people_payroll_rd_record_supplement_rows';
 export const PEOPLE_PAYROLL_RD_EXPENSE_PAYEES = 'people_payroll_rd_expense_payees';
+export const PEOPLE_PAYROLL_RD_EXPENSE_HISTORY = 'people_payroll_rd_expense_history';
+export const PEOPLE_PAYROLL_RD_EXPENSE_PAYMENTS = 'people_payroll_rd_expense_payments';
+export const PEOPLE_PAYROLL_RD_EXPENSE_ACCOUNTS = 'people_payroll_rd_expense_accounts';
 export const PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS = 'people_payroll_rd_expense_open_periods';
 export const PEOPLE_PAYROLL_RD_ORG_ROSTER_EXIT_ENGAGEMENT_IDS = 'people_payroll_rd_org_roster_exit_engagement_ids';
 export const PEOPLE_PAYROLL_RD_ORG_MONTHLY_PAY_GROUPS = 'people_payroll_rd_org_monthly_pay_groups';

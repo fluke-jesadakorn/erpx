@@ -19,7 +19,7 @@ import { workflowDecisionEffects } from "@erpx/workflow-server/public/decision-e
 import { hospitalityOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS,PEOPLE_PAYROLL_RD_EXPENSE_HISTORY,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENTS,PEOPLE_PAYROLL_RD_EXPENSE_ACCOUNTS} from './native-people-payroll-read';
 import { hospitalityOwnerProjectionSources as workflowProjectionSources } from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
 import {expenseNativeEffects as filesExpenseEffects} from '@erpx/collaboration-server/public/native/native-expense-effects';
 import { expenseNativeEffects as financeExpenseEffects } from "@erpx/finance-server/public/expense-native-effects";
@@ -89,18 +89,8 @@ function originalNativeExpenseDetail(write: SqlDatabase) {
       )
       .bind(id)
       .all<ExpenseRow>()).results; },
-    async history(actor, id, expense) { return (await write
-      .prepare(
-        `SELECT a.id,a.action,a.created_at,COALESCE(p.legal_name,a.actor_id) actor_name FROM (${workflowProjectionSources.audit_events}) a LEFT JOIN hr_people p ON p.user_id=a.actor_id AND p.company_id=? AND p.merged_into_id IS NULL WHERE a.record_id IN (?,?) ORDER BY a.created_at DESC LIMIT 50`,
-      )
-      .bind(actor.companyId, id, expense.invoice_id)
-      .all<ExpenseRow>()).results; },
-    async payments(_actor, expense) { return (await write
-      .prepare(
-        `SELECT p.id,p.payment_number,p.payment_date,p.currency,a.amount_minor FROM (${financeProjectionSources.finance_allocations}) a JOIN (${financeProjectionSources.finance_payments}) p ON p.id=a.payment_id WHERE a.invoice_id=? ORDER BY p.payment_date`,
-      )
-      .bind(expense.invoice_id)
-      .all<ExpenseRow>()).results; },
+    async history(actor, id, expense) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_HISTORY,[actor.companyId,id,expense.invoice_id],write)).results; },
+    async payments(_actor, expense) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENTS,[expense.invoice_id],write)).results; },
     async decisions(actor, id) { return (await expenseDecisions<ExpenseRow>(write, actor.companyId, id)).results; },
     async paymentDrafts(actor, id) { return (await write
       .prepare(
@@ -128,12 +118,7 @@ export async function expenseDetail(actor: WorkContext, id: string, provided?: S
 function originalNativeExpenseOptions(write: SqlDatabase) {
   return createExpenseOptions({
     async people(actor) { return (await expensePeopleOptions<ExpenseRow>(write, actor.companyId, actor.userId, actor.branchId, actor.departmentId, canManagePeople(actor) ? 1 : 0)).results; },
-    async accounts(actor) { return (await write
-      .prepare(
-        `SELECT a.id,a.name,a.code,a.currency FROM (${financeProjectionSources.finance_accounts}) a JOIN (${commerceProjectionSources.commerce_settings}) s ON s.chart_id=a.chart_id AND s.company_id=a.company_id WHERE a.company_id=? AND a.category='expense' AND a.status='active' ORDER BY CASE WHEN a.code='5100' THEN 0 ELSE 1 END,a.code`,
-      )
-      .bind(actor.companyId)
-      .all<ExpenseRow>()).results; },
+    async accounts(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_ACCOUNTS,[actor.companyId],write)).results; },
     async periods(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS,[actor.companyId,actor.companyId,actor.assignmentId,Date.now(),Date.now()],write)).results; },
     async payees(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,[actor.companyId],write)).results; },
   });
