@@ -3105,6 +3105,163 @@ const SQL_READ_EXPENSE_AUTHORITY_PROBE: &str = r#"SELECT (SELECT jsonb_build_obj
  'assignments',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'user',user_id,'role',role,'scope',scope_kind,'node',scope_node_id)) FROM (SELECT * FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignments WHERE company_id=? AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_until>(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) ORDER BY id))
 ) snapshot)=? allowed"#;
 const READ_EXPENSE_AUTHORITY_PROBE: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AUTHORITY_PROBE, sql: SQL_READ_EXPENSE_AUTHORITY_PROBE, bind_count: 8 };
+/// Native successor of the package-obligation facts read.
+pub const RD_PACKAGE_OBLIGATION_FACTS: &str = "people_payroll_rd_package_obligation_facts";
+const SQL_READ_PACKAGE_OBLIGATION_FACTS: &str = r#"WITH scope AS(SELECT ?::text company_id,?::boolean is_base,?::bigint now_ms),
+ people AS MATERIALIZED(SELECT p.* FROM hr_people p,scope WHERE p.company_id=scope.company_id),
+ engagements AS MATERIALIZED(SELECT e.* FROM hr_engagements e,scope WHERE e.company_id=scope.company_id),
+ cases AS MATERIALIZED(SELECT c.* FROM people_lifecycle_cases c,scope WHERE c.company_id=scope.company_id),
+ weeks AS MATERIALIZED(SELECT w.* FROM people_roster_weeks w,scope WHERE w.company_id=scope.company_id),
+ shifts AS MATERIALIZED(SELECT s.*,w.company_id,w.department_id FROM people_roster_shifts s JOIN weeks w ON w.id=s.week_id),
+ leave_sources AS MATERIALIZED(SELECT l.*,p.timezone policy_timezone,t.tracked,t.company_id type_company,p.company_id policy_company,
+ COALESCE(NULLIF(l.calculation_snapshot->'policy'->>'timezone',''),p.timezone,'UTC') zone
+ FROM leave_requests l CROSS JOIN scope LEFT JOIN leave_policy_versions p ON p.id=l.policy_version_id LEFT JOIN leave_types t ON t.id=l.leave_type_id WHERE l.company_id=scope.company_id),
+ final_pay_terminals AS MATERIALIZED(WITH candidates AS MATERIALIZED(
+ SELECT p.id preparation_id,p.company_id,p.version,r.id run_id,r.version run_version,(receipt.result_json::jsonb->>'version')::bigint terminal_version
+ FROM hr_payroll_final_pay_preparations p JOIN hr_payroll_runs r ON r.id=p.run_id AND r.company_id=p.company_id AND r.scope_engagement_id=p.engagement_id
+ JOIN people_preparation_tasks t ON t.id=p.task_id AND t.company_id=p.company_id AND t.case_id=p.case_id AND t.clearance_type='payroll'
+ JOIN people_lifecycle_cases c ON c.id=p.case_id AND c.company_id=p.company_id AND c.engagement_id=p.engagement_id
+ JOIN hr_engagements e ON e.id=p.engagement_id AND e.company_id=p.company_id AND e.person_id=c.person_id
+ JOIN hr_payroll_final_pay_events event ON event.preparation_id=p.id AND event.company_id=p.company_id AND event.run_id=r.id AND event.task_id=t.id AND event.action='cancelled'
+ JOIN command_receipts receipt ON event.id='final-pay-cancel-event-'||receipt.command_id
+ CROSS JOIN scope WHERE p.company_id=scope.company_id AND to_regprocedure('hr_final_pay_cancellation_valid(text,text)') IS NOT NULL AND p.status='cancelled' AND r.status='cancelled'
+ AND p.version>=(event.evidence_json::jsonb->'preparation'->>'version')::bigint+1 AND r.version=(event.evidence_json::jsonb->'run'->>'version')::bigint+1
+ AND (to_jsonb(p)-ARRAY['status','version','updated_at'])=((event.evidence_json::jsonb->'preparation')-ARRAY['status','version','updated_at'])
+ AND (to_jsonb(r)-ARRAY['status','version','updated_at'])=((event.evidence_json::jsonb->'run')-ARRAY['status','version','updated_at'])
+ AND event.evidence_json::jsonb->'task'->>'id'=t.id AND event.evidence_json::jsonb->'task'->>'case_id'=c.id
+ AND event.evidence_json::jsonb->'task'->>'company_id'=p.company_id AND event.evidence_json::jsonb->'task'->>'status'='cancelled'
+ AND event.evidence_json::jsonb->'case'->>'id'=c.id AND event.evidence_json::jsonb->'case'->>'company_id'=p.company_id AND event.evidence_json::jsonb->'case'->>'status'='cancelled'
+ AND t.version>=(event.evidence_json::jsonb->'task'->>'version')::bigint AND c.version>=(event.evidence_json::jsonb->'case'->>'version')::bigint
+ AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT 1::bigint UNION SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding ON binding.previous_version=versions.version AND binding.company_id=p.company_id AND binding.target_type='payroll_final_pay' AND binding.target_id=p.id WHERE binding.next_version<=(event.evidence_json::jsonb->'preparation'->>'version')::bigint) SELECT 1 FROM versions WHERE version=(event.evidence_json::jsonb->'preparation'->>'version')::bigint)
+ AND receipt.operation='people.payroll.final-pay.cancel' AND receipt.record_id=p.id AND receipt.actor_id=event.actor_id AND receipt.authority_json::jsonb->>'companyId'=p.company_id
+ AND receipt.result_json::jsonb->>'id'=p.id AND receipt.result_json::jsonb->>'runId'=r.id AND receipt.result_json::jsonb->>'taskId'=t.id AND receipt.result_json::jsonb->>'caseId'=c.id
+ AND receipt.result_json::jsonb->>'status'='cancelled' AND receipt.result_json::jsonb->>'cancellationId'=event.id
+ AND (receipt.result_json::jsonb->>'version')::bigint=(event.evidence_json::jsonb->'preparation'->>'version')::bigint+1
+ AND (receipt.result_json::jsonb->>'runVersion')::bigint=(event.evidence_json::jsonb->'run'->>'version')::bigint+1
+ AND (receipt.result_json::jsonb->>'taskVersion')::bigint=(event.evidence_json::jsonb->'task'->>'version')::bigint
+ AND (receipt.result_json::jsonb->>'caseVersion')::bigint=(event.evidence_json::jsonb->'case'->>'version')::bigint
+ AND event.task_version=(event.evidence_json::jsonb->'task'->>'version')::bigint
+ AND length(btrim(event.evidence_json::jsonb->>'reason')) BETWEEN 8 AND 1000
+ AND r.mode='final_pay' AND r.submitted_by IS NULL AND r.approved_by IS NULL AND r.posted_by IS NULL
+ AND c.status='cancelled' AND t.status='cancelled' AND (iam_same_person(p.prepared_by,event.actor_id,p.company_id) OR t.assignee_id=event.actor_id)
+ AND NOT EXISTS(SELECT 1 FROM hr_payroll_postings x WHERE x.run_id=r.id)
+ AND NOT EXISTS(SELECT 1 FROM hr_issued_payslips x WHERE x.run_id=r.id)
+ AND NOT EXISTS(SELECT 1 FROM hr_payment_batches x WHERE x.company_id=r.company_id AND x.source_type='payroll' AND x.source_id=r.id)
+ AND NOT EXISTS(SELECT 1 FROM (SELECT id,company_id,source_type,source_id FROM finance_journals) x WHERE x.company_id=r.company_id AND x.source_type='payroll' AND x.source_id=r.id)
+ AND NOT EXISTS(SELECT 1 FROM hr_payroll_deduction_consumptions x WHERE x.company_id=r.company_id AND x.run_id=r.id)
+ AND NOT EXISTS(SELECT 1 FROM hr_payroll_items x WHERE x.run_id=r.id AND x.status IN ('approved','posted'))
+ AND NOT EXISTS(SELECT 1 FROM hr_payroll_corrections x WHERE x.run_id=r.id AND x.company_id=r.company_id) AND EXISTS(SELECT 1 FROM command_receipts original JOIN hr_payroll_final_pay_events born ON born.id='final-pay-event-'||original.command_id
+ WHERE original.operation='people.payroll.final-pay.prepare' AND original.record_id=p.id AND original.actor_id=p.prepared_by AND original.authority_json::jsonb->>'companyId'=p.company_id
+ AND original.result_json::jsonb->>'id'=p.id AND original.result_json::jsonb->>'taskId'=p.task_id AND original.result_json::jsonb->>'runId'=p.run_id AND original.result_json::jsonb->>'status'='prepared' AND original.result_json::jsonb->>'version'='1'
+ AND born.company_id=p.company_id AND born.preparation_id=p.id AND born.run_id=p.run_id AND born.task_id=p.task_id AND born.actor_id=p.prepared_by AND born.action='prepared') AND EXISTS(SELECT 1 FROM command_receipts parent JOIN audit_events a ON a.command_id=parent.command_id AND a.action=parent.operation AND a.record_id=c.id
+ JOIN outbox_events o ON o.command_id=parent.command_id AND o.event_type=parent.operation AND o.aggregate_id=c.id AND o.aggregate_version=a.record_version
+ WHERE parent.operation='people.lifecycle.cancel' AND parent.record_id=c.id AND parent.authority_json::jsonb->>'companyId'=c.company_id
+ AND parent.result_json::jsonb->>'id'=c.id AND parent.result_json::jsonb->>'status'='cancelled' AND a.record_version<=c.version)
+ AND EXISTS(SELECT 1 FROM audit_events audit WHERE audit.command_id=receipt.command_id AND audit.action=receipt.operation AND audit.record_id=p.id AND audit.record_version=(receipt.result_json::jsonb->>'version')::bigint AND audit.actor_id=receipt.actor_id)
+ AND EXISTS(SELECT 1 FROM outbox_events message WHERE message.command_id=receipt.command_id AND message.event_type=receipt.operation AND message.aggregate_id=p.id AND message.aggregate_version=(receipt.result_json::jsonb->>'version')::bigint)),settled AS(SELECT candidate.* FROM candidates candidate WHERE EXISTS(
+ WITH RECURSIVE versions(version) AS(SELECT candidate.terminal_version UNION
+ SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding ON binding.previous_version=versions.version
+ AND binding.company_id=candidate.company_id AND binding.target_type='payroll_final_pay' AND binding.target_id=candidate.preparation_id WHERE binding.next_version<=candidate.version)
+ SELECT 1 FROM versions WHERE version=candidate.version)) SELECT * FROM settled),facts AS(
+ SELECT 'person' kind,p.id,p.version,p.status state,to_jsonb(p) image,
+ p.merged_into_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM people target WHERE target.id=p.merged_into_id AND target.id<>p.id) pending
+ FROM people p,scope WHERE scope.is_base
+ UNION ALL SELECT 'engagement',e.id,e.version,e.status,to_jsonb(e),e.status IN ('draft','onboarding') OR NOT EXISTS(SELECT 1 FROM people p WHERE p.id=e.person_id)
+ FROM engagements e,scope WHERE scope.is_base AND NOT EXISTS(SELECT 1 FROM command_receipts source WHERE COALESCE(source.result_json::jsonb->'_projectWorkerStartup'->>'engagementId',source.result_json::jsonb->'_learningWorkerStartup'->>'engagementId')=e.id AND (jsonb_exists(source.result_json::jsonb,'_projectWorkerStartup') OR jsonb_exists(source.result_json::jsonb,'_learningWorkerStartup')))
+ UNION ALL SELECT 'compensation',c.id,c.version,c.status,to_jsonb(c),c.status='draft' FROM hr_compensation_revisions c JOIN engagements e ON e.id=c.engagement_id,scope WHERE scope.is_base
+ UNION ALL SELECT 'lifecycle',c.id,c.version,c.status,to_jsonb(c),c.status NOT IN ('completed','cancelled') OR p.id IS NULL OR e.id IS NULL OR e.person_id IS DISTINCT FROM c.person_id
+ OR (c.status='completed' AND (c.kind='offboarding' AND e.status<>'ended' OR c.kind='suspend' AND e.status NOT IN ('suspended','ended')))
+ FROM cases c CROSS JOIN scope LEFT JOIN people p ON p.id=c.person_id LEFT JOIN engagements e ON e.id=c.engagement_id WHERE scope.is_base AND NOT EXISTS(SELECT 1 FROM (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerPlacement') UNION ALL SELECT r.record_id id,COALESCE(c.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN people_lifecycle_cases c ON c.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerPlacement')) marked WHERE marked.id=c.id)
+ UNION ALL SELECT 'clearance',task.id,task.version,task.status,to_jsonb(task),task.status='pending' OR c.id IS NULL
+ FROM people_preparation_tasks task CROSS JOIN scope LEFT JOIN cases c ON c.id=task.case_id WHERE scope.is_base AND task.company_id=scope.company_id AND task.case_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerPlacement') UNION ALL SELECT r.record_id id,COALESCE(c.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN people_lifecycle_cases c ON c.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerPlacement')) marked WHERE marked.id=task.case_id)
+ UNION ALL SELECT 'lifecycle-review',g.id,COALESCE(r.version,0),COALESCE(r.status,'unrequested'),to_jsonb(g)||jsonb_build_object('review',to_jsonb(r)),
+ c.id IS NULL OR c.status NOT IN ('completed','cancelled') OR (g.review_id IS NOT NULL AND (r.id IS NULL OR r.company_id IS DISTINCT FROM g.company_id OR r.status IN ('pending','failed')))
+ FROM people_lifecycle_grants g CROSS JOIN scope LEFT JOIN cases c ON c.id=g.case_id LEFT JOIN (SELECT id,company_id,status,version,reviewed_by FROM iam_reviews) r ON r.id=g.review_id WHERE scope.is_base AND g.company_id=scope.company_id
+ UNION ALL SELECT 'roster-shift',s.id,s.version,s.state,to_jsonb(s),s.state='active' AND s.ends_at>scope.now_ms FROM shifts s,scope
+ UNION ALL SELECT 'roster-assignment',a.id,a.version,a.state,to_jsonb(a),e.id IS NULL OR p.id IS NULL OR e.person_id IS DISTINCT FROM a.person_id
+ FROM people_roster_assignments a JOIN shifts s ON s.id=a.shift_id LEFT JOIN engagements e ON e.id=a.engagement_id LEFT JOIN people p ON p.id=a.person_id
+ UNION ALL SELECT 'roster-request',r.id,r.version,r.state,to_jsonb(r),r.state IN ('pending_coworker','pending_manager') OR s.id IS NULL OR s.department_id IS DISTINCT FROM r.department_id OR p.id IS NULL
+ OR (r.source_assignment_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM people_roster_assignments a JOIN shifts source ON source.id=a.shift_id WHERE a.id=r.source_assignment_id AND source.company_id=r.company_id AND a.person_id=r.requester_person_id))
+ OR (r.target_assignment_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM people_roster_assignments a WHERE a.id=r.target_assignment_id AND a.shift_id=s.id AND a.person_id=r.coworker_person_id))
+ FROM people_roster_requests r CROSS JOIN scope LEFT JOIN shifts s ON s.id=r.target_shift_id LEFT JOIN people p ON p.id=r.requester_person_id WHERE r.company_id=scope.company_id
+ UNION ALL SELECT 'time',t.id,t.version,t.status,to_jsonb(t),e.id IS NULL OR t.status IN ('draft','submitted') OR (t.status IN ('approved','rejected') AND NOT EXISTS(SELECT 1 FROM command_receipts command WHERE command.operation='people.time.'||CASE WHEN t.status='approved' THEN 'approve' ELSE 'reject' END AND command.record_id=t.id AND command.actor_id<>t.submitted_by AND (t.status<>'approved' OR command.actor_id=t.approved_by) AND command.authority_json::jsonb->>'companyId'=t.company_id AND command.result_json::jsonb->>'id'=t.id AND command.result_json::jsonb->>'status'=t.status AND command.result_json::jsonb->>'version'~'^[1-9][0-9]*$' AND (command.result_json::jsonb->>'version')::bigint<=t.version))
+ FROM hr_time_entries t CROSS JOIN scope LEFT JOIN engagements e ON e.id=t.engagement_id WHERE t.company_id=scope.company_id
+ UNION ALL SELECT 'leave',l.id,l.version,l.state,to_jsonb(l),e.id IS NULL OR (l.person_id IS NOT NULL AND l.person_id IS DISTINCT FROM e.person_id)
+ OR l.state IN ('draft','pending_approval') OR COALESCE(l.cancellation_state='pending_review',false)
+ OR l.type_company IS DISTINCT FROM l.company_id OR l.policy_company IS DISTINCT FROM l.company_id
+ OR (l.state='approved' AND (NOT EXISTS(SELECT 1 FROM pg_timezone_names z WHERE z.name=l.zone)
+ OR COALESCE(l.end_date::date,l.start_date::date+(l.days::int-1))>=(to_timestamp(scope.now_ms/1000.0) AT TIME ZONE CASE WHEN EXISTS(SELECT 1 FROM pg_timezone_names z WHERE z.name=l.zone) THEN l.zone ELSE 'UTC' END)::date))
+ OR (l.tracked AND l.state IN ('approved','rejected','cancelled') AND
+ (COALESCE((SELECT SUM(b.units) FROM leave_balance_entries b WHERE b.request_id=l.id AND b.company_id=l.company_id AND b.kind IN ('reservation','reservation_release')),0)<>0
+ OR COALESCE((SELECT SUM(b.units) FROM leave_balance_entries b WHERE b.request_id=l.id AND b.company_id=l.company_id AND b.kind IN ('usage','usage_reversal')),0)<>CASE WHEN l.state='approved' THEN -l.calculated_units ELSE 0 END))
+ FROM leave_sources l CROSS JOIN scope LEFT JOIN engagements e ON e.id=l.engagement_id
+ UNION ALL SELECT 'leave-cancellation',r.id,r.version,r.state,to_jsonb(r),r.state='pending_approval' OR l.id IS NULL FROM leave_cancellation_reviews r CROSS JOIN scope LEFT JOIN leave_sources l ON l.id=r.request_id WHERE r.company_id=scope.company_id
+ UNION ALL SELECT 'leave-ledger',b.id,1,b.kind,to_jsonb(b),e.id IS NULL OR t.id IS NULL OR t.company_id IS DISTINCT FROM b.company_id
+ OR (b.request_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM leave_sources l WHERE l.id=b.request_id AND l.engagement_id=b.engagement_id AND l.leave_type_id=b.leave_type_id))
+ FROM leave_balance_entries b CROSS JOIN scope LEFT JOIN engagements e ON e.id=b.engagement_id LEFT JOIN leave_types t ON t.id=b.leave_type_id WHERE b.company_id=scope.company_id
+ UNION ALL SELECT 'leave-accrual-assignment',a.id,a.version,'assigned',to_jsonb(a)||jsonb_build_object('policy',to_jsonb(p),'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.leave_type_id) FROM leave_policy_rules r WHERE r.policy_version_id=p.id)),
+ e.id IS NULL OR p.id IS NULL OR p.company_id IS DISTINCT FROM a.company_id OR NOT EXISTS(SELECT 1 FROM pg_timezone_names z WHERE z.name=p.timezone)
+ OR (EXISTS(SELECT 1 FROM leave_policy_rules r JOIN leave_types t ON t.id=r.leave_type_id AND t.company_id=a.company_id WHERE r.policy_version_id=p.id AND t.tracked AND r.grant_kind<>'untracked')
+ AND (a.effective_to IS NULL OR a.effective_to::date>=(to_timestamp(scope.now_ms/1000.0) AT TIME ZONE CASE WHEN EXISTS(SELECT 1 FROM pg_timezone_names z WHERE z.name=p.timezone) THEN p.timezone ELSE 'UTC' END)::date))
+ FROM leave_policy_assignments a CROSS JOIN scope LEFT JOIN engagements e ON e.id=a.engagement_id LEFT JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=scope.company_id
+ UNION ALL SELECT 'overtime',r.id,r.version,r.state,to_jsonb(r),e.id IS NULL OR r.person_id IS DISTINCT FROM e.person_id OR r.state NOT IN ('approved','rejected','withdrawn') OR (r.state='approved' AND NOT EXISTS
+ (SELECT 1 FROM overtime_payroll_handoffs h JOIN command_receipts command ON command.record_id=r.id AND command.operation='overtime.approve' AND command.actor_id=h.approved_by
+ AND command.authority_json::jsonb->>'companyId'=h.company_id AND command.result_json::jsonb->>'id'=r.id AND command.result_json::jsonb->>'state'='approved' AND command.result_json::jsonb->>'version'=h.request_version::text
+ WHERE h.request_id=r.id AND h.company_id=r.company_id AND h.engagement_id=r.engagement_id AND h.minutes=r.minutes AND h.timezone=r.timezone AND h.work_date=left(r.start_local,10)
+ AND h.request_version<=r.version AND h.approved_by<>r.created_by))
+ FROM overtime_requests r CROSS JOIN scope LEFT JOIN engagements e ON e.id=r.engagement_id WHERE r.company_id=scope.company_id
+ UNION ALL SELECT 'overtime-handoff',h.id,h.request_version,'delivered',to_jsonb(h),r.id IS NULL OR r.state<>'approved' OR r.company_id IS DISTINCT FROM h.company_id OR r.engagement_id IS DISTINCT FROM h.engagement_id OR r.minutes IS DISTINCT FROM h.minutes
+ FROM overtime_payroll_handoffs h CROSS JOIN scope LEFT JOIN overtime_requests r ON r.id=h.request_id WHERE h.company_id=scope.company_id
+ UNION ALL SELECT 'payroll-run',r.id,r.version,r.status,to_jsonb(r),r.status NOT IN ('posted','cancelled') OR g.id IS NULL OR g.company_id IS DISTINCT FROM r.company_id FROM hr_payroll_runs r CROSS JOIN scope LEFT JOIN hr_pay_groups g ON g.id=r.pay_group_id WHERE scope.is_base AND r.company_id=scope.company_id
+ UNION ALL SELECT 'payroll-schedule',g.id,g.schedule_version,CASE WHEN g.schedule_enabled THEN 'enabled' ELSE 'disabled' END,to_jsonb(g),g.schedule_enabled FROM hr_pay_groups g,scope WHERE scope.is_base AND g.company_id=scope.company_id
+ UNION ALL SELECT 'payroll-correction',c.id,c.version,c.status,to_jsonb(c),c.status='pending' OR NOT EXISTS(SELECT 1 FROM hr_payroll_runs r WHERE r.id=c.run_id AND r.company_id=c.company_id) FROM hr_payroll_corrections c,scope WHERE scope.is_base AND c.company_id=scope.company_id
+ UNION ALL SELECT 'payroll-advance',a.id,a.version,a.status,to_jsonb(a),a.status IN ('pending','approved') OR e.id IS NULL OR e.person_id IS DISTINCT FROM a.person_id FROM hr_payroll_advances a CROSS JOIN scope LEFT JOIN engagements e ON e.id=a.engagement_id WHERE scope.is_base AND a.company_id=scope.company_id
+ UNION ALL SELECT 'payroll-repayment',r.id,r.version,r.status,to_jsonb(r),r.status IN ('open','reserved') OR a.id IS NULL OR a.company_id IS DISTINCT FROM r.company_id FROM hr_payroll_advance_repayments r CROSS JOIN scope LEFT JOIN hr_payroll_advances a ON a.id=r.advance_id WHERE scope.is_base AND r.company_id=scope.company_id
+ UNION ALL SELECT 'payroll-recovery',r.id,r.version,r.status,to_jsonb(r),r.status IN ('consent_pending','review_pending','approved') OR e.id IS NULL OR e.person_id IS DISTINCT FROM r.person_id OR NOT EXISTS(SELECT 1 FROM hr_payroll_items i JOIN hr_payroll_runs run ON run.id=i.run_id WHERE i.id=r.original_item_id AND run.id=r.original_run_id AND run.company_id=r.company_id AND i.engagement_id=r.engagement_id) FROM hr_payroll_recoveries r CROSS JOIN scope LEFT JOIN engagements e ON e.id=r.engagement_id WHERE scope.is_base AND r.company_id=scope.company_id
+ UNION ALL SELECT 'payroll-mapping',m.id,m.version,m.status,to_jsonb(m),m.status='draft' OR NOT EXISTS(SELECT 1 FROM hr_pay_groups g WHERE g.id=m.pay_group_id AND g.company_id=m.company_id) FROM hr_payroll_account_mappings m,scope WHERE scope.is_base AND m.company_id=scope.company_id
+ UNION ALL SELECT 'final-pay',p.id,p.version,p.status,to_jsonb(p),c.id IS NULL OR t.id IS NULL OR t.case_id IS DISTINCT FROM p.case_id OR t.company_id IS DISTINCT FROM p.company_id OR e.id IS NULL OR c.engagement_id IS DISTINCT FROM p.engagement_id OR r.id IS NULL OR r.company_id IS DISTINCT FROM p.company_id OR (p.status='prepared' AND r.status<>'posted') OR (p.status='cancelled' AND NOT EXISTS(SELECT 1 FROM final_pay_terminals fp WHERE fp.preparation_id=p.id AND fp.company_id=p.company_id AND fp.version=p.version)) FROM hr_payroll_final_pay_preparations p CROSS JOIN scope LEFT JOIN cases c ON c.id=p.case_id LEFT JOIN people_preparation_tasks t ON t.id=p.task_id LEFT JOIN engagements e ON e.id=p.engagement_id LEFT JOIN hr_payroll_runs r ON r.id=p.run_id WHERE scope.is_base AND p.company_id=scope.company_id
+ UNION ALL SELECT 'unscoped-compensation',c.id,c.version,c.status,to_jsonb(c),true FROM hr_compensation_revisions c,scope WHERE scope.is_base AND NOT EXISTS(SELECT 1 FROM hr_engagements e WHERE e.id=c.engagement_id)
+ UNION ALL SELECT 'unscoped-payroll-item',i.id,1,i.status,to_jsonb(i),true FROM hr_payroll_items i,scope WHERE scope.is_base AND NOT EXISTS(SELECT 1 FROM hr_payroll_runs r WHERE r.id=i.run_id)
+ UNION ALL SELECT 'unscoped-payroll-posting',p.id,1,'ambiguous',to_jsonb(p),true FROM hr_payroll_postings p,scope WHERE scope.is_base AND NOT EXISTS(SELECT 1 FROM hr_payroll_runs r WHERE r.id=p.run_id)
+ UNION ALL SELECT 'evaluation',a.id,a.version,a.status,to_jsonb(a),a.status<>'confirmed' OR e.id IS NULL FROM hr_evaluation_assessments a CROSS JOIN scope LEFT JOIN engagements e ON e.id=a.engagement_id WHERE scope.is_base AND a.company_id=scope.company_id
+ UNION ALL SELECT 'evaluation-pay-draft',d.id,d.version,d.status,to_jsonb(d),d.status='draft' OR NOT EXISTS(SELECT 1 FROM hr_compensation_revisions c JOIN engagements e ON e.id=c.engagement_id WHERE c.id=d.compensation_id AND c.status IN ('approved','superseded')) FROM hr_evaluation_compensation_drafts d,scope WHERE scope.is_base AND d.company_id=scope.company_id
+ UNION ALL SELECT 'evaluation-job',j.id,j.attempts,j.state,to_jsonb(j),j.state IN ('queued','running') FROM hr_evaluation_ai_jobs j,scope WHERE scope.is_base AND j.company_id=scope.company_id
+ ) SELECT kind,id,version,state,image,COALESCE(pending,true) pending FROM facts ORDER BY kind,id"#;
+const READ_PACKAGE_OBLIGATION_FACTS: NativeReadStatement = NativeReadStatement { kind: RD_PACKAGE_OBLIGATION_FACTS, sql: SQL_READ_PACKAGE_OBLIGATION_FACTS, bind_count: 3 };
+
+/// Native successor of the leave accrual due read.
+pub const RD_PACKAGE_OBLIGATION_DUE: &str = "people_payroll_rd_package_obligation_due";
+const SQL_READ_PACKAGE_OBLIGATION_DUE: &str = r#"SELECT a.company_id,a.engagement_id,r.leave_type_id,a.id assignment_id,p.id policy_version_id,r.grant_kind,r.grant_units,r.accrual_units,r.accrual_period,r.carryover_limit,
+ greatest(a.effective_from,p.effective_from,e.start_date) first_day,least(COALESCE(a.effective_to,?),COALESCE(p.effective_to,?),COALESCE(e.end_date,?),?) last_day
+ FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id AND p.company_id=a.company_id JOIN leave_policy_rules r ON r.policy_version_id=p.id JOIN hr_engagements e ON e.id=a.engagement_id AND e.company_id=a.company_id JOIN leave_types t ON t.id=r.leave_type_id AND t.company_id=a.company_id
+ WHERE a.company_id=? AND p.status IN ('active','retired') AND t.tracked AND a.effective_from<=? AND CASE WHEN e.worker_type='contractor' THEN r.contractor_eligible ELSE r.employee_eligible END ORDER BY a.id,r.leave_type_id"#;
+const READ_PACKAGE_OBLIGATION_DUE: NativeReadStatement = NativeReadStatement { kind: RD_PACKAGE_OBLIGATION_DUE, sql: SQL_READ_PACKAGE_OBLIGATION_DUE, bind_count: 6 };
+
+/// Native successor of the leave balance ledger read.
+pub const RD_PACKAGE_OBLIGATION_LEDGER: &str = "people_payroll_rd_package_obligation_ledger";
+const SQL_READ_PACKAGE_OBLIGATION_LEDGER: &str = r#"SELECT id,engagement_id,leave_type_id,kind,units,effective_date,entitlement_year,command_key FROM leave_balance_entries WHERE company_id=? ORDER BY id"#;
+const READ_PACKAGE_OBLIGATION_LEDGER: NativeReadStatement = NativeReadStatement { kind: RD_PACKAGE_OBLIGATION_LEDGER, sql: SQL_READ_PACKAGE_OBLIGATION_LEDGER, bind_count: 1 };
+
 
 
 
@@ -3609,6 +3766,9 @@ const READS: &[NativeReadStatement] = &[
     READ_EXPENSE_AUTHORITY_SNAPSHOT,
     READ_EXPENSE_ROUTE_CLAIM,
     READ_EXPENSE_AUTHORITY_PROBE,
+    READ_PACKAGE_OBLIGATION_FACTS,
+    READ_PACKAGE_OBLIGATION_DUE,
+    READ_PACKAGE_OBLIGATION_LEDGER,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -3949,7 +4109,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 483);
+        assert_eq!(READS.len(), 486);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3974,7 +4134,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 483);
+        assert_eq!(READS.len(), 486);
     }
 
     #[test]

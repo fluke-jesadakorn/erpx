@@ -45,8 +45,9 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
     expect(uses('expenses.ts', 'ppRd29OpenFinancePeriodSql\\('), 'expenses.ts').toBe(0);
     for (const name of ['addon-package-obligations.ts', 'package-obligations.ts']) {
       expect(src(name), name).not.toContain('NOT EXISTS(SELECT 1 FROM final_pay_terminals fp WHERE fp.preparation_id=p.id');
-      expect(uses(name, 'PP_RD29_FINAL_PAY_TERMINAL_SQL'), name).toBe(2); // import + interpolation
+      expect(uses(name, 'PP_RD29_FINAL_PAY_TERMINAL_SQL'), name).toBe(0);
     }
+    expect(src('package-obligations.ts')).toContain('PEOPLE_PAYROLL_RD_PACKAGE_OBLIGATION_FACTS');
     for (const name of ['people-purchases.ts', 'workforce-attachment-purchases.ts']) {
       expect(src(name), name).not.toContain("EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id)");
     }
