@@ -1,9 +1,6 @@
-import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
-import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
-import { versionStatusGuard } from './finance-read-tail-r45-sql';
 import{currentInvoiceLines}from '@erpx/finance-server/public/invoice-line-read';
 import "server-only";
-import {nativeFinanceReadFirst,FINANCE_RD_INVOICE_LINE_PARTY,FINANCE_RD_INVOICE_LINE_BILLING_CONTENT} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_INVOICE_LINE_PARTY,FINANCE_RD_INVOICE_LINE_BILLING_CONTENT,FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,FINANCE_GUARD_ACTIVE_PARTY_VERSION,FINANCE_GUARD_INVOICE_LINE_REVISION} from './native-finance-read';
 import { financeInvoiceLines } from '@erpx/collaboration-server/public/native/native-finance-invoice-lines';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
@@ -19,8 +16,8 @@ export async function prepareInvoiceLineRevision(db: SqlDatabase, actor: WorkCon
 }, commandId: string) {
     const plan = await invoiceLineService(db, actor).prepare(actor, input, revision, amounts), { accounts, party, rows, controlAccount, now } = plan, byId = new Map(accounts.map(account => [account.id, account]));
     const guards: SqlStatement[] = [
-        ...accounts.map((account, index) => assertion(db, commandId, `line-account-${index}`, idCompanyStatusVersionGuard("finance_accounts", "active"), [account.id, actor.companyId, account.version])),
-        assertion(db, commandId, "line-party", versionStatusGuard("finance_parties"), [input.partyId, actor.companyId, Number(party.version)]),
+        ...accounts.map((account, index) => nativeFinanceGuard(FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,commandId,`line-account-${index}`,[account.id, actor.companyId, account.version])),
+        nativeFinanceGuard(FINANCE_GUARD_ACTIVE_PARTY_VERSION,commandId,"line-party",[input.partyId, actor.companyId, Number(party.version)]),
     ];
     const steps: SqlStatement[] = await Promise.all(rows.map(async (line, ordinal) => {
       const id = `${invoiceId}:v${revision}:${ordinal}`;
@@ -37,7 +34,7 @@ export async function nativeInvoicePosting(db: SqlDatabase, actor: WorkContext, 
     const plan = await invoiceLineService(db, actor).posting(actor, invoice);
     if (!plan)
         return null;
-    return { lines: plan.lines, guards: plan.guards.map(guard => guard.kind === 'revision' ? assertion(db, commandId, guard.label, INVOICE_EXISTS_PREFIX + " AND line_revision=?)", [guard.invoiceId, actor.companyId, guard.revision]) : guard.kind === 'account' ? assertion(db, commandId, guard.label, versionStatusGuard("finance_accounts"), [guard.id, actor.companyId, guard.version]) : assertion(db, commandId, guard.label, versionStatusGuard("finance_parties"), [guard.id, actor.companyId, guard.version])) };
+    return { lines: plan.lines, guards: plan.guards.map(guard => guard.kind === 'revision' ? nativeFinanceGuard(FINANCE_GUARD_INVOICE_LINE_REVISION,commandId,guard.label,[guard.invoiceId, actor.companyId, guard.revision]) : guard.kind === 'account' ? nativeFinanceGuard(FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,commandId,guard.label,[guard.id, actor.companyId, guard.version]) : nativeFinanceGuard(FINANCE_GUARD_ACTIVE_PARTY_VERSION,commandId,guard.label,[guard.id, actor.companyId, guard.version])) };
 }
 function invoiceLineService(db: SqlDatabase, actor: WorkContext) {
     return createInvoiceLineRevision({ error: (...args) => new ApiError(...args), now: Date.now, repository: { accounts: async (companyId, ids) => (await db.prepare(`SELECT id,chart_id,code,name,category,currency,version,status FROM finance_accounts WHERE company_id=? AND id IN (${ids.map(() => "?").join(",")})`).bind(companyId, ...ids).all<Account>()).results, party: async (companyId, partyId) => nativeFinanceReadFirst<Record<string, unknown>>(FINANCE_RD_INVOICE_LINE_PARTY,[partyId,companyId],db), current: (_companyId, invoiceId, revision) => currentInvoiceLines(db, actor, invoiceId, revision), billingContent: async (companyId, invoiceId) => (await nativeFinanceReadFirst<{content_json:string}>(FINANCE_RD_INVOICE_LINE_BILLING_CONTENT,[invoiceId,companyId],db))?.content_json ?? null } });

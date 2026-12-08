@@ -5878,6 +5878,12 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successors of the invoice-line command guards.
+pub const FINANCE_GUARD_ACTIVE_PARTY_VERSION: &str = "finance_guard_active_party_version";
+const GUARD_FINANCE_GUARD_ACTIVE_PARTY_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACTIVE_PARTY_VERSION, condition: "EXISTS(SELECT 1 FROM finance_parties WHERE id=? AND company_id=? AND version=? AND status='active')", bind_count: 3 };
+pub const FINANCE_GUARD_INVOICE_LINE_REVISION: &str = "finance_guard_invoice_line_revision";
+const GUARD_FINANCE_GUARD_INVOICE_LINE_REVISION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVOICE_LINE_REVISION, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND line_revision=?)", bind_count: 3 };
+
 /// Native successors of the VAT close reconciliation guards.
 pub const FINANCE_GUARD_TAX_RECONCILIATION_EVIDENCE: &str = "finance_guard_tax_reconciliation_evidence";
 const GUARD_FINANCE_GUARD_TAX_RECONCILIATION_EVIDENCE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_RECONCILIATION_EVIDENCE, condition: "COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id,r.direction) FROM (WITH tax_accounts AS (\n      SELECT DISTINCT i.tax_account_id id,CASE WHEN i.kind='receivable' THEN 'output' ELSE 'input' END direction\n      FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id WHERE i.company_id=? AND j.chart_id=? AND j.entry_date BETWEEN ? AND ? AND i.tax_account_id IS NOT NULL\n    ) SELECT a.id,a.direction,ac.code,ac.name,\n      COALESCE((SELECT SUM(CASE WHEN a.direction='output' THEN l.base_credit_minor-l.base_debit_minor ELSE l.base_debit_minor-l.base_credit_minor END)\n        FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.account_id=a.id AND j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date BETWEEN ? AND ?),0) ledger_minor,\n      COALESCE((SELECT SUM(t.tax_minor) FROM finance_current_tax_entries t WHERE t.tax_account_id=a.id AND t.company_id=? AND t.chart_id=? AND t.direction=a.direction AND t.status='approved' AND t.accounting_date BETWEEN ? AND ?),0) register_minor,\n      COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM finance_current_tax_entries t WHERE t.tax_account_id=a.id AND t.company_id=? AND t.chart_id=? AND t.direction=a.direction AND t.status='approved' AND t.accounting_date BETWEEN ? AND ?),'[]'::jsonb)::text register_evidence_json\n      FROM tax_accounts a JOIN finance_accounts ac ON ac.id=a.id ORDER BY a.id,a.direction) r),'[]'::jsonb)=?::jsonb", bind_count: 17 };
@@ -6053,6 +6059,8 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_TAX_RECONCILIATION_EVIDENCE,
     GUARD_FINANCE_GUARD_TAX_MISSING_SOURCES,
     GUARD_FINANCE_GUARD_TAX_PENDING_CORRECTIONS,
+    GUARD_FINANCE_GUARD_ACTIVE_PARTY_VERSION,
+    GUARD_FINANCE_GUARD_INVOICE_LINE_REVISION,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,

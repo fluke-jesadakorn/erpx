@@ -834,14 +834,14 @@ describe('finance read-tail r20 byte-identical SQL dedupe', () => {
       if (text.includes('idCompanyStatusVersionGuard')) {
         expect(text).toContain("from './finance-read-tail-r20-sql'");
         expect(text).toContain('idCompanyStatusVersionGuard');
-      } else expect(text).toContain('FINANCE_GUARD_THAI_CHANGE_DRAFT_VERSION');
+      } else expect(text).toContain('nativeFinanceGuard');
       for (const [f, table, status] of R20_GUARDS) {
         if (f !== file) continue;
         expect(text.split(R20_GUARD_TEMPLATE(table, status)).length - 1).toBe(0);
       }
       calls += (text.match(/idCompanyStatusVersionGuard\(/g) ?? []).length;
     }
-    expect(calls).toBe(9);
+    expect(calls).toBe(8);
   });
 
   it('backs the 12 company-only plus 3 variant jsonb_agg sites with the helper and keeps COALESCE outside', async () => {
@@ -1323,11 +1323,10 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
       // no SQL literal starts with the journal prefix; suffix text after the
       // interpolation belongs to EXISTS(...) subqueries and stays inline.
       expect(text).not.toMatch(/["'`]SELECT 1 FROM finance_journal/s);
-      if (file === 'finance-thai-documents.ts') expect(text).toContain('FINANCE_GUARD_THAI_INVOICE_POSTED');
-      else {
+      if (/ACCOUNT_SELECT_PREFIX|INVOICE_EXISTS_PREFIX|JOURNAL_SELECT_PREFIX/.test(text)) {
         expect(text).toContain('from \'./finance-read-tail-r30-sql\'');
         expect(text).toMatch(/ACCOUNT_SELECT_PREFIX|INVOICE_EXISTS_PREFIX|JOURNAL_SELECT_PREFIX/);
-      }
+      } else expect(text).toContain('nativeFinanceGuard');
     }
   });
 
