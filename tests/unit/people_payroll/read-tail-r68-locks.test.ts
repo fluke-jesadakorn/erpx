@@ -118,7 +118,7 @@ describe('People Payroll r68 lock and transaction wave', () => {
       expect(start, lock.kind + ' entry').toBeGreaterThan(-1);
       expect(registry.slice(start, start + 5000), lock.kind + ' binds').toContain(`bind_count: ${lock.values.length},`);
     }
-    expect(registry).toContain('assert_eq!(LOCKS.len(), 87);');
+    expect(registry).toContain('assert_eq!(LOCKS.len(), 89);');
   });
 
   test('each helper plans its kind and executes the returned statement on the caller unit', async () => {
@@ -180,7 +180,9 @@ describe('People Payroll r68 lock and transaction wave', () => {
 
   test('dynamic or cross-owner lock providers stay untouched for a later wave', () => {
     expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE ${');
-    expect(src('payroll-other-remittance-sources.ts')).toContain("IN ${write?'SHARE ROW EXCLUSIVE':'SHARE'} MODE");
+    expect(src('payroll-other-remittance-sources.ts')).not.toContain("IN ${write");
+    expect(src('payroll-other-remittance-sources.ts')).toContain("pp_lock_payroll_other_sre");
+    expect(src('payroll-other-remittance-sources.ts')).toContain("pp_lock_payroll_other_share");
     expect(src('project-worker-startup-unit.ts')).toContain('PP_LOCK_PROJECT_WORKER_RECEIPTS_WRITER');
     expect(src('project-worker-startup-unit.ts')).toContain('PP_LOCK_PROJECT_WORKER_SOURCES_SHARE');
     expect(src('project-worker-startup-unit.ts')).toContain('PP_LOCK_TABLE_PROJECT_STARTUP');

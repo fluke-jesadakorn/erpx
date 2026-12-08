@@ -3062,6 +3062,16 @@ const READ_IAM_PACKAGE_REVISION: NativeReadStatement = NativeReadStatement { kin
 pub const RD_PAYROLL_BATCH_SOURCE: &str = "people_payroll_rd_payroll_batch_source";
 const SQL_READ_PAYROLL_BATCH_SOURCE: &str = r#"SELECT source_type,source_id FROM hr_payment_batches WHERE id=? AND company_id=?"#;
 const READ_PAYROLL_BATCH_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_BATCH_SOURCE, sql: SQL_READ_PAYROLL_BATCH_SOURCE, bind_count: 2 };
+/// Native successor of the payroll-other posted source read.
+pub const RD_PAYROLL_OTHER_SOURCE: &str = "people_payroll_rd_payroll_other_source";
+const SQL_READ_PAYROLL_OTHER_SOURCE: &str = r#"SELECT to_jsonb(r)::text run,p.journal_id,to_jsonb(p)::text posting,to_jsonb(c)::text receipt FROM hr_payroll_runs r JOIN hr_payroll_postings p ON p.run_id=r.id JOIN command_receipts c ON c.operation='people.payroll.post' AND c.record_id=r.id AND c.actor_id=r.posted_by AND c.authority_json::jsonb->>'companyId'=r.company_id AND c.result_json::jsonb->>'id'=r.id AND c.result_json::jsonb->>'status'='posted' AND c.result_json::jsonb->>'journalId'=p.journal_id WHERE r.id=? AND r.company_id=? AND r.status='posted'"#;
+const READ_PAYROLL_OTHER_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_OTHER_SOURCE, sql: SQL_READ_PAYROLL_OTHER_SOURCE, bind_count: 2 };
+
+/// Native successor of the payroll-other item image read.
+pub const RD_PAYROLL_OTHER_ITEMS: &str = "people_payroll_rd_payroll_other_items";
+const SQL_READ_PAYROLL_OTHER_ITEMS: &str = r#"SELECT to_jsonb(i)::text image FROM hr_payroll_items i WHERE i.run_id=? ORDER BY i.id"#;
+const READ_PAYROLL_OTHER_ITEMS: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_OTHER_ITEMS, sql: SQL_READ_PAYROLL_OTHER_ITEMS, bind_count: 1 };
+
 
 
 
@@ -3557,6 +3567,8 @@ const READS: &[NativeReadStatement] = &[
     READ_IAM_PURCHASE_AUTHORITY,
     READ_IAM_PACKAGE_REVISION,
     READ_PAYROLL_BATCH_SOURCE,
+    READ_PAYROLL_OTHER_SOURCE,
+    READ_PAYROLL_OTHER_ITEMS,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -3897,7 +3909,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 477);
+        assert_eq!(READS.len(), 479);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3922,7 +3934,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 477);
+        assert_eq!(READS.len(), 479);
     }
 
     #[test]
