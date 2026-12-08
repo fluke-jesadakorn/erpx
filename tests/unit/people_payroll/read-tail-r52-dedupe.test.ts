@@ -57,16 +57,6 @@ const oracles: Row[] = [
     binds: ['id', 'expenseId', 'actor.companyId'],
     call: 'ppRd52PaymentImage(false)', bindCall: '.bind(id,expenseId,actor.companyId)',
   },
-  {
-    file: 'expense-payment-cancellation.ts', sym: 'ppRd52PaymentValidity', args: ['minimal'], literal: validityMinimal,
-    binds: ['id', 'actor.companyId', 'current.draft', 'current.expense', 'actor.assignmentId', 'actor.userId', '...authority.args[0]', '...authority.args[1]'],
-    call: "ppRd52PaymentValidity(false,'','',authority.query)", bindCall: '.bind(id,actor.companyId,current.draft,current.expense,actor.assignmentId,actor.userId,...authority.args)',
-  },
-  {
-    file: 'expense-payment-cancellation.ts', sym: 'ppRd52PaymentValidity', args: ['full'], literal: validityFull,
-    binds: ['id', 'actor.companyId', 'JSON.stringify(expectedDraft)', 'source.expense', 'id', 'actor.companyId', '...independentArgs[0]', '...independentArgs[1]', '...independentArgs[2]', '...independentArgs[3]', '...authority.args[0]', '...authority.args[1]'],
-    call: 'ppRd52PaymentValidity(true,nativeSource,independent,authority.query)', bindCall: '.bind(id,actor.companyId,JSON.stringify(expectedDraft),source.expense,id,actor.companyId,...independentArgs,...authority.args)',
-  },
 ];
 
 describe('People Payroll read-tail r52 dedupe', () => {
@@ -76,7 +66,7 @@ describe('People Payroll read-tail r52 dedupe', () => {
       expect((o.literal.match(/\?/g) ?? []).length, o.file + ' bind arity').toBe(o.binds.length);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(4);
+    expect(oracles.length).toBe(2);
     // The plain image keeps its original one-line WHERE tail for either terminal input.
     expect(ppRd52PaymentImage(false)).toBe(imagePlain);
     // No parameter may leak a lock, native kind or bind value.
@@ -93,10 +83,11 @@ describe('People Payroll read-tail r52 dedupe', () => {
       expect(flat(src(o.file)), o.file + ' bind array').toContain(flat(o.bindCall));
     }
     expect(uses('expense-payment-cancellation.ts', 'ppRd52PaymentImage')).toBe(2);
-    expect(uses('expense-payment-cancellation.ts', 'ppRd52PaymentValidity')).toBe(2);
+    expect(src('expense-payment-cancellation.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CANCEL_VALIDITY_HISTORY');
+    expect(src('expense-payment-cancellation.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CANCEL_VALIDITY_FINAL');
     // The independent guard and native source stay at the consumer; the authority
     // fragment and spread args are still passed by the caller, not captured.
-    expect(src('expense-payment-cancellation.ts')).toContain('const independent=ppRd29FinanceExpenseTreasurySql(expensePaymentTreasurySql(\'e\'));');
+    expect(src('expense-payment-cancellation.ts')).toContain('PP_GUARD_EXPENSE_PAYMENT_CANCEL_NATIVE_SOURCE');
     expect(src('expense-payment-cancellation.ts')).toContain('const authority=await expenseAuthoritySnapshot(database,actor.companyId)');
   });
 

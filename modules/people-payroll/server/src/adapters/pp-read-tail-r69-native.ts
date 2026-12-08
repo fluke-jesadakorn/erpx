@@ -38,6 +38,8 @@ import {
 
 export const PP_GUARD_EXPENSE_AI_EXISTS = 'pp_guard_expense_ai_exists';
 export const PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT = 'pp_guard_expense_payment_cancel_parent';
+export const PP_GUARD_EXPENSE_PAYMENT_CANCEL_NATIVE_SOURCE = 'pp_guard_expense_payment_cancel_native_source';
+export const PP_GUARD_EXPENSE_PAYMENT_CANCEL_TREASURY = 'pp_guard_expense_payment_cancel_treasury';
 export const PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT = 'pp_guard_expense_payment_cancel_draft';
 
 export const PP_LOCK_ROSTER_ASSIGNMENT_AUTHORITY = 'pp_lock_roster_assignment_authority';

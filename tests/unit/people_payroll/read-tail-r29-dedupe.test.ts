@@ -66,7 +66,7 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
     expect(src('calendar-access-facts.ts')).toContain('nativeCalendarAccessPeople');
     expect(src('calendar-access-facts.ts')).not.toContain('PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL');
     expect(src('expense-payment-cancellation.ts')).not.toContain('EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (${expensePaymentTreasurySql');
-    expect(uses('expense-payment-cancellation.ts', 'ppRd29FinanceExpenseTreasurySql\\('), 'expense-payment-cancellation.ts').toBe(1);
+    expect(src('expense-payment-cancellation.ts')).toContain('PP_GUARD_EXPENSE_PAYMENT_CANCEL_TREASURY');
     expect(src('expenses.ts')).not.toContain('EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (${expensePaymentTreasurySql');
     expect(uses('expenses.ts', 'ppRd29FinanceExpenseTreasurySql\\('), 'expenses.ts').toBe(0);
     expect(src('expense-drafts.ts')).not.toContain("finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?");

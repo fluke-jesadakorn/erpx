@@ -184,6 +184,8 @@ pub const PP_GUARD_EXPENSE_UNPAID_INVOICE: &str = "pp_guard_expense_unpaid_invoi
 pub const PP_GUARD_EXPENSE_AI_EXISTS: &str = "pp_guard_expense_ai_exists";
 pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT: &str = "pp_guard_expense_payment_cancel_parent";
 pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT: &str = "pp_guard_expense_payment_cancel_draft";
+pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_NATIVE_SOURCE: &str = "pp_guard_expense_payment_cancel_native_source";
+pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_TREASURY: &str = "pp_guard_expense_payment_cancel_treasury";
 
 pub const PP_GUARD_LIFECYCLE_CASE_VERSION_CURRENT: &str = "pp_guard_lifecycle_case_version_current";
 pub const PP_GUARD_LIFECYCLE_CASE_NOOP: &str = "pp_guard_lifecycle_case_noop";
@@ -1093,6 +1095,28 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 5,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_PAYMENT_CANCEL_NATIVE_SOURCE,
+        condition: r#"EXISTS(SELECT 1 FROM expense_payment_drafts d JOIN command_receipts prepared ON prepared.operation='expense.payment.prepare' AND prepared.record_id=d.expense_id
+    AND prepared.actor_id=d.created_by AND prepared.authority_json::jsonb->>'companyId'=d.company_id AND d.id='expense-payment-'||prepared.command_id
+    AND prepared.result_json::jsonb->>'id'=d.expense_id AND prepared.result_json::jsonb->>'draftId'=d.id
+    WHERE d.id=? AND d.company_id=? AND d.payment_id IS NULL
+     AND NOT EXISTS(SELECT 1 FROM command_receipts confirmed WHERE confirmed.operation='expense.payment.confirm' AND confirmed.record_id=d.id))"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_PAYMENT_CANCEL_TREASURY,
+        condition: r#"EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.id=? AND a.user_id=? AND a.company_id=e.company_id
+  AND iam_role_allows(a.role,a.company_id,'expense.pay') AND iam_role_allows(a.role,a.company_id,'workflow.treasury')
+  AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+  AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=e.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=e.department_id))
+  AND NOT COALESCE(iam_same_person(e.claimant_user_id,a.user_id,a.company_id),false) AND NOT COALESCE(iam_same_person(e.created_by,a.user_id,a.company_id),false)
+  AND NOT COALESCE(iam_same_person(e.prepared_by,a.user_id,a.company_id),false) AND NOT COALESCE(iam_same_person(COALESCE(e.accounting_json::jsonb->>'preparedBy',''),a.user_id,a.company_id),false)
+  AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","record_type","record_id","cycle" FROM approval_instances) i JOIN (SELECT "id","instance_id","approver_user_id","state" FROM approval_steps) s ON s.instance_id=i.id
+   WHERE i.record_type='expense' AND i.record_id=e.id AND i.company_id=e.company_id AND s.state='approved' AND iam_same_person(s.approver_user_id,a.user_id,a.company_id)
+    AND i.cycle=(SELECT MAX(cycle) FROM (SELECT "id","company_id","record_type","record_id","cycle" FROM approval_instances) WHERE record_type='expense' AND record_id=e.id AND company_id=e.company_id)))))"#,
+        bind_count: 4,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_LIFECYCLE_CASE_VERSION_CURRENT,
         condition: "EXISTS(SELECT 1 FROM people_lifecycle_cases WHERE id=? AND version=? AND status IN ('draft','waiting_it'))",
         bind_count: 2,
@@ -1124,7 +1148,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 175);
+        assert_eq!(GUARDS.len(), 177);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
