@@ -1222,6 +1222,24 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_ACTIVE_CHART_BASE_CURRENCY: &str = "finance_rd_active_chart_base_currency";
+const SQL_RD_ACTIVE_CHART_BASE_CURRENCY: &str = "SELECT id,base_currency FROM finance_charts WHERE id=? AND company_id=? AND status='active'";
+const READ_ACTIVE_CHART_BASE_CURRENCY: NativeReadStatement = NativeReadStatement {
+    kind: RD_ACTIVE_CHART_BASE_CURRENCY,
+    sql: SQL_RD_ACTIVE_CHART_BASE_CURRENCY,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_ASSIGNMENT_VERSION: &str = "finance_rd_assignment_version";
+const SQL_RD_ASSIGNMENT_VERSION: &str = "SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=? AND role=?";
+const READ_ASSIGNMENT_VERSION: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSIGNMENT_VERSION,
+    sql: SQL_RD_ASSIGNMENT_VERSION,
+    bind_count: 4,
+    scope: "holding",
+};
+
 pub const RD_CHART_IMAGE: &str = "finance_rd_chart_image";
 const SQL_RD_CHART_IMAGE: &str = "SELECT * FROM finance_charts WHERE id=? AND company_id=?";
 const READ_CHART_IMAGE: NativeReadStatement = NativeReadStatement {
@@ -5094,6 +5112,8 @@ const READS: &[NativeReadStatement] = &[
     READ_PLAN_EDITION_APPROVED_POINT,
     READ_THAI_DOCUMENT_POINT,
     READ_CHART_IMAGE,
+    READ_ACTIVE_CHART_BASE_CURRENCY,
+    READ_ASSIGNMENT_VERSION,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6039,7 +6059,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 549);
+        assert_eq!(READS.len(), 551);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

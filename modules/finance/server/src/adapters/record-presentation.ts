@@ -1,6 +1,5 @@
-import {FINANCE_RD_RECORD_ACCOUNT_LIST,FINANCE_RD_RECORD_PERIOD_LIST,FINANCE_RD_RECORD_PRESENTATION_JOURNAL_POINT,FINANCE_RD_LEDGER_DIMENSIONS,FINANCE_RD_LEDGER_DIMENSION_VALUES,FINANCE_RD_CHART_IMAGE,FINANCE_RD_ACCOUNT_CHART_ID,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_RECORD_ACCOUNT_LIST,FINANCE_RD_ASSIGNMENT_VERSION,FINANCE_RD_RECORD_PERIOD_LIST,FINANCE_RD_RECORD_PRESENTATION_JOURNAL_POINT,FINANCE_RD_LEDGER_DIMENSIONS,FINANCE_RD_LEDGER_DIMENSION_VALUES,FINANCE_RD_CHART_IMAGE,FINANCE_RD_ACCOUNT_CHART_ID,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { finPartiesAllByCompanySql } from './finance-read-tail-r57-sql';
-import { ASSIGNMENT_VERSION_SQL } from './finance-read-tail-r40-sql';
 import {posInitialStockJournalMarked} from '@erpx/finance-server/adapters/pos-initial-stock-journal-sources';
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import {withManufacturingInitialStockJournalRead} from '@erpx/finance-server/adapters/manufacturing-initial-stock-journal-read';
@@ -50,7 +49,7 @@ export async function invoiceRecordWorkspace(actor:WorkContext,id:string){
 export type FinanceProductPresentationOptions={strictProduct?:true};
 async function strictProductRecord(db:SqlDatabase,actor:WorkContext,kind:FinanceDocumentKind,id:string){
  await requireFinanceCurrentAuthority(db,actor,`finance-product-presentation:${crypto.randomUUID()}`);
- const version=actor.authority?.assignmentVersion??actor.iam?.queuedAssignmentVersion??await db.prepare(ASSIGNMENT_VERSION_SQL).bind(actor.assignmentId,actor.userId,actor.companyId,actor.role).first<number>("version");
+ const version=actor.authority?.assignmentVersion??actor.iam?.queuedAssignmentVersion??await nativeFinanceReadFirst<number>(FINANCE_RD_ASSIGNMENT_VERSION,[actor.assignmentId,actor.userId,actor.companyId,actor.role],db);
  const record=typeof version==="number"?await financeProductDocumentRecord(db,{companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,userId:actor.userId,assignmentId:actor.assignmentId,assignmentVersion:version,role:actor.role},{kind,id}):null;
  if(!record)throw new ApiError(404,"FINANCE_RECORD_NOT_FOUND","The financial source record is unavailable.");
  return record;

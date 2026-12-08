@@ -12,7 +12,6 @@ import { OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import { PERIOD_OPEN_END_DATE_GUARD_SQL } from './finance-read-tail-r45-sql';
 import { BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
 import {requireLegacyFinanceJournal} from './document-purchases';
-import { ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL } from './finance-read-tail-r32-sql';
 import { PERIOD_BY_ID_SQL } from './finance-read-tail-r33-sql';
 import { nativeFinanceOwnerWrite } from './native-finance-owner-write';
 import{confirmedFunctionalFx,prepareJournal,journalPreparation,journalStatements}from '@erpx/finance-server/adapters/journal-planning';

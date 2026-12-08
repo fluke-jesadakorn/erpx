@@ -1,9 +1,8 @@
 import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
-import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_OPENING_JOURNAL_EXISTS,FINANCE_GUARD_POSTING_CHART_ACTIVE,FINANCE_GUARD_OPENING_JOURNAL_ABSENT} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_OPENING_JOURNAL_EXISTS,FINANCE_GUARD_POSTING_CHART_ACTIVE,FINANCE_GUARD_OPENING_JOURNAL_ABSENT,FINANCE_RD_ACTIVE_CHART_BASE_CURRENCY} from './native-finance-read';
 import {FINANCE_RD_JOURNAL_CLOSED_PERIOD_COVER} from './native-finance-read';
 import { accountChartGuardSql } from './finance-read-tail-r46-sql';
 import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
-import { ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL } from './finance-read-tail-r32-sql';
 import { PERIOD_BY_ID_SQL } from './finance-read-tail-r33-sql';
 
 
@@ -33,10 +32,10 @@ export async function confirmedFunctionalFx(write: SqlDatabase, actor: WorkConte
 export async function ensurePeriod(write: SqlDatabase, actor: WorkContext, periodId: string, entryDate: string, allowClosing = false) { return createEnsurePeriod({ error: (...args) => new ApiError(...args), period: (companyId, periodId) => write.prepare(PERIOD_BY_ID_SQL).bind(periodId, companyId).first<FinanceRow>(), coveredDate: async (companyId, date) => !!await nativeFinanceReadFirst(FINANCE_RD_JOURNAL_CLOSED_PERIOD_COVER,[companyId,date],write) })(actor, periodId, entryDate, allowClosing); }
 export async function prepareJournal(write: SqlDatabase, actor: WorkContext, input: z.infer<typeof createJournalSchema>, key: string, status: "draft" | "posted" = "draft") { const plan = await journalPreparation(write)(actor, input, key, status); return journalStatements(write, actor, input, key, status, plan); }
 export function journalPreparation(write: SqlDatabase) {
-    return createJournalPreparation({ error: (...args) => new ApiError(...args), now: Date.now, chart: (companyId, chartId) => write.prepare(ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL).bind(chartId, companyId).first<{
+    return createJournalPreparation({ error: (...args) => new ApiError(...args), now: Date.now, chart: (companyId, chartId) => nativeFinanceReadFirst<{
             id: string;
             base_currency: string;
-        }>(), period: (actor, periodId, date) => ensurePeriod(write, actor, periodId, date), moneyScale: (companyId, currency) => requireFinanceMoneyScale(write, companyId, currency), functionalFx: (actor, currency, baseCurrency, date) => confirmedFunctionalFx(write, actor, currency, baseCurrency, date), accounts: async (companyId, chartId, accountIds) => (await write.prepare(`${ACCOUNT_SELECT_PREFIX}company_id=? AND chart_id=? AND status='active' AND id IN (${accountIds.map(() => "?").join(",")})`).bind(companyId, chartId, ...accountIds).all<{
+        }>(FINANCE_RD_ACTIVE_CHART_BASE_CURRENCY,[chartId, companyId],write), period: (actor, periodId, date) => ensurePeriod(write, actor, periodId, date), moneyScale: (companyId, currency) => requireFinanceMoneyScale(write, companyId, currency), functionalFx: (actor, currency, baseCurrency, date) => confirmedFunctionalFx(write, actor, currency, baseCurrency, date), accounts: async (companyId, chartId, accountIds) => (await write.prepare(`${ACCOUNT_SELECT_PREFIX}company_id=? AND chart_id=? AND status='active' AND id IN (${accountIds.map(() => "?").join(",")})`).bind(companyId, chartId, ...accountIds).all<{
             id: string;
         }>()).results, openingExists: async (companyId, chartId) => !!await nativeFinanceReadFirst(FINANCE_RD_OPENING_JOURNAL_EXISTS,[companyId,chartId],write) });
 }
