@@ -337853,9 +337853,9 @@
     "updatedAt": "2026-12-08T22:10:09.921Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "4dcfc607f0bff93faa3193fb12dada5e33816d95",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 4dcfc607f0bff93faa3193fb12dada5e33816d95 before the final ledger/docs commits.",
-      "summary": "Under run-20261209-g5-lead-r2, 4dcfc607f retired the Commerce sales order work rows and delivery notification facts into fixed native kinds. Strict audit 475 -> 473 with executeCommand 0; commerce statement registry 199; commerce SELECT pin 198. Commerce lib 122/122; native-commerce-read 55/55; native-lane-14 13/13; runtime executive-connections 8/8; typecheck passes. Migrated 2549, blocked 452, open retire.* 339. G5/integration.final remains open because 473 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "7474039287fcf965c0e470d6be63f749cf2d2c28",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 7474039287fcf965c0e470d6be63f749cf2d2c28 before the final ledger/docs commits.",
+      "summary": "Under run-20261209-g5-lead-r2, 747403928 retired the Commerce order page and employee-request order reads into fixed native kinds. Strict audit 473 -> 471 with executeCommand 0; commerce statement registry 201; commerce SELECT pin 195. Commerce lib 122/122; native-commerce-read 55/55; native-lane-14 13/13; runtime executive-connections 8/8; typecheck passes. Migrated 2550, blocked 452, open retire.* 339. G5/integration.final remains open because 471 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -337865,10 +337865,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:473 at 4dcfc607f (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 4dcfc607f.",
-        "typecheck": "bun run typecheck exit 0 at 4dcfc607f.",
-        "commerce": "cargo test -p erpx-commerce-server --lib 122/122; statement registry 199; native-commerce-read 55/55; native-lane-14 13/13; pre-existing r24 noop and CommercePage headers failures remain.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:471 at 747403928 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 747403928.",
+        "typecheck": "bun run typecheck exit 0 at 747403928.",
+        "commerce": "cargo test -p erpx-commerce-server --lib 122/122; statement registry 201; native-commerce-read 55/55; native-lane-14 13/13; pre-existing r24 noop and CommercePage headers failures remain.",
         "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 140; package-obligations-native 15/15; legal application 73/73.",
         "finance": "Earlier checks remain: cargo test -p erpx-finance-server --lib 229/229; read registry 772; native read-plan 190/190; r46 8/8; SELECT pin 705.",
         "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; read registry 504; lock registry 90; guard registry 199; SELECT pin 503; native suites pass; accounting 103/103.",
@@ -337890,7 +337890,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "4dcfc607f0bff93faa3193fb12dada5e33816d95",
+    "lastPushedSha": "7474039287fcf965c0e470d6be63f749cf2d2c28",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -337959,5 +337959,5 @@
       }
     ]
   },
-  "lastPushedSha": "4dcfc607f0bff93faa3193fb12dada5e33816d95"
+  "lastPushedSha": "7474039287fcf965c0e470d6be63f749cf2d2c28"
 }
