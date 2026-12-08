@@ -366,6 +366,8 @@ export const FINANCE_RD_PMS_OVERVIEW_LEDGER = 'finance_rd_pms_overview_ledger';
 export const FINANCE_RD_SALES_REVERSAL_SOURCE = 'finance_rd_sales_reversal_source';
 export const FINANCE_RD_SUPPLIER_CORRECTION_SOURCE = 'finance_rd_supplier_correction_source';
 export const FINANCE_RD_LEDGER_ACCOUNT_REFERENCES = 'finance_rd_ledger_account_references';
+export const FINANCE_RD_LEDGER_JOURNALS_PAGED = 'finance_rd_ledger_journals_paged';
+export const FINANCE_RD_LEDGER_JOURNALS = 'finance_rd_ledger_journals';
 export const FINANCE_RD_LEDGER_PERIOD_REFERENCES = 'finance_rd_ledger_period_references';
 export const FINANCE_RD_SUPPLIER_CORRECTION_CANDIDATES = 'finance_rd_supplier_correction_candidates';
 export const FINANCE_RD_SUPPLIER_CORRECTION_PREPARED = 'finance_rd_supplier_correction_prepared';
@@ -851,6 +853,18 @@ export async function nativeFinanceReadAll<T>(
   db: SqlDatabase,
 ): Promise<SqlResult<T>> {
   return financePlan<T>(kind, values, db);
+}
+
+
+/** Plan one owner read and return its SQL/values without executing it, for
+ * callers that compose native-owned SQL into a cursor page. */
+export async function nativeFinanceReadStatement(
+  kind: string,
+  values: readonly unknown[],
+): Promise<{ sql: string; values: readonly unknown[] }> {
+  const [statement] = await financePlanStatements(kind, values, 'command-plan');
+  if (!statement) throw new ApiError(503, 'FINANCE_NATIVE_READ_UNAVAILABLE', 'The native Finance read is unavailable.');
+  return statement;
 }
 
 /** Plan a fixed caller-unit lock in Rust and prepare it for the caller's open
