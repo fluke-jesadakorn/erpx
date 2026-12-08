@@ -3313,6 +3313,69 @@ const READ_WORKFLOW_DOCUMENT_PAGE_PAYROLL: NativeReadStatement = NativeReadState
 pub const RD_WORKFLOW_REFERENCE_PAYROLL: &str = "people_payroll_rd_workflow_reference_payroll";
 const SQL_READ_WORKFLOW_REFERENCE_PAYROLL: &str = r#"SELECT * FROM hr_payroll_runs WHERE company_id=? ORDER BY updated_at DESC"#;
 const READ_WORKFLOW_REFERENCE_PAYROLL: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_REFERENCE_PAYROLL, sql: SQL_READ_WORKFLOW_REFERENCE_PAYROLL, bind_count: 1 };
+/// Native successor of the directory read `people_payroll_rd_directory_archived`.
+pub const RD_DIRECTORY_ARCHIVED: &str = "people_payroll_rd_directory_archived";
+const SQL_READ_DIRECTORY_ARCHIVED: &str = r#"SELECT p.id AS person_id,p.user_id,COALESCE(e.id,'') AS engagement_id,
+      p.company_id,e.branch_id,e.department_id,e.position_id,p.legal_name,
+      COALESCE(op.title,e.job_title,'') AS job_title,
+      NULLIF(btrim(p.work_email),'') AS work_email,
+      NULLIF(btrim(p.work_phone),'') AS work_phone
+    FROM hr_people p
+  LEFT JOIN LATERAL (
+    SELECT x.id,x.company_id,x.branch_id,x.department_id,x.position_id,x.job_title,x.status
+    FROM hr_engagements x WHERE x.person_id=p.id AND x.company_id=p.company_id AND x.worker_type='employee'
+    ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,
+      x.start_date DESC,x.id LIMIT 1
+  ) e ON true
+  LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) op
+    ON op.id=e.position_id AND op.company_id=p.company_id AND op.active=1
+  WHERE p.company_id=? AND p.merged_into_id IS NULL
+    AND (EXISTS(SELECT 1 FROM hr_engagements employee WHERE employee.person_id=p.id AND employee.company_id=p.company_id AND employee.worker_type='employee')
+      OR NOT EXISTS(SELECT 1 FROM hr_engagements any_engagement WHERE any_engagement.person_id=p.id AND any_engagement.company_id=p.company_id))
+    AND (p.status='archived' OR e.status='ended')
+    AND NOT EXISTS (SELECT 1 FROM hr_engagements current
+      WHERE current.person_id=p.id AND current.company_id=p.company_id
+        AND current.status IN ('active','onboarding','suspended'))
+    AND (?::text IS NULL OR e.branch_id=?)
+    AND (?::text IS NULL OR e.department_id=?)
+    ORDER BY p.legal_name,p.id"#;
+const READ_DIRECTORY_ARCHIVED: NativeReadStatement = NativeReadStatement { kind: RD_DIRECTORY_ARCHIVED, sql: SQL_READ_DIRECTORY_ARCHIVED, bind_count: 5 };
+
+/// Native successor of the directory read `people_payroll_rd_directory_selected_current`.
+pub const RD_DIRECTORY_SELECTED_CURRENT: &str = "people_payroll_rd_directory_selected_current";
+const SQL_READ_DIRECTORY_SELECTED_CURRENT: &str = r#"SELECT p.id AS person_id,e.id AS engagement_id,e.company_id
+      FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id
+      JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) c ON c.id=e.company_id AND c.kind='company' AND c.status='active'
+      WHERE p.status='active' AND p.merged_into_id IS NULL
+  AND e.worker_type='employee'
+  AND e.status IN ('active','suspended')
+  AND e.start_date<=CURRENT_DATE::text
+  AND (e.end_date IS NULL OR e.end_date>=CURRENT_DATE::text) AND e.id=?"#;
+const READ_DIRECTORY_SELECTED_CURRENT: NativeReadStatement = NativeReadStatement { kind: RD_DIRECTORY_SELECTED_CURRENT, sql: SQL_READ_DIRECTORY_SELECTED_CURRENT, bind_count: 1 };
+
+/// Native successor of the directory read `people_payroll_rd_directory_selected_archived`.
+pub const RD_DIRECTORY_SELECTED_ARCHIVED: &str = "people_payroll_rd_directory_selected_archived";
+const SQL_READ_DIRECTORY_SELECTED_ARCHIVED: &str = r#"SELECT p.id AS person_id,e.id AS engagement_id,p.company_id
+        FROM hr_people p
+  LEFT JOIN LATERAL (
+    SELECT x.id,x.company_id,x.branch_id,x.department_id,x.position_id,x.job_title,x.status
+    FROM hr_engagements x WHERE x.person_id=p.id AND x.company_id=p.company_id AND x.worker_type='employee'
+    ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,
+      x.start_date DESC,x.id LIMIT 1
+  ) e ON true
+  LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) op
+    ON op.id=e.position_id AND op.company_id=p.company_id AND op.active=1
+  WHERE p.company_id=? AND p.merged_into_id IS NULL
+    AND (EXISTS(SELECT 1 FROM hr_engagements employee WHERE employee.person_id=p.id AND employee.company_id=p.company_id AND employee.worker_type='employee')
+      OR NOT EXISTS(SELECT 1 FROM hr_engagements any_engagement WHERE any_engagement.person_id=p.id AND any_engagement.company_id=p.company_id))
+    AND (p.status='archived' OR e.status='ended')
+    AND NOT EXISTS (SELECT 1 FROM hr_engagements current
+      WHERE current.person_id=p.id AND current.company_id=p.company_id
+        AND current.status IN ('active','onboarding','suspended'))
+    AND (?::text IS NULL OR e.branch_id=?)
+    AND (?::text IS NULL OR e.department_id=?) AND e.id=?"#;
+const READ_DIRECTORY_SELECTED_ARCHIVED: NativeReadStatement = NativeReadStatement { kind: RD_DIRECTORY_SELECTED_ARCHIVED, sql: SQL_READ_DIRECTORY_SELECTED_ARCHIVED, bind_count: 6 };
+
 
 
 
@@ -3831,6 +3894,9 @@ const READS: &[NativeReadStatement] = &[
     READ_WORKFLOW_DOCUMENT_PAGE_LEAVE,
     READ_WORKFLOW_DOCUMENT_PAGE_PAYROLL,
     READ_WORKFLOW_REFERENCE_PAYROLL,
+    READ_DIRECTORY_ARCHIVED,
+    READ_DIRECTORY_SELECTED_CURRENT,
+    READ_DIRECTORY_SELECTED_ARCHIVED,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -4171,7 +4237,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 495);
+        assert_eq!(READS.len(), 498);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4196,7 +4262,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 495);
+        assert_eq!(READS.len(), 498);
     }
 
     #[test]
