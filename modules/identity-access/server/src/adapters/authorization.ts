@@ -9,8 +9,7 @@ import { memoizeInRequest } from "@erpx/platform-runtime-server/public/runtime/r
 import { measureReadPhase } from "@erpx/platform-runtime-server/public/runtime/read-metrics";
 import { loadIamAuthority, iamRoles } from "@erpx/identity-access-server/public/iam-store";
 import { executeNativeAll } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_MANAGE_ERPX_GRANTS, PC_PLATFORM_CONTEXT_ASSIGNMENTS, planIdentityControlRead } from "./native-control-read-plan";
-import { revokedSessionProbeSql } from "./iam-probe-sql";
+import { PC_MANAGE_ERPX_GRANTS, PC_PLATFORM_CONTEXT_ASSIGNMENTS, PC_PLATFORM_REVOKED_SESSION, planIdentityControlRead, planIdentityStatement } from "./native-control-read-plan";
 import { cookieValue } from '@erpx/identity-access-server/domain/authorization';
 import { readWorkspacePreference } from "@erpx/work-projection-server/public/workspace-preferences";
 import { cache } from "react";
@@ -98,7 +97,7 @@ export async function requirePlatformContext(): Promise<PlatformContext> {
             id: string;
             role: string;
             modules_json: string;
-        }>(env.CONTROL_DB, await planIdentityControlRead(PC_PLATFORM_CONTEXT_ASSIGNMENTS, [userId, now, now]))).results, revoked: async (sessionId, userId) => Boolean(await env.CONTROL_DB.prepare(revokedSessionProbeSql('?', "'platform'", '?')).bind(sessionId, userId).first()), preference: userId => readWorkspacePreference(env.CONTROL_DB, userId), selection: async (userId,sessionId,requestHeaders) => { if(productHostForHost(requestHeaders.get('host'))!=='admin')return null; const seed=await nativeProviderContextRead({userId,sessionId,publicHost:requestHeaders.get('host')??undefined,selectedCookie:cookieValue(requestHeaders.get('cookie'),'erpx_assignment_platform'),audience:ssoAudienceForHost(requestHeaders.get('host'))??undefined}); return seed.selectedId; }, authority: (userId, role, sessionId) => loadIamAuthority(env.CONTROL_DB, 'platform', userId, role, sessionId) })();
+        }>(env.CONTROL_DB, await planIdentityControlRead(PC_PLATFORM_CONTEXT_ASSIGNMENTS, [userId, now, now]))).results, revoked: async (sessionId, userId) => Boolean(await planIdentityStatement(env.CONTROL_DB, PC_PLATFORM_REVOKED_SESSION, [sessionId, userId]).first()), preference: userId => readWorkspacePreference(env.CONTROL_DB, userId), selection: async (userId,sessionId,requestHeaders) => { if(productHostForHost(requestHeaders.get('host'))!=='admin')return null; const seed=await nativeProviderContextRead({userId,sessionId,publicHost:requestHeaders.get('host')??undefined,selectedCookie:cookieValue(requestHeaders.get('cookie'),'erpx_assignment_platform'),audience:ssoAudienceForHost(requestHeaders.get('host'))??undefined}); return seed.selectedId; }, authority: (userId, role, sessionId) => loadIamAuthority(env.CONTROL_DB, 'platform', userId, role, sessionId) })();
 }
 export async function canEnterManageErpx() {
     let write: SqlDatabase;
