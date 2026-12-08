@@ -100,6 +100,7 @@ export const FINANCE_LOCK_LEGAL_INVOICE_ATTACHMENT_SRE = 'finance_lock_legal_inv
 export const FINANCE_LOCK_INVENTORY_ATTACHMENT_SRE = 'finance_lock_inventory_attachment_sre';
 export const FINANCE_LOCK_COMMERCE_ATTACHMENT_SRE = 'finance_lock_commerce_attachment_sre';
 export const FINANCE_LOCK_SOURCE_PAYMENT_WRITER_SRE = 'finance_lock_source_payment_writer_sre';
+export const FINANCE_LOCK_INVENTORY_JOURNALS_EFFECTS_SRE = 'finance_lock_inventory_journals_effects_sre';
 export const FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE = 'finance_lock_source_supplier_correction_journals_sre';
 export const FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE = 'finance_lock_source_supplier_correction_charts_share';
 

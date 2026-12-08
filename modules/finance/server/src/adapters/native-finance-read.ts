@@ -261,6 +261,7 @@ export const FINANCE_RD_WORKSPACE_PENDING_VAT = 'finance_rd_workspace_pending_va
 export const FINANCE_RD_WORKSPACE_REFUNDS = 'finance_rd_workspace_refunds';
 export const FINANCE_RD_AI_QUOTA = 'finance_rd_ai_quota';
 export const FINANCE_RD_DUE_SOURCE_BILLING = 'finance_rd_due_source_billing';
+export const FINANCE_RD_INITIAL_STOCK_COUNT_IMAGE = 'finance_rd_initial_stock_count_image';
 export const FINANCE_RD_DUE_SOURCE_RECOGNITION = 'finance_rd_due_source_recognition';
 export const FINANCE_RD_DUE_SOURCE_ASSET = 'finance_rd_due_source_asset';
 export const FINANCE_RD_DUE_SOURCE_INSTRUMENT = 'finance_rd_due_source_instrument';

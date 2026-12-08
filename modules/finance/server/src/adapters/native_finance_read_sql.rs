@@ -1231,6 +1231,10 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_INITIAL_STOCK_COUNT_IMAGE: &str = "finance_rd_initial_stock_count_image";
+const SQL_RD_INITIAL_STOCK_COUNT_IMAGE: &str = "SELECT jsonb_build_object('chart',to_jsonb(c),'inventory',to_jsonb(i),'variance',to_jsonb(a),'periods',COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM finance_periods p WHERE p.company_id=c.company_id AND p.state='open' AND p.start_date<=? AND p.end_date>=?),'[]'::jsonb))::text image FROM finance_charts c JOIN finance_accounts i ON i.id=? AND i.company_id=c.company_id AND i.chart_id=c.id AND i.currency=c.base_currency AND i.category='asset' AND i.control_kind='none' AND i.status='active' JOIN finance_accounts a ON a.id=? AND a.company_id=c.company_id AND a.chart_id=c.id AND a.currency=c.base_currency AND a.category='expense' AND a.code='5400' AND a.status='active' WHERE c.id=? AND c.company_id=? AND c.status='active'";
+const READ_INITIAL_STOCK_COUNT_IMAGE: NativeReadStatement = NativeReadStatement { kind: RD_INITIAL_STOCK_COUNT_IMAGE, sql: SQL_RD_INITIAL_STOCK_COUNT_IMAGE, bind_count: 6, scope: "holding" };
+
 pub const RD_DUE_SOURCE_BILLING: &str = "finance_rd_due_source_billing";
 const SQL_RD_DUE_SOURCE_BILLING: &str = "SELECT * FROM finance_business_contracts WHERE id=? AND company_id=?";
 const READ_DUE_SOURCE_BILLING: NativeReadStatement = NativeReadStatement { kind: RD_DUE_SOURCE_BILLING, sql: SQL_RD_DUE_SOURCE_BILLING, bind_count: 2, scope: "holding" };
@@ -5493,6 +5497,7 @@ const READS: &[NativeReadStatement] = &[
     READ_DUE_SOURCE_RECOGNITION,
     READ_DUE_SOURCE_ASSET,
     READ_DUE_SOURCE_INSTRUMENT,
+    READ_INITIAL_STOCK_COUNT_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6563,7 +6568,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 605);
+        assert_eq!(READS.len(), 606);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
