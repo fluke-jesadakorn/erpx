@@ -1231,6 +1231,13 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_DUE_DRAFT_KIND: &str = "finance_rd_due_draft_kind";
+const SQL_RD_DUE_DRAFT_KIND: &str = "SELECT kind FROM finance_due_drafts WHERE id=? AND company_id=?";
+const READ_DUE_DRAFT_KIND: NativeReadStatement = NativeReadStatement { kind: RD_DUE_DRAFT_KIND, sql: SQL_RD_DUE_DRAFT_KIND, bind_count: 2, scope: "holding" };
+pub const RD_INVOICE_ASSET_ACCOUNTS: &str = "finance_rd_invoice_asset_accounts";
+const SQL_RD_INVOICE_ASSET_ACCOUNTS: &str = "SELECT a.id,a.chart_id,a.code,a.name,a.currency,c.base_currency FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.category='asset' AND a.control_kind IN ('none','bank') AND a.status='active' AND c.status='active' AND NOT EXISTS(SELECT 1 FROM finance_book_rules r WHERE r.company_id=a.company_id AND r.secondary_chart_id=a.chart_id AND r.status='approved') ORDER BY CASE WHEN a.control_kind='bank' THEN 0 ELSE 1 END,a.code,a.id";
+const READ_INVOICE_ASSET_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: RD_INVOICE_ASSET_ACCOUNTS, sql: SQL_RD_INVOICE_ASSET_ACCOUNTS, bind_count: 1, scope: "holding" };
+
 pub const RD_PLAN_EDITION_PARENT: &str = "finance_rd_plan_edition_parent";
 const SQL_RD_PLAN_EDITION_PARENT: &str = "SELECT * FROM finance_plan_editions WHERE id=? AND company_id=? AND chart_id=? AND kind=? AND status='approved'";
 const READ_PLAN_EDITION_PARENT: NativeReadStatement = NativeReadStatement { kind: RD_PLAN_EDITION_PARENT, sql: SQL_RD_PLAN_EDITION_PARENT, bind_count: 4, scope: "holding" };
@@ -5452,6 +5459,8 @@ const READS: &[NativeReadStatement] = &[
     READ_AI_PROPOSAL_INVOICE,
     READ_ASSET_OPENING_BALANCE,
     READ_PLAN_EDITION_PARENT,
+    READ_DUE_DRAFT_KIND,
+    READ_INVOICE_ASSET_ACCOUNTS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6517,7 +6526,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 596);
+        assert_eq!(READS.len(), 598);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

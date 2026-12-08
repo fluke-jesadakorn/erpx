@@ -8,7 +8,7 @@ import { purchasedCapabilityPredicate, packageClockSql } from "@erpx/commercial-
 import { flushFinanceDeferredEffects } from "@erpx/finance-server/adapters/finance-transactions";
 import "server-only";
 import {nativeFinanceLockEffect,FINANCE_LOCK_DUE_DRAFTS_ROWU_SKIP} from './native-finance-lock';
-import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_DUE_DRAFT_ROW,FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION,FINANCE_RD_COMMAND_RECEIPT_EXISTS} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_DUE_DRAFT_ROW,FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION,FINANCE_RD_COMMAND_RECEIPT_EXISTS,FINANCE_RD_DUE_DRAFT_KIND} from './native-finance-read';
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -29,7 +29,7 @@ export { financeDueDraftSchema, financeDueDecisionSchema } from "@erpx/finance-s
 const sources: Record<Kind, string> = { billing: "finance_business_contracts", recognition: "finance_business_billing_runs", asset_depreciation: "finance_asset_policy_editions", instrument_payment: "finance_instrument_editions" };
 export async function financeDueWorkspace(actor: WorkContext) { return withFinancePurchasedRead(actor,db=>nativeDue(db).financeDueWorkspace(actor)); }
 export async function scheduleFinanceDraft(actor: WorkContext, raw: z.input<typeof financeDueDraftSchema>, key: string) { return withFinancePurchasedCommand(actor,{key,operation:"finance.due-draft.schedule",purpose:"settle-existing",capability:raw.kind==="instrument_payment"?"finance.advanced":"finance.accounting"},tx=>nativeDue(tx,true).scheduleFinanceDraft(actor,raw,key)); }
-export async function decideFinanceDueDraft(actor: WorkContext, id: string, raw: z.input<typeof financeDueDecisionSchema>, action: "retry" | "cancel", key: string) { return withFinancePurchasedCommand(actor,{key,operation:`finance.due-draft.${action}`,purpose:action==="cancel"?"history":"settle-existing",capability:"finance.accounting",companyPurchases:async db=>{const row=await db.prepare(columnByIdSql('kind', 'finance_due_drafts')).bind(id,actor.companyId).first<{kind:string}>();return row?.kind==="instrument_payment"?[{companyId:actor.companyId,capability:"finance.advanced",purpose:action==="cancel"?"history" as const:"settle-existing" as const}]:[];}},tx=>nativeDue(tx,true).decideFinanceDueDraft(actor,id,raw,action,key)); }
+export async function decideFinanceDueDraft(actor: WorkContext, id: string, raw: z.input<typeof financeDueDecisionSchema>, action: "retry" | "cancel", key: string) { return withFinancePurchasedCommand(actor,{key,operation:`finance.due-draft.${action}`,purpose:action==="cancel"?"history":"settle-existing",capability:"finance.accounting",companyPurchases:async db=>{const row=await nativeFinanceReadFirst<{kind:string}>(FINANCE_RD_DUE_DRAFT_KIND,[id,actor.companyId],db);return row?.kind==="instrument_payment"?[{companyId:actor.companyId,capability:"finance.advanced",purpose:action==="cancel"?"history" as const:"settle-existing" as const}]:[];}},tx=>nativeDue(tx,true).decideFinanceDueDraft(actor,id,raw,action,key)); }
 export async function drainFinanceDueDrafts(write: SqlDatabase, holdingId: HoldingId, now = new Date()): Promise<number> { return nativeDue(write).drainFinanceDueDrafts(holdingId, now); }
 function nativeDue(provided?: SqlDatabase, providedOwned=false) {
     let pending: Promise<SqlDatabase> | undefined, owned: SqlDatabase | undefined;
