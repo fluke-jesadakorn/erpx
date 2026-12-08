@@ -1231,6 +1231,14 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_WORKSPACE_REFUNDS: &str = "finance_rd_workspace_refunds";
+const SQL_RD_WORKSPACE_REFUNDS: &str = "SELECT o.id,o.return_id,o.direction,COALESCE(r.return_date,c.entry_date) due_date,o.currency,o.status,o.outstanding_minor amount_minor\n      FROM finance_refund_obligations o LEFT JOIN commerce_returns r ON r.id=o.return_id LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id\n      WHERE o.company_id=? AND o.status IN ('pending','approved') AND o.outstanding_minor>0 ORDER BY COALESCE(r.return_date,c.entry_date),o.id";
+const READ_WORKSPACE_REFUNDS: NativeReadStatement = NativeReadStatement { kind: RD_WORKSPACE_REFUNDS, sql: SQL_RD_WORKSPACE_REFUNDS, bind_count: 1, scope: "holding" };
+
+pub const RD_WORKSPACE_PENDING_VAT: &str = "finance_rd_workspace_pending_vat";
+const SQL_RD_WORKSPACE_PENDING_VAT: &str = "WITH scope AS (\n  SELECT company_id,statutory_chart_id,effective_date,?::text end_date FROM finance_accounting_profiles WHERE company_id=? AND status='approved'\n) SELECT COUNT(*) value FROM (\n  SELECT i.id FROM scope s JOIN finance_invoices i ON i.company_id=s.company_id JOIN finance_journals j ON j.id=i.journal_id\n  WHERE j.chart_id=s.statutory_chart_id AND j.status IN ('posted','reversed') AND j.entry_date BETWEEN s.effective_date AND s.end_date AND i.tax_account_id IS NOT NULL\n    AND NOT EXISTS(SELECT 1 FROM finance_current_tax_entries t WHERE t.company_id=i.company_id AND t.source_type='invoice' AND t.source_id=i.id AND t.status='approved')\n  UNION ALL SELECT r.id FROM scope s JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r ON r.company_id=s.company_id JOIN finance_invoices i ON i.id=r.invoice_id JOIN finance_journals j ON j.id=r.credit_journal_id\n  WHERE r.status='posted' AND j.chart_id=s.statutory_chart_id AND j.status='posted' AND j.entry_date BETWEEN s.effective_date AND s.end_date AND i.tax_account_id IS NOT NULL\n    AND NOT EXISTS(SELECT 1 FROM finance_current_tax_entries t WHERE t.company_id=r.company_id AND t.source_type='commerce_return' AND t.source_id=r.id AND t.status='approved')\n  UNION ALL SELECT r.id FROM scope s JOIN finance_billing_corrections r ON r.company_id=s.company_id JOIN finance_invoices i ON i.id=r.invoice_id JOIN finance_journals j ON j.id=r.credit_journal_id\n  WHERE r.status='posted' AND j.chart_id=s.statutory_chart_id AND j.status='posted' AND j.entry_date BETWEEN s.effective_date AND s.end_date AND i.tax_account_id IS NOT NULL\n    AND NOT EXISTS(SELECT 1 FROM finance_current_tax_entries t WHERE t.company_id=r.company_id AND t.source_type='billing_credit' AND t.source_id=r.id AND t.status='approved')\n  UNION ALL SELECT c.id FROM scope s JOIN finance_vat_corrections c ON c.company_id=s.company_id AND c.chart_id=s.statutory_chart_id\n    JOIN finance_tax_entries t ON t.id=c.root_entry_id WHERE c.status='prepared' AND t.accounting_date<=s.end_date\n) pending";
+const READ_WORKSPACE_PENDING_VAT: NativeReadStatement = NativeReadStatement { kind: RD_WORKSPACE_PENDING_VAT, sql: SQL_RD_WORKSPACE_PENDING_VAT, bind_count: 2, scope: "holding" };
+
 pub const RD_DUE_DRAFT_KIND: &str = "finance_rd_due_draft_kind";
 const SQL_RD_DUE_DRAFT_KIND: &str = "SELECT kind FROM finance_due_drafts WHERE id=? AND company_id=?";
 const READ_DUE_DRAFT_KIND: NativeReadStatement = NativeReadStatement { kind: RD_DUE_DRAFT_KIND, sql: SQL_RD_DUE_DRAFT_KIND, bind_count: 2, scope: "holding" };
@@ -5461,6 +5469,8 @@ const READS: &[NativeReadStatement] = &[
     READ_PLAN_EDITION_PARENT,
     READ_DUE_DRAFT_KIND,
     READ_INVOICE_ASSET_ACCOUNTS,
+    READ_WORKSPACE_PENDING_VAT,
+    READ_WORKSPACE_REFUNDS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6526,7 +6536,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 598);
+        assert_eq!(READS.len(), 600);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

@@ -11,7 +11,6 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import {calculateCloseReconciliations} from '@erpx/finance-server/public/finance';
 import { intercompanyWorkspace } from "@erpx/finance-server/public/finance-intercompany";
 import { consolidationRunWorkspace } from "@erpx/finance-server/public/finance-consolidation";
-import { pendingVatReviewSql } from "@erpx/finance-server/public/finance-tax-register";
 import {financeExpansionClosePending} from "@erpx/finance-server/public/native-expansion-close";
 import { readListPage } from "@erpx/work-projection-server/public/list-page";
 import {financeSetupAuthority} from "@erpx/finance-server/public/finance-starter";
@@ -24,7 +23,7 @@ import {headers as nextHeaders} from 'next/headers';
 import {nativePeriodCloseWorkspace} from '@erpx/finance-ui/public/server';
 import {financeWorkspaceReturnJoinSql} from '@erpx/commerce-server/public/finance-obligation-sources';
 import {nativeSetupCounts, type SetupCounts} from './native-lane-3/setup-client';
-import {FINANCE_RD_WORKSPACE_CHART_LIST,FINANCE_RD_WORKSPACE_CONTROL_COUNT,FINANCE_RD_WORKSPACE_DUE_AMOUNTS,FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS,FINANCE_RD_WORKSPACE_PARTIES,FINANCE_RD_WORKSPACE_PROFILE_COUNT,FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_WORKSPACE_CHART_LIST,FINANCE_RD_WORKSPACE_CONTROL_COUNT,FINANCE_RD_WORKSPACE_DUE_AMOUNTS,FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS,FINANCE_RD_WORKSPACE_PARTIES,FINANCE_RD_WORKSPACE_PROFILE_COUNT,FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_WORKSPACE_PENDING_VAT,FINANCE_RD_WORKSPACE_REFUNDS} from './native-finance-read';
 export type {FinanceAttention,PaymentObligation,PaymentObligationFilters,ClosePeriodRow} from '@erpx/finance-server/domain/workspace';
 const readinessUnavailable=(status=503,code='NATIVE_FINANCE_PERIOD_CLOSE_UNAVAILABLE'):never=>{throw new ApiError(status,code,'The native Finance period-close readiness is unavailable.');};
 /** Exact native readiness projection. The native owner computes the count; a
@@ -104,9 +103,7 @@ firstCurrency:async(actor)=>{const currency=(await setupFacts(actor)).firstCurre
 dueAmounts:async(actor,today)=>(await nativeFinanceReadAll<{kind:string;currency:string;amount_minor:number}>(FINANCE_RD_WORKSPACE_DUE_AMOUNTS,[actor.companyId,today,today],write)).results,
 genericPayments:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>(FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS,[actor.companyId],write)).results,
 supplierBatches:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>(FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES,[actor.companyId],write)).results,
-refunds:async(actor)=>(await write.prepare(`SELECT o.id,o.return_id,o.direction,COALESCE(r.return_date,c.entry_date) due_date,o.currency,o.status,o.outstanding_minor amount_minor
-      FROM finance_refund_obligations o ${financeWorkspaceReturnJoinSql} LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id
-      WHERE o.company_id=? AND o.status IN ('pending','approved') AND o.outstanding_minor>0 ORDER BY COALESCE(r.return_date,c.entry_date),o.id`).bind(actor.companyId).all<Record<string,string|number|null>>()).results,
+refunds:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>(FINANCE_RD_WORKSPACE_REFUNDS,[actor.companyId],write)).results,
 periods:async(actor)=>(await write
     .prepare(`SELECT p.*,
       (${correlatedCountSql('j', 'finance_journals', " AND j.period_id=p.id AND j.status IN ('draft','in_review')")}) draft_journals,
@@ -116,7 +113,7 @@ periods:async(actor)=>(await write
       FROM finance_periods p WHERE p.company_id=? ORDER BY p.start_date DESC`)
     .bind(actor.companyId)
     .all<ClosePeriodSource>()).results,
-pendingTax:async(actor,endDate)=>write.prepare(pendingVatReviewSql).bind(endDate,actor.companyId).first("value"),
+pendingTax:async(actor,endDate)=>nativeFinanceReadScalarFirst<number>(FINANCE_RD_WORKSPACE_PENDING_VAT,[endDate,actor.companyId],write,"value"),
 charts:async(actor)=>(await nativeFinanceReadAll<Record<string, string | number | null>>(FINANCE_RD_WORKSPACE_CHART_LIST,[actor.companyId],write)).results,
 accountCount:async(actor)=>({count:(await setupFacts(actor)).accountCount}),
 periodCount:async(actor)=>({count:(await setupFacts(actor)).periodCount}),
