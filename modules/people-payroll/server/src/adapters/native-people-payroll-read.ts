@@ -31,6 +31,7 @@ export const PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_LINK = 'people_payroll_rd_expense
 export const PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE = 'people_payroll_rd_expense_payment_slip_exists_v2';
 export const PEOPLE_PAYROLL_RD_EXPENSE_BY_ID = 'people_payroll_rd_expense_by_id';
 export const PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT = 'people_payroll_rd_expense_attachments_claim_v2';
+export const PEOPLE_PAYROLL_RD_EXPENSE_TREASURY_AUTHORITY = 'people_payroll_rd_expense_treasury_authority';
 export const PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_CLAIM_LEGACY = 'people_payroll_rd_expense_attachments_claim_v1';
 export const PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_PAYMENT_DRAFT = 'people_payroll_rd_expense_attachments_payment_draft';
 export const PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_PAYMENT_BOUND = 'people_payroll_rd_expense_attachments_payment_bound';

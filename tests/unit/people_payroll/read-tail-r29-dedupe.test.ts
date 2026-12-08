@@ -39,10 +39,10 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
   });
 
   test('each caller keeps no local copy and uses the shared symbol', () => {
-    for (const name of ['expense-workflow.ts', 'expenses.ts']) {
-      expect(src(name), name).not.toContain("finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?");
-      expect(uses(name, 'ppRd29OpenFinancePeriodSql\\('), name).toBe(1);
-    }
+    expect(src('expense-workflow.ts')).not.toContain("finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?");
+    expect(uses('expense-workflow.ts', 'ppRd29OpenFinancePeriodSql\\('), 'expense-workflow.ts').toBe(1);
+    expect(src('expenses.ts')).not.toContain("finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?");
+    expect(uses('expenses.ts', 'ppRd29OpenFinancePeriodSql\\('), 'expenses.ts').toBe(0);
     for (const name of ['addon-package-obligations.ts', 'package-obligations.ts']) {
       expect(src(name), name).not.toContain('NOT EXISTS(SELECT 1 FROM final_pay_terminals fp WHERE fp.preparation_id=p.id');
       expect(uses(name, 'PP_RD29_FINAL_PAY_TERMINAL_SQL'), name).toBe(2); // import + interpolation
@@ -64,10 +64,10 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
     // calendar-access-facts.ts now executes its people list in native lane 6.
     expect(src('calendar-access-facts.ts')).toContain('nativeCalendarAccessPeople');
     expect(src('calendar-access-facts.ts')).not.toContain('PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL');
-    for (const name of ['expense-payment-cancellation.ts', 'expenses.ts']) {
-      expect(src(name), name).not.toContain('EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (${expensePaymentTreasurySql');
-      expect(uses(name, 'ppRd29FinanceExpenseTreasurySql\\('), name).toBe(1);
-    }
+    expect(src('expense-payment-cancellation.ts')).not.toContain('EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (${expensePaymentTreasurySql');
+    expect(uses('expense-payment-cancellation.ts', 'ppRd29FinanceExpenseTreasurySql\\('), 'expense-payment-cancellation.ts').toBe(1);
+    expect(src('expenses.ts')).not.toContain('EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (${expensePaymentTreasurySql');
+    expect(uses('expenses.ts', 'ppRd29FinanceExpenseTreasurySql\\('), 'expenses.ts').toBe(0);
     expect(src('expense-drafts.ts')).not.toContain("finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?");
     expect(uses('expense-drafts.ts', 'ppRd29FinancePartySupplierSql\\('), 'expense-drafts.ts').toBe(1);
     expect(src('expenses.ts')).not.toContain("finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?");

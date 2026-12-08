@@ -90,6 +90,9 @@ const READ_RD_EXPENSE_LEGACY_IDS: NativeReadStatement = NativeReadStatement { ki
 pub const RD_EXPENSE_LEGACY_VERSION_ROW: &str = "people_payroll_rd_expense_legacy_version_row";
 const SQL_RD_EXPENSE_LEGACY_VERSION_ROW: &str = "SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1";
 const READ_RD_EXPENSE_LEGACY_VERSION_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_VERSION_ROW, sql: SQL_RD_EXPENSE_LEGACY_VERSION_ROW, bind_count: 2 };
+pub const RD_EXPENSE_TREASURY_AUTHORITY: &str = "people_payroll_rd_expense_treasury_authority";
+const SQL_RD_EXPENSE_TREASURY_AUTHORITY: &str = "SELECT EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a WHERE a.id=? AND a.user_id=? AND a.company_id=e.company_id\n  AND iam_role_allows(a.role,a.company_id,'expense.pay') AND iam_role_allows(a.role,a.company_id,'workflow.treasury')\n  AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n  AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=e.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=e.department_id))\n  AND NOT COALESCE(iam_same_person(e.claimant_user_id,a.user_id,a.company_id),false) AND NOT COALESCE(iam_same_person(e.created_by,a.user_id,a.company_id),false)\n  AND NOT COALESCE(iam_same_person(e.prepared_by,a.user_id,a.company_id),false) AND NOT COALESCE(iam_same_person(COALESCE(e.accounting_json::jsonb->>'preparedBy',''),a.user_id,a.company_id),false)\n  AND NOT EXISTS(SELECT 1 FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"record_type\",\"record_id\",\"phase\",\"cycle\",\"requester_user_id\",\"assignee_user_id\",\"state\",\"current_step\",\"blocked_reason\",\"version\",\"created_at\",\"updated_at\",\"insertion_order\" FROM approval_instances) i JOIN (SELECT \"id\",\"instance_id\",\"ordinal\",\"approver_user_id\",\"authority\",\"state\",\"approver_pool_json\",\"required_role\",\"stage\",\"route_snapshot_json\" FROM approval_steps) s ON s.instance_id=i.id\n   WHERE i.record_type='expense' AND i.record_id=e.id AND i.company_id=e.company_id AND s.state='approved' AND iam_same_person(s.approver_user_id,a.user_id,a.company_id)\n    AND i.cycle=(SELECT MAX(cycle) FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"record_type\",\"record_id\",\"phase\",\"cycle\",\"requester_user_id\",\"assignee_user_id\",\"state\",\"current_step\",\"blocked_reason\",\"version\",\"created_at\",\"updated_at\",\"insertion_order\" FROM approval_instances) WHERE record_type='expense' AND record_id=e.id AND company_id=e.company_id))))) ok";
+const READ_RD_EXPENSE_TREASURY_AUTHORITY: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_TREASURY_AUTHORITY, sql: SQL_RD_EXPENSE_TREASURY_AUTHORITY, bind_count: 4 };
 pub const RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT: &str = "people_payroll_rd_expense_attachments_claim_v2";
 const SQL_RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT: &str = "SELECT DISTINCT a.id,a.original_name,a.media_type,a.bytes FROM (SELECT \"id\",\"upload_id\",\"owner_type\",\"owner_id\",\"purpose\",\"object_key\",\"revision\",\"original_name\",\"media_type\",\"bytes\",\"checksum_sha256\",\"created_by\",\"legal_hold\",\"created_at\",\"revoked_at\",\"company_id\",\"detected_media_type\",\"source_state\",\"scanned_at\",\"scanner_definition_at\",\"preview_object_key\",\"preview_media_type\",\"preview_checksum_sha256\",\"preview_bytes\",\"destroyed_at\",\"legacy_sanitized_only\" FROM attachments) a\n             JOIN (SELECT \"id\",\"set_id\",\"attachment_id\",\"upload_intent_id\",\"caption\",\"state\",\"supersedes_link_id\",\"created_by\",\"created_at\",\"expires_at\",\"bound_at\",\"binding_type\",\"binding_id\",\"withdrawn_at\",\"withdrawn_by\",\"withdrawal_reason\" FROM attachment_links) l ON l.attachment_id=a.id JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"target_type\",\"target_id\",\"component_kind\",\"component_ref\",\"purpose_key\",\"expected_target_version\",\"policy_version\",\"classification\",\"audience_json\",\"retention_policy_key\",\"retention_policy_version\",\"retain_until\",\"destruction_mode\",\"required_count\",\"max_files\",\"state\",\"created_by\",\"created_at\",\"updated_at\",\"bound_at\",\"bound_command_id\" FROM attachment_sets) s ON s.id=l.set_id\n             WHERE a.owner_type='expense_claim' AND a.owner_id=? AND a.revoked_at IS NULL\n               AND a.source_state='available' AND l.state='bound'\n               AND s.target_type='expense_claim' AND s.target_id=a.owner_id ORDER BY a.id";
 const READ_RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT, sql: SQL_RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT, bind_count: 1 };
@@ -2383,6 +2386,7 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_PAYMENT_SLIP_PRESENCE,
     READ_RD_EXPENSE_BY_ID,
     READ_RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT,
+    READ_RD_EXPENSE_TREASURY_AUTHORITY,
     READ_RD_EXPENSE_ATTACHMENTS_CLAIM_LEGACY,
     READ_RD_EXPENSE_ATTACHMENTS_PAYMENT_DRAFT,
     READ_RD_EXPENSE_ATTACHMENTS_PAYMENT_BOUND,
@@ -3078,7 +3082,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 367);
+        assert_eq!(READS.len(), 368);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3103,7 +3107,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 367);
+        assert_eq!(READS.len(), 368);
     }
 
     #[test]
