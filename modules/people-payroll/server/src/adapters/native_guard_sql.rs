@@ -138,6 +138,9 @@ pub const PP_GUARD_ORG_PERSON_ACTIVE_LEVEL: &str = "pp_guard_org_person_active_l
 pub const PP_GUARD_EXPENSE_PAYMENT_STAGE: &str = "pp_guard_expense_payment_stage";
 pub const PP_GUARD_EXPENSE_PAYMENT_TREASURY: &str = "pp_guard_expense_payment_treasury";
 pub const PP_GUARD_EXPENSE_PAYMENT_INDEPENDENT: &str = "pp_guard_expense_payment_independent";
+pub const PP_GUARD_EXPENSE_APPROVAL_CHAIN: &str = "pp_guard_expense_approval_chain";
+pub const PP_GUARD_EXPENSE_PREPARER_SEPARATION: &str = "pp_guard_expense_preparer_separation";
+pub const PP_GUARD_EXPENSE_SEPARATION: &str = "pp_guard_expense_separation";
 pub const PP_GUARD_EXPENSE_RECEIPT_POLICY: &str = "pp_guard_expense_receipt_policy";
 pub const PP_GUARD_EXPENSE_ACCOUNT: &str = "pp_guard_expense_account";
 pub const PP_GUARD_EXPENSE_EMPLOYEE_PAYEE: &str = "pp_guard_expense_employee_payee";
@@ -802,6 +805,29 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 9,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_APPROVAL_CHAIN,
+        condition: r#"EXISTS(WITH RECURSIVE chain AS (
+      SELECT e.manager_person_id,l.level_number selected_level,ARRAY[e.person_id] seen,0 depth
+      FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+      WHERE e.company_id=? AND e.status='active' AND iam_same_person(p.user_id,?,e.company_id)
+      UNION ALL SELECT e.manager_person_id,c.selected_level,c.seen||e.person_id,c.depth+1
+      FROM chain c JOIN hr_engagements e ON e.person_id=c.manager_person_id AND e.company_id=? AND e.status='active'
+      WHERE NOT e.person_id=ANY(c.seen) AND c.depth<100)
+      SELECT 1 FROM chain c JOIN hr_people p ON p.id=c.manager_person_id AND p.company_id=? JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+      WHERE iam_same_person(p.user_id,?,p.company_id) AND l.level_number<c.selected_level)"#,
+        bind_count: 5,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_PREPARER_SEPARATION,
+        condition: r#"EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND (prepared_by IS NULL OR NOT iam_same_person(prepared_by,?,company_id)) AND NOT iam_same_person(created_by,?,company_id))"#,
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_SEPARATION,
+        condition: r#"EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND NOT iam_same_person(claimant_user_id,?,company_id) AND NOT iam_same_person(prepared_by,?,company_id)) AND NOT EXISTS(SELECT 1 FROM (SELECT "id","instance_id","ordinal","approver_user_id","authority","state","approver_pool_json","required_role","stage","route_snapshot_json" FROM approval_steps) approval_steps WHERE instance_id=? AND ordinal<? AND state='approved' AND iam_same_person(approver_user_id,?,(SELECT company_id FROM (SELECT "id","company_id" FROM approval_instances) approval_instances WHERE id=instance_id)))"#,
+        bind_count: 6,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_RECEIPT_POLICY,
         condition: r#"EXISTS(SELECT 1 FROM (SELECT "company_id","enabled","version","kinds_json","timezone","daily_limit","monthly_limit","owner_actor_json","reason","changed_by","changed_at","next_scan_at","last_error" FROM finance_ai_policies) finance_ai_policies WHERE company_id=? AND enabled AND version=? AND jsonb_exists(kinds_json::jsonb,'receipt_extraction'))"#,
         bind_count: 2,
@@ -868,7 +894,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 136);
+        assert_eq!(GUARDS.len(), 139);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

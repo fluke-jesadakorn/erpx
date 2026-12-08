@@ -21,6 +21,15 @@ pub struct NativeReadStatement {
 /// posted-payroll-run supplement rows read. The owner plans this literal; the
 /// caller executes it on its open unit with the same
 /// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_EXPENSE_LEGACY_TWO_COLUMN: &str = "people_payroll_rd_expense_legacy_two_column";
+const SQL_RD_EXPENSE_LEGACY_TWO_COLUMN: &str = "SELECT created_by,prepared_by FROM finance_expenses WHERE id=? AND company_id=?";
+const READ_RD_EXPENSE_LEGACY_TWO_COLUMN: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_TWO_COLUMN, sql: SQL_RD_EXPENSE_LEGACY_TWO_COLUMN, bind_count: 2 };
+pub const RD_EXPENSE_REROUTE_EFFECT: &str = "people_payroll_rd_expense_reroute_effect";
+const SQL_RD_EXPENSE_REROUTE_EFFECT: &str = "SELECT 1 FROM finance_expenses WHERE id=? AND (created_by=? OR prepared_by=?)";
+const READ_RD_EXPENSE_REROUTE_EFFECT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_REROUTE_EFFECT, sql: SQL_RD_EXPENSE_REROUTE_EFFECT, bind_count: 3 };
+pub const RD_EXPENSE_REROUTE_CLAIM: &str = "people_payroll_rd_expense_reroute_claim";
+const SQL_RD_EXPENSE_REROUTE_CLAIM: &str = "SELECT claimant_user_id,prepared_by FROM finance_expenses WHERE id=? AND company_id=?";
+const READ_RD_EXPENSE_REROUTE_CLAIM: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_REROUTE_CLAIM, sql: SQL_RD_EXPENSE_REROUTE_CLAIM, bind_count: 2 };
 pub const RD_EXPENSE_AI_CLAIM: &str = "people_payroll_rd_expense_ai_claim";
 const SQL_RD_EXPENSE_AI_CLAIM: &str = "SELECT * FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=2";
 const READ_RD_EXPENSE_AI_CLAIM: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_CLAIM, sql: SQL_RD_EXPENSE_AI_CLAIM, bind_count: 2 };
@@ -2290,6 +2299,9 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_PAYMENT_SLIP_SETS,
     READ_RD_EXPENSE_AUDIT_ASSIGNMENT,
     READ_RD_EXPENSE_AI_CLAIM,
+    READ_RD_EXPENSE_LEGACY_TWO_COLUMN,
+    READ_RD_EXPENSE_REROUTE_EFFECT,
+    READ_RD_EXPENSE_REROUTE_CLAIM,
     READ_RD_EXPENSE_AI_DRAFT_PAYMENT,
     READ_RD_EXPENSE_AI_PAYMENT,
     READ_RD_EXPENSE_AI_ACTOR,
@@ -2958,7 +2970,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 337);
+        assert_eq!(READS.len(), 340);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2983,7 +2995,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 337);
+        assert_eq!(READS.len(), 340);
     }
 
     #[test]
