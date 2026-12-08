@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31387,
+    "revision": 31393,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T22:48:25.154Z",
-      "expiresAt": "2026-12-08T23:18:25.154Z",
+      "heartbeatAt": "2026-12-08T22:58:34.995Z",
+      "expiresAt": "2026-12-08T23:28:34.995Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -338701,6 +338701,74 @@
         "nextAction": "Closed at the overtime commit: audit 447 -> 445.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.final-pay-cancellation-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll final-pay cancellation receipt and source guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/final-pay-cancellation.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "6b7546ccdaea15a0e38a4853b0df56c52f790b0e",
+        "implementedCommit": "8f83c140e4369aa144bac6fd40173a3cacad199a",
+        "lastPushedSha": "8f83c140e4369aa144bac6fd40173a3cacad199a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8f83c140e4369aa144bac6fd40173a3cacad199a",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.final-pay-cancellation-reads: the 1-bind command receipt prior read and 6-bind final-pay source guard are native People Payroll kinds. Global static audit 445 -> 443; People Payroll SELECT pin 500 -> 499; read registry 509 -> 510; guard registry 200 -> 201."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "8f83c140e4369aa144bac6fd40173a3cacad199a"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "8f83c140e4369aa144bac6fd40173a3cacad199a",
+            "note": "287 passed; the receipt read is SELECT-only allow-listed and both registries pin the new kinds."
+          },
+          {
+            "command": "people_payroll.native-people-payroll-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "8f83c140e4369aa144bac6fd40173a3cacad199a",
+            "note": "30/30 passed with read registry 510, guard registry 201 and SELECT pin 499."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "8f83c140e4369aa144bac6fd40173a3cacad199a",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8f83c140e4369aa144bac6fd40173a3cacad199a"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the final-pay cancellation commit: audit 445 -> 443.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338709,21 +338777,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2938,
-      "migratedPackets": 2498,
+      "totalPackets": 2939,
+      "migratedPackets": 2499,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2498,
+        "migrated": 2499,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:57:39.262Z",
+    "updatedAt": "2026-12-08T23:00:48.363Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c1b98eeb84d6a9e290219bea10370d3f561ad539",
