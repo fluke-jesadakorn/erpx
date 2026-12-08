@@ -1854,6 +1854,75 @@ const SQL_READ_PMS_OVERVIEW_DOCUMENTS: &str = r#",d.guest_account_id,d.kind,d.fi
     WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.id=?)
     ORDER BY d.created_at DESC,d.id LIMIT 100"#;
 const READ_PMS_OVERVIEW_DOCUMENTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_OVERVIEW_DOCUMENTS, sql: SQL_READ_PMS_OVERVIEW_DOCUMENTS, bind_count: 5, scope: "holding" };
+/// Native successor of the sales reversal read `finance_rd_sales_reversal_source`.
+pub const FINANCE_RD_SALES_REVERSAL_SOURCE: &str = "finance_rd_sales_reversal_source";
+const SQL_READ_SALES_REVERSAL_SOURCE: &str = r#"SELECT original.invoice_id,original.status,original.created_by,original.image
+ FROM (SELECT p.id,p.company_id,p.party_id,p.currency,p.amount_minor,p.bank_account,p.journal_id,p.created_by,p.status,invoice.id invoice_id,
+ jsonb_build_array(to_jsonb(receipt),to_jsonb(created),to_jsonb(allocation),
+ jsonb_build_array(p.id,p.company_id,p.party_id,p.kind,p.currency,p.amount_minor,p.bank_account,p.journal_id,p.created_by,p.created_at),
+ jsonb_build_array(invoice.id,invoice.company_id,invoice.party_id,invoice.kind,invoice.currency,invoice.total_minor,invoice.source_type,invoice.source_id))::text image
+ FROM finance_payments p JOIN finance_customer_receipts receipt ON receipt.payment_id=p.id AND receipt.company_id=p.company_id AND receipt.currency=p.currency AND receipt.amount_minor=p.amount_minor AND receipt.issued_by=p.created_by
+ JOIN finance_allocations allocation ON allocation.payment_id=p.id AND allocation.company_id=p.company_id AND allocation.amount_minor=p.amount_minor
+ JOIN finance_invoices invoice ON invoice.id=allocation.invoice_id AND invoice.company_id=p.company_id AND invoice.party_id=p.party_id AND invoice.currency=p.currency AND invoice.kind='receivable'
+ JOIN command_receipts created ON created.record_id=invoice.id AND created.operation='commerce.invoice.settle' AND created.actor_id=p.created_by AND created.authority_json::jsonb->>'companyId'=p.company_id AND created.result_json::jsonb->>'paymentId'=p.id
+ JOIN finance_journals journal ON journal.id=p.journal_id AND journal.company_id=p.company_id AND journal.source_type='commerce_payment' AND journal.source_id=p.id AND journal.currency=p.currency AND journal.status IN ('posted','reversed')
+ JOIN finance_financial_events captured ON captured.journal_id=journal.id AND captured.company_id=p.company_id AND captured.source_type='commerce_payment' AND captured.source_id=p.id AND captured.legacy_snapshot=0
+ JOIN money_transaction_snapshots money ON money.company_id=p.company_id AND money.source_type='finance_payment' AND money.source_id=p.id AND money.amount_kind='settled' AND money.currency=p.currency AND money.currency_scale=2 AND money.amount_units=p.amount_minor
+ WHERE p.kind='receipt' AND p.amount_minor>0 AND ((p.status='settled' AND journal.status='posted') OR (p.status='voided' AND journal.status='reversed'))
+ AND receipt.snapshot_json::jsonb->>'paymentId'=p.id AND receipt.snapshot_json::jsonb->>'journalId'=p.journal_id
+ AND jsonb_array_length(receipt.snapshot_json::jsonb->'allocations')=1
+ AND receipt.snapshot_json::jsonb->'allocations' @> jsonb_build_array(jsonb_build_object('invoiceId',invoice.id,'amountMinor',allocation.amount_minor::text))
+ AND captured.evidence_json::jsonb->'lines'=(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM finance_journal_lines line WHERE line.journal_id=journal.id)
+ AND NOT EXISTS(SELECT 1 FROM finance_allocations other WHERE other.payment_id=p.id AND other.id<>allocation.id)) original JOIN (SELECT o.company_id,f.invoice_id id FROM commerce_orders o JOIN commerce_fulfillments f ON f.order_id=o.id JOIN finance_invoices i ON i.id=f.invoice_id AND i.company_id=o.company_id AND i.kind='receivable' WHERE o.kind='sales') owned ON owned.id=original.invoice_id AND owned.company_id=original.company_id
+ WHERE original.id=? AND original.company_id=? AND (original.status='settled' OR EXISTS(SELECT 1 FROM (SELECT payment.id,payment.company_id,payment.journal_id original_journal_id,reversal.reversal_journal_id,reversal.fx_reversal_journal_id,command.command_id reverse_command_id
+ FROM finance_payments payment JOIN finance_payment_reversals reversal ON reversal.payment_id=payment.id
+ JOIN command_receipts command ON command.operation='finance.payment.reverse' AND command.record_id=payment.id AND command.actor_id=reversal.reversed_by AND command.authority_json::jsonb->>'companyId'=payment.company_id AND command.result_json::jsonb->>'id'=payment.id AND command.result_json::jsonb->>'status'='voided' AND command.result_json::jsonb->>'reversalJournalId'=reversal.reversal_journal_id
+ JOIN finance_journals original ON original.id=payment.journal_id AND original.company_id=payment.company_id AND original.status='reversed'
+ JOIN finance_journals correction ON correction.id=reversal.reversal_journal_id AND correction.company_id=payment.company_id AND correction.chart_id=original.chart_id AND correction.currency=original.currency AND correction.source_type='payment_reversal' AND correction.source_id=payment.id AND correction.status='posted'
+ JOIN finance_financial_events original_capture ON original_capture.journal_id=original.id AND original_capture.company_id=payment.company_id AND original_capture.source_type=original.source_type AND original_capture.source_id IS NOT DISTINCT FROM original.source_id AND original_capture.legacy_snapshot=0
+ JOIN finance_financial_events correction_capture ON correction_capture.journal_id=correction.id AND correction_capture.company_id=payment.company_id AND correction_capture.source_type='payment_reversal' AND correction_capture.source_id=payment.id AND correction_capture.legacy_snapshot=0
+ WHERE payment.status='voided' AND original.reversed_by=reversal.reversed_by AND original.reversed_at=reversal.reversed_at
+ AND original_capture.evidence_json::jsonb->'lines'=(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM finance_journal_lines line WHERE line.journal_id=original.id)
+ AND correction_capture.evidence_json::jsonb->'lines'=(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM finance_journal_lines line WHERE line.journal_id=correction.id)
+ AND (SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=original.id)>=2
+ AND (SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=original.id)=(SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=correction.id)
+ AND NOT EXISTS(SELECT 1 FROM finance_journal_lines line LEFT JOIN finance_journal_lines mirror ON mirror.journal_id=correction.id AND mirror.ordinal=line.ordinal WHERE line.journal_id=original.id AND (mirror.id IS NULL OR mirror.account_id<>line.account_id OR (mirror.debit_minor,mirror.credit_minor,mirror.base_debit_minor,mirror.base_credit_minor,mirror.dimension_json) IS DISTINCT FROM (line.credit_minor,line.debit_minor,line.base_credit_minor,line.base_debit_minor,line.dimension_json)))
+ AND NOT EXISTS(SELECT 1 FROM finance_book_postings original_book LEFT JOIN finance_book_postings correction_book ON correction_book.primary_journal_id=correction.id AND correction_book.rule_id=original_book.rule_id AND correction_book.company_id=payment.company_id
+ LEFT JOIN finance_journals original_secondary ON original_secondary.id=original_book.secondary_journal_id LEFT JOIN finance_journals correction_secondary ON correction_secondary.id=correction_book.secondary_journal_id
+ LEFT JOIN finance_book_rules rule ON rule.id=original_book.rule_id WHERE original_book.primary_journal_id=original.id AND (original_book.company_id<>payment.company_id OR correction_book.secondary_journal_id IS NULL OR original_secondary.company_id IS DISTINCT FROM payment.company_id OR original_secondary.chart_id IS DISTINCT FROM correction_secondary.chart_id OR original_secondary.source_type IS DISTINCT FROM 'book_projection' OR original_secondary.source_id IS DISTINCT FROM original.id OR original_secondary.status IS DISTINCT FROM 'reversed' OR original_secondary.reversed_by IS DISTINCT FROM original.reversed_by OR original_secondary.reversed_at IS DISTINCT FROM original.reversed_at OR correction_secondary.source_type IS DISTINCT FROM 'book_projection' OR correction_secondary.source_id IS DISTINCT FROM correction.id OR correction_secondary.status IS DISTINCT FROM 'posted' OR rule.status IS DISTINCT FROM 'approved' OR rule.company_id IS DISTINCT FROM payment.company_id OR rule.primary_chart_id IS DISTINCT FROM original.chart_id OR rule.secondary_chart_id IS DISTINCT FROM original_secondary.chart_id OR rule.prepared_by IS NOT DISTINCT FROM rule.reviewed_by
+ OR (SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=original_secondary.id)<>(SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=correction_secondary.id)
+ OR EXISTS(SELECT 1 FROM finance_journal_lines line LEFT JOIN finance_journal_lines mirror ON mirror.journal_id=correction_secondary.id AND mirror.ordinal=line.ordinal LEFT JOIN finance_book_account_mappings mapping ON mapping.rule_id=rule.id AND mapping.primary_account_id=(SELECT account_id FROM finance_journal_lines primary_line WHERE primary_line.journal_id=original.id AND primary_line.ordinal=line.ordinal)
+ WHERE line.journal_id=original_secondary.id AND (mirror.id IS NULL OR mirror.account_id<>line.account_id OR mapping.secondary_account_id IS DISTINCT FROM line.account_id OR (mirror.debit_minor,mirror.credit_minor,mirror.base_debit_minor,mirror.base_credit_minor) IS DISTINCT FROM (line.credit_minor,line.debit_minor,line.base_credit_minor,line.base_debit_minor)))))) reversal WHERE reversal.id=original.id AND reversal.company_id=original.company_id))"#;
+const READ_SALES_REVERSAL_SOURCE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SALES_REVERSAL_SOURCE, sql: SQL_READ_SALES_REVERSAL_SOURCE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the sales reversal read `finance_rd_sales_reversal_receipt`.
+pub const FINANCE_RD_SALES_REVERSAL_RECEIPT: &str = "finance_rd_sales_reversal_receipt";
+const SQL_READ_SALES_REVERSAL_RECEIPT: &str = r#"SELECT 1 FROM command_receipts WHERE command_id=? AND operation='finance.payment.reverse' AND actor_id=? AND authority_json::jsonb->>'companyId'=?"#;
+const READ_SALES_REVERSAL_RECEIPT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SALES_REVERSAL_RECEIPT, sql: SQL_READ_SALES_REVERSAL_RECEIPT, bind_count: 3, scope: "holding" };
+
+/// Native successor of the sales reversal read `finance_rd_sales_reversal_exists`.
+pub const FINANCE_RD_SALES_REVERSAL_EXISTS: &str = "finance_rd_sales_reversal_exists";
+const SQL_READ_SALES_REVERSAL_EXISTS: &str = r#"SELECT 1 FROM (SELECT payment.id,payment.company_id,payment.journal_id original_journal_id,reversal.reversal_journal_id,reversal.fx_reversal_journal_id,command.command_id reverse_command_id
+ FROM finance_payments payment JOIN finance_payment_reversals reversal ON reversal.payment_id=payment.id
+ JOIN command_receipts command ON command.operation='finance.payment.reverse' AND command.record_id=payment.id AND command.actor_id=reversal.reversed_by AND command.authority_json::jsonb->>'companyId'=payment.company_id AND command.result_json::jsonb->>'id'=payment.id AND command.result_json::jsonb->>'status'='voided' AND command.result_json::jsonb->>'reversalJournalId'=reversal.reversal_journal_id
+ JOIN finance_journals original ON original.id=payment.journal_id AND original.company_id=payment.company_id AND original.status='reversed'
+ JOIN finance_journals correction ON correction.id=reversal.reversal_journal_id AND correction.company_id=payment.company_id AND correction.chart_id=original.chart_id AND correction.currency=original.currency AND correction.source_type='payment_reversal' AND correction.source_id=payment.id AND correction.status='posted'
+ JOIN finance_financial_events original_capture ON original_capture.journal_id=original.id AND original_capture.company_id=payment.company_id AND original_capture.source_type=original.source_type AND original_capture.source_id IS NOT DISTINCT FROM original.source_id AND original_capture.legacy_snapshot=0
+ JOIN finance_financial_events correction_capture ON correction_capture.journal_id=correction.id AND correction_capture.company_id=payment.company_id AND correction_capture.source_type='payment_reversal' AND correction_capture.source_id=payment.id AND correction_capture.legacy_snapshot=0
+ WHERE payment.status='voided' AND original.reversed_by=reversal.reversed_by AND original.reversed_at=reversal.reversed_at
+ AND original_capture.evidence_json::jsonb->'lines'=(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM finance_journal_lines line WHERE line.journal_id=original.id)
+ AND correction_capture.evidence_json::jsonb->'lines'=(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM finance_journal_lines line WHERE line.journal_id=correction.id)
+ AND (SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=original.id)>=2
+ AND (SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=original.id)=(SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=correction.id)
+ AND NOT EXISTS(SELECT 1 FROM finance_journal_lines line LEFT JOIN finance_journal_lines mirror ON mirror.journal_id=correction.id AND mirror.ordinal=line.ordinal WHERE line.journal_id=original.id AND (mirror.id IS NULL OR mirror.account_id<>line.account_id OR (mirror.debit_minor,mirror.credit_minor,mirror.base_debit_minor,mirror.base_credit_minor,mirror.dimension_json) IS DISTINCT FROM (line.credit_minor,line.debit_minor,line.base_credit_minor,line.base_debit_minor,line.dimension_json)))
+ AND NOT EXISTS(SELECT 1 FROM finance_book_postings original_book LEFT JOIN finance_book_postings correction_book ON correction_book.primary_journal_id=correction.id AND correction_book.rule_id=original_book.rule_id AND correction_book.company_id=payment.company_id
+ LEFT JOIN finance_journals original_secondary ON original_secondary.id=original_book.secondary_journal_id LEFT JOIN finance_journals correction_secondary ON correction_secondary.id=correction_book.secondary_journal_id
+ LEFT JOIN finance_book_rules rule ON rule.id=original_book.rule_id WHERE original_book.primary_journal_id=original.id AND (original_book.company_id<>payment.company_id OR correction_book.secondary_journal_id IS NULL OR original_secondary.company_id IS DISTINCT FROM payment.company_id OR original_secondary.chart_id IS DISTINCT FROM correction_secondary.chart_id OR original_secondary.source_type IS DISTINCT FROM 'book_projection' OR original_secondary.source_id IS DISTINCT FROM original.id OR original_secondary.status IS DISTINCT FROM 'reversed' OR original_secondary.reversed_by IS DISTINCT FROM original.reversed_by OR original_secondary.reversed_at IS DISTINCT FROM original.reversed_at OR correction_secondary.source_type IS DISTINCT FROM 'book_projection' OR correction_secondary.source_id IS DISTINCT FROM correction.id OR correction_secondary.status IS DISTINCT FROM 'posted' OR rule.status IS DISTINCT FROM 'approved' OR rule.company_id IS DISTINCT FROM payment.company_id OR rule.primary_chart_id IS DISTINCT FROM original.chart_id OR rule.secondary_chart_id IS DISTINCT FROM original_secondary.chart_id OR rule.prepared_by IS NOT DISTINCT FROM rule.reviewed_by
+ OR (SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=original_secondary.id)<>(SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=correction_secondary.id)
+ OR EXISTS(SELECT 1 FROM finance_journal_lines line LEFT JOIN finance_journal_lines mirror ON mirror.journal_id=correction_secondary.id AND mirror.ordinal=line.ordinal LEFT JOIN finance_book_account_mappings mapping ON mapping.rule_id=rule.id AND mapping.primary_account_id=(SELECT account_id FROM finance_journal_lines primary_line WHERE primary_line.journal_id=original.id AND primary_line.ordinal=line.ordinal)
+ WHERE line.journal_id=original_secondary.id AND (mirror.id IS NULL OR mirror.account_id<>line.account_id OR mapping.secondary_account_id IS DISTINCT FROM line.account_id OR (mirror.debit_minor,mirror.credit_minor,mirror.base_debit_minor,mirror.base_credit_minor) IS DISTINCT FROM (line.credit_minor,line.debit_minor,line.base_credit_minor,line.base_debit_minor)))))) actual WHERE actual.id=? AND actual.company_id=?"#;
+const READ_SALES_REVERSAL_EXISTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SALES_REVERSAL_EXISTS, sql: SQL_READ_SALES_REVERSAL_EXISTS, bind_count: 2, scope: "holding" };
+
 
 
 
@@ -6153,6 +6222,9 @@ const READS: &[NativeReadStatement] = &[
     READ_PMS_OVERVIEW_LEDGER,
     READ_PMS_OVERVIEW_EXCEPTIONS,
     READ_PMS_OVERVIEW_DOCUMENTS,
+    READ_SALES_REVERSAL_SOURCE,
+    READ_SALES_REVERSAL_RECEIPT,
+    READ_SALES_REVERSAL_EXISTS,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -7315,7 +7387,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 710);
+        assert_eq!(READS.len(), 713);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

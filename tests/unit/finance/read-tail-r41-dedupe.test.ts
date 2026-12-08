@@ -76,7 +76,8 @@ describe('Finance read-tail r41 byte-identical NEW families', () => {
     expect(ORIGINAL_PAYMENT_REVERSAL_GUARD).toBe(PAYMENT_REVERSAL_LITERAL);
     expect(ORIGINAL_PAYMENT_REVERSAL_GUARD).toContain('AND (original.status=\'settled\' OR EXISTS(SELECT 1 FROM (');
     expect(ORIGINAL_PAYMENT_REVERSAL_GUARD).toContain(') reversal WHERE reversal.id=original.id AND reversal.company_id=original.company_id))');
-    expect(salesReversal.split('${ORIGINAL_PAYMENT_REVERSAL_GUARD}').length - 1).toBe(1);
+    expect(salesReversal.split('${ORIGINAL_PAYMENT_REVERSAL_GUARD}').length - 1).toBe(0);
+    expect(salesReversal).toContain('FINANCE_RD_SALES_REVERSAL_SOURCE');
     expect(supplierCorrections.split('${ORIGINAL_PAYMENT_REVERSAL_GUARD}').length - 1).toBe(1);
     for (const src of [salesReversal, supplierCorrections]) {
       expect(src).not.toContain("AND (original.status='settled' OR EXISTS(SELECT 1 FROM (${financePaymentReversalSources}) reversal WHERE reversal.id=original.id AND reversal.company_id=original.company_id))");
