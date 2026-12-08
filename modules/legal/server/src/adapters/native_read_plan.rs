@@ -84,6 +84,10 @@ pub const LEGAL_RD_DOCUMENT_DESTROYING: &str = "legal_rd_document_destroying";
 pub const LEGAL_RD_ITEM_IMAGE: &str = "legal_rd_item_image";
 pub const LEGAL_RD_SETTINGS_ENABLED: &str = "legal_rd_settings_enabled";
 pub const LEGAL_RD_MANAGER_AVAILABLE: &str = "legal_rd_manager_available";
+pub const LEGAL_RD_DESTRUCTION_DOCUMENTS: &str = "legal_rd_destruction_documents";
+pub const LEGAL_RD_DESTRUCTION_UPLOADS: &str = "legal_rd_destruction_uploads";
+pub const LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT: &str = "legal_rd_destruction_document_current";
+pub const LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT: &str = "legal_rd_destruction_upload_current";
 pub const LEGAL_RD_RETENTION_SAME_PERSON: &str = "legal_rd_retention_same_person";
 pub const LEGAL_RD_RETENTION_AUTHORIZATION: &str = "legal_rd_retention_authorization";
 pub const LEGAL_RD_RETENTION_HOLD_ACTIVE: &str = "legal_rd_retention_hold_active";
@@ -140,7 +144,7 @@ pub const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK: &str = "legal_rd_evidence_attachmen
 pub const LEGAL_RD_PORTAL_ACCESS_AUDIT: &str = "legal_rd_portal_access_audit";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 88] = [
+pub const LEGAL_RD_KINDS: [&str; 92] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -229,7 +233,10 @@ pub const LEGAL_RD_KINDS: [&str; 88] = [
     LEGAL_RD_RETENTION_SAME_PERSON,
     LEGAL_RD_RETENTION_AUTHORIZATION,
     LEGAL_RD_RETENTION_HOLD_ACTIVE,
-];
+    LEGAL_RD_DESTRUCTION_DOCUMENTS,
+    LEGAL_RD_DESTRUCTION_UPLOADS,
+    LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT,
+    LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 
@@ -494,7 +501,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "66cdb3b4534664aca4e0eec206fa7737e8869e349936fe065b57dcaf3b81d8d7"
+            "deee6611edb6326297ed847046b289be7748cd434959ac86a4525ef0c961ee62"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());

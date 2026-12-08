@@ -8,14 +8,15 @@ import {legalDisposedGuardSql} from '../legal-read-tail-r39-sources';
 import {legalItemKeyHeadSql} from '../legal-read-tail-r54-sources';
 import {legalExternalUploadShareJoinHead} from '../legal-read-tail-r44-sources';
 import {legalCleanDocumentGuardHead} from '../legal-read-tail-r49-sources';
+import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_DESTRUCTION_DOCUMENTS,LEGAL_RD_DESTRUCTION_UPLOADS,LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT,LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT} from '../native-legal-read';
 export type {LegalDestructionManifest} from "@erpx/legal-server/domain/destruction-sources";
 function application(db:SqlDatabase){const files=legalDestructionSourceFacts(db),native=legalDestructionStatements(db);return createLegalDestructionApplication({clock:{now:()=>Date.now()},repository:{
-documents:(facts:{itemId:string;})=>db.prepare(legalItemKeyHeadSql('id,checksum,object_key,attachment_source_id,attachment_link_id','legal_documents')+` AND ${legalDisposedGuardSql('disposed','legal_documents.id')}`).bind(facts.itemId).all<DestructionDocument>(),
-uploads:(facts:{itemId:string;})=>db.prepare(legalExternalUploadShareJoinHead('upload.id,upload.object_key,upload.checksum,upload.attachment_source_id,upload.attachment_link_id','upload','share')+'WHERE share.item_id=?').bind(facts.itemId).all<DestructionUpload>(),
+documents:(facts:{itemId:string;})=>nativeLegalReadAll<DestructionDocument>(LEGAL_RD_DESTRUCTION_DOCUMENTS,[facts.itemId],db),
+uploads:(facts:{itemId:string;})=>nativeLegalReadAll<DestructionUpload>(LEGAL_RD_DESTRUCTION_UPLOADS,[facts.itemId],db),
 canonicalSource:facts=>files.canonicalSource(facts),
 storedLedger:facts=>files.storedLedger(facts),
-documentCurrent:(facts:{id:string;itemId:string;checksum:string;object_key:string | null;})=>db.prepare(legalCleanDocumentGuardHead('','object_key IS NOT DISTINCT FROM ?')).bind(facts.id,facts.itemId,facts.checksum,facts.object_key).first(),
-uploadCurrent:(facts:{id:string;itemId:string;checksum:string;object_key:string;})=>db.prepare(legalExternalUploadShareJoinHead('1','upload','share')+'WHERE upload.id=? AND share.item_id=? AND upload.checksum=? AND upload.object_key=?').bind(facts.id,facts.itemId,facts.checksum,facts.object_key).first(),
+documentCurrent:(facts:{id:string;itemId:string;checksum:string;object_key:string | null;})=>nativeLegalReadFirst(LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT,[facts.id,facts.itemId,facts.checksum,facts.object_key],db),
+uploadCurrent:(facts:{id:string;itemId:string;checksum:string;object_key:string;})=>nativeLegalReadFirst(LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT,[facts.id,facts.itemId,facts.checksum,facts.object_key],db),
 lockedSource:facts=>files.lockedSource(facts),
 linkCurrent:facts=>files.linkCurrent(facts),
 sourceShared:facts=>files.sourceShared(facts),

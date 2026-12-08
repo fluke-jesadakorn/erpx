@@ -86,5 +86,9 @@
   "legal_rd_manager_available": "SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND role='legal_manager' AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND legal_person_eligible(company_id,user_id,?,?,'legal.review') LIMIT 1",
   "legal_rd_retention_same_person": "SELECT iam_same_person(?,?,?) same",
   "legal_rd_retention_authorization": "SELECT * FROM legal_retention_execution_authorizations WHERE destruction_id=? ORDER BY item_version DESC,created_at DESC,command_id DESC LIMIT 1",
-  "legal_rd_retention_hold_active": "SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=? AND h.state<>'released'"
+  "legal_rd_retention_hold_active": "SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=? AND h.state<>'released'",
+  "legal_rd_destruction_documents": "SELECT id,checksum,object_key,attachment_source_id,attachment_link_id FROM legal_documents WHERE item_id=? AND NOT EXISTS(SELECT 1 FROM legal_disposals disposed WHERE disposed.document_id=legal_documents.id)",
+  "legal_rd_destruction_uploads": "SELECT upload.id,upload.object_key,upload.checksum,upload.attachment_source_id,upload.attachment_link_id FROM legal_external_uploads upload JOIN legal_shares share ON share.id=upload.share_id WHERE share.item_id=?",
+  "legal_rd_destruction_document_current": "SELECT 1 FROM legal_documents WHERE id=? AND item_id=? AND checksum=? AND object_key IS NOT DISTINCT FROM ?",
+  "legal_rd_destruction_upload_current": "SELECT 1 FROM legal_external_uploads upload JOIN legal_shares share ON share.id=upload.share_id WHERE upload.id=? AND share.item_id=? AND upload.checksum=? AND upload.object_key=?"
 }
