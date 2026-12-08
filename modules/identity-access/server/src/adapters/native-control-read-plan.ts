@@ -75,6 +75,9 @@ export const PC_WORKER_STARTUP_JOB_AUTHORITY = 'pc_worker_startup_job_authority'
 export const PC_EMPLOYEE_REQUEST_ACT_ON = 'pc_employee_request_act_on';
 export const PC_MY_ACCESS_ASSIGNMENTS = 'pc_my_access_assignments';
 export const PC_DIRECTORY_PERSON_ASSIGNMENTS = 'pc_directory_person_assignments';
+export const PC_EXEC_RECIPIENT_PREVIEW_ASSIGNMENTS = 'pc_exec_recipient_preview_assignments';
+export const PC_EXEC_RECIPIENT_ACTIVE_CONTEXTS = 'pc_exec_recipient_active_contexts';
+export const PC_EXEC_RECIPIENT_CONTEXT = 'pc_exec_recipient_context';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -553,6 +556,9 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_EMPLOYEE_REQUEST_ACT_ON]: ['text'],
   [PC_MY_ACCESS_ASSIGNMENTS]: ['int', 'text'],
   [PC_DIRECTORY_PERSON_ASSIGNMENTS]: ['text', 'text'],
+  [PC_EXEC_RECIPIENT_PREVIEW_ASSIGNMENTS]: ['text', 'text', 'int', 'int', 'int', 'int'],
+  [PC_EXEC_RECIPIENT_ACTIVE_CONTEXTS]: ['text', 'text', 'int'],
+  [PC_EXEC_RECIPIENT_CONTEXT]: ['text', 'text', 'text', 'int'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -797,6 +803,9 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_EMPLOYEE_REQUEST_ACT_ON]: '59e96a023670988376277c39e2e3ca0b53973fcd51db11f2053662a98143b7ce',
   [PC_MY_ACCESS_ASSIGNMENTS]: '2290daf61e96b54b2d4ef998fd7ac43c577048fc8ec0cabda1d020fef2fdf17b',
   [PC_DIRECTORY_PERSON_ASSIGNMENTS]: '863c672f71513566c36ed626b4c6ab6d26d861d1b1a746f4fedae0fd25fc98aa',
+  [PC_EXEC_RECIPIENT_PREVIEW_ASSIGNMENTS]: '75d8308af0b9a64161d82e0c17b159442b4f3da71a19091d6457ee93953823d5',
+  [PC_EXEC_RECIPIENT_ACTIVE_CONTEXTS]: '6e5f486de4f6e6dcfd51d090c09f38cf54d44f593d98646401e75da303dbb88f',
+  [PC_EXEC_RECIPIENT_CONTEXT]: 'ca5b1a5fc7163585e5663ab159be0ee77c8ac3fb3b642a7262cca1579f7aab0f',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

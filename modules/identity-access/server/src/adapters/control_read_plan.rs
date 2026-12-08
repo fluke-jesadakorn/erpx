@@ -74,6 +74,9 @@ pub const PC_WORKER_STARTUP_JOB_AUTHORITY: &str = "pc_worker_startup_job_authori
 pub const PC_EMPLOYEE_REQUEST_ACT_ON: &str = "pc_employee_request_act_on";
 pub const PC_MY_ACCESS_ASSIGNMENTS: &str = "pc_my_access_assignments";
 pub const PC_DIRECTORY_PERSON_ASSIGNMENTS: &str = "pc_directory_person_assignments";
+pub const PC_EXEC_RECIPIENT_PREVIEW_ASSIGNMENTS: &str = "pc_exec_recipient_preview_assignments";
+pub const PC_EXEC_RECIPIENT_ACTIVE_CONTEXTS: &str = "pc_exec_recipient_active_contexts";
+pub const PC_EXEC_RECIPIENT_CONTEXT: &str = "pc_exec_recipient_context";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -435,6 +438,16 @@ pub const SQL_WORKER_STARTUP_JOB_AUTHORITY: &str = r#"SELECT a.* FROM assignment
 pub const SQL_EMPLOYEE_REQUEST_ACT_ON: &str = "SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND iam_role_allows(role,company_id,'company.owner') AND scope_kind='holding' AND revoked_at IS NULL AND valid_from<=(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_until>(floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
 pub const SQL_MY_ACCESS_ASSIGNMENTS: &str = r#"SELECT a.*,n.display_name company_name,s.display_name scope_name,m.status identity_status,m.login_policy,iam_assignment_active(a.id,?) active FROM assignments a JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=a.company_id LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) s ON s.id=a.scope_node_id LEFT JOIN iam_members m ON m.user_id=a.user_id AND m.company_id=a.company_id WHERE a.user_id=? ORDER BY n.display_name,a.role"#;
 pub const SQL_DIRECTORY_PERSON_ASSIGNMENTS: &str = "SELECT id,role,scope_kind,scope_node_id,company_id,valid_until,revoked_at FROM assignments WHERE user_id=? AND company_id=? ORDER BY role";
+pub const SQL_EXEC_RECIPIENT_PREVIEW_ASSIGNMENTS: &str = r#"SELECT a.id,a.role,a.modules_json,a.company_id,a.branch_id,a.version,a.valid_until,a.scope_kind,a.scope_node_id,
+      n.display_name scope_name,n.slug scope_slug,b.id scope_branch_id,b.display_name scope_branch_name,b.slug scope_branch_slug
+    FROM assignments a JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) c ON c.id=a.company_id AND c.kind='company' AND c.status='active'
+    LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=a.scope_node_id AND n.company_id=a.company_id
+    LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=CASE WHEN a.scope_kind='branch' THEN a.scope_node_id WHEN a.scope_kind='department' THEN COALESCE(a.branch_id,n.branch_id) ELSE NULL END AND b.kind='branch' AND b.company_id=a.company_id AND b.status='active'
+    WHERE a.company_id=? AND a.user_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND iam_assignment_active(a.id,?)
+      AND iam_principal_active(a.user_id,a.company_id,?) AND (a.scope_kind='holding' OR (n.status='active' AND ((a.scope_kind='branch' AND n.kind='branch') OR (a.scope_kind='department' AND n.kind='department' AND (n.branch_id IS NULL OR n.branch_id=b.id)))))
+    ORDER BY a.scope_kind,a.role,a.id"#;
+pub const SQL_EXEC_RECIPIENT_ACTIVE_CONTEXTS: &str = "SELECT assignment_id FROM active_work_contexts WHERE company_id=? AND user_id=? AND expires_at>? AND assignment_id IS NOT NULL ORDER BY updated_at DESC";
+pub const SQL_EXEC_RECIPIENT_CONTEXT: &str = "SELECT session_id,revision,assignment_version FROM active_work_contexts WHERE company_id=? AND user_id=? AND assignment_id=? AND expires_at>? ORDER BY updated_at DESC LIMIT 1";
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1111,6 +1124,18 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             &[Bind::Int, Bind::Text],
         ),
         PC_DIRECTORY_PERSON_ASSIGNMENTS => (SQL_DIRECTORY_PERSON_ASSIGNMENTS, &[Bind::Text, Bind::Text]),
+        PC_EXEC_RECIPIENT_PREVIEW_ASSIGNMENTS => (
+            SQL_EXEC_RECIPIENT_PREVIEW_ASSIGNMENTS,
+            &[Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::Int, Bind::Int],
+        ),
+        PC_EXEC_RECIPIENT_ACTIVE_CONTEXTS => (
+            SQL_EXEC_RECIPIENT_ACTIVE_CONTEXTS,
+            &[Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_EXEC_RECIPIENT_CONTEXT => (
+            SQL_EXEC_RECIPIENT_CONTEXT,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Int],
+        ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -3181,7 +3206,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 76] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 79] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3254,6 +3279,9 @@ mod tests {
             (PC_EMPLOYEE_REQUEST_ACT_ON, SQL_EMPLOYEE_REQUEST_ACT_ON, "59e96a023670988376277c39e2e3ca0b53973fcd51db11f2053662a98143b7ce", 312, vec![Value::from("c1")]),
             (PC_MY_ACCESS_ASSIGNMENTS, SQL_MY_ACCESS_ASSIGNMENTS, "2290daf61e96b54b2d4ef998fd7ac43c577048fc8ec0cabda1d020fef2fdf17b", 634, vec![Value::from(1_700_000_000_000_i64), Value::from("u1")]),
             (PC_DIRECTORY_PERSON_ASSIGNMENTS, SQL_DIRECTORY_PERSON_ASSIGNMENTS, "863c672f71513566c36ed626b4c6ab6d26d861d1b1a746f4fedae0fd25fc98aa", 137, vec![Value::from("u1"), Value::from("c1")]),
+            (PC_EXEC_RECIPIENT_PREVIEW_ASSIGNMENTS, SQL_EXEC_RECIPIENT_PREVIEW_ASSIGNMENTS, "75d8308af0b9a64161d82e0c17b159442b4f3da71a19091d6457ee93953823d5", 1502, vec![Value::from("c1"), Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_EXEC_RECIPIENT_ACTIVE_CONTEXTS, SQL_EXEC_RECIPIENT_ACTIVE_CONTEXTS, "6e5f486de4f6e6dcfd51d090c09f38cf54d44f593d98646401e75da303dbb88f", 151, vec![Value::from("c1"), Value::from("u1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_EXEC_RECIPIENT_CONTEXT, SQL_EXEC_RECIPIENT_CONTEXT, "ca5b1a5fc7163585e5663ab159be0ee77c8ac3fb3b642a7262cca1579f7aab0f", 174, vec![Value::from("c1"), Value::from("u1"), Value::from("a1"), Value::from(1_700_000_000_000_i64)]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),
