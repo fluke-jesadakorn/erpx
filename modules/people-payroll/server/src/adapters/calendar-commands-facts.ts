@@ -1,11 +1,7 @@
-import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import {nativeCalendarRetirementNotification} from "./native-calendar-retirement-notification";
-import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';
-import {ppRd40UnlinkedUserByCompany} from './pp-read-tail-r40-sources';
 import { nativePeopleBatchB } from '@erpx/collaboration-server/public/native/native-people-batch-b';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_CALENDAR_TASK_ROW,PEOPLE_PAYROLL_RD_CALENDAR_PERSON_ID,PEOPLE_PAYROLL_RD_CALENDAR_TASK_ASSIGNEE,PEOPLE_PAYROLL_RD_CALENDAR_UNLINKED_USER} from './native-people-payroll-read';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {peoplePayrollFinalOwnerProjections as organizationFinalOwnerProjections} from "@erpx/organization-server/public/people-payroll-final-owner-projections";
-const organizationFinalSources=organizationFinalOwnerProjections();
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { PreparationTask } from "@erpx/people-payroll-ui/lib/people-lifecycle";
@@ -13,7 +9,7 @@ export function calendarCommandsPeoplePayrollFacts(db: SqlDatabase, actor?: Work
     return { read5: (facts: {
             value1: string;
             value2: string;
-        }) => db.prepare(`SELECT t.*,coalesce(e.branch_id,p.branch_id) branch_id,coalesce(e.department_id,p.department_id) department_id FROM people_preparation_tasks t LEFT JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id LEFT JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id LEFT ${organizationFinalSources.calendar_commands_facts_organization_positions_p_join} ON p.id=t.position_id AND p.company_id=t.company_id WHERE t.id=? AND t.company_id=?`).bind(facts.value1, facts.value2).first<PreparationTask & {
+        }) => nativePeoplePayrollReadAll<PreparationTask & {
             id: string;
             kind: string;
             status: string;
@@ -22,13 +18,13 @@ export function calendarCommandsPeoplePayrollFacts(db: SqlDatabase, actor?: Work
             assignee_id: string | null;
             branch_id: string | null;
             department_id: string | null;
-        }>(),
+        }>(PEOPLE_PAYROLL_RD_CALENDAR_TASK_ROW,[facts.value1,facts.value2],db).then(result=>result.results[0]??null),
         read7: (facts: {
             value1: string;
             value2: string;
-        }) => db.prepare(ppRd36TwoPredTail("id", "hr_people", "company_id", "user_id", " AND merged_into_id IS NULL")).bind(facts.value1, facts.value2).first<{
+        }) => nativePeoplePayrollReadAll<{
             id: string;
-        }>(),
+        }>(PEOPLE_PAYROLL_RD_CALENDAR_PERSON_ID,[facts.value1,facts.value2],db).then(result=>result.results[0]??null),
         write8: (facts: {
             value1: string | null;
             value2: string | null;
@@ -61,14 +57,14 @@ export function calendarCommandsPeoplePayrollFacts(db: SqlDatabase, actor?: Work
         read25: (facts: {
             value1: string;
             value2: string;
-        }) => db.prepare(ppRd32TwoColProjection('assignee_id,responsibility', 'people_preparation_tasks', 'id', 'company_id')).bind(facts.value1, facts.value2).first<{
+        }) => nativePeoplePayrollReadAll<{
             assignee_id: string | null;
             responsibility: string;
-        }>(),
+        }>(PEOPLE_PAYROLL_RD_CALENDAR_TASK_ASSIGNEE,[facts.value1,facts.value2],db).then(result=>result.results[0]??null),
         read27: (facts: {
             value1: string;
             value2: string;
-        }) => db.prepare(ppRd40UnlinkedUserByCompany('id')).bind(facts.value1, facts.value2).first<{
+        }) => nativePeoplePayrollReadAll<{
             id: string;
-        }>() };
+        }>(PEOPLE_PAYROLL_RD_CALENDAR_UNLINKED_USER,[facts.value1,facts.value2],db).then(result=>result.results[0]??null) };
 }

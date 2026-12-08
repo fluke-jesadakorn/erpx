@@ -103,6 +103,18 @@ const READ_RD_ATTACHMENT_SOURCE_EXPENSE_CLAIM: NativeReadStatement = NativeReadS
 
 pub const RD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT: &str = "people_payroll_rd_attachment_source_expense_payment";
 const READ_RD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT, sql: "SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at','claim',to_jsonb(e)-'version'-'updated_at')::text image FROM expense_payment_drafts t JOIN finance_expenses e ON e.id=t.expense_id AND e.company_id=t.company_id WHERE t.id=? AND t.company_id=?", bind_count: 2 };
+pub const RD_CALENDAR_TASK_ROW: &str = "people_payroll_rd_calendar_task_row";
+const READ_RD_CALENDAR_TASK_ROW: NativeReadStatement = NativeReadStatement { kind: RD_CALENDAR_TASK_ROW, sql: "SELECT t.*,coalesce(e.branch_id,p.branch_id) branch_id,coalesce(e.department_id,p.department_id) department_id FROM people_preparation_tasks t LEFT JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id LEFT JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id LEFT JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"title\",\"level_id\",\"reports_to_position_id\",\"is_ceo\",\"active\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"requirements\",\"roster_required\" FROM organization_positions) p ON p.id=t.position_id AND p.company_id=t.company_id WHERE t.id=? AND t.company_id=?", bind_count: 2 };
+
+pub const RD_CALENDAR_PERSON_ID: &str = "people_payroll_rd_calendar_person_id";
+const READ_RD_CALENDAR_PERSON_ID: NativeReadStatement = NativeReadStatement { kind: RD_CALENDAR_PERSON_ID, sql: "SELECT id FROM hr_people WHERE company_id=? AND user_id=? AND merged_into_id IS NULL", bind_count: 2 };
+
+pub const RD_CALENDAR_TASK_ASSIGNEE: &str = "people_payroll_rd_calendar_task_assignee";
+const READ_RD_CALENDAR_TASK_ASSIGNEE: NativeReadStatement = NativeReadStatement { kind: RD_CALENDAR_TASK_ASSIGNEE, sql: "SELECT assignee_id,responsibility FROM people_preparation_tasks WHERE id=? AND company_id=?", bind_count: 2 };
+
+pub const RD_CALENDAR_UNLINKED_USER: &str = "people_payroll_rd_calendar_unlinked_user";
+const READ_RD_CALENDAR_UNLINKED_USER: NativeReadStatement = NativeReadStatement { kind: RD_CALENDAR_UNLINKED_USER, sql: "SELECT id FROM hr_people WHERE company_id=? AND user_id=? AND merged_into_id IS NULL LIMIT 1", bind_count: 2 };
+
 
 
 pub const RD_EXPENSE_AI_DRAFT_PAYMENT: &str = "people_payroll_rd_expense_ai_draft_payment";
@@ -2608,6 +2620,10 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,
     READ_RD_ATTACHMENT_SOURCE_EXPENSE_CLAIM,
     READ_RD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT,
+    READ_RD_CALENDAR_TASK_ROW,
+    READ_RD_CALENDAR_PERSON_ID,
+    READ_RD_CALENDAR_TASK_ASSIGNEE,
+    READ_RD_CALENDAR_UNLINKED_USER,
     READ_RD_LEAVE_BALANCE_EFFECT,
     READ_RD_PEOPLE_ACCESS_CUTOFF,
     READ_RD_EXEC_LIBRARY_ACCESS,
@@ -3289,7 +3305,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 422);
+        assert_eq!(READS.len(), 426);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3314,7 +3330,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 422);
+        assert_eq!(READS.len(), 426);
     }
 
     #[test]

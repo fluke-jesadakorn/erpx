@@ -53,7 +53,7 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     for (const [name, , , call] of f3) all.push([name, 'ppRd36ThreePred', call]);
     for (const [name, , , call] of f4) all.push([name, 'ppRd36TwoPredTail', call]);
     // payroll-statutory retired its local reads to the native lane-8 owner.
-    const native = new Set(['payroll-statutory.ts']);
+    const native = new Set(['payroll-statutory.ts', 'calendar-commands-facts.ts']);
     for (const [name, , call] of all) if (!native.has(name)) expect(src(name), name).toContain(call);
     for (const [name, symbol] of all) if (!native.has(name)) expect(uses(name, `${symbol}\\(`)).toBeGreaterThan(0);
     const expectedCounts: Record<string, number> = {
@@ -64,7 +64,7 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
       'people-iam-purchases.ts': 0, 'leave-self-service.ts': 2,
       'people-evaluation-ai.ts': 1, 'people-evaluation-read.ts': 0,
       'project-worker-startup-state.ts': 1, 'expense-drafts.ts': 2,
-      'calendar-commands-facts.ts': 1,
+      'calendar-commands-facts.ts': 0,
     };
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
       const total = ['ppRd36SinglePred', 'ppRd36NumberedTwoPred', 'ppRd36ThreePred', 'ppRd36TwoPredTail']

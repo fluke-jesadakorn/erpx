@@ -11,9 +11,6 @@ const uses = (name: string, symbol: string) => (src(name).match(new RegExp(`${sy
 
 describe('People Payroll read-tail r40 unlinked-user-by-company dedupe', () => {
   const f: Array<[string, string[], string, string]> = [
-    ['calendar-commands-facts.ts', ['id'],
-      'SELECT id FROM hr_people WHERE company_id=? AND user_id=? AND merged_into_id IS NULL LIMIT 1',
-      "ppRd40UnlinkedUserByCompany('id')"],
     ['work-review-facts.ts', ['legal_name'],
       'SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=? AND merged_into_id IS NULL LIMIT 1',
       "ppRd40UnlinkedUserByCompany('legal_name')"],
@@ -29,7 +26,7 @@ describe('People Payroll read-tail r40 unlinked-user-by-company dedupe', () => {
 
   test('each caller keeps no local copy and uses the shared builder', () => {
     const expectedCounts: Record<string, number> = {
-      'calendar-commands-facts.ts': 1,
+      'calendar-commands-facts.ts': 0,
       'work-review-facts.ts': 1,
     };
     for (const [name, , , call] of f) expect(src(name), name).toContain(call);
@@ -37,6 +34,7 @@ describe('People Payroll read-tail r40 unlinked-user-by-company dedupe', () => {
       expect(uses(name, 'ppRd40UnlinkedUserByCompany'), name).toBe(expectedCount);
     }
     for (const [name, , expected] of f) expect(src(name), name).not.toContain(expected);
+    expect(src('calendar-commands-facts.ts')).toContain('PEOPLE_PAYROLL_RD_CALENDAR_UNLINKED_USER');
   });
 
   test('lock-bearing reads, native kinds, cross-owner projections and r1-r39 builders stay untouched', () => {
