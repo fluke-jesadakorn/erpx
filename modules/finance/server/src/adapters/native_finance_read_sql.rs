@@ -5977,6 +5977,12 @@ const GUARD_FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION: NativeFinanceGuard = Nativ
 pub const FINANCE_GUARD_EARLIER_PERIODS_CLOSED: &str = "finance_guard_earlier_periods_closed";
 const GUARD_FINANCE_GUARD_EARLIER_PERIODS_CLOSED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_EARLIER_PERIODS_CLOSED, condition: "NOT EXISTS(SELECT 1 FROM finance_periods WHERE company_id=? AND id<>? AND start_date<=? AND end_date>=? AND state<>'closed')", bind_count: 4 };
 
+/// Native successors of the withholding bank guards.
+pub const FINANCE_GUARD_WITHHOLDING_BANK_MATCH: &str = "finance_guard_withholding_bank_match";
+const GUARD_FINANCE_GUARD_WITHHOLDING_BANK_MATCH: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_BANK_MATCH, condition: "EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND t.amount_minor=? AND t.external_id=? AND s.bank_account=?)", bind_count: 6 };
+pub const FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT_ACTIVE: &str = "finance_guard_withholding_bank_account_active";
+const GUARD_FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT_ACTIVE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT_ACTIVE, condition: "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND version=? AND status='active' AND control_kind='bank')", bind_count: 3 };
+
 /// Native successors of the invoice-line command guards.
 pub const FINANCE_GUARD_ACTIVE_PARTY_VERSION: &str = "finance_guard_active_party_version";
 const GUARD_FINANCE_GUARD_ACTIVE_PARTY_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACTIVE_PARTY_VERSION, condition: "EXISTS(SELECT 1 FROM finance_parties WHERE id=? AND company_id=? AND version=? AND status='active')", bind_count: 3 };
@@ -6171,6 +6177,8 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_PLAN_EDITION_APPROVED_VERSION,
     GUARD_FINANCE_GUARD_PLAN_EDITION_DRAFT_VERSION,
     GUARD_FINANCE_GUARD_AI_BUDGET,
+    GUARD_FINANCE_GUARD_WITHHOLDING_BANK_MATCH,
+    GUARD_FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,
