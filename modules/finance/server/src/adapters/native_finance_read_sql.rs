@@ -1222,6 +1222,15 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_OPEN_PERIOD_IDS: &str = "finance_rd_open_period_ids";
+const SQL_RD_OPEN_PERIOD_IDS: &str = "SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=?";
+const READ_OPEN_PERIOD_IDS: NativeReadStatement = NativeReadStatement {
+    kind: RD_OPEN_PERIOD_IDS,
+    sql: SQL_RD_OPEN_PERIOD_IDS,
+    bind_count: 3,
+    scope: "holding",
+};
+
 pub const RD_COMMAND_RECEIPT_RECORD_IMAGE: &str = "finance_rd_command_receipt_record_image";
 const SQL_RD_COMMAND_RECEIPT_RECORD_IMAGE: &str = "SELECT r.record_id,to_jsonb(r)::text image FROM command_receipts r WHERE r.command_id=? AND r.operation=? AND r.actor_id=? AND r.authority_json::jsonb->>'companyId'=?";
 const READ_COMMAND_RECEIPT_RECORD_IMAGE: NativeReadStatement = NativeReadStatement {
@@ -5014,6 +5023,7 @@ const READS: &[NativeReadStatement] = &[
     READ_POSTING_RECEIPT_IMAGE,
     READ_FINANCE_RECEIPT_IMAGE,
     READ_COMMAND_RECEIPT_RECORD_IMAGE,
+    READ_OPEN_PERIOD_IDS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5959,7 +5969,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 541);
+        assert_eq!(READS.len(), 542);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

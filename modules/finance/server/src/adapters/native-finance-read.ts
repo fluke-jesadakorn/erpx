@@ -221,6 +221,7 @@ export const FINANCE_RD_POSTING_RECEIPT_RECORD = 'finance_rd_posting_receipt_rec
 export const FINANCE_RD_POSTING_RECEIPT_IMAGE = 'finance_rd_posting_receipt_image';
 export const FINANCE_RD_FINANCE_RECEIPT_IMAGE = 'finance_rd_finance_receipt_image';
 export const FINANCE_RD_COMMAND_RECEIPT_RECORD_IMAGE = 'finance_rd_command_receipt_record_image';
+export const FINANCE_RD_OPEN_PERIOD_IDS = 'finance_rd_open_period_ids';
 export const FINANCE_RD_POSTING_PREREQ_FX_RATES = 'finance_rd_posting_prereq_fx_rates';
 export const FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE = 'finance_rd_posting_prereq_money_image';
 export const FINANCE_RD_LEDGER_DIMENSION_VALUES = 'finance_rd_ledger_dimension_values';
