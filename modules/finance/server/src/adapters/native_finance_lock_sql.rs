@@ -127,6 +127,21 @@ pub const FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SRE: &str = "finance_lock_payroll_
 pub const FINANCE_LOCK_PAYROLL_OTHER_SETTINGS_SHARE: &str = "finance_lock_payroll_other_settings_share";
 pub const FINANCE_LOCK_INVENTORY_JOURNALS_EFFECTS_SRE: &str = "finance_lock_inventory_journals_effects_sre";
 
+
+/// Native successor of the deferred book-boundary statement `SET CONSTRAINTS finance_book_projection IMMEDIATE`.
+pub const FINANCE_LOCK_BOOK_PROJECTION_IMMEDIATE: &str = "finance_lock_book_projection_immediate";
+const SQL_READ_LCK_BOOK_PROJECTION_IMMEDIATE: &str = "SET CONSTRAINTS finance_book_projection IMMEDIATE";
+const READ_LCK_BOOK_PROJECTION_IMMEDIATE: NativeLockStatement = NativeLockStatement { kind: FINANCE_LOCK_BOOK_PROJECTION_IMMEDIATE, sql: SQL_READ_LCK_BOOK_PROJECTION_IMMEDIATE, bind_count: 0 };
+
+/// Native successor of the deferred book-boundary statement `SET CONSTRAINTS finance_book_projection DEFERRED`.
+pub const FINANCE_LOCK_BOOK_PROJECTION_DEFERRED: &str = "finance_lock_book_projection_deferred";
+const SQL_READ_LCK_BOOK_PROJECTION_DEFERRED: &str = "SET CONSTRAINTS finance_book_projection DEFERRED";
+const READ_LCK_BOOK_PROJECTION_DEFERRED: NativeLockStatement = NativeLockStatement { kind: FINANCE_LOCK_BOOK_PROJECTION_DEFERRED, sql: SQL_READ_LCK_BOOK_PROJECTION_DEFERRED, bind_count: 0 };
+
+/// Native successor of the deferred book-boundary statement `SET CONSTRAINTS ALL IMMEDIATE`.
+pub const FINANCE_LOCK_ALL_CONSTRAINTS_IMMEDIATE: &str = "finance_lock_all_constraints_immediate";
+const SQL_READ_LCK_ALL_CONSTRAINTS_IMMEDIATE: &str = "SET CONSTRAINTS ALL IMMEDIATE";
+const READ_LCK_ALL_CONSTRAINTS_IMMEDIATE: NativeLockStatement = NativeLockStatement { kind: FINANCE_LOCK_ALL_CONSTRAINTS_IMMEDIATE, sql: SQL_READ_LCK_ALL_CONSTRAINTS_IMMEDIATE, bind_count: 0 };
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
         kind: FINANCE_LOCK_CHARTS_DIMENSIONS_SHARE,
@@ -690,6 +705,9 @@ const LOCKS: &[NativeLockStatement] = &[
         sql: r#"LOCK TABLE finance_parties,finance_invoices,finance_invoice_line_versions,finance_payments,finance_allocations,finance_refund_obligations,finance_refund_instructions IN SHARE ROW EXCLUSIVE MODE"#,
         bind_count: 0,
     },
+    READ_LCK_BOOK_PROJECTION_IMMEDIATE,
+    READ_LCK_BOOK_PROJECTION_DEFERRED,
+    READ_LCK_ALL_CONSTRAINTS_IMMEDIATE,
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -702,13 +720,13 @@ mod tests {
 
     #[test]
     fn lock_registry_is_closed_and_unique() {
-        assert_eq!(LOCKS.len(), 112);
+        assert_eq!(LOCKS.len(), 115);
         let mut kinds = std::collections::BTreeSet::new();
         for lock in LOCKS {
             assert!(lock.kind.starts_with("finance_lock_"), "{}", lock.kind);
             assert!(kinds.insert(lock.kind), "duplicate {}", lock.kind);
             assert_eq!(lock.sql.matches('?').count(), lock.bind_count, "{}", lock.kind);
-            assert!(lock.sql.contains("FOR ") || lock.sql.starts_with("LOCK TABLE ") || lock.sql.starts_with("SELECT pg_advisory_xact_lock("), "{}", lock.kind);
+            assert!(lock.sql.contains("FOR ") || lock.sql.starts_with("LOCK TABLE ") || lock.sql.starts_with("SELECT pg_advisory_xact_lock(") || lock.sql.starts_with("SET CONSTRAINTS "), "{}", lock.kind);
             assert!(lock_statement(lock.kind).is_some());
         }
         assert_eq!(lock_statement("finance_lock_missing"), None);

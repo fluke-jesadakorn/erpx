@@ -2959,9 +2959,9 @@ describe('finance native caller-unit lock plan', () => {
     const http = await readFile(new URL('../../../modules/finance/server/src/adapters/finance_owner_write_http.rs', import.meta.url), 'utf8');
     const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
     const kinds = lockKinds(rust);
-    expect(rust).toContain('assert_eq!(LOCKS.len(), 112);');
-    expect(kinds).toHaveLength(112);
-    expect(new Set(kinds.map(row => row.kind)).size).toBe(112);
+    expect(rust).toContain('assert_eq!(LOCKS.len(), 115);');
+    expect(kinds).toHaveLength(115);
+    expect(new Set(kinds.map(row => row.kind)).size).toBe(115);
     for (const { name, kind } of kinds) {
       expect(kind.startsWith('finance_lock_')).toBe(true);
       expect(name).toBe(kind.toUpperCase());
