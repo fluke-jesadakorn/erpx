@@ -143,6 +143,9 @@ pub const PP_GUARD_EXPENSE_PAYMENT_SLIP_EXISTS_V1: &str = "pp_guard_expense_paym
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V2_BOUND: &str = "pp_guard_expense_payment_unique_v2_bound";
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V2_DRAFT: &str = "pp_guard_expense_payment_unique_v2_draft";
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V1: &str = "pp_guard_expense_payment_unique_v1";
+pub const PP_GUARD_EXPENSE_CLAIMANT_ACCESS: &str = "pp_guard_expense_claimant_access";
+pub const PP_GUARD_EXPENSE_CATEGORY: &str = "pp_guard_expense_category";
+pub const PP_GUARD_EXPENSE_PAYMENT_DRAFT_STATUS: &str = "pp_guard_expense_payment_draft_status";
 pub const PP_GUARD_EXPENSE_OPEN_PERIOD: &str = "pp_guard_expense_open_period";
 pub const PP_GUARD_EXPENSE_RECEIPT_V2: &str = "pp_guard_expense_receipt_v2";
 pub const PP_GUARD_EXPENSE_RECEIPT_V1: &str = "pp_guard_expense_receipt_v1";
@@ -870,6 +873,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_CLAIMANT_ACCESS,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignments WHERE user_id=? AND company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>?)"#,
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_CATEGORY,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) s ON s.chart_id=a.chart_id AND s.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.category='expense' AND a.status='active' AND (?::text IS NULL OR (a.currency=? AND s.currency=?)))"#,
+        bind_count: 5,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_PAYMENT_DRAFT_STATUS,
+        condition: r#"EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND version=? AND status='draft')"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_OPEN_PERIOD,
         condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","start_date","end_date","state","close_version","closed_by","closed_at","created_at","close_started_by","reconciliation_hash" FROM finance_periods) finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?)"#,
         bind_count: 4,
@@ -1064,7 +1082,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 165);
+        assert_eq!(GUARDS.len(), 168);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

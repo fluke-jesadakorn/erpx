@@ -87,13 +87,7 @@ export async function expenseAiSource(
       nativePpGuard(PP_GUARD_EXPENSE_AI_EXISTS, key, "ai-claim-source", [id, companyId, claim.workflow_stage, claim.version]),
       ...(payment
         ? [
-            assertion(
-              db,
-              key,
-              "ai-payment-source",
-              ppRd21IdVersionStatusGuard('expense_payment_drafts', 'draft'),
-              [paymentId, Number(payment.version)],
-            ),
+            nativePpGuard("pp_guard_expense_payment_draft_status", key, "ai-payment-source", [paymentId, Number(payment.version)]),
           ]
         : []),
       assertion(db, key, "ai-evidence-source", `(${evidenceSql})=?`, [

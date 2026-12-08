@@ -1,6 +1,4 @@
 import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
-import { ppRd51AccountingCategoryGuard } from './pp-read-tail-r51-sources';
-import { ppRd29FinancePartySupplierSql } from './pp-read-tail-r29-sources';
 import { expenseDrafts } from '@erpx/collaboration-server/public/native/native-expense-drafts';
 import{nativeExpenseEmployment,nativeExpenseRequirements,expenseRequirements}from '@erpx/people-payroll-server/adapters/expense-requirements';
 export{nativeExpenseEmployment,nativeExpenseRequirements,expenseRequirements};
@@ -13,6 +11,7 @@ import { hospitalityOwnerProjectionSources as identity_accessProjectionSources }
 import { createSaveExpenseDraft } from "@erpx/people-payroll-server/application/expense-commands";
 import { expenseCommandPort, expenseMutation } from "@erpx/people-payroll-server/adapters/expense-command-port";
 import { nativePpGuard } from "@erpx/people-payroll-server/adapters/native-people-payroll-command";
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_DRAFT_CLAIMANT,PEOPLE_PAYROLL_RD_EXPENSE_DRAFT_ENGAGEMENT} from './native-people-payroll-read';
 /** Native Expense adapter; preserves legacy persistence and command semantics. */
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";
@@ -53,12 +52,12 @@ function originalNativeExpenseDrafts(write: SqlDatabase) {
     ...expenseCommandPort(write),
     expense: (actor, id) => expenseFromDatabase(write, actor, id),
     authority: actor => expenseAuthoritySnapshot(write, actor.companyId),
-    claimant: (actor, id) => write.prepare(ppRd36TwoPredTail("id,user_id,legal_name", "hr_people", "id", "company_id", " AND merged_into_id IS NULL")).bind(id, actor.companyId).first<{ id: string; user_id: string | null; legal_name: string }>(),
+    claimant: async (actor, id) => (await nativePeoplePayrollReadAll<{ id: string; user_id: string | null; legal_name: string }>(PEOPLE_PAYROLL_RD_EXPENSE_DRAFT_CLAIMANT,[id,actor.companyId],write)).results[0],
     async staff(actor, claimant) {
       try { return await activeStaff(write, actor.companyId, claimant); }
       catch (error) { if (error instanceof ApiError) return null; throw error; }
     },
-    latestEngagement: (actor, personId) => write.prepare(ppRd36TwoPredTail("branch_id,department_id","hr_engagements","person_id","company_id"," ORDER BY start_date DESC LIMIT 1")).bind(personId, actor.companyId).first<{ branch_id: string | null; department_id: string | null }>(),
+    latestEngagement: async (actor, personId) => (await nativePeoplePayrollReadAll<{ branch_id: string | null; department_id: string | null }>(PEOPLE_PAYROLL_RD_EXPENSE_DRAFT_ENGAGEMENT,[personId,actor.companyId],write)).results[0],
     canManagePeople,
     money: decimalToMinor,
     async prepareDraft(actor, key, input, facts, capturedAuthority) {
@@ -67,25 +66,13 @@ function originalNativeExpenseDrafts(write: SqlDatabase) {
       const now = Date.now(), version = current ? input.expectedVersion + 1 : 1;
       const steps: SqlStatement[] = [
     authority.guard(key),
-    assertion(
-      write,
-      key,
-      "claimant-access",
-      `EXISTS(SELECT 1 FROM (${identity_accessProjectionSources.assignments}) assignments WHERE user_id=? AND company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>?)`,
-      [claimant, actor.companyId, now, now],
-    ),
+    nativePpGuard("pp_guard_expense_claimant_access", key, "claimant-access", [claimant, actor.companyId, now, now]),
   ];
 
-  if(payeePartyId)steps.push(assertion(write,key,"supplier-payee",ppRd29FinancePartySupplierSql(financeProjectionSources.finance_parties),[payeePartyId,actor.companyId,currency]));
+  if(payeePartyId)steps.push(nativePpGuard("pp_guard_expense_party_supplier",key,"supplier-payee",[payeePartyId,actor.companyId,currency]));
   if (category)
     steps.push(
-      assertion(
-        write,
-        key,
-        "category",
-        ppRd51AccountingCategoryGuard(true, 'nullable-both'),
-        [category, actor.companyId, currency, currency, currency],
-      ),
+      nativePpGuard("pp_guard_expense_category", key, "category", [category, actor.companyId, currency, currency, currency]),
     );
   if (current)
     steps.push(
