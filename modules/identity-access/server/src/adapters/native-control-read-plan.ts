@@ -55,6 +55,8 @@ export const PC_FINANCE_DELEGATED_ASSIGNMENT = 'pc_finance_delegated_assignment'
 export const PC_FINANCE_ATTACHMENT_REVIEW_VERSION = 'pc_finance_attachment_review_version';
 export const PC_FINANCE_ATTACHMENT_MIGRATION_VERSION = 'pc_finance_attachment_migration_version';
 export const PC_OPERATIONS_WORKSPACE_CANDIDATES = 'pc_operations_workspace_candidates';
+export const PC_PAYROLL_ADVANCE_ALERT_TARGET = 'pc_payroll_advance_alert_target';
+export const PC_PAYROLL_CORRECTION_ALERT_TARGET = 'pc_payroll_correction_alert_target';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -513,6 +515,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_FINANCE_ATTACHMENT_REVIEW_VERSION]: ['text', 'text'],
   [PC_FINANCE_ATTACHMENT_MIGRATION_VERSION]: ['text', 'text'],
   [PC_OPERATIONS_WORKSPACE_CANDIDATES]: ['text', 'int', 'int'],
+  [PC_PAYROLL_ADVANCE_ALERT_TARGET]: ['text', 'text', 'text', 'text', 'int'],
+  [PC_PAYROLL_CORRECTION_ALERT_TARGET]: ['text', 'text', 'text', 'int'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -737,6 +741,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_FINANCE_ATTACHMENT_REVIEW_VERSION]: 'cac170c0d675702236498073d8347f0cb186539ec64f8e03a42d966977b30ed1',
   [PC_FINANCE_ATTACHMENT_MIGRATION_VERSION]: '33b64d49823da237d7c07b7ad181d7a7443640e62dfa1dcf80b1cfe74d6a72b8',
   [PC_OPERATIONS_WORKSPACE_CANDIDATES]: '300daa443f83d70cc30323f1a3deefff407bb29592699ce1e15ab09cced73999',
+  [PC_PAYROLL_ADVANCE_ALERT_TARGET]: '977f8864e43b387ca54bd0b4628b25465c9a64b4016c7c76ded889978b049342',
+  [PC_PAYROLL_CORRECTION_ALERT_TARGET]: 'afe55161db05e127479a4a50236642c55e5b35df8373fc5d0be8ba9957398e20',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

@@ -54,6 +54,8 @@ pub const PC_FINANCE_DELEGATED_ASSIGNMENT: &str = "pc_finance_delegated_assignme
 pub const PC_FINANCE_ATTACHMENT_REVIEW_VERSION: &str = "pc_finance_attachment_review_version";
 pub const PC_FINANCE_ATTACHMENT_MIGRATION_VERSION: &str = "pc_finance_attachment_migration_version";
 pub const PC_OPERATIONS_WORKSPACE_CANDIDATES: &str = "pc_operations_workspace_candidates";
+pub const PC_PAYROLL_ADVANCE_ALERT_TARGET: &str = "pc_payroll_advance_alert_target";
+pub const PC_PAYROLL_CORRECTION_ALERT_TARGET: &str = "pc_payroll_correction_alert_target";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -341,6 +343,13 @@ pub const SQL_FINANCE_DELEGATED_ASSIGNMENT: &str = "SELECT version FROM assignme
 pub const SQL_FINANCE_ATTACHMENT_REVIEW_VERSION: &str = "SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM iam_reviews WHERE id=? AND company_id=?";
 pub const SQL_FINANCE_ATTACHMENT_MIGRATION_VERSION: &str = "SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM iam_migrations WHERE id=? AND company_id=?";
 pub const SQL_OPERATIONS_WORKSPACE_CANDIDATES: &str = r#"SELECT DISTINCT g.user_id id,COALESCE(p.legal_name,g.user_id) name FROM assignments g JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.user_id=g.user_id AND p.company_id=g.company_id WHERE g.company_id=? AND iam_assignment_active(g.id,?) AND iam_principal_active(g.user_id,g.company_id,?) AND p.status='active' AND p.merged_into_id IS NULL ORDER BY name"#;
+pub const SQL_PAYROLL_ADVANCE_ALERT_TARGET: &str = r#"SELECT a.id FROM (SELECT "id", "company_id", "engagement_id", "person_id", "status", "version", "amount_minor", "installment_count", "first_deduction_period", "currency", "reason", "requested_by", "approved_by", "review_reason", "created_at", "reviewed_at", "updated_at", "recovery_id" FROM hr_payroll_advances) a JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=a.person_id
+    WHERE a.id=? AND a.company_id=? AND (p.user_id=? OR EXISTS(
+      SELECT 1 FROM assignments x WHERE x.company_id=a.company_id AND x.user_id=? AND x.scope_kind='holding' AND x.revoked_at IS NULL
+      AND iam_assignment_active(x.id,?) AND iam_role_allows(x.role,x.company_id,'payroll.read')
+    )) LIMIT 1"#;
+pub const SQL_PAYROLL_CORRECTION_ALERT_TARGET: &str = r#"SELECT c.run_id FROM (SELECT "id", "run_id", "company_id", "status", "version", "run_version", "run_revision", "input_digest", "totals_json", "reason", "requested_by", "reviewed_by", "review_reason", "created_at", "reviewed_at", "updated_at" FROM hr_payroll_corrections) c JOIN assignments a ON a.company_id=c.company_id AND a.user_id=?
+    WHERE c.id=? AND c.company_id=? AND a.scope_kind='holding' AND a.revoked_at IS NULL AND iam_assignment_active(a.id,?) AND iam_role_allows(a.role,a.company_id,'payroll.read') LIMIT 1"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -966,6 +975,14 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_OPERATIONS_WORKSPACE_CANDIDATES => (
             SQL_OPERATIONS_WORKSPACE_CANDIDATES,
             &[Bind::Text, Bind::Int, Bind::Int],
+        ),
+        PC_PAYROLL_ADVANCE_ALERT_TARGET => (
+            SQL_PAYROLL_ADVANCE_ALERT_TARGET,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_PAYROLL_CORRECTION_ALERT_TARGET => (
+            SQL_PAYROLL_CORRECTION_ALERT_TARGET,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Int],
         ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
@@ -3037,7 +3054,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 56] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 58] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3090,6 +3107,8 @@ mod tests {
             (PC_FINANCE_ATTACHMENT_REVIEW_VERSION, SQL_FINANCE_ATTACHMENT_REVIEW_VERSION, "cac170c0d675702236498073d8347f0cb186539ec64f8e03a42d966977b30ed1", 116, vec![Value::from("r1"), Value::from("c1")]),
             (PC_FINANCE_ATTACHMENT_MIGRATION_VERSION, SQL_FINANCE_ATTACHMENT_MIGRATION_VERSION, "33b64d49823da237d7c07b7ad181d7a7443640e62dfa1dcf80b1cfe74d6a72b8", 119, vec![Value::from("m1"), Value::from("c1")]),
             (PC_OPERATIONS_WORKSPACE_CANDIDATES, SQL_OPERATIONS_WORKSPACE_CANDIDATES, "300daa443f83d70cc30323f1a3deefff407bb29592699ce1e15ab09cced73999", 545, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_PAYROLL_ADVANCE_ALERT_TARGET, SQL_PAYROLL_ADVANCE_ALERT_TARGET, "977f8864e43b387ca54bd0b4628b25465c9a64b4016c7c76ded889978b049342", 878, vec![Value::from("ad1"), Value::from("c1"), Value::from("u1"), Value::from("u1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_PAYROLL_CORRECTION_ALERT_TARGET, SQL_PAYROLL_CORRECTION_ALERT_TARGET, "afe55161db05e127479a4a50236642c55e5b35df8373fc5d0be8ba9957398e20", 522, vec![Value::from("u1"), Value::from("co1"), Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),
