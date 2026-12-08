@@ -108,6 +108,11 @@ import {
   LEGAL_RD_DESTRUCTION_UPLOADS,
   LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT,
   LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT,
+  LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN,
+  LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED,
+  LEGAL_RD_PORTAL_SHARE_SOURCE,
+  LEGAL_RD_PORTAL_RECEIPT_OWNER,
+  LEGAL_RD_PORTAL_RELEASE_PROBE,
   LEGAL_GUARD_LAW_SOURCE_CURRENT,
   LEGAL_GUARD_SETTINGS_ENABLED,
   LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
@@ -450,6 +455,11 @@ const fixedKinds = [
   LEGAL_RD_DESTRUCTION_UPLOADS,
   LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT,
   LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT,
+  LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN,
+  LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED,
+  LEGAL_RD_PORTAL_SHARE_SOURCE,
+  LEGAL_RD_PORTAL_RECEIPT_OWNER,
+  LEGAL_RD_PORTAL_RELEASE_PROBE,
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -464,7 +474,12 @@ describe('native Legal fixed read cutover', () => {
       const binds = (sql.match(/\?/g) ?? []).length;
       if (kind === LEGAL_RD_DESTRUCTION_DRAIN) expect(binds).toBe(0);
       else expect(binds).toBeGreaterThanOrEqual(1);
-      expect(binds).toBeLessThanOrEqual(5);
+      if (
+        kind === LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN ||
+        kind === LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED
+      )
+        expect(binds).toBe(6);
+      else expect(binds).toBeLessThanOrEqual(5);
       expect(sql).not.toContain(';');
     }
   });
@@ -901,7 +916,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 92]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 97]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

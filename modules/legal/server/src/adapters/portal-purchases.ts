@@ -8,26 +8,15 @@ import type {LegalKind} from '@erpx/legal-server/domain/model';
 import {legalKindCapability} from '@erpx/legal-server/domain/purchases';
 import {legalItemPurchasePredicate,inLegalOwnerUnit,deferLegalOwnerCheck,legalSourceWitness} from '@erpx/legal-server/adapters/purchases';
 import {legalPackageEnforcementMode,checkPurchasedCapability,purchaseCommandBoundary} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {packageClockSql,purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
+import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {legalPurchaseClockExistsSql} from './legal-read-tail-r29-sources';
-import {legalPointByIdAndKeySql} from './legal-read-tail-r34-sources';
-import {legalShareDocumentReadHead} from './legal-read-tail-r41-sources';
 import {legalActiveDestructionGuardHead} from './legal-read-tail-r46-sources';
-import {legalShareDocumentImageHead} from './legal-read-tail-r49-sources';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {attachmentPrivateReadSourceLocks} from '@erpx/files-server/public/private-attachment-reads';
 import contract from './legal-portal-purchases-sources.json' with {type:'json'};
 import {nativeLegalLock,LEGAL_LOCK_PORTAL_PURCHASE} from './native-legal-lock';
-const fill = (template: string, values: Record<string, string>) => {
-  let rendered = template;
-  for (const [name, value] of Object.entries(values)) {
-    const token = `{${name}}`;
-    if (!rendered.includes(token)) throw new Error('LEGAL_PORTAL_PURCHASES_CONTRACT_INVALID');
-    rendered = rendered.split(token).join(value);
-  }
-  return rendered;
-};
+import {nativeLegalReadFirst,LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN,LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED,LEGAL_RD_PORTAL_SHARE_SOURCE,LEGAL_RD_PORTAL_RECEIPT_OWNER,LEGAL_RD_PORTAL_RELEASE_PROBE} from './native-legal-read';
 export async function legalPortalPurchasePredicate(alias='i',strictHistory=false){
  if(!strictHistory&&await legalPackageEnforcementMode()!=='enforced')return 'TRUE';
  const clock='legal_portal_purchase_clock.now_ms';return legalPurchaseClockExistsSql('legal_portal_purchase_clock',`${legalItemPurchasePredicate(alias,'history',clock)} AND ${purchasedCapabilityPredicate(`${alias}.company_id`,'legal.documents','history',clock)} AND ${purchasedCapabilityPredicate(`${alias}.company_id`,'legal.access','history',clock)} AND ${scheduledFeaturePredicate(`${alias}.company_id`,'legal')}`);
@@ -44,20 +33,13 @@ export function legalPortalSourceImageFields(){
  return contract.portalImageFields;
 }
 export async function legalPortalSnapshotSourceImage(database:SqlDatabase,actor:PortalActor,id?:string){
- const projection=`COALESCE(jsonb_agg(jsonb_build_object(
- 'share',to_jsonb(s),'item',to_jsonb(i),'document',to_jsonb(d),
- ${legalPortalSourceImageFields()}
- ) ORDER BY s.id),'[]'::jsonb)::text image
-`;
- const row=await database.prepare(`${legalShareDocumentImageHead(projection)}
- WHERE lower(s.email)=? AND (s.user_id IS NULL OR s.user_id=?) AND (?::text IS NULL OR s.id=?) AND s.revoked_at IS NULL
- AND s.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND ${await legalPortalPurchasePredicate()}`)
- .bind(actor.userId,actor.userId,actor.email,actor.userId,id??null,id??null).first<{image:string}>();
+ const kind=await legalPackageEnforcementMode()==='enforced'?LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED:LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN;
+ const row=await nativeLegalReadFirst<{image:string}>(kind,[actor.userId,actor.userId,actor.email,actor.userId,id??null,id??null],database);
  if(!row)throw new ApiError(503,'LEGAL_PORTAL_READ_UNAVAILABLE','The shared Legal collection could not be read.');
  return row.image;
 }
 
-async function share(database:SqlDatabase,actor:PortalActor,id:string){return database.prepare(`${legalShareDocumentReadHead('s.id,s.item_id,s.document_id,s.version,i.company_id,i.kind')}WHERE s.id=? AND lower(s.email)=? AND (s.user_id IS NULL OR s.user_id=?) AND s.revoked_at IS NULL AND s.expires_at>${packageClockSql}`).bind(id,actor.email,actor.userId).first<{id:string;item_id:string;document_id:string;version:number;company_id:string;kind:LegalKind}>();}
+async function share(database:SqlDatabase,actor:PortalActor,id:string){return nativeLegalReadFirst<{id:string;item_id:string;document_id:string;version:number;company_id:string;kind:LegalKind}>(LEGAL_RD_PORTAL_SHARE_SOURCE,[id,actor.email,actor.userId],database);}
 /** The external actor is authenticated by the normal verified-email Portal
  * context. Its actual share/token/source is revalidated inside the complete
  * existing owner unit; no Company assignment is fabricated for this user. */
@@ -67,11 +49,11 @@ export async function withLegalPortalPurchasedCommand<Result>(owner:SqlDatabase,
  const identified=await share(owner,actor,target.shareId);if(!identified)throw new ApiError(404,'LEGAL_SHARE_UNAVAILABLE','This share expired or is unavailable.');
  return inLegalOwnerUnit(owner,identified.company_id,async database=>{
   const before=await share(database,actor,target.shareId);if(!before||before.company_id!==identified.company_id||before.item_id!==identified.item_id||before.document_id!==identified.document_id)throw new ApiError(409,'LEGAL_SHARE_CHANGED','The actual shared Legal source changed.');
-  const replay=!!await database.prepare(legalPointByIdAndKeySql("1","legal_portal_receipts","user_id")).bind(target.key,actor.userId).first(),purpose=replay?'history' as const:'settle-existing' as const,scopes=[legalKindCapability(before.kind),'legal.documents','legal.access'].map(capability=>({companyId:before.company_id,capability,purpose}));
+  const replay=!!await nativeLegalReadFirst(LEGAL_RD_PORTAL_RECEIPT_OWNER,[target.key,actor.userId],database),purpose=replay?'history' as const:'settle-existing' as const,scopes=[legalKindCapability(before.kind),'legal.documents','legal.access'].map(capability=>({companyId:before.company_id,capability,purpose}));
   const boundaries=scopes.flatMap(scope=>{const key=`legal-portal-purchase:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope);return boundary?[{key,boundary}]:[];});for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);await database.batch(boundaries.flatMap(item=>item.boundary.before));
   if(assertCurrent)await assertCurrent();
   const result=await run(database),expected=await legalSourceWitness(database,{companyId:before.company_id},before.item_id),expectedToken=await share(database,actor,target.shareId),expectedPortal=assertCurrent?await legalPortalSnapshotSourceImage(database,actor,target.shareId):null;if(!expectedToken)throw new ApiError(409,'LEGAL_SHARE_CHANGED','The current shared Legal source became unavailable.');
-  deferLegalOwnerCheck(database,before.company_id,async()=>{const final=await share(database,actor,target.shareId);if(!final||final.company_id!==before.company_id||final.item_id!==before.item_id||final.document_id!==before.document_id||JSON.stringify(final)!==JSON.stringify(expectedToken)||expected!==await legalSourceWitness(database,{companyId:before.company_id},before.item_id))throw new ApiError(409,'LEGAL_SHARE_CHANGED','The shared Legal source or current token changed during its owner effects.');if(mode!=='disabled'&&!await database.prepare(fill(contract.releaseProbe,{scheduledFeaturePredicate:scheduledFeaturePredicate('legal_portal_release.company_id', 'legal')})).bind(before.company_id).first())throw new ApiError(403,'LEGAL_SHARE_UNAVAILABLE','Legal is unavailable for this Company.');await database.batch([...(await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, before.company_id, item.key)]))).flat()]);if(assertCurrent){if(expectedPortal!==await legalPortalSnapshotSourceImage(database,actor,target.shareId))throw new ApiError(409,'LEGAL_SHARE_CHANGED','The completed shared Legal command source changed.');await assertCurrent();}});return result;
+  deferLegalOwnerCheck(database,before.company_id,async()=>{const final=await share(database,actor,target.shareId);if(!final||final.company_id!==before.company_id||final.item_id!==before.item_id||final.document_id!==before.document_id||JSON.stringify(final)!==JSON.stringify(expectedToken)||expected!==await legalSourceWitness(database,{companyId:before.company_id},before.item_id))throw new ApiError(409,'LEGAL_SHARE_CHANGED','The shared Legal source or current token changed during its owner effects.');if(mode!=='disabled'&&!await nativeLegalReadFirst(LEGAL_RD_PORTAL_RELEASE_PROBE,[before.company_id],database))throw new ApiError(403,'LEGAL_SHARE_UNAVAILABLE','Legal is unavailable for this Company.');await database.batch([...(await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, before.company_id, item.key)]))).flat()]);if(assertCurrent){if(expectedPortal!==await legalPortalSnapshotSourceImage(database,actor,target.shareId))throw new ApiError(409,'LEGAL_SHARE_CHANGED','The completed shared Legal command source changed.');await assertCurrent();}});return result;
  },assertCurrent?async database=>{await database.batch([nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE),attachmentPrivateReadSourceLocks(database)]);await lockScheduledFeatureSources(database);}:undefined);
 }
 export async function legalPortalPurchaseControls(database:SqlDatabase,actor:PortalActor,id:string){const mode=await legalPackageEnforcementMode();if(mode==='disabled')return;const source=await share(database,actor,id);if(!source)throw new ApiError(404,'LEGAL_SHARE_UNAVAILABLE','This share expired or is unavailable.');const {readPurchasedAccesses}=await import('@erpx/commercial-server/public/purchase-command-boundary'),codes=[legalKindCapability(source.kind),'legal.documents','legal.access'],access=await readPurchasedAccesses(database,mode,source.company_id,codes);return {settleExisting:codes.every(code=>access[code].settleExisting),history:codes.every(code=>access[code].history),revision:access[codes[0]].revision};}

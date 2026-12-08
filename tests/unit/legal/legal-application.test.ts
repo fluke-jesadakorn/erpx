@@ -802,7 +802,7 @@ it("keeps the portal image fields and release guard in the native contract", asy
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
   expect(shared).toContain("legal-portal-purchases-sources.json");
   expect(shared).toContain("contract.portalImageFields");
-  expect(shared).toContain("fill(contract.releaseProbe");
+  expect(shared).toContain("LEGAL_RD_PORTAL_RELEASE_PROBE");
   expect(portalContract.portalImageFields).toContain("'settings',(SELECT to_jsonb(settings) FROM legal_settings settings");
   expect(portalContract.portalImageFields).toContain("'billing',(SELECT jsonb_agg(to_jsonb(entry) ORDER BY entry.id)");
   expect((portalContract.portalImageFields.match(/SELECT /g) ?? [])).toHaveLength(5);

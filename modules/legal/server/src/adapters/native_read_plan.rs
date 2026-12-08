@@ -88,6 +88,11 @@ pub const LEGAL_RD_DESTRUCTION_DOCUMENTS: &str = "legal_rd_destruction_documents
 pub const LEGAL_RD_DESTRUCTION_UPLOADS: &str = "legal_rd_destruction_uploads";
 pub const LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT: &str = "legal_rd_destruction_document_current";
 pub const LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT: &str = "legal_rd_destruction_upload_current";
+pub const LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN: &str = "legal_rd_portal_snapshot_image_open";
+pub const LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED: &str = "legal_rd_portal_snapshot_image_enforced";
+pub const LEGAL_RD_PORTAL_SHARE_SOURCE: &str = "legal_rd_portal_share_source";
+pub const LEGAL_RD_PORTAL_RECEIPT_OWNER: &str = "legal_rd_portal_receipt_owner";
+pub const LEGAL_RD_PORTAL_RELEASE_PROBE: &str = "legal_rd_portal_release_probe";
 pub const LEGAL_RD_RETENTION_SAME_PERSON: &str = "legal_rd_retention_same_person";
 pub const LEGAL_RD_RETENTION_AUTHORIZATION: &str = "legal_rd_retention_authorization";
 pub const LEGAL_RD_RETENTION_HOLD_ACTIVE: &str = "legal_rd_retention_hold_active";
@@ -144,7 +149,7 @@ pub const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK: &str = "legal_rd_evidence_attachmen
 pub const LEGAL_RD_PORTAL_ACCESS_AUDIT: &str = "legal_rd_portal_access_audit";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 92] = [
+pub const LEGAL_RD_KINDS: [&str; 97] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -236,7 +241,12 @@ pub const LEGAL_RD_KINDS: [&str; 92] = [
     LEGAL_RD_DESTRUCTION_DOCUMENTS,
     LEGAL_RD_DESTRUCTION_UPLOADS,
     LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT,
-    LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT];
+    LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT,
+    LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN,
+    LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED,
+    LEGAL_RD_PORTAL_SHARE_SOURCE,
+    LEGAL_RD_PORTAL_RECEIPT_OWNER,
+    LEGAL_RD_PORTAL_RELEASE_PROBE];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 
@@ -501,7 +511,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "deee6611edb6326297ed847046b289be7748cd434959ac86a4525ef0c961ee62"
+            "5a57bf51eb3abb9b5eb42bc80537d16b0dbfaf41e6ba526eefcacca7fdf6c889"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -512,6 +522,13 @@ mod tests {
             let binds = legal_read_plan_bind_count(kind).unwrap();
             if kind == LEGAL_RD_DESTRUCTION_DRAIN {
                 assert_eq!(binds, 0, "{kind}");
+            } else if [
+                LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN,
+                LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 6, "{kind}");
             } else {
                 assert!((1..=5).contains(&binds), "{kind}:{binds}");
             }
