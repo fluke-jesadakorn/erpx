@@ -73,7 +73,8 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
   test('billing-correction, intercompany-pair, chart-point and bank-marker pairs render byte-identically', () => {
     expect(billingCorrectionPointSql('')).toBe(BILLING_POINT);
     expect(billingCorrectionPointSql(" AND status='posted' AND reviewed_by=? AND replacement_bill_id=?")).toBe(`${BILLING_POINT} AND status='posted' AND reviewed_by=? AND replacement_bill_id=?`);
-    expect(count(read('finance-billing-corrections.ts'), 'billingCorrectionPointSql(')).toBe(1);
+    expect(count(read('finance-billing-corrections.ts'), 'billingCorrectionPointSql(')).toBe(0);
+    expect(read('finance-billing-corrections.ts')).toContain('FINANCE_RD_BILLING_CORRECTION_POINT');
     expect(count(read('finance-business-contracts.ts'), 'billingCorrectionPointSql(')).toBe(0);
 
     expect(intercompanyPairPointSql(' AND company_id=?')).toBe(`${PAIR_POINT} AND company_id=?`);

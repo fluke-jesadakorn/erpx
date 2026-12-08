@@ -4131,6 +4131,10 @@ const READ_BILLING_CORRECTION_JOURNAL_LINES: NativeReadStatement = NativeReadSta
 pub const FINANCE_RD_BILLING_CORRECTION_ALLOCATIONS: &str = "finance_rd_billing_correction_allocations";
 const SQL_FINANCE_RD_BILLING_CORRECTION_ALLOCATIONS: &str = r#"SELECT x.*,p.status payment_status,p.version payment_version FROM finance_allocations x JOIN finance_payments p ON p.id=x.payment_id WHERE x.invoice_id=? ORDER BY x.id"#;
 const READ_BILLING_CORRECTION_ALLOCATIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_BILLING_CORRECTION_ALLOCATIONS, sql: SQL_FINANCE_RD_BILLING_CORRECTION_ALLOCATIONS, bind_count: 1, scope: "holding" };
+/// Native successor of the billing-correction point read.
+pub const FINANCE_RD_BILLING_CORRECTION_POINT: &str = "finance_rd_billing_correction_point";
+const SQL_FINANCE_RD_BILLING_CORRECTION_POINT: &str = "SELECT * FROM finance_billing_corrections WHERE id=? AND company_id=?";
+const READ_BILLING_CORRECTION_POINT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_BILLING_CORRECTION_POINT, sql: SQL_FINANCE_RD_BILLING_CORRECTION_POINT, bind_count: 2, scope: "holding" };
 /// Native successor of the r10 fixed read `FINANCE_RD_BILLING_CORRECTION_EXISTS`.
 pub const FINANCE_RD_BILLING_CORRECTION_EXISTS: &str = "finance_rd_billing_correction_exists";
 const SQL_FINANCE_RD_BILLING_CORRECTION_EXISTS: &str = r#"SELECT 1 FROM finance_billing_corrections WHERE billing_run_id=? AND status IN ('draft','posted')"#;
@@ -5363,6 +5367,7 @@ const READS: &[NativeReadStatement] = &[
     READ_BILLING_CORRECTION_RECOGNITION_RUNS,
     READ_BILLING_CORRECTION_JOURNAL_LINES,
     READ_BILLING_CORRECTION_ALLOCATIONS,
+    READ_BILLING_CORRECTION_POINT,
     READ_BILLING_CORRECTION_EXISTS,
     READ_ENGINE_RUN_COUNTS,
     READ_ENGINE_POLICY_APPROVED,
@@ -6209,6 +6214,13 @@ const GUARD_FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT: NativeFinanceGuard = NativeFina
 pub const FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED: &str = "finance_guard_book_adjustment_posted";
 const GUARD_FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED, condition: "EXISTS(SELECT 1 FROM finance_book_adjustments WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successor of the billing-correction draft status/version guard.
+pub const FINANCE_GUARD_BILLING_CORRECTION_DRAFT: &str = "finance_guard_billing_correction_draft";
+const GUARD_FINANCE_GUARD_BILLING_CORRECTION_DRAFT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BILLING_CORRECTION_DRAFT, condition: "EXISTS(SELECT 1 FROM finance_billing_corrections WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+/// Native successor of the billing-correction posted invoice version guard.
+pub const FINANCE_GUARD_BILLING_CORRECTION_INVOICE: &str = "finance_guard_billing_correction_invoice";
+const GUARD_FINANCE_GUARD_BILLING_CORRECTION_INVOICE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BILLING_CORRECTION_INVOICE, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND version=? AND status IN ('posted','partially_paid','paid'))", bind_count: 3 };
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -6408,6 +6420,8 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION,
     GUARD_FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT,
     GUARD_FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED,
+    GUARD_FINANCE_GUARD_BILLING_CORRECTION_DRAFT,
+    GUARD_FINANCE_GUARD_BILLING_CORRECTION_INVOICE,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -6738,7 +6752,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 640);
+        assert_eq!(READS.len(), 641);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
