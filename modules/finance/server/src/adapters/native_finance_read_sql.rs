@@ -1727,6 +1727,14 @@ const READ_COUNT_FUNCTIONAL_CURRENCY: NativeReadStatement = NativeReadStatement 
 pub const FINANCE_RD_COUNT_VARIANCE_CONFIG: &str = "finance_rd_count_variance_config";
 const SQL_READ_COUNT_VARIANCE_CONFIG: &str = r#"SELECT s.*,c.base_currency currency,a.id variance_account_id FROM commerce_settings s JOIN finance_charts c ON c.id=s.chart_id AND c.company_id=s.company_id JOIN finance_accounts a ON a.chart_id=s.chart_id AND a.company_id=s.company_id AND a.currency=c.base_currency AND a.code='5400' AND a.category='expense' AND a.status='active' WHERE s.company_id=?"#;
 const READ_COUNT_VARIANCE_CONFIG: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COUNT_VARIANCE_CONFIG, sql: SQL_READ_COUNT_VARIANCE_CONFIG, bind_count: 1, scope: "holding" };
+/// Native successor of the landed-cost posted receipt read.
+pub const FINANCE_RD_LANDED_COST_POSTED_RECEIPT: &str = "finance_rd_landed_cost_posted_receipt";
+const SQL_READ_LANDED_COST_POSTED_RECEIPT: &str = r#"SELECT f.id,f.number,f.fulfillment_date,f.created_at,o.number order_number,o.branch_id,o.warehouse_id,c.base_currency currency,s.chart_id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id JOIN commerce_settings s ON s.company_id=o.company_id JOIN finance_charts c ON c.id=s.chart_id AND c.company_id=s.company_id JOIN finance_journals j ON j.id=f.journal_id WHERE f.id=? AND o.company_id=? AND o.kind='purchase' AND j.status='posted' AND (?::text IS NULL OR o.branch_id=?)"#;
+const READ_LANDED_COST_POSTED_RECEIPT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LANDED_COST_POSTED_RECEIPT, sql: SQL_READ_LANDED_COST_POSTED_RECEIPT, bind_count: 4, scope: "holding" };
+/// Native successor of the landed-cost source receipt read.
+pub const FINANCE_RD_LANDED_COST_SOURCE_RECEIPT: &str = "finance_rd_landed_cost_source_receipt";
+const SQL_READ_LANDED_COST_SOURCE_RECEIPT: &str = r#"SELECT f.*,o.company_id,o.branch_id,o.warehouse_id,o.kind order_kind,j.status journal_status,c.base_currency currency,s.chart_id,s.inventory_account_id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id JOIN finance_journals j ON j.id=f.journal_id JOIN commerce_settings s ON s.company_id=o.company_id JOIN finance_charts c ON c.id=s.chart_id AND c.company_id=s.company_id WHERE f.id=? AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?)"#;
+const READ_LANDED_COST_SOURCE_RECEIPT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LANDED_COST_SOURCE_RECEIPT, sql: SQL_READ_LANDED_COST_SOURCE_RECEIPT, bind_count: 4, scope: "holding" };
 
 
 
@@ -6007,6 +6015,8 @@ const READS: &[NativeReadStatement] = &[
     READ_HOSPITALITY_TAX_INVOICE_VIEW,
     READ_COUNT_FUNCTIONAL_CURRENCY,
     READ_COUNT_VARIANCE_CONFIG,
+    READ_LANDED_COST_POSTED_RECEIPT,
+    READ_LANDED_COST_SOURCE_RECEIPT,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -6604,6 +6614,9 @@ const GUARD_FINANCE_GUARD_SUPPLIER_BATCH_OWNER: NativeFinanceGuard = NativeFinan
 pub const FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: &str = "finance_guard_tax_identity_status_version";
 const GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION, condition: "EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
 
+/// Native successor of the landed-cost posted receipt guard.
+pub const FINANCE_GUARD_LANDED_COST_POSTED_RECEIPT: &str = "finance_guard_landed_cost_posted_receipt";
+const GUARD_FINANCE_GUARD_LANDED_COST_POSTED_RECEIPT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_LANDED_COST_POSTED_RECEIPT, condition: r#"EXISTS(SELECT 1 FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id JOIN finance_journals j ON j.id=f.journal_id WHERE f.id=? AND f.version=? AND o.company_id=? AND o.kind='purchase' AND j.status='posted')"#, bind_count: 3 };
 /// Native successor of the inventory-count open-period guard.
 pub const FINANCE_GUARD_COUNT_OPEN_PERIOD: &str = "finance_guard_count_open_period";
 const GUARD_FINANCE_GUARD_COUNT_OPEN_PERIOD: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COUNT_OPEN_PERIOD, condition: "EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND state='open')", bind_count: 1 };
@@ -6827,6 +6840,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_BILLING_CORRECTION_INVOICE,
     GUARD_FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT,
     GUARD_FINANCE_GUARD_COUNT_OPEN_PERIOD,
+    GUARD_FINANCE_GUARD_LANDED_COST_POSTED_RECEIPT,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -7157,7 +7171,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 694);
+        assert_eq!(READS.len(), 696);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
