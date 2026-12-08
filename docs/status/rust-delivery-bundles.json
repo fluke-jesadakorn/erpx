@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31371,
+    "revision": 31377,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T22:36:48.007Z",
-      "expiresAt": "2026-12-08T23:06:48.007Z",
+      "heartbeatAt": "2026-12-08T22:48:25.154Z",
+      "expiresAt": "2026-12-08T23:18:25.154Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -338499,6 +338499,74 @@
         "nextAction": "Closed at the graph guard commit: audit 453 -> 451.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.remittance-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll remitted sum read and posted-run guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/payroll-remittance.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "71811757fa952285e71a0807425ce001ffb46e3e",
+        "implementedCommit": "a586a5e4a0c66d1d9e5642015f36e1e42e41b3ed",
+        "lastPushedSha": "a586a5e4a0c66d1d9e5642015f36e1e42e41b3ed",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a586a5e4a0c66d1d9e5642015f36e1e42e41b3ed",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.remittance-reads: the 2-bind statutory remitted SUM read and 3-bind posted payroll-run guard are native People Payroll kinds. Global static audit 451 -> 449; People Payroll SELECT pin 503 -> 502; read registry 504 -> 505; guard registry 199 -> 200."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "a586a5e4a0c66d1d9e5642015f36e1e42e41b3ed"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "a586a5e4a0c66d1d9e5642015f36e1e42e41b3ed",
+            "note": "287 passed; the remitted read is SELECT-only allow-listed and both registries pin the new kinds."
+          },
+          {
+            "command": "people_payroll read-plan and accounting suites",
+            "result": "passed",
+            "sourceSha": "a586a5e4a0c66d1d9e5642015f36e1e42e41b3ed",
+            "note": "native-people-payroll-read-plan 30/30; accounting 103/103; rust-payroll-accounting passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "a586a5e4a0c66d1d9e5642015f36e1e42e41b3ed",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a586a5e4a0c66d1d9e5642015f36e1e42e41b3ed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the remittance commit: audit 451 -> 449.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338507,21 +338575,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2935,
-      "migratedPackets": 2495,
+      "totalPackets": 2936,
+      "migratedPackets": 2496,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2495,
+        "migrated": 2496,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:47:22.630Z",
+    "updatedAt": "2026-12-08T22:53:01.034Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "7045a15e40962ed2fd93914f64f82b3401abfc17",
