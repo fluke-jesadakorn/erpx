@@ -338524,9 +338524,9 @@
     "updatedAt": "2026-12-08T22:47:22.630Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "d9a8c25f3205106bb8c8b5821972a93b51566809",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched d9a8c25f3205106bb8c8b5821972a93b51566809 (code) with 9aaa7ce38 (ledger) before the final docs commit.",
-      "summary": "Under run-20261209-g5-lead-r2, d9a8c25f3 retired the Organization lifecycle worker rehire-engagement and leave-default reads into native kinds. Strict audit 455 -> 453 with executeCommand 0; organization SELECT pin 111. Organization lib 119/119; native-read-tail 55/55; runtime executive-connections 8/8; typecheck passes. Dead helper exports remain as text-only sources pinned by historical dedupe tests. Migrated 2559, blocked 452, open retire.* 339. G5/integration.final remains open because 453 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "7045a15e40962ed2fd93914f64f82b3401abfc17",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 7045a15e40962ed2fd93914f64f82b3401abfc17 (code) with ed1b7d646 (ledger) before the final docs commit.",
+      "summary": "Under run-20261209-g5-lead-r2, 7045a15e4 retired the Organization graph snapshot read and caller-unit guard into native kinds. Strict audit 453 -> 451 with executeCommand 0; organization SELECT pin 108. Organization lib 119/119; native-read-tail 55/55; runtime executive-connections 8/8; typecheck passes. Migrated 2560, blocked 452, open retire.* 339. G5/integration.final remains open because 451 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -338536,10 +338536,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:453 at d9a8c25f3 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at d9a8c25f3.",
-        "typecheck": "bun run typecheck exit 0 at d9a8c25f3.",
-        "organization": "cargo test -p erpx-organization-server --lib 119/119; SELECT pin 111; native-read-tail 55/55; staff-defaults integration pre-existing native People Payroll failure reproduced at base.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:451 at 7045a15e4 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 7045a15e4.",
+        "typecheck": "bun run typecheck exit 0 at 7045a15e4.",
+        "organization": "cargo test -p erpx-organization-server --lib 119/119; SELECT pin 108; native-read-tail 55/55; staff-defaults integration pre-existing native People Payroll failure reproduced at base.",
         "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 146; package-obligations-native 15/15; legal application 73/73.",
         "inventory": "Earlier checks remain: cargo test -p erpx-inventory-server --lib 118/118; SELECT pin 191; guard registry 25; residual 14/14; r52 5/5.",
         "finance": "Earlier checks remain: cargo test -p erpx-finance-server --lib 229/229; read registry 779; native read-plan 190/190; r46 8/8; SELECT pin 698.",
@@ -338560,7 +338560,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "d9a8c25f3205106bb8c8b5821972a93b51566809",
+    "lastPushedSha": "7045a15e40962ed2fd93914f64f82b3401abfc17",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -338629,5 +338629,5 @@
       }
     ]
   },
-  "lastPushedSha": "d9a8c25f3205106bb8c8b5821972a93b51566809"
+  "lastPushedSha": "7045a15e40962ed2fd93914f64f82b3401abfc17"
 }
