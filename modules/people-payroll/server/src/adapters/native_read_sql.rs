@@ -145,6 +145,21 @@ const READ_RD_STAFF_SETTINGS_SAVE_EFFECT: NativeReadStatement = NativeReadStatem
 
 pub const RD_STAFF_SETTINGS_ENGAGEMENT: &str = "people_payroll_rd_staff_settings_engagement";
 const READ_RD_STAFF_SETTINGS_ENGAGEMENT: NativeReadStatement = NativeReadStatement { kind: RD_STAFF_SETTINGS_ENGAGEMENT, sql: "SELECT * FROM hr_engagements WHERE id=? AND company_id=?", bind_count: 2 };
+pub const RD_BASE_ATTACHMENT_SOURCE_ASSESSMENT: &str = "people_payroll_rd_base_attachment_source_assessment";
+const READ_RD_BASE_ATTACHMENT_SOURCE_ASSESSMENT: NativeReadStatement = NativeReadStatement { kind: RD_BASE_ATTACHMENT_SOURCE_ASSESSMENT, sql: "SELECT d.company_id,e.branch_id,e.department_id,jsonb_build_object('assessment',to_jsonb(d)-'version'-'updated_at','engagement',to_jsonb(e),'cycle',to_jsonb(cycle))::text image FROM hr_evaluation_assessments d JOIN hr_engagements e ON e.id=d.engagement_id AND e.company_id=d.company_id JOIN hr_evaluation_definitions cycle ON cycle.id=d.cycle_id AND cycle.company_id=d.company_id WHERE d.id=? AND d.company_id=?", bind_count: 2 };
+
+pub const RD_BASE_ATTACHMENT_SOURCE_PERSON: &str = "people_payroll_rd_base_attachment_source_person";
+const READ_RD_BASE_ATTACHMENT_SOURCE_PERSON: NativeReadStatement = NativeReadStatement { kind: RD_BASE_ATTACHMENT_SOURCE_PERSON, sql: "SELECT p.company_id,e.branch_id,e.department_id,jsonb_build_object('person',to_jsonb(p)-'version'-'updated_at','engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status))::text image FROM hr_people p LEFT JOIN LATERAL(SELECT x.* FROM hr_engagements x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1)e ON TRUE WHERE p.id=? AND p.company_id=?", bind_count: 2 };
+
+pub const RD_BASE_ATTACHMENT_SOURCE_LIFECYCLE: &str = "people_payroll_rd_base_attachment_source_lifecycle";
+const READ_RD_BASE_ATTACHMENT_SOURCE_LIFECYCLE: NativeReadStatement = NativeReadStatement { kind: RD_BASE_ATTACHMENT_SOURCE_LIFECYCLE, sql: "SELECT c.company_id,e.branch_id,e.department_id,jsonb_build_object('case',to_jsonb(c)-'version'-'updated_at','engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status))::text image FROM people_lifecycle_cases c JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.id=? AND c.company_id=?", bind_count: 2 };
+
+pub const RD_BASE_ATTACHMENT_SOURCE_CLEARANCE: &str = "people_payroll_rd_base_attachment_source_clearance";
+const READ_RD_BASE_ATTACHMENT_SOURCE_CLEARANCE: NativeReadStatement = NativeReadStatement { kind: RD_BASE_ATTACHMENT_SOURCE_CLEARANCE, sql: "SELECT c.company_id,e.branch_id,e.department_id,jsonb_build_object('case',to_jsonb(c),'engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status),'task',to_jsonb(t)-'version'-'updated_at')::text image FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE t.id=? AND t.company_id=?", bind_count: 2 };
+
+pub const RD_BASE_ATTACHMENT_CLEARANCE_TYPE: &str = "people_payroll_rd_base_attachment_clearance_type";
+const READ_RD_BASE_ATTACHMENT_CLEARANCE_TYPE: NativeReadStatement = NativeReadStatement { kind: RD_BASE_ATTACHMENT_CLEARANCE_TYPE, sql: "SELECT clearance_type FROM people_preparation_tasks WHERE id=? AND company_id=?", bind_count: 2 };
+
 
 
 
@@ -2672,6 +2687,11 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_STAFF_SETTINGS_LEVELS,
     READ_RD_STAFF_SETTINGS_SAVE_EFFECT,
     READ_RD_STAFF_SETTINGS_ENGAGEMENT,
+    READ_RD_BASE_ATTACHMENT_SOURCE_ASSESSMENT,
+    READ_RD_BASE_ATTACHMENT_SOURCE_PERSON,
+    READ_RD_BASE_ATTACHMENT_SOURCE_LIFECYCLE,
+    READ_RD_BASE_ATTACHMENT_SOURCE_CLEARANCE,
+    READ_RD_BASE_ATTACHMENT_CLEARANCE_TYPE,
     READ_RD_LEAVE_BALANCE_EFFECT,
     READ_RD_PEOPLE_ACCESS_CUTOFF,
     READ_RD_EXEC_LIBRARY_ACCESS,
@@ -3353,7 +3373,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 438);
+        assert_eq!(READS.len(), 443);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3378,7 +3398,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 438);
+        assert_eq!(READS.len(), 443);
     }
 
     #[test]

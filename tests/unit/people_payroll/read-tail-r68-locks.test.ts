@@ -118,7 +118,7 @@ describe('People Payroll r68 lock and transaction wave', () => {
       expect(start, lock.kind + ' entry').toBeGreaterThan(-1);
       expect(registry.slice(start, start + 5000), lock.kind + ' binds').toContain(`bind_count: ${lock.values.length},`);
     }
-    expect(registry).toContain('assert_eq!(LOCKS.len(), 80);');
+    expect(registry).toContain('assert_eq!(LOCKS.len(), 81);');
   });
 
   test('each helper plans its kind and executes the returned statement on the caller unit', async () => {
@@ -183,6 +183,6 @@ describe('People Payroll r68 lock and transaction wave', () => {
     expect(src('payroll-other-remittance-sources.ts')).toContain("IN ${write?'SHARE ROW EXCLUSIVE':'SHARE'} MODE");
     expect(src('project-worker-startup-unit.ts')).toContain("IN ${writer?'SHARE ROW EXCLUSIVE':'SHARE'} MODE");
     expect(src('project-worker-startup-unit.ts')).toContain('PP_LOCK_TABLE_PROJECT_STARTUP');
-    expect(src('base-attachment-purchases.ts')).toContain('LOCK TABLE hr_people,hr_engagements,people_lifecycle_cases,people_preparation_tasks IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('base-attachment-purchases.ts')).toContain('PP_LOCK_PEOPLE_FILE_SOURCES');
   });
 });

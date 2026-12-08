@@ -50,6 +50,14 @@ export const PP_GUARD_COMMERCE_EXPENSE_VERSION = 'pp_guard_commerce_expense_vers
 export const PP_GUARD_COMMERCE_EXPENSE_UNCLAIMED = 'pp_guard_commerce_expense_unclaimed';
 export const PP_GUARD_PAYROLL_DEDUCTION_SOURCE = 'pp_guard_payroll_deduction_source';
 export const PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION = 'pp_guard_eval_engagement_company_version';
+export const PP_GUARD_BASE_ATTACHMENT_ASSESSMENT_SCOPED = 'pp_guard_base_attachment_assessment_scoped';
+export const PP_GUARD_BASE_ATTACHMENT_ASSESSMENT_UNSCOPED = 'pp_guard_base_attachment_assessment_unscoped';
+export const PP_GUARD_BASE_ATTACHMENT_PERSON_SCOPED = 'pp_guard_base_attachment_person_scoped';
+export const PP_GUARD_BASE_ATTACHMENT_PERSON_UNSCOPED = 'pp_guard_base_attachment_person_unscoped';
+export const PP_GUARD_BASE_ATTACHMENT_LIFECYCLE_SCOPED = 'pp_guard_base_attachment_lifecycle_scoped';
+export const PP_GUARD_BASE_ATTACHMENT_LIFECYCLE_UNSCOPED = 'pp_guard_base_attachment_lifecycle_unscoped';
+export const PP_GUARD_BASE_ATTACHMENT_CLEARANCE_SCOPED = 'pp_guard_base_attachment_clearance_scoped';
+export const PP_GUARD_BASE_ATTACHMENT_CLEARANCE_UNSCOPED = 'pp_guard_base_attachment_clearance_unscoped';
 export const PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT = 'pp_guard_expense_payment_cancel_draft';
 
 export const PP_LOCK_ROSTER_ASSIGNMENT_AUTHORITY = 'pp_lock_roster_assignment_authority';

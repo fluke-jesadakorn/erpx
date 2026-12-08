@@ -215,6 +215,14 @@ pub const PP_GUARD_ADJUSTMENT_EDIT_VERSION: &str = "pp_guard_adjustment_edit_ver
 
 pub const PP_GUARD_EVAL_ENGAGEMENT_VERSION: &str = "pp_guard_eval_engagement_version";
 pub const PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION: &str = "pp_guard_eval_engagement_company_version";
+pub const PP_GUARD_BASE_ATTACHMENT_ASSESSMENT_SCOPED: &str = "pp_guard_base_attachment_assessment_scoped";
+pub const PP_GUARD_BASE_ATTACHMENT_ASSESSMENT_UNSCOPED: &str = "pp_guard_base_attachment_assessment_unscoped";
+pub const PP_GUARD_BASE_ATTACHMENT_PERSON_SCOPED: &str = "pp_guard_base_attachment_person_scoped";
+pub const PP_GUARD_BASE_ATTACHMENT_PERSON_UNSCOPED: &str = "pp_guard_base_attachment_person_unscoped";
+pub const PP_GUARD_BASE_ATTACHMENT_LIFECYCLE_SCOPED: &str = "pp_guard_base_attachment_lifecycle_scoped";
+pub const PP_GUARD_BASE_ATTACHMENT_LIFECYCLE_UNSCOPED: &str = "pp_guard_base_attachment_lifecycle_unscoped";
+pub const PP_GUARD_BASE_ATTACHMENT_CLEARANCE_SCOPED: &str = "pp_guard_base_attachment_clearance_scoped";
+pub const PP_GUARD_BASE_ATTACHMENT_CLEARANCE_UNSCOPED: &str = "pp_guard_base_attachment_clearance_unscoped";
 pub const PP_GUARD_EVAL_ACTIVE_ENGAGEMENT: &str = "pp_guard_eval_active_engagement";
 pub const PP_GUARD_EVAL_DEF_OPEN: &str = "pp_guard_eval_def_open";
 pub const PP_GUARD_EVAL_ASSESSMENT_VERSION_STATUS: &str = "pp_guard_eval_assessment_version_status";
@@ -1193,6 +1201,74 @@ const GUARDS: &[NativeGuardStatement] = &[
      AND NOT EXISTS(SELECT 1 FROM hr_payroll_deduction_consumptions c WHERE c.repayment_id=r.id))"#,
         bind_count: 6,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_BASE_ATTACHMENT_ASSESSMENT_SCOPED,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT d.company_id,e.branch_id,e.department_id,jsonb_build_object('assessment',to_jsonb(d)-'version'-'updated_at','engagement',to_jsonb(e),'cycle',to_jsonb(cycle))::text image FROM hr_evaluation_assessments d JOIN hr_engagements e ON e.id=d.engagement_id AND e.company_id=d.company_id JOIN hr_evaluation_definitions cycle ON cycle.id=d.cycle_id AND cycle.company_id=d.company_id WHERE d.id=? AND d.company_id=?) people_file_scope WHERE image=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=people_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,?::text)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=people_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=people_file_scope.department_id)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 11,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_BASE_ATTACHMENT_ASSESSMENT_UNSCOPED,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT d.company_id,e.branch_id,e.department_id,jsonb_build_object('assessment',to_jsonb(d)-'version'-'updated_at','engagement',to_jsonb(e),'cycle',to_jsonb(cycle))::text image FROM hr_evaluation_assessments d JOIN hr_engagements e ON e.id=d.engagement_id AND e.company_id=d.company_id JOIN hr_evaluation_definitions cycle ON cycle.id=d.cycle_id AND cycle.company_id=d.company_id WHERE d.id=? AND d.company_id=?) people_file_scope WHERE image=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=people_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=people_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=people_file_scope.department_id)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 10,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_BASE_ATTACHMENT_PERSON_SCOPED,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT p.company_id,e.branch_id,e.department_id,jsonb_build_object('person',to_jsonb(p)-'version'-'updated_at','engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status))::text image FROM hr_people p LEFT JOIN LATERAL(SELECT x.* FROM hr_engagements x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1)e ON TRUE WHERE p.id=? AND p.company_id=?) people_file_scope WHERE image=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=people_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,?::text)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=people_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=people_file_scope.department_id)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 11,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_BASE_ATTACHMENT_PERSON_UNSCOPED,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT p.company_id,e.branch_id,e.department_id,jsonb_build_object('person',to_jsonb(p)-'version'-'updated_at','engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status))::text image FROM hr_people p LEFT JOIN LATERAL(SELECT x.* FROM hr_engagements x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1)e ON TRUE WHERE p.id=? AND p.company_id=?) people_file_scope WHERE image=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=people_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=people_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=people_file_scope.department_id)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 10,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_BASE_ATTACHMENT_LIFECYCLE_SCOPED,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.company_id,e.branch_id,e.department_id,jsonb_build_object('case',to_jsonb(c)-'version'-'updated_at','engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status))::text image FROM people_lifecycle_cases c JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.id=? AND c.company_id=?) people_file_scope WHERE image=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=people_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,?::text)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=people_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=people_file_scope.department_id)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 11,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_BASE_ATTACHMENT_LIFECYCLE_UNSCOPED,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.company_id,e.branch_id,e.department_id,jsonb_build_object('case',to_jsonb(c)-'version'-'updated_at','engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status))::text image FROM people_lifecycle_cases c JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.id=? AND c.company_id=?) people_file_scope WHERE image=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=people_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=people_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=people_file_scope.department_id)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 10,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_BASE_ATTACHMENT_CLEARANCE_SCOPED,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.company_id,e.branch_id,e.department_id,jsonb_build_object('case',to_jsonb(c),'engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status),'task',to_jsonb(t)-'version'-'updated_at')::text image FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE t.id=? AND t.company_id=?) people_file_scope WHERE image=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=people_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,?::text)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=people_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=people_file_scope.department_id)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 11,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_BASE_ATTACHMENT_CLEARANCE_UNSCOPED,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT c.company_id,e.branch_id,e.department_id,jsonb_build_object('case',to_jsonb(c),'engagement',jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status),'task',to_jsonb(t)-'version'-'updated_at')::text image FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE t.id=? AND t.company_id=?) people_file_scope WHERE image=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=people_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=people_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=people_file_scope.department_id)) AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 10,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -1205,7 +1281,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 186);
+        assert_eq!(GUARDS.len(), 194);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

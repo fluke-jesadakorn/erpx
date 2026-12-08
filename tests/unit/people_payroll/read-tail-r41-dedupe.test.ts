@@ -34,7 +34,6 @@ const migrated: Record<string, string> = {
 type Row = [string, 'ppRd32TwoColProjection' | 'ppRd36TwoPredTail', string, string, boolean];
 const f: Row[] = [
   ["payroll-purchases.ts", "ppRd32TwoColProjection", "\"source_type\",\"hr_payment_batches\",\"id\",\"company_id\"", "SELECT source_type FROM hr_payment_batches WHERE id=? AND company_id=?", false],
-  ["base-attachment-purchases.ts", "ppRd32TwoColProjection", "\"clearance_type\",\"people_preparation_tasks\",\"id\",\"company_id\"", "SELECT clearance_type FROM people_preparation_tasks WHERE id=? AND company_id=?", false],
   ["people-purchases.ts", "ppRd32TwoColProjection", "\"case_id,clearance_type,privileged\",\"people_preparation_tasks\",\"id\",\"company_id\"", "SELECT case_id,clearance_type,privileged FROM people_preparation_tasks WHERE id=? AND company_id=?", false],
   ["hire-handoff-pay-group.ts", "ppRd32TwoColProjection", "\"id\",\"talent_hire_consumption_receipts\",\"handoff_id\",\"company_id\"", "SELECT id FROM talent_hire_consumption_receipts WHERE handoff_id=? AND company_id=?", false],
   ["agent-ai-usage-projection.ts", "ppRd32TwoColProjection", "\"count(*)\",\"expense_ai_usage\",\"company_id\",\"month\"", "SELECT count(*) FROM expense_ai_usage WHERE company_id=? AND month=?", false],
@@ -81,13 +80,12 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
       expect(literal, sym + ' ' + argsJson).toBe(expected);
       readOnly(literal);
     }
-    expect(f.length).toBe(33);
+    expect(f.length).toBe(32);
   });
 
   test('each caller uses the shared builder and keeps no local copy', () => {
     const expectedCounts: Record<string, number> = {
       "agent-ai-usage-projection.ts": 1,
-      "base-attachment-purchases.ts": 1,
       "clearance-document-sources.ts": 1,
       "department-override-facts.ts": 2,
       "expense-ai-source.ts": 1,
@@ -115,6 +113,7 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
       expect(total, name).toBeGreaterThanOrEqual(expectedCount);
     }
     expect(src('hire-handoff-workspace.ts')).toContain('PEOPLE_PAYROLL_RD_HIRE_HANDOFF_RECEIPT');
+    expect(src('base-attachment-purchases.ts')).toContain('PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_CLEARANCE_TYPE');
   });
 
   test('migrated callers name native read-plan kinds instead of the builders', () => {
