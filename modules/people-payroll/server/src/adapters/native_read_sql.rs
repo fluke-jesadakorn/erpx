@@ -3261,6 +3261,59 @@ const READ_PACKAGE_OBLIGATION_DUE: NativeReadStatement = NativeReadStatement { k
 pub const RD_PACKAGE_OBLIGATION_LEDGER: &str = "people_payroll_rd_package_obligation_ledger";
 const SQL_READ_PACKAGE_OBLIGATION_LEDGER: &str = r#"SELECT id,engagement_id,leave_type_id,kind,units,effective_date,entitlement_year,command_key FROM leave_balance_entries WHERE company_id=? ORDER BY id"#;
 const READ_PACKAGE_OBLIGATION_LEDGER: NativeReadStatement = NativeReadStatement { kind: RD_PACKAGE_OBLIGATION_LEDGER, sql: SQL_READ_PACKAGE_OBLIGATION_LEDGER, bind_count: 1 };
+/// Native successor of the workflow read `people_payroll_rd_document_expense_open`.
+pub const RD_WORKFLOW_DOCUMENT_EXPENSE_OPEN: &str = "people_payroll_rd_document_expense_open";
+const SQL_READ_WORKFLOW_DOCUMENT_EXPENSE_OPEN: &str = r#"SELECT * FROM finance_expenses WHERE company_id=? AND id=? AND TRUE"#;
+const READ_WORKFLOW_DOCUMENT_EXPENSE_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_DOCUMENT_EXPENSE_OPEN, sql: SQL_READ_WORKFLOW_DOCUMENT_EXPENSE_OPEN, bind_count: 2 };
+
+/// Native successor of the workflow read `people_payroll_rd_document_expense_scoped`.
+pub const RD_WORKFLOW_DOCUMENT_EXPENSE_SCOPED: &str = "people_payroll_rd_document_expense_scoped";
+const SQL_READ_WORKFLOW_DOCUMENT_EXPENSE_SCOPED: &str = r#"SELECT * FROM finance_expenses WHERE company_id=? AND id=? AND EXISTS(WITH expense_company_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM expense_company_clock WHERE ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=finance_expenses.company_id AND starts_at<=expense_company_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=finance_expenses.company_id AND retained_at<=expense_company_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=finance_expenses.company_id AND starts_at<=expense_company_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=finance_expenses.company_id AND retained_at<=expense_company_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))))"#;
+const READ_WORKFLOW_DOCUMENT_EXPENSE_SCOPED: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_DOCUMENT_EXPENSE_SCOPED, sql: SQL_READ_WORKFLOW_DOCUMENT_EXPENSE_SCOPED, bind_count: 2 };
+
+/// Native successor of the workflow read `people_payroll_rd_document_leave`.
+pub const RD_WORKFLOW_DOCUMENT_LEAVE: &str = "people_payroll_rd_document_leave";
+const SQL_READ_WORKFLOW_DOCUMENT_LEAVE: &str = r#"SELECT * FROM leave_requests WHERE company_id=? AND id=? AND TRUE"#;
+const READ_WORKFLOW_DOCUMENT_LEAVE: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_DOCUMENT_LEAVE, sql: SQL_READ_WORKFLOW_DOCUMENT_LEAVE, bind_count: 2 };
+
+/// Native successor of the workflow read `people_payroll_rd_document_payroll`.
+pub const RD_WORKFLOW_DOCUMENT_PAYROLL: &str = "people_payroll_rd_document_payroll";
+const SQL_READ_WORKFLOW_DOCUMENT_PAYROLL: &str = r#"SELECT * FROM hr_payroll_runs WHERE company_id=? AND id=? AND TRUE"#;
+const READ_WORKFLOW_DOCUMENT_PAYROLL: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_DOCUMENT_PAYROLL, sql: SQL_READ_WORKFLOW_DOCUMENT_PAYROLL, bind_count: 2 };
+
+/// Native successor of the workflow read `people_payroll_rd_document_page_expense_open`.
+pub const RD_WORKFLOW_DOCUMENT_PAGE_EXPENSE_OPEN: &str = "people_payroll_rd_document_page_expense_open";
+const SQL_READ_WORKFLOW_DOCUMENT_PAGE_EXPENSE_OPEN: &str = r#"SELECT * FROM finance_expenses WHERE company_id=? AND id>? AND TRUE ORDER BY id LIMIT 100"#;
+const READ_WORKFLOW_DOCUMENT_PAGE_EXPENSE_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_DOCUMENT_PAGE_EXPENSE_OPEN, sql: SQL_READ_WORKFLOW_DOCUMENT_PAGE_EXPENSE_OPEN, bind_count: 2 };
+
+/// Native successor of the workflow read `people_payroll_rd_document_page_expense_scoped`.
+pub const RD_WORKFLOW_DOCUMENT_PAGE_EXPENSE_SCOPED: &str = "people_payroll_rd_document_page_expense_scoped";
+const SQL_READ_WORKFLOW_DOCUMENT_PAGE_EXPENSE_SCOPED: &str = r#"SELECT * FROM finance_expenses WHERE company_id=? AND id>? AND EXISTS(WITH expense_company_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM expense_company_clock WHERE ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=finance_expenses.company_id AND starts_at<=expense_company_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=finance_expenses.company_id AND retained_at<=expense_company_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=finance_expenses.company_id AND starts_at<=expense_company_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=finance_expenses.company_id AND retained_at<=expense_company_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))) ORDER BY id LIMIT 100"#;
+const READ_WORKFLOW_DOCUMENT_PAGE_EXPENSE_SCOPED: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_DOCUMENT_PAGE_EXPENSE_SCOPED, sql: SQL_READ_WORKFLOW_DOCUMENT_PAGE_EXPENSE_SCOPED, bind_count: 2 };
+
+/// Native successor of the workflow read `people_payroll_rd_document_page_leave`.
+pub const RD_WORKFLOW_DOCUMENT_PAGE_LEAVE: &str = "people_payroll_rd_document_page_leave";
+const SQL_READ_WORKFLOW_DOCUMENT_PAGE_LEAVE: &str = r#"SELECT * FROM leave_requests WHERE company_id=? AND id>? AND TRUE ORDER BY id LIMIT 100"#;
+const READ_WORKFLOW_DOCUMENT_PAGE_LEAVE: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_DOCUMENT_PAGE_LEAVE, sql: SQL_READ_WORKFLOW_DOCUMENT_PAGE_LEAVE, bind_count: 2 };
+
+/// Native successor of the workflow read `people_payroll_rd_document_page_payroll`.
+pub const RD_WORKFLOW_DOCUMENT_PAGE_PAYROLL: &str = "people_payroll_rd_document_page_payroll";
+const SQL_READ_WORKFLOW_DOCUMENT_PAGE_PAYROLL: &str = r#"SELECT * FROM hr_payroll_runs WHERE company_id=? AND id>? AND TRUE ORDER BY id LIMIT 100"#;
+const READ_WORKFLOW_DOCUMENT_PAGE_PAYROLL: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_DOCUMENT_PAGE_PAYROLL, sql: SQL_READ_WORKFLOW_DOCUMENT_PAGE_PAYROLL, bind_count: 2 };
+
+/// Native successor of the workflow read `people_payroll_rd_workflow_reference_payroll`.
+pub const RD_WORKFLOW_REFERENCE_PAYROLL: &str = "people_payroll_rd_workflow_reference_payroll";
+const SQL_READ_WORKFLOW_REFERENCE_PAYROLL: &str = r#"SELECT * FROM hr_payroll_runs WHERE company_id=? ORDER BY updated_at DESC"#;
+const READ_WORKFLOW_REFERENCE_PAYROLL: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_REFERENCE_PAYROLL, sql: SQL_READ_WORKFLOW_REFERENCE_PAYROLL, bind_count: 1 };
+
 
 
 
@@ -3769,6 +3822,15 @@ const READS: &[NativeReadStatement] = &[
     READ_PACKAGE_OBLIGATION_FACTS,
     READ_PACKAGE_OBLIGATION_DUE,
     READ_PACKAGE_OBLIGATION_LEDGER,
+    READ_WORKFLOW_DOCUMENT_EXPENSE_OPEN,
+    READ_WORKFLOW_DOCUMENT_EXPENSE_SCOPED,
+    READ_WORKFLOW_DOCUMENT_LEAVE,
+    READ_WORKFLOW_DOCUMENT_PAYROLL,
+    READ_WORKFLOW_DOCUMENT_PAGE_EXPENSE_OPEN,
+    READ_WORKFLOW_DOCUMENT_PAGE_EXPENSE_SCOPED,
+    READ_WORKFLOW_DOCUMENT_PAGE_LEAVE,
+    READ_WORKFLOW_DOCUMENT_PAGE_PAYROLL,
+    READ_WORKFLOW_REFERENCE_PAYROLL,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -4109,7 +4171,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 486);
+        assert_eq!(READS.len(), 495);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4134,7 +4196,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 486);
+        assert_eq!(READS.len(), 495);
     }
 
     #[test]
