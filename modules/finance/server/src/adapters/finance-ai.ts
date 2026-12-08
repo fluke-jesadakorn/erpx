@@ -3,7 +3,7 @@ import { finPeriodIdByCompanySql } from './finance-read-tail-r57-sql';
 import { financeAiProposalPointSql, financeReferenceListSql } from './finance-read-tail-r42-sql';
 import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/command-assertion-effects";
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_AI_POLICY, FINANCE_RD_AI_PROPOSAL_EXACT, FINANCE_RD_AI_CLAIMABLE, FINANCE_RD_AI_EVENTS, FINANCE_RD_AI_DUE_POLICIES, FINANCE_RD_AI_BANK_CANDIDATES, FINANCE_RD_AI_REPORT_CHARTS, FINANCE_RD_AI_PROPOSAL_BY_SOURCE, FINANCE_RD_AI_SCAN_INVOICES, FINANCE_RD_AI_DAILY_EXISTS, FINANCE_RD_AI_PROPOSAL_LIST, FINANCE_GUARD_AI_POLICY_ENABLED, FINANCE_GUARD_AI_POLICY_VERSION, FINANCE_GUARD_AI_LEASE, FINANCE_GUARD_AI_PROPOSAL_EDITABLE, FINANCE_GUARD_AI_PROPOSAL_READY } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_AI_POLICY, FINANCE_RD_AI_PROPOSAL_EXACT, FINANCE_RD_AI_CLAIMABLE, FINANCE_RD_AI_EVENTS, FINANCE_RD_AI_DUE_POLICIES, FINANCE_RD_AI_BANK_CANDIDATES, FINANCE_RD_AI_REPORT_CHARTS, FINANCE_RD_AI_PROPOSAL_BY_SOURCE, FINANCE_RD_AI_SCAN_INVOICES, FINANCE_RD_AI_DAILY_EXISTS, FINANCE_RD_AI_PROPOSAL_LIST, FINANCE_GUARD_AI_POLICY_ENABLED, FINANCE_GUARD_AI_POLICY_VERSION, FINANCE_GUARD_AI_LEASE, FINANCE_GUARD_AI_PROPOSAL_EDITABLE, FINANCE_GUARD_AI_PROPOSAL_READY ,FINANCE_RD_AI_PROPOSAL_POINT,FINANCE_RD_AI_PROPOSAL_DRAFT,FINANCE_RD_AI_PROPOSAL_INVOICE} from './native-finance-read';
 import {financeAiAgentUsageSql} from '@erpx/agent-server/public/finance-ai-quota-sources';
 import {financeAiSocialUsageSql,financeAiCompanyAllowanceSql} from '@erpx/manage-erpx-server/public/finance-ai-quota-sources';
 import {financeAiExpenseUsageSql,financeAiExpenseMonthlyReservationsSql,financeAiExpenseDatedReservationsSql,financeAiExpenseDailyReservationsSql} from '@erpx/people-payroll-server/public/finance-ai-quota-sources';
@@ -94,12 +94,12 @@ exhausted:async(now)=>{return db.batch([
   ]);},
 proposals:async(actor)=>(await nativeFinanceReadAll<FinanceAiProposal>(FINANCE_RD_AI_PROPOSAL_LIST, [actor.companyId], db)).results,
 events:async(actor)=>(await nativeFinanceReadAll<{proposal_id:string;action:string;evidence_json:string;created_at:number}>(FINANCE_RD_AI_EVENTS, [actor.companyId], db)).results,
-proposal:async(actor,id)=>db.prepare(financeAiProposalPointSql('')).bind(id, actor.companyId).first<FinanceAiProposal>(),
+proposal:async(actor,id)=>nativeFinanceReadFirst<FinanceAiProposal>(FINANCE_RD_AI_PROPOSAL_POINT,[id, actor.companyId],db),
 dismiss:async(facts)=>{const {actor,key,input,id,row}=facts;return nativeFinanceCommit(db, actor, key, "finance.ai.dismiss", input, id, input.expectedVersion + 1, { id, state: "dismissed", version: input.expectedVersion + 1 }, 'collab_ai_dismiss', [Date.now(), id, crypto.randomUUID(), actor.companyId, id, "dismiss", actor.userId, key, JSON.stringify({ reason: input.reason, sourceHash: row.source_hash }), Date.now()], [
     nativeFinanceGuard(FINANCE_GUARD_AI_PROPOSAL_EDITABLE, key, "finance-ai-proposal", [id, actor.companyId, input.expectedVersion]),
   ]);},
-draftProposal:async(actor,id,invoiceId)=>db.prepare(financeAiProposalPointSql(" AND kind='invoice_review' AND source_id=?")).bind(id, actor.companyId, invoiceId).first<FinanceAiProposal>(),
-invoiceProposal:async(actor,id)=>db.prepare(financeAiProposalPointSql(" AND kind='invoice_review'")).bind(id, actor.companyId).first<FinanceAiProposal>(),
+draftProposal:async(actor,id,invoiceId)=>nativeFinanceReadFirst<FinanceAiProposal>(FINANCE_RD_AI_PROPOSAL_DRAFT,[id, actor.companyId, invoiceId],db),
+invoiceProposal:async(actor,id)=>nativeFinanceReadFirst<FinanceAiProposal>(FINANCE_RD_AI_PROPOSAL_INVOICE,[id, actor.companyId],db),
 scanPolicies:async(now)=>(await nativeFinanceReadAll<FinanceAiPolicy>(FINANCE_RD_AI_DUE_POLICIES, [now], db)).results,
 claimPolicy:async(policy,now)=>(await nativeFinanceOwnerWriteSystem(db, policy.company_id, 'ai_stmt_14', [now + 60000,policy.company_id,policy.version,now])).first(),
 scanInvoices:async(actor,kinds,day,policy)=>(await nativeFinanceReadAll<{id:string;version:number;kind:string;status:string;due_date:string}>(FINANCE_RD_AI_SCAN_INVOICES, [actor.companyId,kinds.includes("invoice_review"),kinds.includes("collection_draft"),day,kinds.includes("payment_preparation"),policy.version], db)).results,

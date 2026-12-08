@@ -1231,6 +1231,16 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_AI_PROPOSAL_POINT: &str = "finance_rd_ai_proposal_point";
+const SQL_RD_AI_PROPOSAL_POINT: &str = "SELECT * FROM finance_ai_proposals WHERE id=? AND company_id=?";
+const READ_AI_PROPOSAL_POINT: NativeReadStatement = NativeReadStatement { kind: RD_AI_PROPOSAL_POINT, sql: SQL_RD_AI_PROPOSAL_POINT, bind_count: 2, scope: "holding" };
+pub const RD_AI_PROPOSAL_DRAFT: &str = "finance_rd_ai_proposal_draft";
+const SQL_RD_AI_PROPOSAL_DRAFT: &str = "SELECT * FROM finance_ai_proposals WHERE id=? AND company_id=? AND kind='invoice_review' AND source_id=?";
+const READ_AI_PROPOSAL_DRAFT: NativeReadStatement = NativeReadStatement { kind: RD_AI_PROPOSAL_DRAFT, sql: SQL_RD_AI_PROPOSAL_DRAFT, bind_count: 3, scope: "holding" };
+pub const RD_AI_PROPOSAL_INVOICE: &str = "finance_rd_ai_proposal_invoice";
+const SQL_RD_AI_PROPOSAL_INVOICE: &str = "SELECT * FROM finance_ai_proposals WHERE id=? AND company_id=? AND kind='invoice_review'";
+const READ_AI_PROPOSAL_INVOICE: NativeReadStatement = NativeReadStatement { kind: RD_AI_PROPOSAL_INVOICE, sql: SQL_RD_AI_PROPOSAL_INVOICE, bind_count: 2, scope: "holding" };
+
 pub const RD_THAI_DOCUMENT_EVENTS: &str = "finance_rd_thai_document_events";
 const SQL_RD_THAI_DOCUMENT_EVENTS: &str = "SELECT * FROM finance_thai_document_events WHERE document_id=? AND company_id=? ORDER BY created_at,id";
 const READ_THAI_DOCUMENT_EVENTS: NativeReadStatement = NativeReadStatement { kind: RD_THAI_DOCUMENT_EVENTS, sql: SQL_RD_THAI_DOCUMENT_EVENTS, bind_count: 2, scope: "holding" };
@@ -5429,6 +5439,9 @@ const READS: &[NativeReadStatement] = &[
     READ_THAI_DOCUMENT_EVENTS,
     READ_THAI_DOCUMENT_CHANGES,
     READ_SALES_DOCUMENT_NUMBER_INV,
+    READ_AI_PROPOSAL_POINT,
+    READ_AI_PROPOSAL_DRAFT,
+    READ_AI_PROPOSAL_INVOICE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6486,7 +6499,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 591);
+        assert_eq!(READS.len(), 594);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
