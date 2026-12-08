@@ -111,6 +111,10 @@ pub const FINANCE_LOCK_LEGAL_INVOICE_ATTACHMENT_SRE: &str = "finance_lock_legal_
 pub const FINANCE_LOCK_INVENTORY_ATTACHMENT_SRE: &str = "finance_lock_inventory_attachment_sre";
 pub const FINANCE_LOCK_COMMERCE_ATTACHMENT_SRE: &str = "finance_lock_commerce_attachment_sre";
 
+pub const FINANCE_LOCK_SOURCE_PAYMENT_WRITER_SRE: &str = "finance_lock_source_payment_writer_sre";
+pub const FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE: &str = "finance_lock_source_supplier_correction_journals_sre";
+pub const FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE: &str = "finance_lock_source_supplier_correction_charts_share";
+
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
         kind: FINANCE_LOCK_CHARTS_DIMENSIONS_SHARE,
@@ -600,6 +604,21 @@ const LOCKS: &[NativeLockStatement] = &[
         bind_count: 0,
     },
     NativeLockStatement {
+        kind: FINANCE_LOCK_SOURCE_PAYMENT_WRITER_SRE,
+        sql: r#"LOCK TABLE finance_payments,finance_payment_reversals,finance_invoices,finance_bank_statements,finance_bank_transactions IN SHARE ROW EXCLUSIVE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE,
+        sql: r#"LOCK TABLE finance_journals,finance_journal_lines,finance_book_postings,finance_financial_events,money_transaction_snapshots,command_receipts IN SHARE ROW EXCLUSIVE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE,
+        sql: r#"LOCK TABLE finance_charts,finance_accounts,finance_book_rules,finance_book_account_mappings IN SHARE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
         kind: FINANCE_LOCK_COMMERCE_ATTACHMENT_SRE,
         sql: r#"LOCK TABLE finance_parties,finance_invoices,finance_invoice_line_versions,finance_payments,finance_allocations,finance_refund_obligations,finance_refund_instructions IN SHARE ROW EXCLUSIVE MODE"#,
         bind_count: 0,
@@ -616,7 +635,7 @@ mod tests {
 
     #[test]
     fn lock_registry_is_closed_and_unique() {
-        assert_eq!(LOCKS.len(), 98);
+        assert_eq!(LOCKS.len(), 101);
         let mut kinds = std::collections::BTreeSet::new();
         for lock in LOCKS {
             assert!(lock.kind.starts_with("finance_lock_"), "{}", lock.kind);

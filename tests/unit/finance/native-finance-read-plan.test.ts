@@ -2051,7 +2051,7 @@ describe('finance read-tail r40 read families', () => {
     expect(thai).toContain('FINANCE_GUARD_THAI_DOCUMENT_NUMBER');
     expect(thai).not.toContain('EXISTS(SELECT 1 FROM finance_thai_document_sequences WHERE company_id=? AND document_kind=? AND fiscal_year=? AND last_number=?)');
     const docs = await readFile(new URL('../../../modules/finance/server/src/adapters/document-purchases.ts', import.meta.url), 'utf8');
-    expect(docs).toContain('LOCK TABLE finance_payments,finance_payment_reversals');
+    expect(docs).toContain('FINANCE_LOCK_SOURCE_PAYMENT_WRITER_SRE');
     expect(docs).toContain('finance-document-owner');
     const pay = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-withholding.ts', import.meta.url), 'utf8');
     expect(pay).toContain('FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE');
@@ -2948,9 +2948,9 @@ describe('finance native caller-unit lock plan', () => {
     const http = await readFile(new URL('../../../modules/finance/server/src/adapters/finance_owner_write_http.rs', import.meta.url), 'utf8');
     const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
     const kinds = lockKinds(rust);
-    expect(rust).toContain('assert_eq!(LOCKS.len(), 98);');
-    expect(kinds).toHaveLength(98);
-    expect(new Set(kinds.map(row => row.kind)).size).toBe(98);
+    expect(rust).toContain('assert_eq!(LOCKS.len(), 101);');
+    expect(kinds).toHaveLength(101);
+    expect(new Set(kinds.map(row => row.kind)).size).toBe(101);
     for (const { name, kind } of kinds) {
       expect(kind.startsWith('finance_lock_')).toBe(true);
       expect(name).toBe(kind.toUpperCase());
@@ -2992,6 +2992,7 @@ describe('finance native caller-unit lock plan', () => {
       ['hospitality-accounting.ts', 'FOR SHARE'],
       ['package-obligations.ts', 'LOCK TABLE ${tables.join'],
       ['purchase-boundary.ts', 'LOCK TABLE finance_payments'],
+      ['document-purchases.ts', 'LOCK TABLE finance_payments,finance_payment_reversals'],
       ['refund-bank-evidence.ts', 'LOCK TABLE finance_parties'],
       ['refund-purchases.ts', 'LOCK TABLE finance_parties'],
       ['supplier-payment-money.ts', 'LOCK TABLE active_work_contexts'],
@@ -3006,7 +3007,6 @@ describe('finance native caller-unit lock plan', () => {
     }
     const residual: Array<[string, string]> = [
       ['native_finance_read_sql.rs', 'SELECT * FROM finance_invoices WHERE id=? AND company_id=? FOR SHARE'],
-      ['document-purchases.ts', 'LOCK TABLE finance_payments,finance_payment_reversals'],
       ['advisory-lock-dedupe-sql.ts', 'pg_advisory_xact_lock'],
     ];
     for (const [file, literal] of residual)

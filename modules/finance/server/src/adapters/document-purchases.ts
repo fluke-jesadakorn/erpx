@@ -10,7 +10,8 @@ import {manufacturingInitialStockJournalCapabilities,manufacturingInitialStockJo
 import {manufacturingFinanceRecordSources,manufacturingFinanceSourceReadLocks} from "@erpx/manufacturing-server/public/finance-record-sources";
 import {nativeFieldFinanceLineage,nativeFieldFinanceSourceReadLocks} from "@erpx/field-service-server/public/finance-record-sources";
 import "server-only";
-import {nativeFinanceLock,FINANCE_LOCK_DOCUMENT_INVOICE_ROWS,FINANCE_LOCK_DOCUMENT_JOURNAL_ROWS,FINANCE_LOCK_DOCUMENT_PAYMENT_ROWS,FINANCE_LOCK_DOCUMENT_REFUND_ROWS,FINANCE_LOCK_DOCUMENT_SUPPLIER_BATCH_ROWS,FINANCE_LOCK_SALES_INVOICE_PREPARE_ROWS} from './native-finance-lock';
+import {nativeFinanceLockEffect} from './native-finance-read';
+import {nativeFinanceLock,FINANCE_LOCK_SOURCE_PAYMENT_WRITER_SRE,FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE,FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE,FINANCE_LOCK_DOCUMENT_INVOICE_ROWS,FINANCE_LOCK_DOCUMENT_JOURNAL_ROWS,FINANCE_LOCK_DOCUMENT_PAYMENT_ROWS,FINANCE_LOCK_DOCUMENT_REFUND_ROWS,FINANCE_LOCK_DOCUMENT_SUPPLIER_BATCH_ROWS,FINANCE_LOCK_SALES_INVOICE_PREPARE_ROWS} from './native-finance-lock';
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
@@ -142,7 +143,7 @@ export async function financeDocumentSourceGuards(database:SqlDatabase,actor:Wor
 const commercePostCapability=(capability:string)=>["finance.sales-posting","finance.inventory-valuation"].includes(capability);
 export function financeSourceDocumentReadLeases(database:SqlDatabase,companyId:string,paymentWriter=false,source?:"supplier-correction",refundCashWriter=false){
  const companyLocks=companyPurchaseReadLocks(database,companyId);
- return [companyLocks[0],...nativeFieldFinanceSourceReadLocks(database),...commerceFinanceSourceReadLocks(database,paymentWriter,refundCashWriter),...inventoryFinanceSourceReadLocks(database),...maintenanceFinanceSourceReadLocks(database),...manufacturingFinanceSourceReadLocks(database),...(paymentWriter?[database.prepare("LOCK TABLE finance_payments,finance_payment_reversals,finance_invoices,finance_bank_statements,finance_bank_transactions IN SHARE ROW EXCLUSIVE MODE")]:[]),...(source==="supplier-correction"?[database.prepare("LOCK TABLE finance_journals,finance_journal_lines,finance_book_postings,finance_financial_events,money_transaction_snapshots,command_receipts IN SHARE ROW EXCLUSIVE MODE"),database.prepare("LOCK TABLE finance_charts,finance_accounts,finance_book_rules,finance_book_account_mappings IN SHARE MODE")]:[])];
+ return [companyLocks[0],...nativeFieldFinanceSourceReadLocks(database),...commerceFinanceSourceReadLocks(database,paymentWriter,refundCashWriter),...inventoryFinanceSourceReadLocks(database),...maintenanceFinanceSourceReadLocks(database),...manufacturingFinanceSourceReadLocks(database),...(paymentWriter?[nativeFinanceLockEffect(FINANCE_LOCK_SOURCE_PAYMENT_WRITER_SRE,[],database)]:[]),...(source==="supplier-correction"?[nativeFinanceLockEffect(FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE,[],database),nativeFinanceLockEffect(FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE,[],database)]:[])];
 }
 /** The complete source-first parent may acquire these query-free leases before
  * File/Tax/IAM leases. Original callers retain the identical full sequence. */

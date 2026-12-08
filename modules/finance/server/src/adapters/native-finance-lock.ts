@@ -99,5 +99,8 @@ export const FINANCE_LOCK_REFUND_INSTRUCTIONS_SHARE = 'finance_lock_refund_instr
 export const FINANCE_LOCK_LEGAL_INVOICE_ATTACHMENT_SRE = 'finance_lock_legal_invoice_attachment_sre';
 export const FINANCE_LOCK_INVENTORY_ATTACHMENT_SRE = 'finance_lock_inventory_attachment_sre';
 export const FINANCE_LOCK_COMMERCE_ATTACHMENT_SRE = 'finance_lock_commerce_attachment_sre';
+export const FINANCE_LOCK_SOURCE_PAYMENT_WRITER_SRE = 'finance_lock_source_payment_writer_sre';
+export const FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE = 'finance_lock_source_supplier_correction_journals_sre';
+export const FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE = 'finance_lock_source_supplier_correction_charts_share';
 
 export { nativeFinanceLock, nativeFinanceLockEffect } from './native-finance-read';
