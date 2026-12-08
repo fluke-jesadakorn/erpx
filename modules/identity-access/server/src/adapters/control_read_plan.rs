@@ -42,6 +42,7 @@ pub const PC_RETIREMENT_DIRECTORY_EVIDENCE: &str = "pc_retirement_directory_evid
 pub const PC_RETIREMENT_CLEARANCE_OWNERS: &str = "pc_retirement_clearance_owners";
 pub const PC_PMS_SOURCE_RECIPIENTS: &str = "pc_pms_source_recipients";
 pub const PC_LEGAL_PEOPLE_SOURCE: &str = "pc_legal_people_source";
+pub const PC_LOCK_MIGRATION_PERSON: &str = "pc_lock_migration_person";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -293,6 +294,7 @@ pub const SQL_LEGAL_PEOPLE_SOURCE: &str = r#"SELECT DISTINCT a.user_id id,coales
     AND (?='' OR strpos(lower(coalesce(p.legal_name,a.user_id)),lower(?))>0)
     AND (?::text IS NULL OR ?!='reviewer' OR EXISTS(SELECT 1 FROM (SELECT "item_id", "user_id", "access" FROM legal_members) m WHERE m.item_id=? AND m.user_id=a.user_id))
     ORDER BY name,id,a.role LIMIT 100"#;
+pub const SQL_LOCK_MIGRATION_PERSON: &str = r#"SELECT * FROM (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) hr_people WHERE id=? AND company_id=? AND user_id=? FOR UPDATE"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -886,6 +888,7 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             SQL_LEGAL_PEOPLE_SOURCE,
             &[Bind::Text, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::Text, Bind::TextOrNull],
         ),
+        PC_LOCK_MIGRATION_PERSON => (SQL_LOCK_MIGRATION_PERSON, &[Bind::Text, Bind::Text, Bind::Text]),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -2956,7 +2959,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 44] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 45] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -2997,6 +3000,7 @@ mod tests {
             (PC_RETIREMENT_CLEARANCE_OWNERS, SQL_RETIREMENT_CLEARANCE_OWNERS, "30e2fe8e046e683671be14cec3a6f82522731d141774e206d7d2fe3c1228bebb", 838, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
             (PC_PMS_SOURCE_RECIPIENTS, SQL_PMS_SOURCE_RECIPIENTS, "0d047841514e7e177590f958985f0e1ecb12c6b24bbc5624521a13ca0b571a60", 834, vec![Value::from("c1"), Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1"), Value::from("b1")]),
             (PC_LEGAL_PEOPLE_SOURCE, SQL_LEGAL_PEOPLE_SOURCE, "64dc9a93389a9deacad72ea3bf361f79eb47944592031b5ff784f8b39d5fb43a", 1117, vec![Value::from("c1"), Value::from("b1"), Value::from("d1"), Value::from("records.read"), Value::from("b1"), Value::from("d1"), Value::from("records.read"), Value::from("records.read"), Value::from("reviewer"), Value::from("reviewer"), Value::from("%ann%"), Value::from("%ann%"), Value::from("i1"), Value::from("reviewer"), Value::from("i1")]),
+            (PC_LOCK_MIGRATION_PERSON, SQL_LOCK_MIGRATION_PERSON, "74bae88d96d19b8b34fd309540eac1634db1bb1456ab89d6a1a2143c480ad59b", 305, vec![Value::from("p1"), Value::from("c1"), Value::from("u1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

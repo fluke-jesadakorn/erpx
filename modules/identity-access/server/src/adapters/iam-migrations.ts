@@ -1,12 +1,10 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_FRESH_REVIEWED_CONNECTION, PC_MEMBER_FOR_SHARE, PC_MIGRATION_BATCH_LOCK, PC_MIGRATION_IDENTITY_LOCK, PC_MIGRATION_MFA_PROBE, PC_MIGRATION_UNLINKED_IDENTITY, PC_PLATFORM_IDENTITY_PROBE, PC_PROTECTED_MIGRATION_IDENTITY, PC_RECOVERY_ADMINISTRATORS, PC_RECOVERY_OWNER_COMPANY, PC_RECOVERY_OWNER_PLATFORM, PC_SAME_PERSON_QUERY, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_FRESH_REVIEWED_CONNECTION, PC_LOCK_MIGRATION_PERSON, PC_MEMBER_FOR_SHARE, PC_MIGRATION_BATCH_LOCK, PC_MIGRATION_IDENTITY_LOCK, PC_MIGRATION_MFA_PROBE, PC_MIGRATION_UNLINKED_IDENTITY, PC_PLATFORM_IDENTITY_PROBE, PC_PROTECTED_MIGRATION_IDENTITY, PC_RECOVERY_ADMINISTRATORS, PC_RECOVERY_OWNER_COMPANY, PC_RECOVERY_OWNER_PLATFORM, PC_SAME_PERSON_QUERY, planIdentityControlRead } from "./native-control-read-plan";
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import {linkMigratedPerson,linkMigratedEmployee} from "@erpx/people-payroll-server/public/identity-person-link-effects";
 import {identityPersonCompanyUser} from "@erpx/people-payroll-server/public/organization-authority-people";
 import {transactionDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
-import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
-const peoplepayrollSources=peoplepayrollSnapshotSources();
 import { createMigrationService, type MigrationTransaction } from '@erpx/identity-access-server/application/migrations';
 import type { ConnectionRow } from '@erpx/identity-access-server/domain/directories';
 import type { MigrationIdentity, MigrationPerson } from '@erpx/identity-access-server/domain/migrations';
@@ -102,7 +100,8 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         lockMigrationPerson: async (facts) => {
             const { u } = facts;
-            return (await c.query(`SELECT * ${peoplepayrollSources.iam_migrations_hr_people_from} WHERE id=$1 AND company_id=$2 AND user_id=$3 FOR UPDATE`, [u.personId, actor.companyId, u.localUserId])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_LOCK_MIGRATION_PERSON, [u.personId, actor.companyId, u.localUserId]);
+            return (await executeNativeQuery<QueryResult<MigrationPerson>>(c, plan)).rows[0] ?? null;
         },
         lockMigrationIdentity: async (facts) => {
             const { u, connection } = facts;
