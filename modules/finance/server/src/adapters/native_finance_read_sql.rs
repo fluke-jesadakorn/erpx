@@ -6061,6 +6061,49 @@ const SQL_READ_PEOPLE_ADDON_EVIDENCE_EXPENSES: &str = r#"WITH scope AS(SELECT ?:
  ) SELECT l.id,to_jsonb(l) image FROM finance_journal_lines l JOIN owned ON owned.id=l.journal_id ORDER BY l.id"#;
 const READ_PEOPLE_ADDON_EVIDENCE_EXPENSES: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_ADDON_EVIDENCE_EXPENSES, sql: SQL_READ_PEOPLE_ADDON_EVIDENCE_EXPENSES, bind_count: 1, scope: "holding" };
 
+/// Native successor of the service payment read `service_payment_source_invoice`.
+pub const RD_SERVICE_PAYMENT_SOURCE_INVOICE: &str = "service_payment_source_invoice";
+const SQL_READ_SERVICE_PAYMENT_SOURCE_INVOICE: &str = r#"SELECT id,id invoice_id FROM (SELECT service.company_id,invoice.id,billing.id money_source_id
+ FROM field_service_billing_releases billing
+ JOIN field_service_orders service ON service.id=billing.order_id AND service.agreement_id=billing.agreement_id AND service.version>=billing.source_order_version
+ JOIN field_service_agreements agreement ON agreement.id=service.agreement_id AND agreement.company_id=service.company_id AND agreement.branch_id=service.branch_id AND agreement.department_id IS NOT DISTINCT FROM service.department_id AND agreement.customer_id=billing.customer_id
+ JOIN field_service_order_events event ON event.order_id=service.id AND event.version=billing.source_order_version AND event.action='release-billing' AND event.status='billed' AND event.actor_id=billing.released_by
+ JOIN command_receipts receipt ON billing.id='field-billing-'||receipt.command_id AND event.id='service-order-event-'||receipt.command_id AND receipt.operation='field.order.release-billing' AND receipt.record_id=service.id AND receipt.actor_id=billing.released_by AND receipt.authority_json::jsonb->>'companyId'=service.company_id
+ JOIN finance_invoices invoice ON invoice.id='field-invoice-'||receipt.command_id AND invoice.company_id=service.company_id AND invoice.kind='receivable' AND invoice.source_type='field_service' AND invoice.source_id=service.id AND invoice.party_id=billing.customer_id AND invoice.currency=billing.currency AND invoice.total_minor=billing.amount_minor AND invoice.invoice_date=billing.pricing_date
+ JOIN money_transaction_snapshots money ON money.company_id=service.company_id AND money.source_type='field_service_billing_release' AND money.source_id=billing.id AND money.amount_kind='invoice_total' AND money.currency=billing.currency AND money.amount_units=billing.amount_minor
+ WHERE billing.status='released') actual WHERE actual.id=? AND actual.company_id=?"#;
+const READ_SERVICE_PAYMENT_SOURCE_INVOICE: NativeReadStatement = NativeReadStatement { kind: RD_SERVICE_PAYMENT_SOURCE_INVOICE, sql: SQL_READ_SERVICE_PAYMENT_SOURCE_INVOICE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the service payment read `service_payment_source_payment`.
+pub const RD_SERVICE_PAYMENT_SOURCE_PAYMENT: &str = "service_payment_source_payment";
+const SQL_READ_SERVICE_PAYMENT_SOURCE_PAYMENT: &str = r#"SELECT id,invoice_id FROM (SELECT p.company_id,p.id,source.id invoice_id
+ FROM finance_payments p
+ JOIN command_receipts receipt ON receipt.record_id=p.id AND receipt.operation='finance.payment.create' AND receipt.actor_id=p.created_by AND receipt.authority_json::jsonb->>'companyId'=p.company_id AND receipt.result_json::jsonb->>'id'=p.id
+ JOIN (SELECT service.company_id,invoice.id,billing.id money_source_id
+ FROM field_service_billing_releases billing
+ JOIN field_service_orders service ON service.id=billing.order_id AND service.agreement_id=billing.agreement_id AND service.version>=billing.source_order_version
+ JOIN field_service_agreements agreement ON agreement.id=service.agreement_id AND agreement.company_id=service.company_id AND agreement.branch_id=service.branch_id AND agreement.department_id IS NOT DISTINCT FROM service.department_id AND agreement.customer_id=billing.customer_id
+ JOIN field_service_order_events event ON event.order_id=service.id AND event.version=billing.source_order_version AND event.action='release-billing' AND event.status='billed' AND event.actor_id=billing.released_by
+ JOIN command_receipts receipt ON billing.id='field-billing-'||receipt.command_id AND event.id='service-order-event-'||receipt.command_id AND receipt.operation='field.order.release-billing' AND receipt.record_id=service.id AND receipt.actor_id=billing.released_by AND receipt.authority_json::jsonb->>'companyId'=service.company_id
+ JOIN finance_invoices invoice ON invoice.id='field-invoice-'||receipt.command_id AND invoice.company_id=service.company_id AND invoice.kind='receivable' AND invoice.source_type='field_service' AND invoice.source_id=service.id AND invoice.party_id=billing.customer_id AND invoice.currency=billing.currency AND invoice.total_minor=billing.amount_minor AND invoice.invoice_date=billing.pricing_date
+ JOIN money_transaction_snapshots money ON money.company_id=service.company_id AND money.source_type='field_service_billing_release' AND money.source_id=billing.id AND money.amount_kind='invoice_total' AND money.currency=billing.currency AND money.amount_units=billing.amount_minor
+ WHERE billing.status='released') source ON source.id=receipt.result_json::jsonb->>'settlementInvoiceId' AND source.company_id=p.company_id
+ JOIN finance_invoices original ON original.id=source.id AND original.company_id=p.company_id AND original.party_id=p.party_id AND original.currency=p.currency
+ WHERE p.kind='receipt'
+ AND NOT EXISTS(SELECT 1 FROM finance_allocations a WHERE a.payment_id=p.id AND (a.company_id<>p.company_id OR a.invoice_id<>source.id))
+ AND (p.status NOT IN ('settled','voided') OR EXISTS(SELECT 1 FROM finance_allocations a WHERE a.payment_id=p.id AND a.company_id=p.company_id AND a.invoice_id=source.id HAVING sum(a.amount_minor)=p.amount_minor))) actual WHERE actual.id=? AND actual.company_id=?"#;
+const READ_SERVICE_PAYMENT_SOURCE_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_SERVICE_PAYMENT_SOURCE_PAYMENT, sql: SQL_READ_SERVICE_PAYMENT_SOURCE_PAYMENT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the service payment read `service_payment_legacy_invoice`.
+pub const RD_SERVICE_PAYMENT_LEGACY_INVOICE: &str = "service_payment_legacy_invoice";
+const SQL_READ_SERVICE_PAYMENT_LEGACY_INVOICE: &str = r#"SELECT EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND source_type='field_service') marker,EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=?) scoped"#;
+const READ_SERVICE_PAYMENT_LEGACY_INVOICE: NativeReadStatement = NativeReadStatement { kind: RD_SERVICE_PAYMENT_LEGACY_INVOICE, sql: SQL_READ_SERVICE_PAYMENT_LEGACY_INVOICE, bind_count: 3, scope: "holding" };
+
+/// Native successor of the service payment read `service_payment_legacy_payment`.
+pub const RD_SERVICE_PAYMENT_LEGACY_PAYMENT: &str = "service_payment_legacy_payment";
+const SQL_READ_SERVICE_PAYMENT_LEGACY_PAYMENT: &str = r#"SELECT erpx_finance_field_payment_owned(?) marker,EXISTS(SELECT 1 FROM finance_payments WHERE id=? AND company_id=?) scoped"#;
+const READ_SERVICE_PAYMENT_LEGACY_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_SERVICE_PAYMENT_LEGACY_PAYMENT, sql: SQL_READ_SERVICE_PAYMENT_LEGACY_PAYMENT, bind_count: 3, scope: "holding" };
+
 /// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
 pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
 const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
@@ -7538,6 +7581,10 @@ const READS: &[NativeReadStatement] = &[
     READ_PEOPLE_ADDON_FACTS_EXPENSES,
     READ_PEOPLE_ADDON_EVIDENCE_PAYROLL,
     READ_PEOPLE_ADDON_EVIDENCE_EXPENSES,
+    READ_SERVICE_PAYMENT_SOURCE_INVOICE,
+    READ_SERVICE_PAYMENT_SOURCE_PAYMENT,
+    READ_SERVICE_PAYMENT_LEGACY_INVOICE,
+    READ_SERVICE_PAYMENT_LEGACY_PAYMENT,
     READ_DUE_WORKSPACE_SCOPED,
     READ_DUE_CANDIDATES_OPEN,
     READ_DUE_CANDIDATES_SCOPED,
@@ -9101,7 +9148,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 772);
+        assert_eq!(READS.len(), 776);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
