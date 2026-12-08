@@ -499,6 +499,7 @@ export const PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENT_V1 = 'people_payroll_rd_expens
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_GPO_JOBS = 'people_payroll_rd_lifecycle_gpo_jobs';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_DIRECTORY_OPERATIONS = 'people_payroll_rd_lifecycle_directory_operations';
 export const PEOPLE_PAYROLL_RD_EXPENSE_POSTING_SETUP = 'people_payroll_rd_expense_posting_setup';
+export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_REFERENCE = 'people_payroll_rd_project_worker_reference';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_LIST = 'people_payroll_rd_expense_visible_list';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_ROW = 'people_payroll_rd_expense_visible_row';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_IDS = 'people_payroll_rd_expense_visible_ids';

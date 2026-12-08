@@ -3529,7 +3529,15 @@ const SQL_RD_EXPENSE_POSTING_SETUP: &str = r#"WITH scope AS(SELECT ?::text compa
  jsonb_build_array((SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM claims e),(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM payments p))::text image"#;
 const READ_RD_EXPENSE_POSTING_SETUP: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_POSTING_SETUP, sql: SQL_RD_EXPENSE_POSTING_SETUP, bind_count: 1 };
 
+/// Native successor of the project worker reference witness read.
+pub const RD_PROJECT_WORKER_REFERENCE: &str = "people_payroll_rd_project_worker_reference";
+const SQL_RD_PROJECT_WORKER_REFERENCE: &str = r#"SELECT jsonb_agg(jsonb_build_object('person',to_jsonb(p),
+ 'engagements',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM hr_engagements e WHERE e.person_id=p.id AND e.company_id=p.company_id)) ORDER BY p.id)::text image
+ FROM hr_people p WHERE p.company_id=? AND EXISTS(SELECT 1 FROM jsonb_array_elements_text(?::jsonb) worker(user_id) WHERE iam_same_person(p.user_id,worker.user_id,p.company_id))"#;
+const READ_RD_PROJECT_WORKER_REFERENCE: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_REFERENCE, sql: SQL_RD_PROJECT_WORKER_REFERENCE, bind_count: 2 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_PROJECT_WORKER_REFERENCE,
     READ_RD_EXPENSE_POSTING_SETUP,
     READ_RD_LIFECYCLE_GPO_JOBS,
     READ_RD_LIFECYCLE_DIRECTORY_OPERATIONS,
@@ -4393,7 +4401,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 524);
+        assert_eq!(READS.len(), 525);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4418,7 +4426,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 524);
+        assert_eq!(READS.len(), 525);
     }
 
     #[test]
