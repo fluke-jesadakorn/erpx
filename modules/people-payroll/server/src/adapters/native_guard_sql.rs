@@ -242,7 +242,15 @@ pub const PP_GUARD_EXPENSE_AUTHORITY_SNAPSHOT: &str = "pp_guard_expense_authorit
 /// Native successor of the payroll-remittance posted-run guard.
 pub const PP_GUARD_PAYROLL_RUN_POSTED: &str = "pp_guard_payroll_run_posted";
 
+/// Native successor of the final-pay cancellation source guard.
+pub const PP_GUARD_FINAL_PAY_CANCELLATION_SOURCE: &str = "pp_guard_final_pay_cancellation_source";
+
 const GUARDS: &[NativeGuardStatement] = &[
+    NativeGuardStatement {
+        kind: PP_GUARD_FINAL_PAY_CANCELLATION_SOURCE,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_final_pay_preparations p JOIN hr_payroll_runs r ON r.id=p.run_id AND r.company_id=p.company_id JOIN people_preparation_tasks t ON t.id=p.task_id AND t.company_id=p.company_id JOIN people_lifecycle_cases c ON c.id=p.case_id AND c.company_id=p.company_id WHERE p.id=? AND p.company_id=? AND to_jsonb(p)=?::jsonb AND to_jsonb(r)=?::jsonb AND to_jsonb(t)=?::jsonb AND to_jsonb(c)=?::jsonb)",
+        bind_count: 6,
+    },
     NativeGuardStatement {
         kind: PP_GUARD_PAYROLL_RUN_POSTED,
         condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='posted' AND version=?)",
@@ -1327,7 +1335,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 200);
+        assert_eq!(GUARDS.len(), 201);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

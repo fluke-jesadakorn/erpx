@@ -3450,7 +3450,13 @@ pub const RD_OVERTIME_HANDOFF: &str = "people_payroll_rd_overtime_handoff";
 const SQL_RD_OVERTIME_HANDOFF: &str = r#"SELECT * FROM overtime_payroll_handoffs WHERE request_id=? AND company_id=?"#;
 const READ_RD_OVERTIME_HANDOFF: NativeReadStatement = NativeReadStatement { kind: RD_OVERTIME_HANDOFF, sql: SQL_RD_OVERTIME_HANDOFF, bind_count: 2 };
 
+/// Native successor of the final-pay cancellation command-receipt prior read.
+pub const RD_CANCELLATION_RECEIPT_PRIOR: &str = "people_payroll_rd_cancellation_receipt_prior";
+const SQL_RD_CANCELLATION_RECEIPT_PRIOR: &str = "SELECT 1 FROM command_receipts WHERE command_id=?";
+const READ_RD_CANCELLATION_RECEIPT_PRIOR: NativeReadStatement = NativeReadStatement { kind: RD_CANCELLATION_RECEIPT_PRIOR, sql: SQL_RD_CANCELLATION_RECEIPT_PRIOR, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_CANCELLATION_RECEIPT_PRIOR,
     READ_RD_OVERTIME_ROW,
     READ_RD_OVERTIME_HANDOFF,
     READ_RD_LEAVE_REQUEST_LEGACY,
@@ -4299,7 +4305,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 509);
+        assert_eq!(READS.len(), 510);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4324,7 +4330,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 509);
+        assert_eq!(READS.len(), 510);
     }
 
     #[test]

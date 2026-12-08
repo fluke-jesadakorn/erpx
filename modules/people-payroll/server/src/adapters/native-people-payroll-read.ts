@@ -484,6 +484,7 @@ export const PEOPLE_PAYROLL_RD_LEAVE_REQUEST_LEGACY = 'people_payroll_rd_leave_r
 export const PEOPLE_PAYROLL_RD_LEAVE_REQUEST_ROW = 'people_payroll_rd_leave_request_row';
 export const PEOPLE_PAYROLL_RD_OVERTIME_ROW = 'people_payroll_rd_overtime_row';
 export const PEOPLE_PAYROLL_RD_OVERTIME_HANDOFF = 'people_payroll_rd_overtime_handoff';
+export const PEOPLE_PAYROLL_RD_CANCELLATION_RECEIPT_PRIOR = 'people_payroll_rd_cancellation_receipt_prior';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_LIST = 'people_payroll_rd_expense_visible_list';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_ROW = 'people_payroll_rd_expense_visible_row';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_IDS = 'people_payroll_rd_expense_visible_ids';
