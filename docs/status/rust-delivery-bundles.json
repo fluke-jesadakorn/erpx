@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30953,
+    "revision": 30960,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T16:34:00.111Z",
-      "expiresAt": "2026-12-08T17:04:00.111Z",
+      "heartbeatAt": "2026-12-08T16:39:51.237Z",
+      "expiresAt": "2026-12-08T17:09:51.237Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333927,6 +333927,73 @@
         "nextAction": "Closed at the consolidation commit: audit 618 -> 608.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.purchase-boundary-reads",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce purchase-boundary source, scope and stock-line reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/purchase-boundary.ts",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "559c39e4799a71d244af6723ddf5a9b25ef6b796",
+        "implementedCommit": "75ec3153cb5cb6bcb95421dba0fc2ba60716bf43",
+        "lastPushedSha": "75ec3153cb5cb6bcb95421dba0fc2ba60716bf43",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "75ec3153cb5cb6bcb95421dba0fc2ba60716bf43",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.commerce.purchase-boundary-reads: the four purchase-source variants (order/fulfillment/return/invoice, 1 bind each), the permission-bound assignment scope probe (7 binds) and the stock-line id array (2, ANY(string_to_array())) are native Commerce kinds. Global static audit 608 -> 605; Commerce STATEMENTS registry 187 -> 193."
+          },
+          {
+            "command": "cargo check -p erpx-commerce-server",
+            "result": "passed",
+            "sourceSha": "75ec3153cb5cb6bcb95421dba0fc2ba60716bf43"
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "75ec3153cb5cb6bcb95421dba0fc2ba60716bf43",
+            "note": "122 passed; STATEMENTS registry 193."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=commerce.native-commerce-read.unit",
+            "result": "passed",
+            "sourceSha": "75ec3153cb5cb6bcb95421dba0fc2ba60716bf43",
+            "note": "55 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "75ec3153cb5cb6bcb95421dba0fc2ba60716bf43",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "75ec3153cb5cb6bcb95421dba0fc2ba60716bf43"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the purchase boundary commit: audit 608 -> 605.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -333935,21 +334002,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2868,
-      "migratedPackets": 2428,
+      "totalPackets": 2869,
+      "migratedPackets": 2429,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2428,
+        "migrated": 2429,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T16:38:39.463Z",
+    "updatedAt": "2026-12-08T16:41:52.900Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "edc2551b69f6f3b32129d68a0c835b4951827799",
