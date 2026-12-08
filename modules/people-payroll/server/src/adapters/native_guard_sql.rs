@@ -143,6 +143,9 @@ pub const PP_GUARD_EXPENSE_PAYMENT_SLIP_EXISTS_V1: &str = "pp_guard_expense_paym
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V2_BOUND: &str = "pp_guard_expense_payment_unique_v2_bound";
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V2_DRAFT: &str = "pp_guard_expense_payment_unique_v2_draft";
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V1: &str = "pp_guard_expense_payment_unique_v1";
+pub const PP_GUARD_EXPENSE_RECEIPT_V2: &str = "pp_guard_expense_receipt_v2";
+pub const PP_GUARD_EXPENSE_RECEIPT_V1: &str = "pp_guard_expense_receipt_v1";
+pub const PP_GUARD_EXPENSE_JOURNAL_POSTED: &str = "pp_guard_expense_journal_posted";
 pub const PP_GUARD_EXPENSE_CLAIM_SLIP_OWNER: &str = "pp_guard_expense_claim_slip_owner";
 pub const PP_GUARD_EXPENSE_CLAIM_DRAFT_LINK: &str = "pp_guard_expense_claim_draft_link";
 pub const PP_GUARD_EXPENSE_PARTY_SUPPLIER: &str = "pp_guard_expense_party_supplier";
@@ -866,6 +869,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_RECEIPT_V2,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) a JOIN (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) l ON l.attachment_id=a.id JOIN (SELECT "id","company_id","branch_id","department_id","target_type","target_id","component_kind","component_ref","purpose_key","expected_target_version","policy_version","classification","audience_json","retention_policy_key","retention_policy_version","retain_until","destruction_mode","required_count","max_files","state","created_by","created_at","updated_at","bound_at","bound_command_id" FROM attachment_sets) s ON s.id=l.set_id WHERE a.owner_type='expense_claim' AND a.owner_id=? AND a.revoked_at IS NULL AND a.source_state='available' AND l.state='bound' AND s.target_type='expense_claim' AND s.target_id=a.owner_id)"#,
+        bind_count: 1,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_RECEIPT_V1,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) attachments WHERE owner_type='expense_claim' AND owner_id=? AND revoked_at IS NULL)"#,
+        bind_count: 1,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_JOURNAL_POSTED,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) finance_journals WHERE id=? AND status='posted' AND version=?)"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_CLAIM_SLIP_OWNER,
         condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) attachments WHERE id=? AND owner_id=? AND owner_type='expense_claim' AND revoked_at IS NULL)"#,
         bind_count: 2,
@@ -1040,7 +1058,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 161);
+        assert_eq!(GUARDS.len(), 164);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
