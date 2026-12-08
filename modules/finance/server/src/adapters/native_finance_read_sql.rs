@@ -1222,6 +1222,33 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_ENGINE_PERIOD_EXISTS: &str = "finance_rd_engine_period_exists";
+const SQL_RD_ENGINE_PERIOD_EXISTS: &str = "SELECT 1 FROM finance_periods WHERE id=? AND company_id=?";
+const READ_ENGINE_PERIOD_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ENGINE_PERIOD_EXISTS,
+    sql: SQL_RD_ENGINE_PERIOD_EXISTS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_ENGINE_CALCULATION_RUN: &str = "finance_rd_engine_calculation_run";
+const SQL_RD_ENGINE_CALCULATION_RUN: &str = "SELECT * FROM finance_calculation_runs WHERE id=? AND company_id=?";
+const READ_ENGINE_CALCULATION_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_ENGINE_CALCULATION_RUN,
+    sql: SQL_RD_ENGINE_CALCULATION_RUN,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_ENGINE_PERIOD: &str = "finance_rd_engine_period";
+const SQL_RD_ENGINE_PERIOD: &str = "SELECT * FROM finance_periods WHERE id=? AND company_id=?";
+const READ_ENGINE_PERIOD: NativeReadStatement = NativeReadStatement {
+    kind: RD_ENGINE_PERIOD,
+    sql: SQL_RD_ENGINE_PERIOD,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_OPEN_PERIOD_IDS: &str = "finance_rd_open_period_ids";
 const SQL_RD_OPEN_PERIOD_IDS: &str = "SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=?";
 const READ_OPEN_PERIOD_IDS: NativeReadStatement = NativeReadStatement {
@@ -5024,6 +5051,9 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RECEIPT_IMAGE,
     READ_COMMAND_RECEIPT_RECORD_IMAGE,
     READ_OPEN_PERIOD_IDS,
+    READ_ENGINE_PERIOD_EXISTS,
+    READ_ENGINE_CALCULATION_RUN,
+    READ_ENGINE_PERIOD,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5969,7 +5999,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 542);
+        assert_eq!(READS.len(), 545);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
