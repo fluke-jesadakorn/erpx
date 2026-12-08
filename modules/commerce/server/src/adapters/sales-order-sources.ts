@@ -1,7 +1,7 @@
 import { commercialOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/commercial-owner-projection-sources";
 import { commercialOwnerProjectionSources as salesProjectionSources } from "@erpx/sales-server/public/commercial-owner-projection-sources";
 import 'server-only';
-import {nativeCommerceReadAll,nativeCommerceReadFirst,RD_CURRENCY_BY_COMPANY,RD_SALES_NOTIFICATION_LINES} from './native-commerce-read';
+import {nativeCommerceReadAll,nativeCommerceReadFirst,RD_CURRENCY_BY_COMPANY,RD_SALES_NOTIFICATION_LINES,RD_SALES_ORDER_WORK_ROWS,RD_SALES_DELIVERY_NOTIFICATION_FACTS} from './native-commerce-read';
 import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type {Row} from '@erpx/commerce-server/public/commerce';
@@ -34,6 +34,6 @@ export async function salesCustomerOpenOrders(_write: SqlDatabase, actor: WorkCo
 export async function salesSupportOrderSource(_write: SqlDatabase, actor: WorkContext, id: string): Promise<{ id: string } | null> {
     return nativeSalesSupportOrderSource(actor, id);
 }
-export async function salesOrderWorkRows(write: SqlDatabase, actor: WorkContext) { const s = orderScope(actor); return (await write.prepare(`SELECT o.*,p.name customer_name FROM commerce_orders o JOIN (${financeProjectionSources.finance_parties}) p ON p.id=o.party_id AND p.company_id=o.company_id WHERE ${s.sql} AND o.kind IN ('quote','sales') AND o.state NOT IN ('fulfilled','converted','cancelled') ORDER BY o.due_date,o.id`).bind(...s.args).all<Row>()).results; }
-export async function salesDeliveryNotificationFacts(write: SqlDatabase, actor: WorkContext, fulfillmentId: string) { const s = orderScope(actor); return await write.prepare(`SELECT f.id fulfillment_id,f.version fulfillment_version,f.number fulfillment_number,f.fulfillment_date,o.id order_id,o.number order_number,o.branch_id,o.department_id,p.id party_id,p.name party_name,p.version party_version,p.notification_email,p.notification_consent,ns.adapter,ns.version settings_version FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id JOIN (${financeProjectionSources.finance_parties}) p ON p.id=o.party_id LEFT JOIN (${salesProjectionSources.commerce_customer_notification_settings}) ns ON ns.company_id=o.company_id WHERE f.id=? AND o.kind='sales' AND ${s.sql}`).bind(fulfillmentId, ...s.args).first<Row>(); }
+export async function salesOrderWorkRows(write: SqlDatabase, actor: WorkContext) { const s = orderScope(actor); return nativeCommerceReadAll<Row>(RD_SALES_ORDER_WORK_ROWS,s.args,write); }
+export async function salesDeliveryNotificationFacts(write: SqlDatabase, actor: WorkContext, fulfillmentId: string) { const s = orderScope(actor); return await nativeCommerceReadFirst<Row>(RD_SALES_DELIVERY_NOTIFICATION_FACTS,[fulfillmentId,...s.args],write); }
 export async function salesDeliveryNotificationLines(write: SqlDatabase, actor: WorkContext, fulfillmentId: string) { return nativeCommerceReadAll<Row>(RD_SALES_NOTIFICATION_LINES,[fulfillmentId],write); }

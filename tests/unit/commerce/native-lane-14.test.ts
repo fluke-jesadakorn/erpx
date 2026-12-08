@@ -216,7 +216,7 @@ describe('native Commerce lane 14 workflow order reads', () => {
     for (const file of files) {
       count += fs.readFileSync(path.join(dir, file), 'utf8').split('SELECT ').length - 1;
     }
-    expect(count).toBe(210);
+    expect(count).toBe(198);
   });
 });
 
@@ -410,7 +410,9 @@ describe('native Commerce lane 14 multi-holding Sales reads', () => {
       path.join(root, 'modules/commerce/server/src/adapters/sales-order-sources.ts'),
       'utf8',
     );
-    expect(source.split('SELECT ').length - 1).toBe(2);
+    expect(source.split('SELECT ').length - 1).toBe(0);
+    expect(source).toContain('RD_SALES_ORDER_WORK_ROWS');
+    expect(source).toContain('RD_SALES_DELIVERY_NOTIFICATION_FACTS');
     expect(source).not.toMatch(/status='active' ORDER BY sku/);
     expect(source).not.toMatch(/COUNT\(\*\) count/);
     expect(source).not.toMatch(/total_minor,o\.version/);

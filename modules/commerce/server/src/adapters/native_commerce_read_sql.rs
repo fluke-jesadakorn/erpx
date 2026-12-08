@@ -1559,6 +1559,19 @@ const READ_GUARD_ATTACHMENT_RETURN_VERSION: NativeCommerceReadStatement = Native
     bind_count: 3,
 };
 
+/// Native successor of the sales order work rows read. The caller binds
+/// `[company_id, branch_id, branch_id, department_id, department_id]`.
+pub const RD_SALES_ORDER_WORK_ROWS: &str = "commerce_rd_sales_order_work_rows";
+const SQL_RD_SALES_ORDER_WORK_ROWS: &str = r#"SELECT o.*,p.name customer_name FROM commerce_orders o JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=o.party_id AND p.company_id=o.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('quote','sales') AND o.state NOT IN ('fulfilled','converted','cancelled') ORDER BY o.due_date,o.id"#;
+const READ_SALES_ORDER_WORK_ROWS: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_SALES_ORDER_WORK_ROWS, sql: SQL_RD_SALES_ORDER_WORK_ROWS, bind_count: 5 };
+
+/// Native successor of the sales delivery notification facts read. The caller
+/// binds `[fulfillment_id, company_id, branch_id, branch_id, department_id,
+/// department_id]`.
+pub const RD_SALES_DELIVERY_NOTIFICATION_FACTS: &str = "commerce_rd_sales_delivery_notification_facts";
+const SQL_RD_SALES_DELIVERY_NOTIFICATION_FACTS: &str = r#"SELECT f.id fulfillment_id,f.version fulfillment_version,f.number fulfillment_number,f.fulfillment_date,o.id order_id,o.number order_number,o.branch_id,o.department_id,p.id party_id,p.name party_name,p.version party_version,p.notification_email,p.notification_consent,ns.adapter,ns.version settings_version FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=o.party_id LEFT JOIN (SELECT "company_id","adapter","version","updated_by","updated_at" FROM commerce_customer_notification_settings) ns ON ns.company_id=o.company_id WHERE f.id=? AND o.kind='sales' AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)"#;
+const READ_SALES_DELIVERY_NOTIFICATION_FACTS: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_SALES_DELIVERY_NOTIFICATION_FACTS, sql: SQL_RD_SALES_DELIVERY_NOTIFICATION_FACTS, bind_count: 6 };
+
 /// Native successor of the r32 planning confirmed-order version guard. The
 /// caller binds `[order_id, company_id, version]`.
 pub const RD_GUARD_ORDER_CONFIRMED_VERSION: &str = "commerce_rd_guard_order_confirmed_version";
@@ -2550,6 +2563,8 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_GUARD_ATTACHMENT_PRODUCT_VERSION,
     READ_GUARD_ATTACHMENT_ORDER_VERSION,
     READ_GUARD_ATTACHMENT_RETURN_VERSION,
+    READ_SALES_ORDER_WORK_ROWS,
+    READ_SALES_DELIVERY_NOTIFICATION_FACTS,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -2987,7 +3002,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 197);
+        assert_eq!(STATEMENTS.len(), 199);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep
