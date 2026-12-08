@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30255,
+    "revision": 30261,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T05:23:16.098Z",
-      "expiresAt": "2026-12-08T05:53:16.098Z",
+      "heartbeatAt": "2026-12-08T05:27:27.991Z",
+      "expiresAt": "2026-12-08T05:57:27.991Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -325517,6 +325517,74 @@
         "nextAction": "Closed at e38d36348: all posting prerequisite adapters reuse native kinds; audit 1037 -> 1021.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.active-chart-payroll-line-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance active chart base-currency and payroll journal-line image reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/manufacturing-accounting-sources.ts",
+          "modules/finance/server/src/adapters/payroll-other-remittance-facts.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "42294827a1e8c5eb0904b5e530aff471e0efb7e3",
+        "implementedCommit": "c9486b2e7530bc92464068e0fac2ce0937d51a29",
+        "lastPushedSha": "c9486b2e7530bc92464068e0fac2ce0937d51a29",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c9486b2e7530bc92464068e0fac2ce0937d51a29",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.active-chart-payroll-line-reads: the active-chart base currency reuses finance_rd_active_chart_base_currency and both payroll journal-line image reads use the new finance_rd_payroll_journal_line_image kind. Global static audit 1021 -> 1019."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "c9486b2e7530bc92464068e0fac2ce0937d51a29"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "c9486b2e7530bc92464068e0fac2ce0937d51a29",
+            "note": "229 passed, 0 failed; read registry pin raised from 563 to 564 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "c9486b2e7530bc92464068e0fac2ce0937d51a29",
+            "note": "187 passed, 0 failed; chart call sites accept native delegation and the r36 payroll line site follows."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "c9486b2e7530bc92464068e0fac2ce0937d51a29",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c9486b2e7530bc92464068e0fac2ce0937d51a29"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at c9486b2e7: active-chart and payroll line reads are owner-planned; audit 1021 -> 1019.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -325525,21 +325593,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2763,
-      "migratedPackets": 2323,
+      "totalPackets": 2764,
+      "migratedPackets": 2324,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2323,
+        "migrated": 2324,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T05:27:01.855Z",
+    "updatedAt": "2026-12-08T05:31:20.371Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "e38d36348eb3749e249e4e27eb446d2c39301c22",
