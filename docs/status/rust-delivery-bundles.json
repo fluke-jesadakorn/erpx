@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30688,
+    "revision": 30695,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:17:02.004Z",
-      "expiresAt": "2026-12-08T12:47:02.004Z",
+      "heartbeatAt": "2026-12-08T12:21:20.665Z",
+      "expiresAt": "2026-12-08T12:51:20.665Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -330748,6 +330748,98 @@
         "nextAction": "Closed at 88e942d74: retention execution reads are native; audit 771 -> 767.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.workforce-purchase-sources",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll workforce purchase source variants",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/workforce-purchases.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "142db23ec48f0e0ede9557624ff9e9e7a4df2d7e",
+        "implementedCommit": "8e0dfae959f4636b664f82943bae180ccecf748a",
+        "lastPushedSha": "8e0dfae959f4636b664f82943bae180ccecf748a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a",
+            "before": 5,
+            "after": 0,
+            "note": "Scoped to retire.payroll.workforce-purchase-sources: time/leave/overtime/configuration source reads and owner-source guards are native payroll kinds. Global static audit 767 -> 762; reads 406, guards 173; payroll SELECT pin 731 -> 720."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a",
+            "note": "287 passed, 0 failed; read registry 406 kinds and guard registry 173 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8e0dfae959f4636b664f82943bae180ccecf748a"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 8e0dfae95: workforce source variants are native; audit 767 -> 762.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -330756,21 +330848,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2830,
-      "migratedPackets": 2390,
+      "totalPackets": 2831,
+      "migratedPackets": 2391,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2390,
+        "migrated": 2391,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:20:18.348Z",
+    "updatedAt": "2026-12-08T12:24:24.996Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "88e942d7477ded38e9df213a53ded0eb2f51bf43",
