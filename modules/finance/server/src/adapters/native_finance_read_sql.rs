@@ -2467,6 +2467,16 @@ const SQL_READ_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT: &str = r#"SELECT 1 FROM(SELECT
  AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
  AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
 const READ_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT, sql: SQL_READ_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT, bind_count: 25, scope: "holding" };
+/// Native successor of the refund bank read `finance_rd_refund_bank_plain`.
+pub const FINANCE_RD_REFUND_BANK_PLAIN: &str = "finance_rd_refund_bank_plain";
+const SQL_READ_REFUND_BANK_PLAIN: &str = r#"SELECT t.*,s.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.company_id=? AND t.currency=? AND t.match_status IN ('unmatched','proposed') ORDER BY t.transaction_date DESC LIMIT 200"#;
+const READ_REFUND_BANK_PLAIN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_BANK_PLAIN, sql: SQL_READ_REFUND_BANK_PLAIN, bind_count: 2, scope: "holding" };
+
+/// Native successor of the refund bank read `finance_rd_refund_bank_relevant`.
+pub const FINANCE_RD_REFUND_BANK_RELEVANT: &str = "finance_rd_refund_bank_relevant";
+const SQL_READ_REFUND_BANK_RELEVANT: &str = r#"SELECT t.*,s.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.company_id=? AND t.currency=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account = ANY(string_to_array(?::text,',')) AND t.amount_minor*? BETWEEN 1 AND ? ORDER BY t.transaction_date DESC LIMIT 200"#;
+const READ_REFUND_BANK_RELEVANT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REFUND_BANK_RELEVANT, sql: SQL_READ_REFUND_BANK_RELEVANT, bind_count: 5, scope: "holding" };
+
 
 
 
@@ -6793,6 +6803,8 @@ const READS: &[NativeReadStatement] = &[
     READ_TAX_SIGNATURE_IDENTITY_VERSION,
     READ_TAX_SIGNATURE_ACTOR_SCOPE,
     READ_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT,
+    READ_REFUND_BANK_PLAIN,
+    READ_REFUND_BANK_RELEVANT,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -7390,6 +7402,9 @@ const GUARD_FINANCE_GUARD_SUPPLIER_BATCH_OWNER: NativeFinanceGuard = NativeFinan
 pub const FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: &str = "finance_guard_tax_identity_status_version";
 const GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION, condition: "EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
 
+/// Native successor of the refund bank-match confirm guard.
+pub const FINANCE_GUARD_REFUND_BANK_MATCH: &str = "finance_guard_refund_bank_match";
+const GUARD_FINANCE_GUARD_REFUND_BANK_MATCH: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_REFUND_BANK_MATCH, condition: r#"EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND t.amount_minor=? AND t.currency=? AND s.bank_account=?)"#, bind_count: 6 };
 /// Native successor of the journal open-period guard.
 pub const FINANCE_GUARD_JOURNAL_OPEN_PERIOD: &str = "finance_guard_journal_open_period";
 const GUARD_FINANCE_GUARD_JOURNAL_OPEN_PERIOD: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_JOURNAL_OPEN_PERIOD, condition: r#"EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?)"#, bind_count: 4 };
@@ -7625,6 +7640,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_LANDED_COST_POSTED_RECEIPT,
     GUARD_FINANCE_GUARD_JOURNAL_OPEN_PERIOD,
     GUARD_FINANCE_GUARD_JOURNAL_POSTING_ACCOUNT,
+    GUARD_FINANCE_GUARD_REFUND_BANK_MATCH,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -7955,7 +7971,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 731);
+        assert_eq!(READS.len(), 733);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
