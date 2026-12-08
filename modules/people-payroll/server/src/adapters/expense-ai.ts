@@ -27,7 +27,8 @@ import type { SqlDatabase, FileStore } from "@erpx/platform-runtime-server/publi
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { assertProductionModuleEnabled, productionFeatureGuard } from "@erpx/pms-server/public/feature-availability";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {nativePpGuard,nativePpLock} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {PP_LOCK_EXPENSE_AI_POLICY_ROW} from './pp-lock-tail-r68-native';
 import type { StaffActor } from "@erpx/operations-server/public/staff-policy";
 import type { BetaEnvironment } from "@erpx/manage-erpx-server/public/beta-config";
 import { expenseAuthoritySnapshot } from "@erpx/people-payroll-server/adapters/expense-routing";
@@ -147,29 +148,13 @@ function originalNativeExpenseAiQueue(db: SqlDatabase, env: BetaEnvironment) {
       const authority = capturedAuthority as Awaited<ReturnType<typeof expenseAuthoritySnapshot>>;
       const proposalId = `expense-ai-${key}`, snapshot = JSON.stringify(configuration.snapshot);
       return expenseMutation({ id, proposalId, state: "queued" }, [
-      ...(financePolicy ? [db.prepare(`SELECT company_id FROM (${financeProjectionSources.finance_ai_policies}) finance_ai_policies WHERE company_id=? FOR UPDATE`).bind(actor.companyId), assertion(db,key,"receipt-finance-budget",`(SELECT count(*) FROM (SELECT company_id,business_date FROM (${financeProjectionSources.finance_ai_usage}) finance_ai_usage UNION ALL ${ppRd43AiReservationProjection("company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')")}) calls WHERE company_id=? AND business_date=?)<? AND (SELECT count(*) FROM (SELECT company_id,month FROM (${financeProjectionSources.finance_ai_usage}) finance_ai_usage UNION ALL ${ppRd43AiReservationProjection("company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')")}) calls WHERE company_id=? AND month=?)<?`,[financePolicy.timezone,actor.companyId,new Intl.DateTimeFormat("en-CA",{timeZone:financePolicy.timezone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(now)),financePolicy.daily_limit,actor.companyId,month,financePolicy.monthly_limit])] : []),
+      ...(financePolicy ? [nativePpLock(PP_LOCK_EXPENSE_AI_POLICY_ROW,[actor.companyId]).withContext({db}), nativePpGuard("pp_guard_expense_ai_budget",key,"receipt-finance-budget",[financePolicy.timezone,actor.companyId,new Intl.DateTimeFormat("en-CA",{timeZone:financePolicy.timezone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(now)),financePolicy.daily_limit,actor.companyId,month,financePolicy.monthly_limit])] : []),
       ...receiptPolicyGuards(db,actor.companyId,input.financePolicyVersion,key),
       authority.guard(key),
       ...source.guards(key),
       ...providerGuards(db, key, configuration.snapshot),
       aiRequestQuotaLock(db,actor.companyId),
-      assertion(
-        db,
-        key,
-        "ai-quota",
-        `(SELECT COUNT(*) FROM (${collaborationProjectionSources.social_ai_usage}) social_ai_usage WHERE company_id=? AND month=?)+(SELECT COUNT(*) FROM (SELECT company_id,month FROM expense_ai_usage UNION ALL SELECT company_id,month FROM (${recordsProjectionSources.request_ai_usage}) request_ai_usage UNION ALL SELECT company_id,month FROM (${financeProjectionSources.finance_ai_usage}) finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (${agentProjectionSources.ai_workspace_turns}) ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (${runtimeProjectionSources.executive_generation_jobs}) executive_generation_jobs) WHERE company_id=? AND month=?)<COALESCE((SELECT ai_monthly_limit FROM (${manage_erpxProjectionSources.beta_policy}) beta_policy WHERE company_id=?),100) AND (SELECT COUNT(*) FROM expense_ai_usage WHERE company_id=? AND state='reserved' AND lease_until>?)<2 AND (SELECT COUNT(*) FROM expense_ai_usage WHERE actor_id=? AND created_at>?)<6`,
-        [
-          actor.companyId,
-          month,
-          actor.companyId,
-          month,
-          actor.companyId,
-          actor.companyId,
-          now,
-          actor.userId,
-          now - 60000,
-        ],
-      ),
+      nativePpGuard("pp_guard_expense_ai_quota", key, "ai-quota", [actor.companyId, month, actor.companyId, month, actor.companyId, actor.companyId, now, actor.userId, now - 60000]),
       ...(existing?.state === "ready" && input.retry ? [nativePpStatement('pp_expense_ai_stmt_1').bind(now, existing.id, actor.companyId)] : []),
       nativePpStatement('pp_expense_ai_stmt_2')
         .bind(
@@ -319,13 +304,7 @@ export function nativeExpenseAiWorker(db: SqlDatabase, files: FileStore, env: Be
       await db.batch(await Promise.all([
       ...receiptPolicyGuards(db,row.company_id,row.finance_policy_version,lease),
       ...productionFeatureGuard(db,lease,row.company_id,"people_payroll"),
-      assertion(
-        db,
-        lease,
-        "job-lease",
-        PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD,
-        [id, lease],
-      ),
+      nativePpGuard("pp_guard_expense_ai_job_lease", lease, "job-lease", [id, lease]),
       authority.guard(lease),
       ...source.guards(lease),
       ...providerGuards(db, lease, snapshot),
@@ -352,13 +331,7 @@ export function nativeExpenseAiWorker(db: SqlDatabase, files: FileStore, env: Be
     async fail(id, lease, row, actor, stale, message, inputTokens, outputTokens, usage) {
       const usageStatements = (status: "succeeded" | "failed") => expenseAiUsageStatements(db, id, lease, row, actor, usage, status);
       await db.batch(await Promise.all([
-      assertion(
-        db,
-        lease,
-        "failed-job-lease",
-        PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD,
-        [id, lease],
-      ),
+      nativePpGuard("pp_guard_expense_ai_job_lease", lease, "failed-job-lease", [id, lease]),
       nativePpStatement('pp_expense_ai_stmt_8')
         .bind(stale ? "stale" : "failed", message, Date.now(), id, lease),
       nativePpStatement('pp_expense_ai_stmt_9')

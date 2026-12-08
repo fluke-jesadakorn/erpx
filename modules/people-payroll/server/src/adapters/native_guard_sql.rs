@@ -138,6 +138,9 @@ pub const PP_GUARD_ORG_PERSON_ACTIVE_LEVEL: &str = "pp_guard_org_person_active_l
 pub const PP_GUARD_EXPENSE_PAYMENT_STAGE: &str = "pp_guard_expense_payment_stage";
 pub const PP_GUARD_EXPENSE_PAYMENT_TREASURY: &str = "pp_guard_expense_payment_treasury";
 pub const PP_GUARD_EXPENSE_PAYMENT_INDEPENDENT: &str = "pp_guard_expense_payment_independent";
+pub const PP_GUARD_EXPENSE_AI_BUDGET: &str = "pp_guard_expense_ai_budget";
+pub const PP_GUARD_EXPENSE_AI_QUOTA: &str = "pp_guard_expense_ai_quota";
+pub const PP_GUARD_EXPENSE_AI_JOB_LEASE: &str = "pp_guard_expense_ai_job_lease";
 pub const PP_GUARD_EXPENSE_ACCOUNTING_INDEPENDENT: &str = "pp_guard_expense_accounting_independent";
 pub const PP_GUARD_EXPENSE_ACCOUNTING_AUTHORITY: &str = "pp_guard_expense_accounting_authority";
 pub const PP_GUARD_EXEC_SHARE_RECIPIENT: &str = "pp_guard_exec_share_recipient";
@@ -813,6 +816,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 9,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_AI_BUDGET,
+        condition: r#"(SELECT count(*) FROM (SELECT company_id,business_date FROM (SELECT "id","proposal_id","company_id","actor_id","month","business_date","state","input_tokens","output_tokens","lease_until","created_at" FROM finance_ai_usage) finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD') FROM expense_ai_proposals WHERE finance_policy_version IS NOT NULL) calls WHERE company_id=? AND business_date=?)<? AND (SELECT count(*) FROM (SELECT company_id,month FROM (SELECT "id","proposal_id","company_id","actor_id","month","business_date","state","input_tokens","output_tokens","lease_until","created_at" FROM finance_ai_usage) finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') FROM expense_ai_proposals WHERE finance_policy_version IS NOT NULL) calls WHERE company_id=? AND month=?)<?"#,
+        bind_count: 7,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_AI_QUOTA,
+        condition: r#"(SELECT COUNT(*) FROM (SELECT "id","company_id","actor_id","month","state","input_tokens","output_tokens","lease_until","created_at" FROM social_ai_usage) social_ai_usage WHERE company_id=? AND month=?)+(SELECT COUNT(*) FROM (SELECT company_id,month FROM expense_ai_usage UNION ALL SELECT company_id,month FROM (SELECT "id","company_id","actor_id","month","state","lease_until","input_tokens","output_tokens","created_at" FROM request_ai_usage) request_ai_usage UNION ALL SELECT company_id,month FROM (SELECT "id","proposal_id","company_id","actor_id","month","business_date","state","input_tokens","output_tokens","lease_until","created_at" FROM finance_ai_usage) finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT "id","company_id","user_id","assignment_id","scope_key","conversation_key","question","paths_json","sources_json","answer_json","state","error","created_at","updated_at","english_answer_json","private_session_id" FROM ai_workspace_turns) ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT "id","report_id","company_id","user_id","assignment_id","scope_key","question","input_json","actor_json","provider_json","state","proposal_json","error","lease_token","lease_until","attempts","created_at","updated_at" FROM executive_generation_jobs) executive_generation_jobs) WHERE company_id=? AND month=?)<COALESCE((SELECT ai_monthly_limit FROM (SELECT "company_id","member_limit","branch_limit","ai_monthly_limit","storage_bytes","created_at" FROM beta_policy) beta_policy WHERE company_id=?),100) AND (SELECT COUNT(*) FROM expense_ai_usage WHERE company_id=? AND state='reserved' AND lease_until>?)<2 AND (SELECT COUNT(*) FROM expense_ai_usage WHERE actor_id=? AND created_at>?)<6"#,
+        bind_count: 9,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_AI_JOB_LEASE,
+        condition: r#"EXISTS(SELECT 1 FROM expense_ai_proposals WHERE id=? AND state='running' AND lease_token=?)"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_ACCOUNTING_INDEPENDENT,
         condition: r#"EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND claimant_user_id!=? AND created_by!=? AND prepared_by!=?) AND NOT EXISTS(SELECT 1 FROM (SELECT "id","instance_id","ordinal","approver_user_id","authority","state","approver_pool_json","required_role","stage","route_snapshot_json" FROM approval_steps) approval_steps WHERE instance_id=? AND state='approved' AND approver_user_id=?)"#,
         bind_count: 6,
@@ -942,7 +960,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 147);
+        assert_eq!(GUARDS.len(), 150);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

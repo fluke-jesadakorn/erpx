@@ -65,6 +65,7 @@ pub const PP_LOCK_TABLE_RECEIPTS_READ: &str = "pp_lock_table_receipts_read";
 pub const PP_LOCK_TABLE_PROJECT_STARTUP: &str = "pp_lock_table_project_startup";
 pub const PP_LOCK_TABLE_QUEUED_AUTHORITY: &str = "pp_lock_table_queued_authority";
 pub const PP_LOCK_TABLE_TALENT_PACKAGE: &str = "pp_lock_table_talent_package";
+pub const PP_LOCK_EXPENSE_AI_POLICY_ROW: &str = "pp_lock_expense_ai_policy_row";
 pub const PP_LOCK_WORKFORCE_SOURCES_SRE: &str = "pp_lock_workforce_sources_sre";
 pub const PP_LOCK_HR_PEOPLE_SHARE: &str = "pp_lock_hr_people_share";
 pub const PP_LOCK_TABLE_BENEFITS_PEOPLE_SOURCE: &str = "pp_lock_table_benefits_people_source";
@@ -364,6 +365,11 @@ const LOCKS: &[NativeLockStatement] = &[
         bind_count: 0,
     },
     NativeLockStatement {
+        kind: PP_LOCK_EXPENSE_AI_POLICY_ROW,
+        sql: r#"SELECT company_id FROM finance_ai_policies WHERE company_id=? FOR UPDATE"#,
+        bind_count: 1,
+    },
+    NativeLockStatement {
         kind: PP_LOCK_WORKFORCE_SOURCES_SRE,
         sql: r#"LOCK TABLE hr_time_entries,hr_engagements,leave_requests,leave_day_segments,leave_balance_entries,leave_cancellation_reviews,leave_types,leave_policy_versions,leave_policy_rules,leave_policy_assignments,leave_holiday_calendars,leave_holidays,overtime_requests,overtime_eligibility,overtime_payroll_handoffs IN SHARE ROW EXCLUSIVE MODE"#,
         bind_count: 0,
@@ -425,7 +431,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 65);
+        assert_eq!(LOCKS.len(), 66);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")
