@@ -1222,6 +1222,24 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_LEDGER_DIMENSIONS: &str = "finance_rd_ledger_dimensions";
+const SQL_RD_LEDGER_DIMENSIONS: &str = "SELECT id,code,name,required FROM finance_dimension_definitions WHERE company_id=? AND status='active' ORDER BY code";
+const READ_LEDGER_DIMENSIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LEDGER_DIMENSIONS,
+    sql: SQL_RD_LEDGER_DIMENSIONS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_LEDGER_DIMENSION_VALUES: &str = "finance_rd_ledger_dimension_values";
+const SQL_RD_LEDGER_DIMENSION_VALUES: &str = "SELECT id,dimension_id,code,name FROM finance_dimension_values WHERE company_id=? AND status='active' ORDER BY code";
+const READ_LEDGER_DIMENSION_VALUES: NativeReadStatement = NativeReadStatement {
+    kind: RD_LEDGER_DIMENSION_VALUES,
+    sql: SQL_RD_LEDGER_DIMENSION_VALUES,
+    bind_count: 1,
+    scope: "holding",
+};
+
 pub const RD_INVOICE_WORKSPACE_PARTIES: &str = "finance_rd_invoice_workspace_parties";
 const SQL_RD_INVOICE_WORKSPACE_PARTIES: &str = "SELECT * FROM finance_parties WHERE company_id=? AND status='active' AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name";
 const READ_INVOICE_WORKSPACE_PARTIES: NativeReadStatement = NativeReadStatement {
@@ -4904,6 +4922,8 @@ const READS: &[NativeReadStatement] = &[
     READ_INVOICE_PERIOD_DATES,
     READ_INVOICE_OPEN_PERIOD_LIST,
     READ_INVOICE_WORKSPACE_PARTIES,
+    READ_LEDGER_DIMENSIONS,
+    READ_LEDGER_DIMENSION_VALUES,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5849,7 +5869,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 530);
+        assert_eq!(READS.len(), 532);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
