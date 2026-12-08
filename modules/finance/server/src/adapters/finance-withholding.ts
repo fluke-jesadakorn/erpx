@@ -1,6 +1,5 @@
 import { PAYMENT_FULL_ROW_SQL } from './finance-read-tail-r40-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
 import { nativeFinanceWithholding } from '@erpx/collaboration-server/public/native/native-finance-withholding';
 import {FINANCE_GUARD_SUPPLIER_RESERVATION,FINANCE_GUARD_WITHHOLDING_ASSESSMENT_ABSENT,FINANCE_GUARD_WITHHOLDING_ASSESSMENT_APPROVED,FINANCE_GUARD_WITHHOLDING_ASSESSMENT_CONSUMED,FINANCE_GUARD_WITHHOLDING_ASSESSMENT_DRAFT,FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT,FINANCE_GUARD_WITHHOLDING_INVOICE_POSTED,FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT,FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,FINANCE_GUARD_WITHHOLDING_UNREMITTED,FINANCE_RD_WITHHOLDING_APPROVED_ASSESSMENT,FINANCE_RD_WITHHOLDING_ASSESSMENT_ROW,FINANCE_RD_WITHHOLDING_BANK_ACCOUNT,FINANCE_RD_WITHHOLDING_CONFIGURED_OWNER,FINANCE_RD_WITHHOLDING_CONFIGURED_SUPPLIER,FINANCE_RD_WITHHOLDING_CONSUMED_ASSESSMENT,FINANCE_RD_WITHHOLDING_INVOICE,FINANCE_RD_WITHHOLDING_LIABILITY_ACCOUNT,FINANCE_RD_WITHHOLDING_PAYMENT_DOCUMENTS,FINANCE_RD_WITHHOLDING_PREVIOUS_INCOME,FINANCE_RD_WITHHOLDING_REMITTED,FINANCE_RD_WITHHOLDING_WORKSPACE_ACCOUNTS,FINANCE_RD_WITHHOLDING_WORKSPACE_ASSESSMENTS,FINANCE_RD_WITHHOLDING_WORKSPACE_ASSESSMENTS_PAYMENT,FINANCE_RD_WITHHOLDING_WORKSPACE_DOCUMENTS,FINANCE_RD_WITHHOLDING_WORKSPACE_DOCUMENTS_PAYMENT,FINANCE_RD_WITHHOLDING_WORKSPACE_IDENTITIES,FINANCE_RD_WITHHOLDING_WORKSPACE_INVOICES,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { createWithholding } from '@erpx/finance-server/application/withholding';
@@ -12,6 +11,8 @@ import { thaiFinanceTaxPack } from "@erpx/finance-ui/lib/thai-finance-tax-pack";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
+import {nativeFinanceLockEffect} from './native-finance-read';
+import {FINANCE_LOCK_ADVISORY_XACT_HASHED} from './native-finance-lock';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -41,7 +42,7 @@ export async function prepareWithholdingConsumption(db: SqlDatabase, actor: Work
     journalId: string;
 }) {
     const { assessment } = ready, { documentInput, now } = withholdingService(actor, db).prepareWithholdingConsumption(ready, input), issue = documentInput ? await prepareThaiDocumentIssue(db, actor, documentInput) : null;
-    return { documentId: issue?.id ?? null, steps: await Promise.all([db.prepare(FINANCE_ADVISORY_XACT_LOCK_SQL).bind(`finance-withholding-month:${actor.companyId}:${input.bankDate.slice(0, 7)}:${assessment.form_kind}`), writeConsumed(db, actor.companyId, assessment.id, now), ...(issue?.steps ?? [])]) };
+    return { documentId: issue?.id ?? null, steps: await Promise.all([nativeFinanceLockEffect(FINANCE_LOCK_ADVISORY_XACT_HASHED,[`finance-withholding-month:${actor.companyId}:${input.bankDate.slice(0, 7)}:${assessment.form_kind}`],db), writeConsumed(db, actor.companyId, assessment.id, now), ...(issue?.steps ?? [])]) };
 }
 function writeConsumed(db: SqlDatabase, companyId: string, id: string, now: number) { return nativeFinanceWithholding(db, companyId).consumed([now, now, id]); }
 export async function prepareWithholdingReversal(db: SqlDatabase, actor: WorkContext, payment: Row, commandId: string, reversalJournalId: string, reason: string) {
@@ -49,7 +50,7 @@ export async function prepareWithholdingReversal(db: SqlDatabase, actor: WorkCon
     if (!plan)
         return [];
     const { assessment, docs, now } = plan;
-    return await Promise.all([db.prepare(FINANCE_ADVISORY_XACT_LOCK_SQL).bind(`finance-withholding-month:${actor.companyId}:${String(payment.journal_entry_date ?? payment.payment_date).slice(0, 7)}:${assessment.form_kind}`), nativeFinanceGuard(FINANCE_GUARD_WITHHOLDING_UNREMITTED, commandId, "withholding-not-remitted", [assessment.id]), nativeFinanceGuard(FINANCE_GUARD_WITHHOLDING_ASSESSMENT_CONSUMED, commandId, "withholding-reversal", [assessment.id, actor.companyId, assessment.version]), nativeFinanceWithholding(db, actor.companyId).reversed([reversalJournalId, now, assessment.id]), ...docs.map((doc, index) => nativeFinanceWithholding(db, actor.companyId).thaiDocumentCancel([`thai-cancel-${commandId}-${index}`, doc.id, actor.companyId, reason, actor.userId, commandId, now]))]);
+    return await Promise.all([nativeFinanceLockEffect(FINANCE_LOCK_ADVISORY_XACT_HASHED,[`finance-withholding-month:${actor.companyId}:${String(payment.journal_entry_date ?? payment.payment_date).slice(0, 7)}:${assessment.form_kind}`],db), nativeFinanceGuard(FINANCE_GUARD_WITHHOLDING_UNREMITTED, commandId, "withholding-not-remitted", [assessment.id]), nativeFinanceGuard(FINANCE_GUARD_WITHHOLDING_ASSESSMENT_CONSUMED, commandId, "withholding-reversal", [assessment.id, actor.companyId, assessment.version]), nativeFinanceWithholding(db, actor.companyId).reversed([reversalJournalId, now, assessment.id]), ...docs.map((doc, index) => nativeFinanceWithholding(db, actor.companyId).thaiDocumentCancel([`thai-cancel-${commandId}-${index}`, doc.id, actor.companyId, reason, actor.userId, commandId, now]))]);
 }
 export async function withholdingWorkspace(actor: WorkContext, paymentId?: string) { return withFinancePurchasedRead(actor,db=>withholdingService(actor, db).withholdingWorkspace(actor, paymentId),"finance.tax"); }
 function capturedSourceGuards(db: SqlDatabase, actor: WorkContext, commandId: string, captured: CapturedWithholding) { const { bank, liability, invoiceGuards } = captured; return [nativeFinanceGuard(FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT, commandId, 'withholding-bank-account', [bank.id, actor.companyId, bank.version]), nativeFinanceGuard(FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE, commandId, 'withholding-liability-account', [liability.id, actor.companyId, liability.version]), ...invoiceGuards.flatMap(invoice => [nativeFinanceGuard(FINANCE_GUARD_WITHHOLDING_INVOICE_POSTED, commandId, `invoice-${invoice.invoiceId}`, [invoice.invoiceId, actor.companyId, invoice.version, invoice.outstandingMinor]), nativeFinanceGuard(FINANCE_GUARD_SUPPLIER_RESERVATION, commandId, `supplier-${invoice.invoiceId}`, [invoice.invoiceId]), withholdingCreditGuard(db, actor, commandId, invoice.invoiceId)])]; }

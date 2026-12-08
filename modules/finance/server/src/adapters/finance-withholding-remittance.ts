@@ -4,13 +4,12 @@ import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { withholdingRemittedGuardSql } from './finance-read-tail-r41-sql';
 import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
 import { nativeFinanceWhRemittance } from '@erpx/collaboration-server/public/native/native-finance-wh-remittance';
 import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, nativeFinanceGuard, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE, FINANCE_RD_WITHHOLDING_REMIT_DOCUMENT, FINANCE_RD_WITHHOLDING_REMIT_JOURNAL_VALUE, FINANCE_RD_WITHHOLDING_REMIT_BANK_TXN, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_EDITION, FINANCE_RD_WITHHOLDING_REMIT_ROW, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_LIST, FINANCE_RD_WITHHOLDING_REMIT_BANK_CANDIDATES, FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT, FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT, FINANCE_GUARD_WITHHOLDING_ASSESSMENT_SOURCE, FINANCE_GUARD_WITHHOLDING_PACKAGE_PENDING } from './native-finance-read';
 import { createWithholdingMonth } from '@erpx/finance-server/application/withholding-month';
 import { createWithholdingMonthSource } from '@erpx/finance-server/application/withholding-month-source';
 import "server-only";
-import {nativeFinanceLockEffect,FINANCE_LOCK_WITHHOLDING_ASSESSMENTS_ROWU,FINANCE_LOCK_WITHHOLDING_PACKAGES_ROWU,FINANCE_LOCK_WITHHOLDING_REMITTANCES_ROWU} from './native-finance-lock';
+import {nativeFinanceLockEffect,FINANCE_LOCK_ADVISORY_XACT_HASHED,FINANCE_LOCK_WITHHOLDING_ASSESSMENTS_ROWU,FINANCE_LOCK_WITHHOLDING_PACKAGES_ROWU,FINANCE_LOCK_WITHHOLDING_REMITTANCES_ROWU} from './native-finance-lock';
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
@@ -26,7 +25,7 @@ import { requireCompanyTaxAuthority, taxSourceDigest } from "@erpx/finance-serve
 export { withholdingPackageSchema, withholdingPackageDecisionSchema, withholdingRemittanceSchema, withholdingRemittanceReversalSchema } from '@erpx/finance-server/domain/withholding-month';
 import { withholdingPackageSchema, withholdingPackageDecisionSchema, withholdingRemittanceSchema, withholdingRemittanceReversalSchema, type Row, type Source, type Package } from '@erpx/finance-server/domain/withholding-month';
 const lockKey = (company: string, month: string, kind: string) => `finance-withholding-month:${company}:${month}:${kind}`;
-const lock = (db: SqlDatabase, actor: WorkContext, month: string, kind: string) => db.prepare(FINANCE_ADVISORY_XACT_LOCK_SQL).bind(lockKey(actor.companyId, month, kind));
+const lock = (db: SqlDatabase, actor: WorkContext, month: string, kind: string) => nativeFinanceLockEffect(FINANCE_LOCK_ADVISORY_XACT_HASHED, [lockKey(actor.companyId, month, kind)], db);
 async function capture(db: SqlDatabase, actor: WorkContext, month: string, formKind: "PND3" | "PND53"): Promise<Source> { return monthlySource(db).capture(actor, month, formKind); }
 function sourceGuards(db: SqlDatabase, actor: WorkContext, key: string, source: Source): SqlStatement[] {
     return [

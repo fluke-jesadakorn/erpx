@@ -4,9 +4,9 @@ import { sourcePartyIdSql, sourcePartyStatusSql, thaiDocumentRowsSql } from './f
 import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
 import { nativeFinanceThaiDocuments } from '@erpx/collaboration-server/public/native/native-finance-thai-documents';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_THAI_DOCUMENT_SEQUENCE, FINANCE_RD_THAI_INVOICE_SOURCE, FINANCE_RD_THAI_INVOICE_DOCUMENT_EXISTS, FINANCE_RD_THAI_DOCUMENT_IDENTITIES, FINANCE_RD_THAI_DOCUMENT_EXPORT, FINANCE_GUARD_THAI_DOCUMENT_NUMBER, FINANCE_GUARD_THAI_INVOICE_SOURCE, FINANCE_GUARD_THAI_SINGLE_DOCUMENT,FINANCE_RD_THAI_DOCUMENT_POINT } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_THAI_DOCUMENT_SEQUENCE, FINANCE_RD_THAI_INVOICE_SOURCE, FINANCE_RD_THAI_INVOICE_DOCUMENT_EXISTS, FINANCE_RD_THAI_DOCUMENT_IDENTITIES, FINANCE_RD_THAI_DOCUMENT_EXPORT, FINANCE_GUARD_THAI_DOCUMENT_NUMBER, FINANCE_GUARD_THAI_INVOICE_SOURCE, FINANCE_GUARD_THAI_SINGLE_DOCUMENT,FINANCE_RD_THAI_DOCUMENT_POINT,nativeFinanceLockEffect } from './native-finance-read';
+import { FINANCE_LOCK_ADVISORY_XACT_HASHED } from './native-finance-lock';
 import { salesInvoiceLines } from "@erpx/finance-server/adapters/sales-lines";
 import type { IssueSummary } from '@erpx/finance-server/domain/thai-documents';
 import { createThaiDocuments } from '@erpx/finance-server/application/thai-documents';
@@ -40,7 +40,7 @@ export async function prepareThaiDocumentIssue(db: SqlDatabase, actor: WorkConte
     const { snapshot, payer, payee, commandId } = input;
     const { id, documentNumber: number, sha256, html, complete, fingerprint, year, last, now } = await documentService(db).prepareThaiDocumentIssue(actor, input);
     return { id, documentNumber: number, sha256, html, steps: [
-            ...(snapshot.kind === "withholding_certificate" ? [db.prepare(FINANCE_ADVISORY_XACT_LOCK_SQL).bind(`finance-withholding-month:${actor.companyId}:${String(snapshot.paymentDate).slice(0, 7)}:${snapshot.formKind}`)] : []),
+            ...(snapshot.kind === "withholding_certificate" ? [nativeFinanceLockEffect(FINANCE_LOCK_ADVISORY_XACT_HASHED,[`finance-withholding-month:${actor.companyId}:${String(snapshot.paymentDate).slice(0, 7)}:${snapshot.formKind}`],db)] : []),
             ...(snapshot.kind === "withholding_certificate" ? await currentTaxSignerGuards(db, actor, payer, commandId) : []),
             ...taxIdentityGuards(db, actor, commandId, [payer, payee]),
             await nativeFinanceThaiDocuments(db, actor.companyId).sequenceSeed([actor.companyId, snapshot.kind, year]),
