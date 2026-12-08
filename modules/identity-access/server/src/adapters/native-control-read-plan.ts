@@ -89,6 +89,9 @@ export const PC_WORKFLOW_ROLE_USERS = 'pc_workflow_role_users';
 export const PC_EMPLOYEE_REQUEST_LIST = 'pc_employee_request_list';
 export const PC_IAM_AUTHORITY_PLATFORM = 'pc_iam_authority_platform';
 export const PC_IAM_AUTHORITY_COMPANY = 'pc_iam_authority_company';
+export const PC_IAM_ASSIGNMENTS_PLATFORM = 'pc_iam_assignments_platform';
+export const PC_IAM_ASSIGNMENTS_COMPANY = 'pc_iam_assignments_company';
+export const PC_IAM_ASSIGNMENTS_SCOPED = 'pc_iam_assignments_scoped';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -581,6 +584,9 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_EMPLOYEE_REQUEST_LIST]: ['text', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'int', 'text', 'text', 'text', 'text', 'text', 'text'],
   [PC_IAM_AUTHORITY_PLATFORM]: ['text', 'text', 'text', 'text', 'int'],
   [PC_IAM_AUTHORITY_COMPANY]: ['text', 'text', 'text', 'text', 'int'],
+  [PC_IAM_ASSIGNMENTS_PLATFORM]: ['text', 'text-or-null', 'text-or-null'],
+  [PC_IAM_ASSIGNMENTS_COMPANY]: ['text', 'text', 'text-or-null', 'text-or-null'],
+  [PC_IAM_ASSIGNMENTS_SCOPED]: ['text', 'text', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -839,6 +845,9 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_EMPLOYEE_REQUEST_LIST]: 'e959271c43777d99b3e2202f2a8e3f7ad06893885d4cada6b0c488d281f8ef18',
   [PC_IAM_AUTHORITY_PLATFORM]: '91008dd02408cb3cfb573e8f7f4518f699c97a6f461b55828b1abac7a81fdad5',
   [PC_IAM_AUTHORITY_COMPANY]: 'd0543f98be1ad5b837efdbecbc5a8a46b8762000b18d88a1544fed09598a328e',
+  [PC_IAM_ASSIGNMENTS_PLATFORM]: '03c61faf5f6bc6880c2e21b707d3a09fe15233808e74a38d913ea328f8a2566c',
+  [PC_IAM_ASSIGNMENTS_COMPANY]: 'ac59efdcf877602675f27bd97ec7b39a8f0f0762dd83efb90203b098d52918e5',
+  [PC_IAM_ASSIGNMENTS_SCOPED]: 'b37c888be6c5141c7dc32d0fd2f68894a533b338e97303f3d25df8ca2d4ef086',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

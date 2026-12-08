@@ -88,6 +88,9 @@ pub const PC_WORKFLOW_ROLE_USERS: &str = "pc_workflow_role_users";
 pub const PC_EMPLOYEE_REQUEST_LIST: &str = "pc_employee_request_list";
 pub const PC_IAM_AUTHORITY_PLATFORM: &str = "pc_iam_authority_platform";
 pub const PC_IAM_AUTHORITY_COMPANY: &str = "pc_iam_authority_company";
+pub const PC_IAM_ASSIGNMENTS_PLATFORM: &str = "pc_iam_assignments_platform";
+pub const PC_IAM_ASSIGNMENTS_COMPANY: &str = "pc_iam_assignments_company";
+pub const PC_IAM_ASSIGNMENTS_SCOPED: &str = "pc_iam_assignments_scoped";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -564,6 +567,12 @@ pub const SQL_IAM_AUTHORITY_COMPANY: &str = r#"WITH requested AS (
                 AND s.scope_id=q.company_id AND s.effective_at<=q.observed_now
                 AND iam_same_person(p.user_id,q.user_id,s.company_id) LIMIT 1) hr_appointment
         FROM requested q"#;
+pub const SQL_IAM_ASSIGNMENTS_PLATFORM: &str = r#"SELECT a.*,'platform' AS company_id,'platform' AS scope_kind,NULL AS scope_node_id,NULL AS branch_id,
+                m.status identity_status,m.login_policy,m.person_id,m.connection_id,m.version identity_version,mp.group_id,mapping_group.name group_name,mp.connection_id mapping_connection_id,i.enabled directory_enabled,i.observed_at,c.status connection_status FROM platform_assignments a LEFT JOIN iam_members m ON m.user_id=a.user_id AND m.company_id=? LEFT JOIN iam_identities i ON i.id=m.identity_id LEFT JOIN iam_connections c ON c.id=m.connection_id LEFT JOIN iam_mappings mp ON a.source='directory' AND mp.id=a.source_id AND mp.company_id='platform' LEFT JOIN iam_groups mapping_group ON mapping_group.connection_id=mp.connection_id AND mapping_group.external_id=mp.group_id WHERE true AND (?::text IS NULL OR a.user_id=?) ORDER BY a.user_id,a.role"#;
+pub const SQL_IAM_ASSIGNMENTS_COMPANY: &str = r#"SELECT a.*,
+                m.status identity_status,m.login_policy,m.person_id,m.connection_id,m.version identity_version,mp.group_id,mapping_group.name group_name,mp.connection_id mapping_connection_id,i.enabled directory_enabled,i.observed_at,c.status connection_status FROM assignments a LEFT JOIN iam_members m ON m.user_id=a.user_id AND m.company_id=? LEFT JOIN iam_identities i ON i.id=m.identity_id LEFT JOIN iam_connections c ON c.id=m.connection_id LEFT JOIN iam_mappings mp ON a.source='directory' AND mp.id=a.source_id AND mp.company_id=a.company_id LEFT JOIN iam_groups mapping_group ON mapping_group.connection_id=mp.connection_id AND mapping_group.external_id=mp.group_id WHERE a.company_id=? AND (?::text IS NULL OR a.user_id=?) ORDER BY a.user_id,a.role"#;
+pub const SQL_IAM_ASSIGNMENTS_SCOPED: &str = r#"SELECT a.*,
+                m.status identity_status,m.login_policy,m.person_id,m.connection_id,m.version identity_version,mp.group_id,mapping_group.name group_name,mp.connection_id mapping_connection_id,i.enabled directory_enabled,i.observed_at,c.status connection_status FROM assignments a LEFT JOIN iam_members m ON m.user_id=a.user_id AND m.company_id=? LEFT JOIN iam_identities i ON i.id=m.identity_id LEFT JOIN iam_connections c ON c.id=m.connection_id LEFT JOIN iam_mappings mp ON a.source='directory' AND mp.id=a.source_id AND mp.company_id=a.company_id LEFT JOIN iam_groups mapping_group ON mapping_group.connection_id=mp.connection_id AND mapping_group.external_id=mp.group_id WHERE a.company_id=? AND (?::text IS NULL OR a.user_id=?) AND (a.scope_node_id=? OR a.scope_node_id IN (SELECT id FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE branch_id=? AND company_id=?)) ORDER BY a.user_id,a.role"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1292,6 +1301,18 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_IAM_AUTHORITY_COMPANY => (
             SQL_IAM_AUTHORITY_COMPANY,
             &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_IAM_ASSIGNMENTS_PLATFORM => (
+            SQL_IAM_ASSIGNMENTS_PLATFORM,
+            &[Bind::Text, Bind::TextOrNull, Bind::TextOrNull],
+        ),
+        PC_IAM_ASSIGNMENTS_COMPANY => (
+            SQL_IAM_ASSIGNMENTS_COMPANY,
+            &[Bind::Text, Bind::Text, Bind::TextOrNull, Bind::TextOrNull],
+        ),
+        PC_IAM_ASSIGNMENTS_SCOPED => (
+            SQL_IAM_ASSIGNMENTS_SCOPED,
+            &[Bind::Text, Bind::Text, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::Text],
         ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
@@ -3363,7 +3384,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 90] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 93] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3450,6 +3471,9 @@ mod tests {
             (PC_EMPLOYEE_REQUEST_LIST, SQL_EMPLOYEE_REQUEST_LIST, "e959271c43777d99b3e2202f2a8e3f7ad06893885d4cada6b0c488d281f8ef18", 1159, vec![Value::from("c1"), Value::from("b1"), Value::from("b1"), Value::from("d1"), Value::from("d1"), Value::from(1_i64), Value::from("u1"), Value::from("u1"), Value::from("u1"), Value::from("u1"), Value::from("u1"), Value::from("u1")]),
             (PC_IAM_AUTHORITY_PLATFORM, SQL_IAM_AUTHORITY_PLATFORM, "91008dd02408cb3cfb573e8f7f4518f699c97a6f461b55828b1abac7a81fdad5", 1686, vec![Value::from("c1"), Value::from("u1"), Value::from("staff"), Value::from("s1"), Value::from(1_700_000_000_000_i64)]),
             (PC_IAM_AUTHORITY_COMPANY, SQL_IAM_AUTHORITY_COMPANY, "d0543f98be1ad5b837efdbecbc5a8a46b8762000b18d88a1544fed09598a328e", 3314, vec![Value::from("c1"), Value::from("u1"), Value::from("staff"), Value::from("s1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_IAM_ASSIGNMENTS_PLATFORM, SQL_IAM_ASSIGNMENTS_PLATFORM, "03c61faf5f6bc6880c2e21b707d3a09fe15233808e74a38d913ea328f8a2566c", 857, vec![Value::from("c1"), Value::from("u1"), Value::from("u1")]),
+            (PC_IAM_ASSIGNMENTS_COMPANY, SQL_IAM_ASSIGNMENTS_COMPANY, "ac59efdcf877602675f27bd97ec7b39a8f0f0762dd83efb90203b098d52918e5", 770, vec![Value::from("c1"), Value::from("c1"), Value::from("u1"), Value::from("u1")]),
+            (PC_IAM_ASSIGNMENTS_SCOPED, SQL_IAM_ASSIGNMENTS_SCOPED, "b37c888be6c5141c7dc32d0fd2f68894a533b338e97303f3d25df8ca2d4ef086", 1029, vec![Value::from("c1"), Value::from("c1"), Value::from("u1"), Value::from("u1"), Value::from("n1"), Value::from("n1"), Value::from("c1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

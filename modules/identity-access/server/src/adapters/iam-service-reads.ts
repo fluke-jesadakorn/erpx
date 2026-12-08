@@ -1,8 +1,6 @@
 import 'server-only';
 import {headers} from 'next/headers';
-import {iamServiceNodeSubquerySql} from './read-tail-family-r34';
 import {createIamServiceReads} from '@erpx/identity-access-server/application/iam-service-reads';
-import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
 import {identityServicePeopleScope} from '@erpx/people-payroll-server/public/iam-subject-facts';
 import {iamDb} from '@erpx/identity-access-server/public/iam-db';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
@@ -10,7 +8,7 @@ import {runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,PC_ASSIGNMENT_ACTIVE_PROBE,PC_CAMPAIGN_ITEMS_JSON,PC_IAM_AUDIT_FEED,PC_IAM_MAPPINGS_ALL,PC_IAM_MAPPINGS_SCOPED,PC_IAM_MIGRATIONS_PAGE,PC_IAM_RECENT_AUDIT,PC_IAM_REVIEWS_PLATFORM,PC_IAM_REVIEWS_SCOPED,PC_IAM_SERVICE_NODES,PC_MFA_ENABLED,PC_REVIEW_CAMPAIGN_PAGE,PC_USER_ID_NAME_EMAIL_JSON} from './native-control-read-plan';
+import {planIdentityControlRead,PC_IAM_ASSIGNMENTS_COMPANY,PC_IAM_ASSIGNMENTS_PLATFORM,PC_IAM_ASSIGNMENTS_SCOPED,PC_ASSIGNMENT_ACTIVE_PROBE,PC_CAMPAIGN_ITEMS_JSON,PC_IAM_AUDIT_FEED,PC_IAM_MAPPINGS_ALL,PC_IAM_MAPPINGS_SCOPED,PC_IAM_MIGRATIONS_PAGE,PC_IAM_RECENT_AUDIT,PC_IAM_REVIEWS_PLATFORM,PC_IAM_REVIEWS_SCOPED,PC_IAM_SERVICE_NODES,PC_MFA_ENABLED,PC_REVIEW_CAMPAIGN_PAGE,PC_USER_ID_NAME_EMAIL_JSON} from './native-control-read-plan';
 import type {RoleRevision} from '@erpx/identity-access-ui/lib/iam';
 import {type IamActor,iamPermission} from '@erpx/identity-access-server/domain/iam-actor';
 import {createAssertCompanyScope} from '@erpx/identity-access-server/application/iam-context';
@@ -18,7 +16,6 @@ const assertCompanyScope=createAssertCompanyScope({error:(...args)=>new ApiError
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {nativeDirectoryConfig,nativeRole,nativeRoleIds} from './native-lane-11/client';
 import {nativeSessionList} from '@erpx/identity-access-server/public/native-session-list';
-const organizationSources=organizationSnapshotSources();
 export async function iamAuditHistory(db: PostgresDatabase, actor: IamActor, search: string, cursor?: string) { return readService(db).iamAuditHistory(actor, search, cursor); }
 export async function listIamRoles(db: PostgresDatabase, companyId: string): Promise<RoleRevision[]> { return readService(db).listIamRoles(companyId); }
 export async function iamOverview(db: PostgresDatabase, actor: IamActor, self = false) { return readService(db).iamOverview(actor, self); }
@@ -29,13 +26,13 @@ function readService(database: PostgresDatabase) {
     // Published role catalog reads are owned by the native lane 11 axum
     // service. These ports are strict transports: no SQL and no fallback.
     return createIamServiceReads({ error: (...args) => new ApiError(...args), now: Date.now, companyScope: assertCompanyScope, authorize: requirePermission, readyControl: async () => { await control(); }, roleIds: async (companyId) => (await nativeRoleIds(undefined, companyId)).map(id => ({id})), role: async (companyId, id) => nativeRole(undefined, id, companyId), auditPage: async (actor, needle, after) => (await executeNativeAll<Record<string, unknown>>(db, await planIdentityControlRead(PC_IAM_AUDIT_FEED, [actor.companyId, needle, needle, needle, after?.createdAt ?? null, after?.createdAt ?? null, after?.createdAt ?? null, after?.id ?? null]))).results, assignments: async (actor, self) => {
-            const table = actor.platform ? "platform_assignments" : "assignments";
-            return (await db
-                .prepare(`SELECT a.*,${actor.platform ? "'platform' AS company_id,'platform' AS scope_kind,NULL AS scope_node_id,NULL AS branch_id," : ""} m.status identity_status,m.login_policy,m.person_id,m.connection_id,m.version identity_version,mp.group_id,mapping_group.name group_name,mp.connection_id mapping_connection_id,i.enabled directory_enabled,i.observed_at,c.status connection_status FROM ${table} a LEFT JOIN iam_members m ON m.user_id=a.user_id AND m.company_id=? LEFT JOIN iam_identities i ON i.id=m.identity_id LEFT JOIN iam_connections c ON c.id=m.connection_id LEFT JOIN iam_mappings mp ON a.source='directory' AND mp.id=a.source_id AND mp.company_id=${actor.platform ? "'platform'" : "a.company_id"} LEFT JOIN iam_groups mapping_group ON mapping_group.connection_id=mp.connection_id AND mapping_group.external_id=mp.group_id WHERE ${actor.platform ? "true" : "a.company_id=?"} AND (?::text IS NULL OR a.user_id=?) ${!actor.platform && actor.scopeKind !== "holding" ? `AND (a.scope_node_id=? OR a.scope_node_id IN (${iamServiceNodeSubquerySql(organizationSources.iam_service_organization_nodes_from,'branch-first')}))` : ""} ORDER BY a.user_id,a.role`)
-                .bind(actor.companyId, ...(actor.platform ? [] : [actor.companyId]), self ? actor.userId : null, self ? actor.userId : null, ...(!actor.platform && actor.scopeKind !== "holding"
-                ? [actor.scopeNodeId, actor.scopeNodeId, actor.companyId]
-                : []))
-                .all<Record<string, unknown>>()).results;
+            const kind = actor.platform ? PC_IAM_ASSIGNMENTS_PLATFORM : actor.scopeKind === "holding" ? PC_IAM_ASSIGNMENTS_COMPANY : PC_IAM_ASSIGNMENTS_SCOPED;
+            const values = actor.platform
+                ? [actor.companyId, self ? actor.userId : null, self ? actor.userId : null]
+                : actor.scopeKind === "holding"
+                    ? [actor.companyId, actor.companyId, self ? actor.userId : null, self ? actor.userId : null]
+                    : [actor.companyId, actor.companyId, self ? actor.userId : null, self ? actor.userId : null, actor.scopeNodeId, actor.scopeNodeId, actor.companyId];
+            return (await executeNativeAll(db, await planIdentityControlRead(kind, values))).results;
         },
         people: async (actor) =>
             (await identityServicePeopleScope<{
