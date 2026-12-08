@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30960,
+    "revision": 30967,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T16:39:51.237Z",
-      "expiresAt": "2026-12-08T17:09:51.237Z",
+      "heartbeatAt": "2026-12-08T16:42:56.863Z",
+      "expiresAt": "2026-12-08T17:12:56.863Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333994,6 +333994,79 @@
         "nextAction": "Closed at the purchase boundary commit: audit 608 -> 605.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.hospitality-tax-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance hospitality tax document invoice view and current-invoice guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/hospitality-tax-documents.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "61f016f5f40847314d0a22e6462858be79797f84",
+        "implementedCommit": "faf7c60abcbd1527381f05b2f4f75aae0e67f86b",
+        "lastPushedSha": "faf7c60abcbd1527381f05b2f4f75aae0e67f86b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "faf7c60abcbd1527381f05b2f4f75aae0e67f86b",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.hospitality-tax-reads: the hospitality tax invoice view (2 binds, pos/pms snapshot joins) is a native Finance read and the current-invoice guard (6 binds) is a native Finance guard, used by both command sites. Global static audit 605 -> 602; read registry 691 -> 692; finance SELECT pin 906 -> 905; hospitality-tax-documents.ts imports no snapshot-source or r30-prefix helper."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "faf7c60abcbd1527381f05b2f4f75aae0e67f86b"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "faf7c60abcbd1527381f05b2f4f75aae0e67f86b",
+            "note": "229 passed; read registry 692."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "faf7c60abcbd1527381f05b2f4f75aae0e67f86b",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.hospitality-tax-documents.unit",
+            "result": "passed",
+            "sourceSha": "faf7c60abcbd1527381f05b2f4f75aae0e67f86b",
+            "note": "16 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "faf7c60abcbd1527381f05b2f4f75aae0e67f86b",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "faf7c60abcbd1527381f05b2f4f75aae0e67f86b"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the hospitality tax commit: audit 605 -> 602.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -334002,21 +334075,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2869,
-      "migratedPackets": 2429,
+      "totalPackets": 2870,
+      "migratedPackets": 2430,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2429,
+        "migrated": 2430,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T16:41:52.900Z",
+    "updatedAt": "2026-12-08T16:46:06.476Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "75ec3153cb5cb6bcb95421dba0fc2ba60716bf43",
