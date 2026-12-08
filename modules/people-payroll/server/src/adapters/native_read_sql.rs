@@ -90,6 +90,30 @@ const READ_RD_EXPENSE_LEGACY_IDS: NativeReadStatement = NativeReadStatement { ki
 pub const RD_EXPENSE_LEGACY_VERSION_ROW: &str = "people_payroll_rd_expense_legacy_version_row";
 const SQL_RD_EXPENSE_LEGACY_VERSION_ROW: &str = "SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1";
 const READ_RD_EXPENSE_LEGACY_VERSION_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_VERSION_ROW, sql: SQL_RD_EXPENSE_LEGACY_VERSION_ROW, bind_count: 2 };
+pub const RD_PEOPLE_PREPARATION_SOURCE: &str = "people_payroll_rd_people_preparation_source";
+const SQL_RD_PEOPLE_PREPARATION_SOURCE: &str = "SELECT t.id,t.company_id,c.person_id,c.engagement_id,t.case_id,t.position_id,t.kind,t.clearance_type,t.privileged FROM people_preparation_tasks t LEFT JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id WHERE t.id=?";
+const READ_RD_PEOPLE_PREPARATION_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_PREPARATION_SOURCE, sql: SQL_RD_PEOPLE_PREPARATION_SOURCE, bind_count: 1 };
+pub const RD_PEOPLE_PREPARATION_SOURCE_COMPLETE: &str = "people_payroll_rd_people_preparation_source_complete";
+const SQL_RD_PEOPLE_PREPARATION_SOURCE_COMPLETE: &str = "SELECT t.id,t.company_id,c.person_id,c.engagement_id,t.case_id,t.position_id,t.kind,t.clearance_type,t.privileged,t.assignee_id FROM people_preparation_tasks t LEFT JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id WHERE t.id=?";
+const READ_RD_PEOPLE_PREPARATION_SOURCE_COMPLETE: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_PREPARATION_SOURCE_COMPLETE, sql: SQL_RD_PEOPLE_PREPARATION_SOURCE_COMPLETE, bind_count: 1 };
+pub const RD_PEOPLE_SOURCE_PERSON: &str = "people_payroll_rd_people_source_person";
+const SQL_RD_PEOPLE_SOURCE_PERSON: &str = "SELECT id,company_id,id person_id,NULL::text engagement_id FROM hr_people WHERE id=?";
+const READ_RD_PEOPLE_SOURCE_PERSON: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_SOURCE_PERSON, sql: SQL_RD_PEOPLE_SOURCE_PERSON, bind_count: 1 };
+pub const RD_PEOPLE_SOURCE_ENGAGEMENT: &str = "people_payroll_rd_people_source_engagement";
+const SQL_RD_PEOPLE_SOURCE_ENGAGEMENT: &str = "SELECT id,company_id,person_id,id engagement_id FROM hr_engagements WHERE id=?";
+const READ_RD_PEOPLE_SOURCE_ENGAGEMENT: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_SOURCE_ENGAGEMENT, sql: SQL_RD_PEOPLE_SOURCE_ENGAGEMENT, bind_count: 1 };
+pub const RD_PEOPLE_SOURCE_COMPENSATION: &str = "people_payroll_rd_people_source_compensation";
+const SQL_RD_PEOPLE_SOURCE_COMPENSATION: &str = "SELECT c.id,e.company_id,e.person_id,c.engagement_id FROM hr_compensation_revisions c JOIN hr_engagements e ON e.id=c.engagement_id WHERE c.id=?";
+const READ_RD_PEOPLE_SOURCE_COMPENSATION: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_SOURCE_COMPENSATION, sql: SQL_RD_PEOPLE_SOURCE_COMPENSATION, bind_count: 1 };
+pub const RD_PEOPLE_SOURCE_LIFECYCLE: &str = "people_payroll_rd_people_source_lifecycle";
+const SQL_RD_PEOPLE_SOURCE_LIFECYCLE: &str = "SELECT id,company_id,person_id,engagement_id FROM people_lifecycle_cases WHERE id=?";
+const READ_RD_PEOPLE_SOURCE_LIFECYCLE: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_SOURCE_LIFECYCLE, sql: SQL_RD_PEOPLE_SOURCE_LIFECYCLE, bind_count: 1 };
+pub const RD_PEOPLE_REFERENCE_ROWS: &str = "people_payroll_rd_people_reference_rows";
+const SQL_RD_PEOPLE_REFERENCE_ROWS: &str = "SELECT p.id,p.legal_name name,e.id engagement_id,e.company_id,e.branch_id,e.department_id,e.job_title FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY p.legal_name,e.id";
+const READ_RD_PEOPLE_REFERENCE_ROWS: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_REFERENCE_ROWS, sql: SQL_RD_PEOPLE_REFERENCE_ROWS, bind_count: 5 };
+pub const RD_PEOPLE_PREPARATION_TASK: &str = "people_payroll_rd_people_preparation_task";
+const SQL_RD_PEOPLE_PREPARATION_TASK: &str = "SELECT case_id,clearance_type,privileged FROM people_preparation_tasks WHERE id=? AND company_id=?";
+const READ_RD_PEOPLE_PREPARATION_TASK: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_PREPARATION_TASK, sql: SQL_RD_PEOPLE_PREPARATION_TASK, bind_count: 2 };
 pub const RD_WORKFORCE_FLOW_ASSIGN_RECEIPT: &str = "people_payroll_rd_workforce_flow_assign_receipt";
 const SQL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation='flow.assign' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
 const READ_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_FLOW_ASSIGN_RECEIPT, sql: SQL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT, bind_count: 4 };
@@ -2421,6 +2445,14 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_HIRE_HANDOFF_CONSUMED,
     READ_RD_LEAVE_DECISION_EVIDENCE_RULE,
     READ_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT,
+    READ_RD_PEOPLE_PREPARATION_SOURCE,
+    READ_RD_PEOPLE_PREPARATION_SOURCE_COMPLETE,
+    READ_RD_PEOPLE_SOURCE_PERSON,
+    READ_RD_PEOPLE_SOURCE_ENGAGEMENT,
+    READ_RD_PEOPLE_SOURCE_COMPENSATION,
+    READ_RD_PEOPLE_SOURCE_LIFECYCLE,
+    READ_RD_PEOPLE_REFERENCE_ROWS,
+    READ_RD_PEOPLE_PREPARATION_TASK,
     READ_RD_LEAVE_DECISION_ROW,
     READ_RD_LEAVE_CANCELLATION_ROW,
     READ_RD_HIRE_PAY_GROUPS,
@@ -3122,7 +3154,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 378);
+        assert_eq!(READS.len(), 386);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3147,7 +3179,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 378);
+        assert_eq!(READS.len(), 386);
     }
 
     #[test]

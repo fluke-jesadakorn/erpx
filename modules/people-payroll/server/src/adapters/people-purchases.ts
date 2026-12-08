@@ -20,6 +20,7 @@ import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packa
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {runPpEffects} from "./native-people-payroll-commit";
 import {withPpCallerUnit} from "./native-people-payroll-command";
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_SOURCE,PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_SOURCE_COMPLETE,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_PERSON,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_ENGAGEMENT,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_COMPENSATION,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_LIFECYCLE,PEOPLE_PAYROLL_RD_PEOPLE_REFERENCE_ROWS,PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_TASK} from "./native-people-payroll-read";
 
 type Capability="people.directory"|"people.lifecycle"|"foundation.identity";
 type Target={kind:"person"|"engagement"|"compensation"|"lifecycle"|"preparation-plan"|"preparation-complete";id:string};
@@ -27,9 +28,9 @@ type Source={id:string;company_id:string;person_id:string|null;engagement_id:str
 type Command={key:string;operation:string;capability:Capability;purpose:CapabilityPurpose;permission?:string;target?:Target;resultKind?:Target["kind"]};
 const compositions=new WeakMap<SqlDatabase,{companyId?:string;checks:(()=>Promise<void>)[]}>();
 async function source(database:SqlDatabase,target:Target):Promise<Source|null>{
- if(target.kind.startsWith("preparation-"))return database.prepare(`SELECT t.id,t.company_id,c.person_id,c.engagement_id,t.case_id,t.position_id,t.kind,t.clearance_type,t.privileged${target.kind==="preparation-complete"?",t.assignee_id":""} FROM people_preparation_tasks t LEFT JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id WHERE t.id=?`).bind(target.id).first<Source>();
- const select=target.kind==="person"?ppRd45PeopleProjection("id,company_id,id person_id,NULL::text engagement_id"):target.kind==="engagement"?ppRd45EngagementProjection("id,company_id,person_id,id engagement_id"):target.kind==="compensation"?"SELECT c.id,e.company_id,e.person_id,c.engagement_id FROM hr_compensation_revisions c JOIN hr_engagements e ON e.id=c.engagement_id":ppRd42FourColOwnerProjection("id,company_id,person_id,engagement_id","people_lifecycle_cases");
- return database.prepare(`${select} WHERE ${target.kind==="compensation"?"c.":""}id=?`).bind(target.id).first<Source>();
+ if(target.kind.startsWith("preparation-"))return nativePeoplePayrollReadAll<Source>(target.kind==="preparation-complete"?PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_SOURCE_COMPLETE:PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_SOURCE,[target.id],database).then(result=>result.results[0]);
+ const kind=target.kind==="person"?PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_PERSON:target.kind==="engagement"?PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_ENGAGEMENT:target.kind==="compensation"?PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_COMPENSATION:PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_LIFECYCLE;
+ return nativePeoplePayrollReadAll<Source>(kind,[target.id],database).then(result=>result.results[0]);
 }
 async function current(database:SqlDatabase,actor:WorkContext,key:string,permission?:string){
  const where=permission?assignmentReadSql("people_owner_scope",permission):`EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=people_owner_scope.company_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND ${PP_RD29_IAM_ROLE_ACTIVE_SQL} AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=people_owner_scope.branch_id OR a.scope_kind='department' AND a.scope_node_id=people_owner_scope.department_id))`;
@@ -91,7 +92,7 @@ export async function peopleOwnerTransaction<Result>(owner:SqlDatabase,actor:Wor
 export async function peopleReferenceRows(actor:WorkContext,kind:"worker"|"learner",provided?:SqlDatabase){
  const database=provided??(await holdingResources(actor.holdingId)).write,capability=kind==="worker"?"people.worker-reference":"people.learner-reference",mode=await peoplePackageEnforcementMode();
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability,purpose:"history"});if(mode!=="disabled")await current(database,actor,`people-reference:${randomUUID()}`,"records.read");
- return (await database.prepare("SELECT p.id,p.legal_name name,e.id engagement_id,e.company_id,e.branch_id,e.department_id,e.job_title FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY p.legal_name,e.id").bind(actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId).all<{id:string;name:string;engagement_id:string;company_id:string;branch_id:string|null;department_id:string|null;job_title:string}>()).results;
+ return (await nativePeoplePayrollReadAll<{id:string;name:string;engagement_id:string;company_id:string;branch_id:string|null;department_id:string|null;job_title:string}>(PEOPLE_PAYROLL_RD_PEOPLE_REFERENCE_ROWS,[actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database)).results;
 }
 /** Mixed overview counts must not preload private Payroll without its add-on. */
 export async function peopleOverviewPurchases(database:SqlDatabase,actor:WorkContext){return readPurchasedAccesses(database,await peoplePackageEnforcementMode(),actor.companyId,["people.directory","people.lifecycle","people.payroll","people.expenses"]);}
@@ -112,7 +113,7 @@ export {current as requirePeopleCurrentAuthority};
 export async function withPeoplePreparationTransaction<Result>(owner:SqlDatabase,actor:WorkContext,input:{id:string;action:"task.plan"|"task.complete"},key:string,run:(database:SqlDatabase)=>Promise<Result>){
  return peopleOwnerTransaction(owner,actor,async database=>{
   if(await peoplePackageEnforcementMode()==="disabled")return run(database);
-  const task=await database.prepare(ppRd32TwoColProjection("case_id,clearance_type,privileged","people_preparation_tasks","id","company_id")).bind(input.id,actor.companyId).first<{case_id:string|null;clearance_type:import("@erpx/people-payroll-ui/lib/retirement").ClearanceKind|null;privileged:boolean}>();
+  const task=(await nativePeoplePayrollReadAll<{case_id:string|null;clearance_type:import("@erpx/people-payroll-ui/lib/retirement").ClearanceKind|null;privileged:boolean}>(PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_TASK,[input.id,actor.companyId],database)).results[0];
   if(!task)throw new ApiError(404,"PEOPLE_SOURCE_NOT_FOUND","The original preparation task was not found in this Company.");
   const {clearancePermissions}=await import("@erpx/people-payroll-ui/lib/retirement");
   const permission=task.clearance_type?(input.action==="task.plan"&&hasPermission(actor,"people.manage")?"people.manage":clearancePermissions[task.clearance_type]??undefined):task.privileged||input.action==="task.plan"&&!hasPermission(actor,"organization.manage")?"iam.directory.manage":input.action==="task.plan"?"organization.manage":hasPermission(actor,"iam.directory.manage")?"iam.directory.manage":undefined;
