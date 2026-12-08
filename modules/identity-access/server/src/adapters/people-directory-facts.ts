@@ -6,6 +6,7 @@ import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/ru
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {userAttributeByIdSql} from './identity-user-projection-family-r18';
 import {assignmentUserScopeProbeSql} from './read-tail-family-r29';
+import { planIdentityStatement, PC_DIRECTORY_PERSON_ASSIGNMENTS } from './native-control-read-plan';
 export function peopleDirectoryIdentityFacts(database: SqlDatabase) {
     return { async readSaveDirectoryPersonAccount(linkedMemberUserId: string) {
             const env = await runtimeEnv();
@@ -38,8 +39,7 @@ export function peopleDirectoryIdentityFacts(database: SqlDatabase) {
                 .first();
         },
         readPersonAccessAssignments(user_id: string | number, companyId: string) {
-            return database.prepare("SELECT id,role,scope_kind,scope_node_id,company_id,valid_until,revoked_at FROM assignments WHERE user_id=? AND company_id=? ORDER BY role")
-                .bind(user_id, companyId)
+            return planIdentityStatement(database, PC_DIRECTORY_PERSON_ASSIGNMENTS, [user_id, companyId])
                 .all<Record<string, string | number | null>>();
         } };
 }
