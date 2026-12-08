@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30237,
+    "revision": 30243,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T05:13:39.230Z",
-      "expiresAt": "2026-12-08T05:43:39.230Z",
+      "heartbeatAt": "2026-12-08T05:16:45.058Z",
+      "expiresAt": "2026-12-08T05:46:45.058Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -325312,6 +325312,75 @@
         "nextAction": "Closed at 50d6d8508: supplier-batch image read and owner guard are native; audit 1044 -> 1042.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.ownership-intercompany-thai-points",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance group calculation, intercompany journal and Thai change point reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-group-ownership.ts",
+          "modules/finance/server/src/adapters/finance-intercompany-pairs.ts",
+          "modules/finance/server/src/adapters/finance-thai-documents.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "4eeed48923be9ce288af69ca264277238b955f41",
+        "implementedCommit": "c05601fb8ee154489c8f5a315eb6cdd36233fac3",
+        "lastPushedSha": "c05601fb8ee154489c8f5a315eb6cdd36233fac3",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c05601fb8ee154489c8f5a315eb6cdd36233fac3",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.ownership-intercompany-thai-points: the group prepared calculation run, posted intercompany journal and Thai pending document change point reads are owner-planned. Global static audit 1042 -> 1039."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "c05601fb8ee154489c8f5a315eb6cdd36233fac3"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "c05601fb8ee154489c8f5a315eb6cdd36233fac3",
+            "note": "229 passed, 0 failed; read registry pin raised from 558 to 561 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "c05601fb8ee154489c8f5a315eb6cdd36233fac3",
+            "note": "187 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "c05601fb8ee154489c8f5a315eb6cdd36233fac3",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c05601fb8ee154489c8f5a315eb6cdd36233fac3"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at c05601fb8: three fixed point reads are owner-planned; audit 1042 -> 1039.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -325320,21 +325389,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2760,
-      "migratedPackets": 2320,
+      "totalPackets": 2761,
+      "migratedPackets": 2321,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2320,
+        "migrated": 2321,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T05:16:22.002Z",
+    "updatedAt": "2026-12-08T05:18:41.166Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "50d6d8508ddeaab14e79f993e52167c5c75e06d9",
