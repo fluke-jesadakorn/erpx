@@ -5392,6 +5392,16 @@ const READ_PMS_RECORD_CONTROL_BALANCE: NativeReadStatement = NativeReadStatement
     scope: "holding",
 };
 
+/// Native successor of the manufacturing accounting posting period read.
+pub const RD_MFG_POSTING_PERIOD: &str = "finance_rd_mfg_posting_period";
+const SQL_RD_MFG_POSTING_PERIOD: &str = r#"SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=? ORDER BY start_date DESC,id LIMIT 1"#;
+const READ_MFG_POSTING_PERIOD: NativeReadStatement = NativeReadStatement {
+    kind: RD_MFG_POSTING_PERIOD,
+    sql: SQL_RD_MFG_POSTING_PERIOD,
+    bind_count: 3,
+    scope: "holding",
+};
+
 /// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
 pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
 const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
@@ -6856,6 +6866,7 @@ const READS: &[NativeReadStatement] = &[
     READ_COLLECTION_EXPOSURES,
     READ_PMS_RECORD_CONTROL_ROWS,
     READ_PMS_RECORD_CONTROL_BALANCE,
+    READ_MFG_POSTING_PERIOD,
     READ_DUE_WORKSPACE_SCOPED,
     READ_DUE_CANDIDATES_OPEN,
     READ_DUE_CANDIDATES_SCOPED,
@@ -7832,6 +7843,12 @@ const GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_REFUND_BANK_MATCH: &str = "finance_guard_refund_bank_match";
 pub const FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY: &str = "finance_guard_goods_account_category";
 pub const FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING: &str = "finance_guard_inventory_consumption_mapping";
+pub const FINANCE_GUARD_MFG_ACCOUNT_ASSET: &str = "finance_guard_mfg_account_asset";
+const GUARD_FINANCE_GUARD_MFG_ACCOUNT_ASSET: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_MFG_ACCOUNT_ASSET, condition: r#"EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND status='active' AND control_kind='none' AND category='asset')"#, bind_count: 3 };
+pub const FINANCE_GUARD_MFG_ACCOUNT_SCRAP: &str = "finance_guard_mfg_account_scrap";
+const GUARD_FINANCE_GUARD_MFG_ACCOUNT_SCRAP: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_MFG_ACCOUNT_SCRAP, condition: r#"EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND status='active' AND control_kind='none' AND category IN ('expense','other_expense'))"#, bind_count: 3 };
+pub const FINANCE_GUARD_MFG_ACCOUNT_CONVERSION: &str = "finance_guard_mfg_account_conversion";
+const GUARD_FINANCE_GUARD_MFG_ACCOUNT_CONVERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_MFG_ACCOUNT_CONVERSION, condition: r#"EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND status='active' AND control_kind='none' AND category IN ('liability','expense'))"#, bind_count: 3 };
 const GUARD_FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING, condition: r#"EXISTS(SELECT 1 FROM commerce_settings s JOIN finance_charts c ON c.id=s.chart_id
     JOIN finance_accounts inventory ON inventory.id=s.inventory_account_id AND inventory.company_id=s.company_id AND inventory.chart_id=s.chart_id AND inventory.category='asset' AND inventory.status='active'
     JOIN finance_accounts expense ON expense.id=s.cogs_account_id AND expense.company_id=s.company_id AND expense.chart_id=s.chart_id AND expense.category IN ('expense','other_expense') AND expense.status='active'
@@ -8076,6 +8093,9 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_REFUND_BANK_MATCH,
     GUARD_FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY,
     GUARD_FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING,
+    GUARD_FINANCE_GUARD_MFG_ACCOUNT_ASSET,
+    GUARD_FINANCE_GUARD_MFG_ACCOUNT_SCRAP,
+    GUARD_FINANCE_GUARD_MFG_ACCOUNT_CONVERSION,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -8406,7 +8426,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 759);
+        assert_eq!(READS.len(), 760);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

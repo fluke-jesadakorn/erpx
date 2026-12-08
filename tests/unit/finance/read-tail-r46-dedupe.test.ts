@@ -44,7 +44,7 @@ describe('Finance read-tail r46 Rank1 account/chart guards', () => {
     expect(count(planning, 'accountChartGuardSql(')).toBe(0);
     expect(count(goods, 'accountChartGuardSql(')).toBe(0);
     expect(transit).not.toContain('accountChartGuardSql');
-    expect(count(manufacturing, 'accountChartGuardSql(')).toBe(1);
+    expect(count(manufacturing, 'accountChartGuardSql(')).toBe(0);
     for (const src of [commerce, planning, goods, transit, manufacturing]) {
       expect(src).not.toContain(`${ACCOUNT} AND `);
     }
@@ -54,7 +54,9 @@ describe('Finance read-tail r46 Rank1 account/chart guards', () => {
     expect(planning).toContain('FINANCE_GUARD_JOURNAL_POSTING_ACCOUNT');
     expect(goods).toContain('FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY');
     expect(transit).not.toContain('guardLossAccount');
-    expect(manufacturing).toContain("control_kind='none' ${accountKind");
+    expect(manufacturing).toContain("FINANCE_GUARD_MFG_ACCOUNT_ASSET");
+    expect(manufacturing).toContain("FINANCE_GUARD_MFG_ACCOUNT_SCRAP");
+    expect(manufacturing).toContain("FINANCE_GUARD_MFG_ACCOUNT_CONVERSION");
     expect(manufacturing).toContain('[account, companyId, chartId]');
   });
 });
