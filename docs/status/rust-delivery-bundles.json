@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30177,
+    "revision": 30183,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T04:46:12.462Z",
-      "expiresAt": "2026-12-08T05:16:12.462Z",
+      "heartbeatAt": "2026-12-08T04:47:45.469Z",
+      "expiresAt": "2026-12-08T05:17:45.469Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -324662,6 +324662,67 @@
         "nextAction": "Closed at 61596f7c5: plan edition point reads are owner-planned; audit 1079 -> 1076.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.thai-document-point-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance issued Thai document point read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-thai-documents.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "db5be1db820a86b8ea631747cb756a0f3efbf9e1",
+        "implementedCommit": "b7677ad1c19eefae567e2be252ab8d3425a7c497",
+        "lastPushedSha": "b7677ad1c19eefae567e2be252ab8d3425a7c497",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b7677ad1c19eefae567e2be252ab8d3425a7c497",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.thai-document-point-reads: the issued Thai document point read is owner-planned at the document/change/decision call sites. Global static audit 1076 -> 1073."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "b7677ad1c19eefae567e2be252ab8d3425a7c497"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "b7677ad1c19eefae567e2be252ab8d3425a7c497",
+            "note": "229 passed, 0 failed; read registry pin raised from 547 to 548 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "b7677ad1c19eefae567e2be252ab8d3425a7c497",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b7677ad1c19eefae567e2be252ab8d3425a7c497"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at b7677ad1c: Thai document point read is owner-planned; audit 1076 -> 1073.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -324670,21 +324731,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2750,
-      "migratedPackets": 2310,
+      "totalPackets": 2751,
+      "migratedPackets": 2311,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2310,
+        "migrated": 2311,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T04:47:19.999Z",
+    "updatedAt": "2026-12-08T04:49:51.140Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "61596f7c5e9c6a3fe4f2d9637e1ff0b1ed483b42",
