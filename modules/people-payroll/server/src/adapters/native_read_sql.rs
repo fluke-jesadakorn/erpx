@@ -21,6 +21,21 @@ pub struct NativeReadStatement {
 /// posted-payroll-run supplement rows read. The owner plans this literal; the
 /// caller executes it on its open unit with the same
 /// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_EXEC_LIBRARY_ACCESS: &str = "people_payroll_rd_exec_library_access";
+const SQL_RD_EXEC_LIBRARY_ACCESS: &str = "SELECT DISTINCT p.id,p.legal_name name,l.level_number level,\n    EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a WHERE a.company_id=p.company_id AND a.user_id=p.user_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND iam_assignment_active(a.id,?) AND iam_role_allows(a.role,a.company_id,'executive.access') AND iam_role_allows(a.role,a.company_id,'executive.report.create')) ready\n    FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id JOIN (SELECT \"id\",\"company_id\",\"code\",\"name\",\"rank\",\"active\",\"version\",\"created_at\",\"updated_at\",\"level_number\" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id\n    WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND l.active=1 AND l.level_number IN (1,2)\n    AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) ORDER BY l.level_number,p.legal_name LIMIT 100";
+const READ_RD_EXEC_LIBRARY_ACCESS: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_LIBRARY_ACCESS, sql: SQL_RD_EXEC_LIBRARY_ACCESS, bind_count: 4 };
+pub const RD_EXEC_RECIPIENTS: &str = "people_payroll_rd_exec_recipients";
+const SQL_RD_EXEC_RECIPIENTS: &str = "SELECT DISTINCT p.user_id id,p.legal_name name FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.user_id IS NOT NULL AND p.user_id<>? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) AND strpos(lower(p.legal_name),lower(?))>0 AND iam_principal_active(p.user_id,p.company_id,?) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a WHERE a.company_id=p.company_id AND a.user_id=p.user_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND iam_assignment_active(a.id,?)) ORDER BY p.legal_name LIMIT 40";
+const READ_RD_EXEC_RECIPIENTS: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_RECIPIENTS, sql: SQL_RD_EXEC_RECIPIENTS, bind_count: 7 };
+pub const RD_EXEC_ACTIVE_SHARE: &str = "people_payroll_rd_exec_active_share";
+const SQL_RD_EXEC_ACTIVE_SHARE: &str = "SELECT p.legal_name FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id\n    WHERE p.company_id=? AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active'\n      AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))\n      AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) r WHERE r.company_id=p.company_id AND r.user_id=p.user_id AND r.revoked_at IS NULL AND r.valid_from<=? AND r.valid_until>?\n        AND iam_assignment_active(r.id,?) AND iam_principal_active(r.user_id,r.company_id,?)) LIMIT 1";
+const READ_RD_EXEC_ACTIVE_SHARE: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_ACTIVE_SHARE, sql: SQL_RD_EXEC_ACTIVE_SHARE, bind_count: 6 };
+pub const RD_EXEC_OWNERSHIP_CANDIDATES: &str = "people_payroll_rd_exec_ownership_candidates";
+const SQL_RD_EXEC_OWNERSHIP_CANDIDATES: &str = "SELECT a.id,a.role,a.modules_json,a.company_id,a.branch_id,a.version,a.valid_until,a.scope_kind,a.scope_node_id,\n      p.user_id,n.display_name scope_name,n.slug scope_slug,b.id scope_branch_id,b.display_name scope_branch_name,b.slug scope_branch_slug,p.legal_name\n    FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id\n    JOIN (SELECT \"id\",\"company_id\",\"code\",\"name\",\"rank\",\"active\",\"version\",\"created_at\",\"updated_at\",\"level_number\" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id AND l.active=1 AND l.level_number IN (1,2)\n    JOIN (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a ON a.company_id=p.company_id AND a.user_id=p.user_id\n    JOIN (SELECT \"id\",\"kind\",\"slug\",\"display_name\",\"parent_id\",\"company_id\",\"branch_id\",\"status\",\"hierarchy_revision\" FROM organization_nodes) c ON c.id=a.company_id AND c.kind='company' AND c.status='active'\n    LEFT JOIN (SELECT \"id\",\"kind\",\"slug\",\"display_name\",\"parent_id\",\"company_id\",\"branch_id\",\"status\",\"hierarchy_revision\" FROM organization_nodes) n ON n.id=a.scope_node_id AND n.company_id=a.company_id\n    LEFT JOIN (SELECT \"id\",\"kind\",\"slug\",\"display_name\",\"parent_id\",\"company_id\",\"branch_id\",\"status\",\"hierarchy_revision\" FROM organization_nodes) b ON b.id=CASE WHEN a.scope_kind='branch' THEN a.scope_node_id WHEN a.scope_kind='department' THEN COALESCE(a.branch_id,n.branch_id) ELSE NULL END AND b.kind='branch' AND b.company_id=a.company_id AND b.status='active'\n    WHERE p.company_id=? AND p.user_id IS NOT NULL AND p.user_id<>? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active'\n      AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))\n      AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?)\n      AND EXISTS(SELECT 1 FROM (SELECT \"company_id\",\"id\",\"name\",\"built_in\",\"published_revision\",\"status\" FROM iam_roles) r JOIN (SELECT \"company_id\",\"role_id\",\"revision\",\"permissions_json\",\"grantable_json\",\"scopes_json\",\"created_by\",\"created_at\" FROM iam_role_revisions) rv ON rv.company_id=r.company_id AND rv.role_id=r.id AND rv.revision=r.published_revision\n        WHERE r.id=a.role AND r.company_id IN ('*',a.company_id) AND r.status='active'\n          AND rv.permissions_json @> '[\"executive.access\",\"executive.report.create\",\"executive.report.edit\",\"executive.report.share\"]'::jsonb)\n      AND (a.scope_kind='holding' OR (n.status='active' AND ((a.scope_kind='branch' AND n.kind='branch') OR (a.scope_kind='department' AND n.kind='department' AND (n.branch_id IS NULL OR n.branch_id=b.id)))))\n    ORDER BY p.legal_name,a.scope_kind,a.role,a.id LIMIT 500";
+const READ_RD_EXEC_OWNERSHIP_CANDIDATES: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_OWNERSHIP_CANDIDATES, sql: SQL_RD_EXEC_OWNERSHIP_CANDIDATES, bind_count: 6 };
+pub const RD_EXEC_ACTIVE_PERSON: &str = "people_payroll_rd_exec_active_person";
+const SQL_RD_EXEC_ACTIVE_PERSON: &str = "SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=? AND status='active' AND merged_into_id IS NULL";
+const READ_RD_EXEC_ACTIVE_PERSON: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_ACTIVE_PERSON, sql: SQL_RD_EXEC_ACTIVE_PERSON, bind_count: 2 };
 pub const RD_PEOPLE_ACCESS_CUTOFF: &str = "people_payroll_rd_people_access_cutoff";
 const SQL_RD_PEOPLE_ACCESS_CUTOFF: &str = "SELECT 1 FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL";
 const READ_RD_PEOPLE_ACCESS_CUTOFF: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_ACCESS_CUTOFF, sql: SQL_RD_PEOPLE_ACCESS_CUTOFF, bind_count: 2 };
@@ -2320,6 +2335,11 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_LEGACY_TWO_COLUMN,
     READ_RD_LEAVE_BALANCE_EFFECT,
     READ_RD_PEOPLE_ACCESS_CUTOFF,
+    READ_RD_EXEC_LIBRARY_ACCESS,
+    READ_RD_EXEC_RECIPIENTS,
+    READ_RD_EXEC_ACTIVE_SHARE,
+    READ_RD_EXEC_OWNERSHIP_CANDIDATES,
+    READ_RD_EXEC_ACTIVE_PERSON,
     READ_RD_LEAVE_PREVIEW_TYPE,
     READ_RD_LEAVE_NORMALIZE_LEGACY,
     READ_RD_LEAVE_CALENDAR_EXISTS,
@@ -2994,7 +3014,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 346);
+        assert_eq!(READS.len(), 351);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3019,7 +3039,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 346);
+        assert_eq!(READS.len(), 351);
     }
 
     #[test]

@@ -138,6 +138,7 @@ pub const PP_GUARD_ORG_PERSON_ACTIVE_LEVEL: &str = "pp_guard_org_person_active_l
 pub const PP_GUARD_EXPENSE_PAYMENT_STAGE: &str = "pp_guard_expense_payment_stage";
 pub const PP_GUARD_EXPENSE_PAYMENT_TREASURY: &str = "pp_guard_expense_payment_treasury";
 pub const PP_GUARD_EXPENSE_PAYMENT_INDEPENDENT: &str = "pp_guard_expense_payment_independent";
+pub const PP_GUARD_EXEC_SHARE_RECIPIENT: &str = "pp_guard_exec_share_recipient";
 pub const PP_GUARD_PEOPLE_MANAGER_OPTIONAL: &str = "pp_guard_people_manager_optional";
 pub const PP_GUARD_HR_ENGAGEMENT_VERSION: &str = "pp_guard_hr_engagement_version";
 pub const PP_GUARD_PEOPLE_EMAIL_UNIQUE: &str = "pp_guard_people_email_unique";
@@ -810,6 +811,11 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 9,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXEC_SHARE_RECIPIENT,
+        condition: r#"iam_principal_active(?,?,?) AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignments WHERE company_id=? AND user_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND iam_assignment_active(id,?))"#,
+        bind_count: 8,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_PEOPLE_MANAGER_OPTIONAL,
         condition: r#"?::text IS NULL OR EXISTS(SELECT 1 FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL)"#,
         bind_count: 3,
@@ -924,7 +930,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 144);
+        assert_eq!(GUARDS.len(), 145);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
