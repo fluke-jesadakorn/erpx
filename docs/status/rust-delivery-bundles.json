@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30674,
+    "revision": 30681,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:07:11.924Z",
-      "expiresAt": "2026-12-08T12:37:11.924Z",
+      "heartbeatAt": "2026-12-08T12:10:03.156Z",
+      "expiresAt": "2026-12-08T12:40:03.156Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -330588,6 +330588,86 @@
         "nextAction": "Closed at d0a7243e2: AI job source reads are native; audit 778 -> 773.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.manager-available",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal manager-available read and guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/legal-guard-plan-sources.json",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/legal/service.ts",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "3c82b36ef357f738e1c4bed9fd716a1bb4a56003",
+        "implementedCommit": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4",
+        "lastPushedSha": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.legal.manager-available: the manager-available service read and requester-routing guard are native Legal JSON contracts (legal_rd_manager_available, legal_guard_manager_available). Global static audit 773 -> 771."
+          },
+          {
+            "command": "cargo check -p erpx-legal-server",
+            "result": "passed",
+            "sourceSha": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4"
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4",
+            "note": "176 passed, 0 failed; read kinds 85, guard kinds 24, JSON digests re-pinned."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.package-obligations-native.unit",
+            "result": "passed",
+            "sourceSha": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4",
+            "note": "15 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.read-tail-r57-native.unit",
+            "result": "passed",
+            "sourceSha": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.application.unit",
+            "result": "passed",
+            "sourceSha": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4",
+            "note": "73 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at f9b138ead: legal manager read/guard are native; audit 773 -> 771.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -330596,21 +330676,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2828,
-      "migratedPackets": 2388,
+      "totalPackets": 2829,
+      "migratedPackets": 2389,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2388,
+        "migrated": 2389,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:09:05.422Z",
+    "updatedAt": "2026-12-08T12:15:59.538Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "d0a7243e2089e631000af31b2397aff483210fc5",
