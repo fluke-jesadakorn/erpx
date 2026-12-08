@@ -1222,6 +1222,15 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_BOOK_ADJUSTMENT_ROW: &str = "finance_rd_book_adjustment_row";
+const SQL_RD_BOOK_ADJUSTMENT_ROW: &str = "SELECT * FROM finance_book_adjustments WHERE id=? AND company_id=?";
+const READ_BOOK_ADJUSTMENT_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_ADJUSTMENT_ROW,
+    sql: SQL_RD_BOOK_ADJUSTMENT_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_MONEY_SETTINGS_IMAGE: &str = "finance_rd_money_settings_image";
 const SQL_RD_MONEY_SETTINGS_IMAGE: &str = "SELECT jsonb_build_object('chart',(SELECT to_jsonb(c) FROM finance_charts c WHERE c.id=? AND c.company_id=?),'settings',(SELECT to_jsonb(s) FROM company_money_settings s WHERE s.company_id=?),'scale',(SELECT to_jsonb(s) FROM company_currency_scales s WHERE s.company_id=? AND s.currency=?),'rates',COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM company_fx_rates r WHERE r.company_id=? AND r.currency=?),'[]'::jsonb))::text image";
 const READ_MONEY_SETTINGS_IMAGE: NativeReadStatement = NativeReadStatement {
@@ -5164,6 +5173,7 @@ const READS: &[NativeReadStatement] = &[
     READ_LEDGER_DRAFT_HISTORY,
     READ_MONEY_SETTINGS_IMAGE,
     READ_MONEY_TXN_SNAPSHOT_SOURCE,
+    READ_BOOK_ADJUSTMENT_ROW,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6109,7 +6119,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 556);
+        assert_eq!(READS.len(), 557);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

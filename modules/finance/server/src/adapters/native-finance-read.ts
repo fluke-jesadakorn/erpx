@@ -232,6 +232,7 @@ export const FINANCE_RD_LEDGER_JOURNAL_LINES = 'finance_rd_ledger_journal_lines'
 export const FINANCE_RD_LEDGER_DRAFT_HISTORY = 'finance_rd_ledger_draft_history';
 export const FINANCE_RD_MONEY_SETTINGS_IMAGE = 'finance_rd_money_settings_image';
 export const FINANCE_RD_MONEY_TXN_SNAPSHOT_SOURCE = 'finance_rd_money_txn_snapshot_source';
+export const FINANCE_RD_BOOK_ADJUSTMENT_ROW = 'finance_rd_book_adjustment_row';
 export const FINANCE_RD_ASSIGNMENT_VERSION = 'finance_rd_assignment_version';
 export const FINANCE_RD_PLAN_EDITION_APPROVED_POINT = 'finance_rd_plan_edition_approved_point';
 export const FINANCE_RD_ENGINE_CALCULATION_RUN = 'finance_rd_engine_calculation_run';
