@@ -71,7 +71,9 @@ describe('Organization read-tail r42 byte-identical families', () => {
     expect(org).toContain("'org_guard_relocation_flow'");
     expect(org).toContain("'org_guard_relocation_flow_absent'");
     expect(org).toContain("'org_read_relocation_flow',[companyId,departmentId]");
-    expect(org.split('organizationChangeRows(').length - 1).toBe(2);
+    expect(org.split('organizationChangeRows(').length - 1).toBe(0);
+    expect(org).toContain("'org_read_change_total'");
+    expect(org).toContain("'org_read_change_list'");
 
     // FOR SHARE/FOR UPDATE locks and spaced JOIN constants stay byte-identical.
     expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
@@ -95,7 +97,7 @@ describe('Organization read-tail r42 byte-identical families', () => {
     walk(srcRoot);
     // r42 collapses three active-company-node, two branch-optional-id, two
     // latest-department-flow and two change-row reads into four shared sources (-5).
-    expect(space).toBe(116);
+    expect(space).toBe(112);
     expect(space).toBeLessThan(249);
   });
 });

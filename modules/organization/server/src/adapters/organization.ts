@@ -34,16 +34,9 @@ import type {ChangeFilters,NodeChangeInput,NodeDecisionInput} from '@erpx/organi
 export {positionSchema,organizationNodeChangeSchema,organizationNodeDecisionSchema} from '@erpx/organization-server/domain/organization';
 import {organizationGuard}from '@erpx/organization-server/public/organization-graph-guard';
 import {organizationRoster}from '@erpx/organization-server/public/organization-roster-read';
-import {organizationChangeRows} from './organization-read-tail-sources-r42';
-import {impactCount} from './organization-column-alias-families-r29';
-const nodeImpactSql=`SELECT
- ${impactCount('organization_nodes',"parent_id=? AND status='active'")} child_nodes,
- ${impactCount(`(${people_payrollPlatformSources.hr_engagements}) hr_engagements`,"status='active' AND (branch_id=? OR department_id=?)")} staff,
- ${impactCount('organization_positions','active=1 AND (branch_id=? OR department_id=?)')} positions,
- ${impactCount(`(${identity_accessPlatformSources.assignments}) assignments`,'revoked_at IS NULL AND scope_node_id=?')} assignments,
- ${impactCount(`(${commercePlatformSources.commerce_warehouses}) commerce_warehouses`,'branch_id=?')} warehouses`;
+
 async function organizationNodeImpact(db:SqlDatabase,companyId:string,nodeId:string){
-  return (await db.prepare(nodeImpactSql).bind(companyId,nodeId,companyId,nodeId,nodeId,companyId,nodeId,nodeId,companyId,nodeId,companyId,nodeId).first<{child_nodes:number;staff:number;positions:number;assignments:number;warehouses:number}>())!;
+  return (await nativeOrgOne<{child_nodes:number;staff:number;positions:number;assignments:number;warehouses:number}>(db,companyId,'org_read_node_impact',[companyId,nodeId,companyId,nodeId,nodeId,companyId,nodeId,nodeId,companyId,nodeId,companyId,nodeId]))!;
 }
 async function relocationSnapshot(db:SqlDatabase,companyId:string,departmentId:string){
   const [engagements,positions,assignments,rules,head,legacyHead,flow]=await Promise.all([
@@ -57,7 +50,7 @@ async function relocationSnapshot(db:SqlDatabase,companyId:string,departmentId:s
   ]);
   return sha256(JSON.stringify({engagements:engagements.results,positions:positions.results,assignments:assignments.results,rules:rules.results,head,legacyHead,flow}));
 }
-function changeSelection(companyId:string,filters:ChangeFilters){const state=filters.changeState==='open'?"state IN ('draft','submitted','rejected')":filters.changeState==='all'?'TRUE':'state=?',predicate=`company_id=? ${filters.changeId?'AND id=?':''} AND ${state} AND (display_name ILIKE ? OR reason ILIKE ?)`,search=`%${filters.changeQuery.replace(/[\\%_]/g,"\\$&")}%`;return {predicate,args:[companyId,...(filters.changeId?[filters.changeId]:[]),...(['open','all'].includes(filters.changeState)?[]:[filters.changeState]),search,search]};}
+function changeSelection(_companyId:string,filters:ChangeFilters){const mode=filters.changeState,id=filters.changeId??null,search=`%${filters.changeQuery.replace(/[\\%_]/g,"\\$&")}%`,stateValue=mode==='open'||mode==='all'?null:mode;return {args:[id,id,mode,mode,stateValue,search,search] as unknown[]};}
 function portsFor(db:SqlDatabase):OrganizationPorts<SqlStatement>{return {
 clock:{now:()=>Date.now()},authorize:actor=>requirePermission(actor,'organization.manage'),hasPermission,samePerson,canManageUnits:actor=>canReadOrganizationChanges(db,actor),canSeeDefaultPay,defaults:actor=>defaultCatalog(db,actor),spendingTemplate:companyId=>spendingTemplate(db,companyId),monthlyPayGroups:actor=>organizationMonthlyPayGroups(db,actor),roster:companyId=>organizationRoster(db,companyId),
  independentReviewer:async(actor,id)=>!(await nativeOrgOne<{same_person:boolean}>(db,actor.companyId,'org_read_same_person',[actor.userId,id,actor.companyId]))?.same_person,
@@ -66,14 +59,14 @@ clock:{now:()=>Date.now()},authorize:actor=>requirePermission(actor,'organizatio
  templates:async(companyId)=>nativeOrgAll<{id:string;name:string;version:number;positions_json:string}>(db,companyId,'org_access_read_templates',[companyId]),
  channelNodes:async(actor)=>organizationChannelMemberIds(db,actor.companyId,actor.userId),
  managerGrants:async(companyId,from,to)=>nativeOrgAll<{user_id:string;scope_kind:string;scope_node_id:string|null}>(db,companyId,'org_read_spending_manager_grants',[companyId,from,to]),
- changeTotal:async(companyId,filters)=>{const {predicate,args}=changeSelection(companyId,filters);return Number((await db.prepare(`${organizationChangeRows('count(*) total')}${predicate}`).bind(...args).first<{total:number}>())?.total??0);},
- changes:async(actor,filters,page,pageSize)=>{const {predicate,args}=changeSelection(actor.companyId,filters);return (await db.prepare(`${organizationChangeRows('*,NOT iam_same_person(requested_by,?,company_id) independent_reviewer')}${predicate} ORDER BY updated_at DESC,id LIMIT ? OFFSET ?`).bind(actor.userId,...args,pageSize,(page-1)*pageSize).all<OrganizationNodeChange&{independent_reviewer:boolean}>()).results;},
+ changeTotal:async(companyId,filters)=>{const {args}=changeSelection(companyId,filters);return Number((await nativeOrgOne<{total:number}>(db,companyId,'org_read_change_total',[companyId,...args]))?.total??0);},
+ changes:async(actor,filters,page,pageSize)=>{const {args}=changeSelection(actor.companyId,filters);return nativeOrgAll<OrganizationNodeChange&{independent_reviewer:boolean}>(db,actor.companyId,'org_read_change_list',[actor.userId,actor.companyId,...args,pageSize,(page-1)*pageSize]);},
  events:async(companyId,ids)=>{if(!ids.length)return [];const [rows,people]=await Promise.all([nativeOrgAll<{change_id:string;action:string;version:number;created_at:number;snapshot_json:string;actor_id:string}>(db,companyId,'org_read_change_events',[companyId,JSON.stringify(ids)]),workReportPeoplePayrollFacts(db).people(companyId)]);const names=new Map(people.results.map(person=>[person.user_id,person.legal_name]));return rows.map(({actor_id,...event})=>({...event,actor_name:names.get(actor_id)??actor_id}));},
  graphGuard:(companyId,key)=>organizationGuard(db,companyId,key),replay:(actor,key,operation,id,input)=>replayCommand(db,actor,key,operation,id,input),
  branchActive:async(companyId,id)=>!!await nativeOrgOne(db,companyId,'org_read_branch_active',[id,companyId]),
  departmentActive:async(companyId,id,branchId)=>!!await nativeOrgOne(db,companyId,'org_read_department_active',[companyId,id,branchId]),
  node:(companyId,id)=>nativeOrgOne<OrganizationNode>(db,companyId,'org_access_read_node',[id,companyId]),
- reservedDepartment:async(companyId,id)=>!!await db.prepare(`SELECT 1 FROM organization_draft_reservations r WHERE r.company_id=? AND ((r.kind='position' AND EXISTS(SELECT 1 FROM organization_positions p WHERE p.id=r.entity_id AND p.company_id=r.company_id AND p.department_id=?)) OR (r.kind='person' AND EXISTS(SELECT 1 FROM (${people_payrollPlatformSources.hr_engagements}) e WHERE e.id=r.entity_id AND e.company_id=r.company_id AND e.department_id=?))) LIMIT 1`).bind(companyId,id,id).first(),
+ reservedDepartment:async(companyId,id)=>!!await nativeOrgOne(db,companyId,'org_read_draft_reservation',[companyId,id,id]),
  hasChildren:async(companyId,id)=>!!await nativeOrgOne(db,companyId,'org_read_node_child_exists',[companyId,id]),
  slugConflict:async(companyId,branchId,slug)=>!!await nativeOrgOne(db,companyId,'org_read_node_child_slug',[companyId,branchId,slug]),
  change:(companyId,id)=>nativeOrgOne<OrganizationNodeChange>(db,companyId,'org_read_change_by_id',[id,companyId]),

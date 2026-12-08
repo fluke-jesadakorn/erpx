@@ -115,6 +115,10 @@ pub const ORG_READ_DEPARTMENT_ACTIVE: &str = "org_read_department_active";
 /// shape is exactly `OrganizationNode`; the caller keeps its Company authority.
 pub const ORG_ACCESS_READ_NODE: &str = "org_access_read_node";
 pub const ORG_READ_NODE_CHILD_EXISTS: &str = "org_read_node_child_exists";
+pub const ORG_READ_NODE_IMPACT: &str = "org_read_node_impact";
+pub const ORG_READ_DRAFT_RESERVATION: &str = "org_read_draft_reservation";
+pub const ORG_READ_CHANGE_TOTAL: &str = "org_read_change_total";
+pub const ORG_READ_CHANGE_LIST: &str = "org_read_change_list";
 pub const ORG_READ_NODE_CHILD_SLUG: &str = "org_read_node_child_slug";
 pub const ORG_READ_CHANGE_BY_ID: &str = "org_read_change_by_id";
 pub const ORG_READ_NODE_TARGET: &str = "org_read_node_target";
@@ -626,6 +630,10 @@ pub const KINDS: &[&str] = &[
     ORG_READ_DEPARTMENT_ACTIVE,
     ORG_ACCESS_READ_NODE,
     ORG_READ_NODE_CHILD_EXISTS,
+    ORG_READ_NODE_IMPACT,
+    ORG_READ_DRAFT_RESERVATION,
+    ORG_READ_CHANGE_TOTAL,
+    ORG_READ_CHANGE_LIST,
     ORG_READ_NODE_CHILD_SLUG,
     ORG_READ_CHANGE_BY_ID,
     ORG_READ_NODE_TARGET,
@@ -1098,6 +1106,18 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         ORG_ACCESS_READ_NODE => {
             "SELECT id,kind,slug,display_name,branch_id,status,hierarchy_revision FROM organization_nodes WHERE id=? AND company_id=? AND kind IN ('branch','department')"
+        }
+        ORG_READ_NODE_IMPACT => {
+            "SELECT\n (SELECT count(*) FROM organization_nodes WHERE company_id=? AND parent_id=? AND status='active') child_nodes,\n (SELECT count(*) FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) hr_engagements WHERE company_id=? AND status='active' AND (branch_id=? OR department_id=?)) staff,\n (SELECT count(*) FROM organization_positions WHERE company_id=? AND active=1 AND (branch_id=? OR department_id=?)) positions,\n (SELECT count(*) FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND revoked_at IS NULL AND scope_node_id=?) assignments,\n (SELECT count(*) FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"code\",\"name\",\"status\",\"version\" FROM commerce_warehouses) commerce_warehouses WHERE company_id=? AND branch_id=?) warehouses"
+        }
+        ORG_READ_DRAFT_RESERVATION => {
+            "SELECT 1 FROM organization_draft_reservations r WHERE r.company_id=? AND ((r.kind='position' AND EXISTS(SELECT 1 FROM organization_positions p WHERE p.id=r.entity_id AND p.company_id=r.company_id AND p.department_id=?)) OR (r.kind='person' AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e WHERE e.id=r.entity_id AND e.company_id=r.company_id AND e.department_id=?))) LIMIT 1"
+        }
+        ORG_READ_CHANGE_TOTAL => {
+            "SELECT count(*) total FROM organization_node_changes WHERE company_id=? AND (?::text IS NULL OR id=?) AND (CASE WHEN ?::text='open' THEN state IN ('draft','submitted','rejected') WHEN ?::text='all' THEN TRUE ELSE state=?::text END) AND (display_name ILIKE ? OR reason ILIKE ?)"
+        }
+        ORG_READ_CHANGE_LIST => {
+            "SELECT *,NOT iam_same_person(requested_by,?,company_id) independent_reviewer FROM organization_node_changes WHERE company_id=? AND (?::text IS NULL OR id=?) AND (CASE WHEN ?::text='open' THEN state IN ('draft','submitted','rejected') WHEN ?::text='all' THEN TRUE ELSE state=?::text END) AND (display_name ILIKE ? OR reason ILIKE ?) ORDER BY updated_at DESC,id LIMIT ? OFFSET ?"
         }
         ORG_READ_NODE_CHILD_EXISTS => {
             "SELECT 1 FROM organization_nodes WHERE company_id=? AND parent_id=? AND status<>'archived' LIMIT 1"

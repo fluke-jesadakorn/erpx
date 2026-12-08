@@ -78,7 +78,8 @@ describe('Organization read-tail r29 relation/predicate-parameterized families',
     expect(organization).not.toContain('(SELECT count(*) FROM (${people_payrollPlatformSources.hr_engagements})');
     expect(organization).not.toContain('(SELECT count(*) FROM (${identity_accessPlatformSources.assignments})');
     expect(organization).not.toContain('(SELECT count(*) FROM (${commercePlatformSources.commerce_warehouses})');
-    expect(organization.split('impactCount(').length - 1).toBe(5);
+    expect(organization.split('impactCount(').length - 1).toBe(0);
+    expect(organization).toContain("'org_read_node_impact'");
   });
 });
 
