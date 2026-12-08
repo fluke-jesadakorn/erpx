@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31312,
+    "revision": 31318,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T22:07:32.032Z",
-      "expiresAt": "2026-12-08T22:37:32.032Z",
+      "heartbeatAt": "2026-12-08T22:11:13.850Z",
+      "expiresAt": "2026-12-08T22:41:13.850Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -337828,6 +337828,73 @@
         "nextAction": "Closed at the commerce order page commit: audit 473 -> 471.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.service-payment-purchase-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance service payment source and legacy ownership reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/service-payment-purchases.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "415817f2b98bb3aa7ad084820b0bb482346a4cac",
+        "implementedCommit": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d",
+        "lastPushedSha": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.service-payment-purchase-reads: the invoice/payment service source reads (2 binds) and legacy ownership markers (3) are fixed native kinds; the Field lineage and invoice-prefix imports were removed. Global static audit 471 -> 469; finance read registry 772 -> 776; finance SELECT pin 705 -> 700."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d",
+            "note": "229 passed; read registry 776."
+          },
+          {
+            "command": "finance native read-plan and r46 suites",
+            "result": "passed",
+            "sourceSha": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d",
+            "note": "190/190 and 8/8 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the service payment commit: audit 471 -> 469.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -337836,21 +337903,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2925,
-      "migratedPackets": 2485,
+      "totalPackets": 2926,
+      "migratedPackets": 2486,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2485,
+        "migrated": 2486,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:10:09.921Z",
+    "updatedAt": "2026-12-08T22:14:05.148Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "7474039287fcf965c0e470d6be63f749cf2d2c28",
