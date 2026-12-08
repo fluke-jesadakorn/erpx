@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30583,
+    "revision": 30590,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T11:18:49.362Z",
-      "expiresAt": "2026-12-08T11:48:49.362Z",
+      "heartbeatAt": "2026-12-08T11:22:53.278Z",
+      "expiresAt": "2026-12-08T11:52:53.278Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -329415,6 +329415,104 @@
         "nextAction": "Closed at cce6ea4f6: slip variants are native; audit 836 -> 833.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.expense-claim-links-party",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll expense claim link, slip and supplier guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expenses.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "50998acad662974583af0869401a4b43acdb2be7",
+        "implementedCommit": "08c10d704a029079aecb109b7ebd2f36bafd2fc7",
+        "lastPushedSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7",
+            "before": 6,
+            "after": 0,
+            "note": "Scoped to retire.payroll.expense-claim-links-party: the finance-expense-by-id read, claim link/draft-link reads and the claim slip-owner, draft-link and finance-party-supplier guards are native payroll kinds. Global static audit 833 -> 827; reads 360, guards 161."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7",
+            "note": "287 passed, 0 failed; read registry 360 kinds and guard registry 161 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7",
+            "note": "The r29 supplier loop now expects zero uses in expenses.ts (native guard) and one in expense-drafts.ts."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "08c10d704a029079aecb109b7ebd2f36bafd2fc7"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 08c10d704: claim links/supplier guards are native; audit 833 -> 827.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -329423,21 +329521,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2815,
-      "migratedPackets": 2375,
+      "totalPackets": 2816,
+      "migratedPackets": 2376,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2375,
+        "migrated": 2376,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T11:21:58.200Z",
+    "updatedAt": "2026-12-08T11:25:58.758Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4",
