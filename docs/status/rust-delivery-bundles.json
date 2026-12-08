@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30813,
+    "revision": 30820,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T14:19:48.295Z",
-      "expiresAt": "2026-12-08T14:49:48.295Z",
+      "heartbeatAt": "2026-12-08T14:26:27.352Z",
+      "expiresAt": "2026-12-08T14:56:27.352Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -332239,6 +332239,84 @@
         "nextAction": "Closed at 6f2092ab2: commerce expense effects are native; audit 696 -> 692.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.inventory.executive-evidence-searches",
+        "goalId": "G4",
+        "owner": "inventory",
+        "title": "Inventory executive stock, shortage, location and movement searches",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/inventory/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/inventory/server/src/adapters/native-inventory-read.ts",
+          "modules/inventory/server/src/adapters/native_command_sql.rs",
+          "tests/unit/inventory/**"
+        ],
+        "resources": [
+          "owner:inventory"
+        ],
+        "claim": null,
+        "baseSha": "e4112e25fcd597d2e426fc89b19dc25b2cd6b8da",
+        "implementedCommit": "1c266e31480c4f5a0319fb7a50ed5872b8f2b72c",
+        "lastPushedSha": "1c266e31480c4f5a0319fb7a50ed5872b8f2b72c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1c266e31480c4f5a0319fb7a50ed5872b8f2b72c",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.inventory.executive-evidence-searches: available-stock (11 binds), shortage (11), stocked-location (9) and movement (15) searches are native inventory reads with null-sentinel query/cursor predicates in $n form. Global static audit 692 -> 688; the inventory module SELECT pin stays 202 because the retired text lived in helpers."
+          },
+          {
+            "command": "cargo check -p erpx-inventory-server",
+            "result": "passed",
+            "sourceSha": "1c266e31480c4f5a0319fb7a50ed5872b8f2b72c"
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "1c266e31480c4f5a0319fb7a50ed5872b8f2b72c",
+            "note": "118 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=inventory.native-inventory-executive-commerce-reads.unit",
+            "result": "passed",
+            "sourceSha": "1c266e31480c4f5a0319fb7a50ed5872b8f2b72c",
+            "note": "5 passed; new oracle pins the four search kinds and their null-sentinel bind arrays plus the filtered variant."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=inventory.read-tail-r28-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "1c266e31480c4f5a0319fb7a50ed5872b8f2b72c"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=inventory.read-tail-r36-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "1c266e31480c4f5a0319fb7a50ed5872b8f2b72c",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "1c266e31480c4f5a0319fb7a50ed5872b8f2b72c",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1c266e31480c4f5a0319fb7a50ed5872b8f2b72c"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 1c266e314: inventory executive searches are native; audit 692 -> 688.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -332247,21 +332325,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2848,
-      "migratedPackets": 2408,
+      "totalPackets": 2849,
+      "migratedPackets": 2409,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2408,
+        "migrated": 2409,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T14:24:28.594Z",
+    "updatedAt": "2026-12-08T14:33:20.393Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "6f2092ab2a9285d1b3b377f89d774cbd9adea518",
