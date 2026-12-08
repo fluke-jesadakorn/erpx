@@ -5,7 +5,7 @@ import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { ppRd32TwoColProjection } from './pp-read-tail-r32-sources';
 import { ppRd33StarByTwoPredicates } from './pp-read-tail-r33-sources';
 import { nativePpGuard, nativePpStatement, nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_TASK, PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_CASE, PEOPLE_PAYROLL_RD_LIFECYCLE_LEGACY_CASE_ROW, PEOPLE_PAYROLL_RD_LIFECYCLE_ACCESS_PACKAGES, PEOPLE_PAYROLL_RD_LIFECYCLE_SETTINGS, PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_PEOPLE, PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ENGAGEMENTS, PEOPLE_PAYROLL_RD_LIFECYCLE_ROSTER, PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_REVISIONS, PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ROW, PEOPLE_PAYROLL_RD_LIFECYCLE_ENGAGEMENT_PERSON, PEOPLE_PAYROLL_RD_LIFECYCLE_REVISION_DEFINITION, PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_ROW, PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_PACKAGE, PEOPLE_PAYROLL_RD_LIFECYCLE_SETTINGS_DEFINITION, PEOPLE_PAYROLL_RD_LIFECYCLE_MANAGER_USER, PEOPLE_PAYROLL_RD_LIFECYCLE_ENGAGEMENT_STATUS } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_LIFECYCLE_GPO_JOBS, PEOPLE_PAYROLL_RD_LIFECYCLE_DIRECTORY_OPERATIONS, PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_TASK, PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_CASE, PEOPLE_PAYROLL_RD_LIFECYCLE_LEGACY_CASE_ROW, PEOPLE_PAYROLL_RD_LIFECYCLE_ACCESS_PACKAGES, PEOPLE_PAYROLL_RD_LIFECYCLE_SETTINGS, PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_PEOPLE, PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ENGAGEMENTS, PEOPLE_PAYROLL_RD_LIFECYCLE_ROSTER, PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_REVISIONS, PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ROW, PEOPLE_PAYROLL_RD_LIFECYCLE_ENGAGEMENT_PERSON, PEOPLE_PAYROLL_RD_LIFECYCLE_REVISION_DEFINITION, PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_ROW, PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_PACKAGE, PEOPLE_PAYROLL_RD_LIFECYCLE_SETTINGS_DEFINITION, PEOPLE_PAYROLL_RD_LIFECYCLE_MANAGER_USER, PEOPLE_PAYROLL_RD_LIFECYCLE_ENGAGEMENT_STATUS } from './native-people-payroll-read';
 import {projectWorkerNativeCommands,requireProjectWorkerNativeCommand,requireProjectWorkerUnit} from '@erpx/people-payroll-server/adapters/project-worker-startup-binding';
 import {filterPeopleLifecycleWork} from "@erpx/people-payroll-server/adapters/record-purchases";
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -89,13 +89,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
         readPeopleLifecycleDataPreparation(...args) { return peopleLifecycleIdentityAccessFacts(database, client).readPeopleLifecycleDataPreparation(...args); },
         readPeopleLifecycleDataGpoAccounts(...args) { return peopleLifecycleIdentityAccessFacts(database, client).readPeopleLifecycleDataGpoAccounts(...args); },
         readPeopleLifecycleDataGpoJobs(companyId: string) {
-            return database.prepare(`SELECT j.position_id,j.person_id,j.engagement_id,j.account_id,j.status,j.connection_id,
-      COALESCE(j.rule_id,'legacy-position:'||j.position_id) rule_id
-    ${identityaccessFinalSources.people_lifecycle_position_gpo_jobs_j_from} ${identityaccessFinalSources.people_lifecycle_organization_gpo_rules_r_join} ON r.company_id=j.company_id
-      AND r.id=COALESCE(j.rule_id,'legacy-position:'||j.position_id) AND r.revision=j.revision AND r.active
-    WHERE j.company_id=? AND j.desired_action='add' AND j.status<>'superseded'`)
-                .bind(companyId)
-                .all<{
+            return nativePeoplePayrollReadAll<{
                 position_id: string;
                 person_id: string;
                 engagement_id: string | null;
@@ -103,7 +97,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
                 status: string;
                 connection_id: string;
                 rule_id: string;
-            }>();
+            }>(PEOPLE_PAYROLL_RD_LIFECYCLE_GPO_JOBS, [companyId], database);
         },
         readPeopleLifecycleDataManagers(companyId: string) {
             return nativePeoplePayrollReadAll<{ id: string; name: string }>(PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_PEOPLE, [companyId], database);
@@ -217,9 +211,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
         },
         readPeopleLifecycleWorkReviews(...args) { return peopleLifecycleIdentityAccessFacts(database, client).readPeopleLifecycleWorkReviews(...args); },
         readPeopleLifecycleWorkOperations(companyId: string) {
-            return database.prepare(`SELECT id,status,definition,last_error,updated_at,created_by ${identityaccessFinalSources.people_lifecycle_people_directory_operations_from} WHERE company_id=? AND status NOT IN ('completed','cancelled','rejected') ORDER BY created_at`)
-                .bind(companyId)
-                .all<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 status: string;
                 definition: {
@@ -231,7 +223,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
                 last_error: string | null;
                 updated_at: number;
                 created_by: string;
-            }>();
+            }>(PEOPLE_PAYROLL_RD_LIFECYCLE_DIRECTORY_OPERATIONS, [companyId], database);
         },
         readCreateRehireEngagementOld(companyId: string, engagementId: string, personId: string) {
             return nativePeoplePayrollReadAll<{ version: number; status: string; person_status: string; branch_id: string | null; department_id: string | null; worker_type: string; employment_type: string; currency: string }>(PEOPLE_PAYROLL_RD_LIFECYCLE_ENGAGEMENT_STATUS, [companyId, engagementId, personId], database).then(result => result.results[0] ?? null);

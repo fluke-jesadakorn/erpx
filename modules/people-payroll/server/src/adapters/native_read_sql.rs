@@ -3510,7 +3510,21 @@ pub const RD_EXPENSE_ATTACHMENT_V1: &str = "people_payroll_rd_expense_attachment
 const SQL_RD_EXPENSE_ATTACHMENT_V1: &str = r#"SELECT 1 FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) attachments WHERE owner_type='expense_claim' AND owner_id=? AND revoked_at IS NULL LIMIT 1"#;
 const READ_RD_EXPENSE_ATTACHMENT_V1: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_ATTACHMENT_V1, sql: SQL_RD_EXPENSE_ATTACHMENT_V1, bind_count: 1 };
 
+/// Native successors of the lifecycle data GPO-jobs and directory-operations reads.
+pub const RD_LIFECYCLE_GPO_JOBS: &str = "people_payroll_rd_lifecycle_gpo_jobs";
+const SQL_RD_LIFECYCLE_GPO_JOBS: &str = r#"SELECT j.position_id,j.person_id,j.engagement_id,j.account_id,j.status,j.connection_id,
+      COALESCE(j.rule_id,'legacy-position:'||j.position_id) rule_id
+    FROM (SELECT "id","company_id","position_id","person_id","revision","engagement_version","connection_id","gpo_id","filter_group_id","computer_target_ou_id","desired_action","status","version","attempts","last_error","directory_observed_at","endpoint_observed_at","created_at","updated_at","engagement_id","account_id","rule_id","source_id" FROM position_gpo_jobs) j JOIN (SELECT "id","company_id","target_kind","target_id","version","revision","connection_id","gpo_id","user_filter_group_id","computer_target_ou_id","active","directory_config_status","directory_config_error","legacy_position_id","last_actor_id","last_reason","updated_at" FROM organization_gpo_rules) r ON r.company_id=j.company_id
+      AND r.id=COALESCE(j.rule_id,'legacy-position:'||j.position_id) AND r.revision=j.revision AND r.active
+    WHERE j.company_id=? AND j.desired_action='add' AND j.status<>'superseded'"#;
+const READ_RD_LIFECYCLE_GPO_JOBS: NativeReadStatement = NativeReadStatement { kind: RD_LIFECYCLE_GPO_JOBS, sql: SQL_RD_LIFECYCLE_GPO_JOBS, bind_count: 1 };
+pub const RD_LIFECYCLE_DIRECTORY_OPERATIONS: &str = "people_payroll_rd_lifecycle_directory_operations";
+const SQL_RD_LIFECYCLE_DIRECTORY_OPERATIONS: &str = r#"SELECT id,status,definition,last_error,updated_at,created_by FROM (SELECT "id","company_id","connection_id","connection_version","state_version","version","status","definition","evidence","review_id","created_by","assignment_id","created_at","updated_at","attempts","next_attempt_at","last_error","result","approval_mode","mfa_session_id","steps","provision_id" FROM people_directory_operations) people_directory_operations WHERE company_id=? AND status NOT IN ('completed','cancelled','rejected') ORDER BY created_at"#;
+const READ_RD_LIFECYCLE_DIRECTORY_OPERATIONS: NativeReadStatement = NativeReadStatement { kind: RD_LIFECYCLE_DIRECTORY_OPERATIONS, sql: SQL_RD_LIFECYCLE_DIRECTORY_OPERATIONS, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_LIFECYCLE_GPO_JOBS,
+    READ_RD_LIFECYCLE_DIRECTORY_OPERATIONS,
     READ_RD_EXPENSE_ACTIVE_LEVEL,
     READ_RD_EXPENSE_ATTACHMENT_V2,
     READ_RD_EXPENSE_ATTACHMENT_V1,
@@ -4371,7 +4385,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 521);
+        assert_eq!(READS.len(), 523);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4396,7 +4410,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 521);
+        assert_eq!(READS.len(), 523);
     }
 
     #[test]
