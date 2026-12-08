@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31366,
+    "revision": 31371,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -338433,6 +338433,72 @@
         "nextAction": "Closed at the lifecycle worker commit: audit 455 -> 453.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.graph-guard-reads",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization graph snapshot read and guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/organization-graph-guard.ts",
+          "modules/organization/server/src/adapters/organization_owner_write.rs",
+          "tests/unit/organization/**"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": "424b8130a9520c4f7776a1df6bae92c5625781bb",
+        "implementedCommit": "7045a15e40962ed2fd93914f64f82b3401abfc17",
+        "lastPushedSha": "7045a15e40962ed2fd93914f64f82b3401abfc17",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7045a15e40962ed2fd93914f64f82b3401abfc17",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.organization.graph-guard-reads: the 5-bind graph snapshot read and 6-bind caller-unit graph guard are native Organization kinds; assertion and snapshot-source imports were replaced by native read/guard calls. Global static audit 453 -> 451; organization SELECT pin 111 -> 108."
+          },
+          {
+            "command": "cargo check -p erpx-organization-server",
+            "result": "passed",
+            "sourceSha": "7045a15e40962ed2fd93914f64f82b3401abfc17"
+          },
+          {
+            "command": "cargo test -p erpx-organization-server --lib",
+            "result": "passed",
+            "sourceSha": "7045a15e40962ed2fd93914f64f82b3401abfc17",
+            "note": "119 passed; graph read is SELECT-only allow-listed and both kinds pin bind counts 5/6."
+          },
+          {
+            "command": "organization.native-read-tail.unit",
+            "result": "passed",
+            "sourceSha": "7045a15e40962ed2fd93914f64f82b3401abfc17",
+            "note": "55/55 passed with the SELECT pin at 108."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "7045a15e40962ed2fd93914f64f82b3401abfc17",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7045a15e40962ed2fd93914f64f82b3401abfc17"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the graph guard commit: audit 453 -> 451.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338441,21 +338507,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2934,
-      "migratedPackets": 2494,
+      "totalPackets": 2935,
+      "migratedPackets": 2495,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2494,
+        "migrated": 2495,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:44:36.930Z",
+    "updatedAt": "2026-12-08T22:47:22.630Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "d9a8c25f3205106bb8c8b5821972a93b51566809",
