@@ -3469,7 +3469,27 @@ pub const RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE: &str = "people_payroll_rd_depar
 const SQL_RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE: &str = "SELECT state FROM overtime_requests WHERE id=? AND company_id=?";
 const READ_RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE: NativeReadStatement = NativeReadStatement { kind: RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE, sql: SQL_RD_DEPARTMENT_OVERRIDE_OVERTIME_STATE, bind_count: 2 };
 
+/// Native successors of the calendar lifecycle preparation-task and case reads.
+pub const RD_CALENDAR_LIFECYCLE_TASKS: &str = "people_payroll_rd_calendar_lifecycle_tasks";
+const SQL_RD_CALENDAR_LIFECYCLE_TASKS: &str = r#"SELECT t.*,iam_same_person(t.assignee_id,?,t.company_id) own_assignee,c.person_id,h.legal_name person_name,coalesce(e.branch_id,p.branch_id) branch_id,coalesce(e.department_id,p.department_id) department_id,assignee.legal_name assignee_name
+ FROM people_preparation_tasks t LEFT JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id LEFT JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=t.company_id LEFT JOIN hr_people h ON h.id=c.person_id AND h.company_id=t.company_id LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) p ON p.id=t.position_id AND p.company_id=t.company_id LEFT JOIN hr_people assignee ON assignee.user_id=t.assignee_id AND assignee.company_id=t.company_id AND assignee.merged_into_id IS NULL
+ WHERE t.company_id=? AND coalesce(e.department_id,p.department_id,e.branch_id,p.branch_id,t.company_id) IN (SELECT jsonb_array_elements_text(?::jsonb)) AND (? OR iam_same_person(t.assignee_id,?,t.company_id))
+ AND (t.due_date>=? AND t.due_date<? OR t.status='pending' AND (t.due_date IS NULL OR t.due_date<?))
+ AND (?::text IS NULL OR c.person_id=? OR (t.assignee_id=? AND ?))
+ AND (?='' OR t.title ILIKE '%'||?||'%' OR h.legal_name ILIKE '%'||?||'%') ORDER BY t.id LIMIT ?"#;
+const READ_RD_CALENDAR_LIFECYCLE_TASKS: NativeReadStatement = NativeReadStatement { kind: RD_CALENDAR_LIFECYCLE_TASKS, sql: SQL_RD_CALENDAR_LIFECYCLE_TASKS, bind_count: 16 };
+pub const RD_CALENDAR_LIFECYCLE_CASES: &str = "people_payroll_rd_calendar_lifecycle_cases";
+const SQL_RD_CALENDAR_LIFECYCLE_CASES: &str = r#"SELECT c.id,c.kind,c.status,c.version,c.departure_reason,coalesce(c.definition->>'timezone','Asia/Bangkok') timezone,c.effective_at,c.definition->>'lastWorkingDate' last_day,c.person_id,p.legal_name person_name,e.branch_id,e.department_id,x.effective_at cutoff_at,x.restored_at,d.directory_at
+ FROM people_lifecycle_cases c JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id LEFT JOIN people_access_cutoffs x ON x.case_id=c.id AND x.company_id=c.company_id AND x.cancelled_at IS NULL
+ LEFT JOIN LATERAL (SELECT max(o.updated_at) directory_at FROM (SELECT "id","company_id","connection_id","connection_version","state_version","version","status","definition","evidence","review_id","created_by","assignment_id","created_at","updated_at","attempts","next_attempt_at","last_error","result","approval_mode","mfa_session_id","steps","provision_id" FROM people_directory_operations) o WHERE o.company_id=c.company_id AND o.status='completed' AND o.result->>'verified'='true' AND o.definition->'action'->>'caseId'=c.id AND o.definition->'action'->>'kind'='account.disable') d ON true
+ WHERE c.company_id=? AND coalesce(e.department_id,e.branch_id,e.company_id) IN (SELECT jsonb_array_elements_text(?::jsonb)) AND c.status!='cancelled'
+ AND (c.effective_at>=? AND c.effective_at<? OR c.definition->>'lastWorkingDate'>=? AND c.definition->>'lastWorkingDate'<? OR x.effective_at>=? AND x.effective_at<? OR d.directory_at>=? AND d.directory_at<?)
+ AND (?::text IS NULL OR c.person_id=?) AND (?='' OR p.legal_name ILIKE '%'||?||'%') ORDER BY c.id LIMIT ?"#;
+const READ_RD_CALENDAR_LIFECYCLE_CASES: NativeReadStatement = NativeReadStatement { kind: RD_CALENDAR_LIFECYCLE_CASES, sql: SQL_RD_CALENDAR_LIFECYCLE_CASES, bind_count: 15 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_CALENDAR_LIFECYCLE_TASKS,
+    READ_RD_CALENDAR_LIFECYCLE_CASES,
     READ_RD_DEPARTMENT_OVERRIDE_EXPENSE_VERSION,
     READ_RD_DEPARTMENT_OVERRIDE_LEAVE_VERSION,
     READ_RD_DEPARTMENT_OVERRIDE_OVERTIME_VERSION,
@@ -4323,7 +4343,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 516);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4348,7 +4368,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 516);
     }
 
     #[test]
