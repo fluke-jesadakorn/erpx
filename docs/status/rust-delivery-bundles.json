@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31354,
+    "revision": 31360,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T22:31:22.162Z",
-      "expiresAt": "2026-12-08T23:01:22.162Z",
+      "heartbeatAt": "2026-12-08T22:36:48.007Z",
+      "expiresAt": "2026-12-08T23:06:48.007Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -338299,6 +338299,42 @@
         "nextAction": "Closed at the runtime gate commit: audit 459 -> 457.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.staff-default-leave-reads",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization staff-default leave policy and assignment reads",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/staff-defaults.ts",
+          "modules/organization/server/src/adapters/organization_owner_write.rs",
+          "tests/unit/organization/**"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-08T22:37:33.874Z",
+          "heartbeatAt": "2026-12-08T22:37:33.874Z",
+          "expiresAt": "2026-12-08T23:07:33.874Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates the frozen staff-default leave reads.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338307,13 +338343,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2932,
+      "totalPackets": 2933,
       "migratedPackets": 2492,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2492,
         "blocked": 420,
         "deferred": 0,
@@ -338321,7 +338357,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:34:07.967Z",
+    "updatedAt": "2026-12-08T22:40:05.152Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "381eab947546063a5ed0e91a170fa038b9021f7f",
