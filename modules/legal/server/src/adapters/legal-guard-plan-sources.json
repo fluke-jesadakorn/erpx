@@ -21,5 +21,6 @@
   "legal_guard_form_draft": "EXISTS(SELECT 1 FROM legal_intake_forms WHERE id=? AND version=? AND state='draft')",
   "legal_guard_authority_version": "EXISTS(SELECT 1 FROM legal_authorities WHERE id=? AND version=?)",
   "legal_guard_trust_version": "EXISTS(SELECT 1 FROM legal_trust_material WHERE id=? AND version=?)",
-  "legal_guard_member_present": "EXISTS(SELECT 1 FROM legal_members WHERE item_id=? AND user_id=?)"
+  "legal_guard_member_present": "EXISTS(SELECT 1 FROM legal_members WHERE item_id=? AND user_id=?)",
+  "legal_guard_manager_available": "EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND role='legal_manager' AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND legal_person_eligible(company_id,user_id,?,?,'legal.review'))"
 }

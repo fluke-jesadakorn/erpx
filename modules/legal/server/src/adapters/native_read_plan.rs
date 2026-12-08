@@ -83,6 +83,7 @@ pub const LEGAL_RD_DOCUMENT_DISPOSED: &str = "legal_rd_document_disposed";
 pub const LEGAL_RD_DOCUMENT_DESTROYING: &str = "legal_rd_document_destroying";
 pub const LEGAL_RD_ITEM_IMAGE: &str = "legal_rd_item_image";
 pub const LEGAL_RD_SETTINGS_ENABLED: &str = "legal_rd_settings_enabled";
+pub const LEGAL_RD_MANAGER_AVAILABLE: &str = "legal_rd_manager_available";
 pub const LEGAL_RD_SERVICE_SUBMISSIONS: &str = "legal_rd_service_submissions";
 pub const LEGAL_RD_MEMBER_EDIT_POINT: &str = "legal_rd_member_edit_point";
 pub const LEGAL_RD_ELIGIBLE_PROBE: &str = "legal_rd_eligible_probe";
@@ -136,7 +137,7 @@ pub const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK: &str = "legal_rd_evidence_attachmen
 pub const LEGAL_RD_PORTAL_ACCESS_AUDIT: &str = "legal_rd_portal_access_audit";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 84] = [
+pub const LEGAL_RD_KINDS: [&str; 85] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -221,6 +222,7 @@ pub const LEGAL_RD_KINDS: [&str; 84] = [
     LEGAL_RD_DESTRUCTION_DRAIN,
     LEGAL_RD_EVIDENCE_ATTACHMENT_LINK,
     LEGAL_RD_PORTAL_ACCESS_AUDIT,
+    LEGAL_RD_MANAGER_AVAILABLE,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -250,6 +252,7 @@ pub const LEGAL_GUARD_PLAN_SOURCES_JSON: &str = include_str!("legal-guard-plan-s
 pub const LEGAL_GUARD_LAW_SOURCE_CURRENT: &str = "legal_guard_law_source_current";
 pub const LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT: &str = "legal_guard_law_source_check_current";
 pub const LEGAL_GUARD_SETTINGS_ENABLED: &str = "legal_guard_settings_enabled";
+pub const LEGAL_GUARD_MANAGER_AVAILABLE: &str = "legal_guard_manager_available";
 pub const LEGAL_GUARD_SETTINGS_ENABLED_TRUE: &str = "legal_guard_settings_enabled_true";
 pub const LEGAL_GUARD_ITEMS_PREPARATION: &str = "legal_guard_items_preparation";
 pub const LEGAL_GUARD_DESTRUCTION_ACTIVE: &str = "legal_guard_destruction_active";
@@ -272,7 +275,7 @@ pub const LEGAL_GUARD_TRUST_VERSION: &str = "legal_guard_trust_version";
 pub const LEGAL_GUARD_MEMBER_PRESENT: &str = "legal_guard_member_present";
 
 /// Every fixed guard kind in contract order.
-pub const LEGAL_GUARD_KINDS: [&str; 23] = [
+pub const LEGAL_GUARD_KINDS: [&str; 24] = [
     LEGAL_GUARD_LAW_SOURCE_CURRENT,
     LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,
     LEGAL_GUARD_SETTINGS_ENABLED,
@@ -296,6 +299,7 @@ pub const LEGAL_GUARD_KINDS: [&str; 23] = [
     LEGAL_GUARD_AUTHORITY_VERSION,
     LEGAL_GUARD_TRUST_VERSION,
     LEGAL_GUARD_MEMBER_PRESENT,
+    LEGAL_GUARD_MANAGER_AVAILABLE,
 ];
 
 static LEGAL_GUARDS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -484,7 +488,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "024634886c6628ba84bac700a513919ba35192f9e24ae03414443b3cdc3d5672"
+            "6b7438aafb260185f342b84896e39fb4268ef30e2cd56fd0bd1d68d64f1e8977"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -540,7 +544,7 @@ mod tests {
     fn guard_contract_is_exact_bounded_and_outside_the_read_registry() {
         assert_eq!(
             digest(LEGAL_GUARD_PLAN_SOURCES_JSON),
-            "3d38fe4d8a0e16403fe991a21690d3a27d6576031ed06a28ee2ea932f0e17fc8"
+            "5e2b657f2853cc514693507427e9cef878485c0c85f415d28bbaea42b318c2d8"
         );
         let guards = legal_guards();
         assert_eq!(guards.len(), LEGAL_GUARD_KINDS.len());

@@ -99,6 +99,8 @@ import {
   LEGAL_RD_DESTRUCTION_DRAIN,
   LEGAL_RD_EVIDENCE_ATTACHMENT_LINK,
   LEGAL_RD_PORTAL_ACCESS_AUDIT,
+  LEGAL_RD_MANAGER_AVAILABLE,
+  LEGAL_GUARD_MANAGER_AVAILABLE,
   LEGAL_GUARD_LAW_SOURCE_CURRENT,
   LEGAL_GUARD_SETTINGS_ENABLED,
   LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
@@ -433,6 +435,7 @@ const fixedKinds = [
   LEGAL_RD_DESTRUCTION_DRAIN,
   LEGAL_RD_EVIDENCE_ATTACHMENT_LINK,
   LEGAL_RD_PORTAL_ACCESS_AUDIT,
+  LEGAL_RD_MANAGER_AVAILABLE,
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -884,7 +887,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 84]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 85]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');
