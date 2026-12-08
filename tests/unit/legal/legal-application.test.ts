@@ -822,9 +822,9 @@ it("keeps the owner version guard and active preservation read in the native att
     readFile(new URL("../../../modules/legal/server/src/adapters/legal_attachment_facts_sources.rs", import.meta.url), "utf8"),
   ]);
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
-  expect(shared).toContain("legal-attachment-facts-sources.json");
-  expect(shared).toContain("fill(contract.ownerVersionGuard");
-  expect(shared).toContain("fill(contract.filePreservations");
+  expect(shared).not.toContain("fill(contract.");
+  expect(shared).toContain("nativeLegalGuard(LEGAL_GUARD_ATTACHMENT_OWNER_VERSION");
+  expect(shared).toContain("LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS");
   expect(attachmentContract.ownerVersionGuard).toBe(
     "EXISTS(SELECT 1 FROM {table} WHERE id=? AND company_id=? AND version=?{extra})",
   );

@@ -500,6 +500,7 @@ const fixedKinds = [
   'legal_rd_feature_list_intake_questions',
   'legal_rd_feature_row_intake_questions',
   'legal_rd_feature_owner_intake_questions',
+  'legal_rd_attachment_file_preservations',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -956,7 +957,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 137]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 138]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

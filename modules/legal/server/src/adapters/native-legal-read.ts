@@ -15,6 +15,7 @@ import guards from './legal-guard-plan-sources.json' with { type: 'json' };
  * unit. Reads keep observing uncommitted effects under the caller's
  * transaction and locks; there is no TypeScript fallback.
  */
+export const LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS = 'legal_rd_attachment_file_preservations';
 export const LEGAL_RD_PORTAL_DOCUMENT_SUMMARY = 'legal_rd_portal_document_summary';
 export const LEGAL_RD_PORTAL_COMMENTS = 'legal_rd_portal_comments';
 export const LEGAL_RD_PORTAL_ENVELOPES = 'legal_rd_portal_envelopes';
@@ -156,6 +157,7 @@ export const LEGAL_RD_PORTAL_ACCESS_AUDIT = 'legal_rd_portal_access_audit';
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row
  * and executes the condition on the caller's open unit. */
+export const LEGAL_GUARD_ATTACHMENT_OWNER_VERSION = 'legal_guard_attachment_owner_version';
 export const LEGAL_GUARD_LAW_SOURCE_CURRENT = 'legal_guard_law_source_current';
 export const LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT = 'legal_guard_law_source_check_current';
 export const LEGAL_GUARD_SETTINGS_ENABLED = 'legal_guard_settings_enabled';

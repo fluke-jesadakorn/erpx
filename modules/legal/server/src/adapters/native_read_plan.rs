@@ -187,9 +187,10 @@ pub const LEGAL_RD_RETENTION_EXECUTION_SOURCE: &str = "legal_rd_retention_execut
 pub const LEGAL_RD_DESTRUCTION_DRAIN: &str = "legal_rd_destruction_drain";
 pub const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK: &str = "legal_rd_evidence_attachment_link";
 pub const LEGAL_RD_PORTAL_ACCESS_AUDIT: &str = "legal_rd_portal_access_audit";
+pub const LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS: &str = "legal_rd_attachment_file_preservations";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 137] = [
+pub const LEGAL_RD_KINDS: [&str; 138] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -327,6 +328,7 @@ pub const LEGAL_RD_KINDS: [&str; 137] = [
     LEGAL_RD_FEATURE_LIST_INTAKE_QUESTIONS,
     LEGAL_RD_FEATURE_ROW_INTAKE_QUESTIONS,
     LEGAL_RD_FEATURE_OWNER_INTAKE_QUESTIONS,
+    LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -377,9 +379,10 @@ pub const LEGAL_GUARD_FORM_DRAFT: &str = "legal_guard_form_draft";
 pub const LEGAL_GUARD_AUTHORITY_VERSION: &str = "legal_guard_authority_version";
 pub const LEGAL_GUARD_TRUST_VERSION: &str = "legal_guard_trust_version";
 pub const LEGAL_GUARD_MEMBER_PRESENT: &str = "legal_guard_member_present";
+pub const LEGAL_GUARD_ATTACHMENT_OWNER_VERSION: &str = "legal_guard_attachment_owner_version";
 
 /// Every fixed guard kind in contract order.
-pub const LEGAL_GUARD_KINDS: [&str; 24] = [
+pub const LEGAL_GUARD_KINDS: [&str; 25] = [
     LEGAL_GUARD_LAW_SOURCE_CURRENT,
     LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,
     LEGAL_GUARD_SETTINGS_ENABLED,
@@ -404,6 +407,7 @@ pub const LEGAL_GUARD_KINDS: [&str; 24] = [
     LEGAL_GUARD_TRUST_VERSION,
     LEGAL_GUARD_MEMBER_PRESENT,
     LEGAL_GUARD_MANAGER_AVAILABLE,
+    LEGAL_GUARD_ATTACHMENT_OWNER_VERSION,
 ];
 
 static LEGAL_GUARDS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -592,7 +596,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "d1e893e4669c06adeec1e04e0b5270f23175c9bfd731cf9c90559eb2d2ddc81e"
+            "e96266c96ae7ecec45149d0205bd3f965f4a8703ddfd97134b3008e360e693dd"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -655,7 +659,7 @@ mod tests {
     fn guard_contract_is_exact_bounded_and_outside_the_read_registry() {
         assert_eq!(
             digest(LEGAL_GUARD_PLAN_SOURCES_JSON),
-            "5e2b657f2853cc514693507427e9cef878485c0c85f415d28bbaea42b318c2d8"
+            "f85af13d288e85d29cdcfa168f98c3ecfe5150b6bf66f877b42e8f387d7d3783"
         );
         let guards = legal_guards();
         assert_eq!(guards.len(), LEGAL_GUARD_KINDS.len());
