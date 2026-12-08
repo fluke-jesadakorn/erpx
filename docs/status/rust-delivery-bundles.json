@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30764,
+    "revision": 30771,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T13:13:38.810Z",
-      "expiresAt": "2026-12-08T13:43:38.810Z",
+      "heartbeatAt": "2026-12-08T13:22:14.230Z",
+      "expiresAt": "2026-12-08T13:52:14.230Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -331597,6 +331597,106 @@
         "nextAction": "Closed at 3da486f09: expense purchase reads are native; audit 724 -> 720.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.expense-record-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll expense workspace record claim, preflight, candidates and authority reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expense-record-purchases.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "cf0279e65f204ed57f61574d59aa31adc89f8d3c",
+        "implementedCommit": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8",
+        "lastPushedSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.expense-record-reads: claim-id (2 binds), workspace preflight (1), record candidates (1) and the authority snapshot probe (8) are native People Payroll reads. The owner SQL embeds the fixed authority snapshot and workflow projections. Global static audit 720 -> 716; payroll read registry 411 -> 415; payroll SELECT pin 716 -> 708."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8",
+            "note": "287 passed, 0 failed; read registry 415 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r32-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8",
+            "note": "20 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8",
+            "note": "4 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8",
+            "note": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8",
+            "note": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "cc381e3d6c3f2799470b8ba3c9fce5fe02f084a8"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at cc381e3d6: expense record reads are native; audit 720 -> 716.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -331605,21 +331705,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2841,
-      "migratedPackets": 2401,
+      "totalPackets": 2842,
+      "migratedPackets": 2402,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2401,
+        "migrated": 2402,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T13:21:02.195Z",
+    "updatedAt": "2026-12-08T13:29:32.921Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "3da486f0996c2e9c5cc5c10f58a2f54c2ae8f080",
