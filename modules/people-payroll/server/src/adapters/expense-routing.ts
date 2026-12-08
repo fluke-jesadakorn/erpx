@@ -1,4 +1,3 @@
-import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import { lastAuditOwnerProjectionSources as organizationLastAuditProjectionSources } from "@erpx/organization-server/public/last-audit-owner-projection-sources";
 import { PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL } from './pp-read-tail-r19-sources';
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
@@ -7,6 +6,8 @@ import { hospitalityOwnerProjectionSources as organizationProjectionSources } fr
 import { createExpenseRoute, createLegacyExpenseRoute, createSpendingUsers, createExpensePoolCandidates, createSpendingStepCandidates, type ExpenseRoutePlan, type ExpenseRoutingPorts } from "@erpx/people-payroll-server/application/expense-routing";
 /** Native Expense adapter; preserves legacy persistence and command semantics. */
 import {policyRead} from "@erpx/identity-access-server/public/iam-read-snapshot";
+import {nativePpGuard} from './native-people-payroll-command';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_AUTHORITY_SNAPSHOT,PEOPLE_PAYROLL_RD_EXPENSE_ROUTE_CLAIM} from './native-people-payroll-read';
 import {personIdentityIds} from "@erpx/identity-access-server/public/iam-person";
 import { reportingRosterFacts, activeDepartmentFact } from "@erpx/organization-server/public/profile-facts";
 import { workflowStaffRoleUsers } from "@erpx/identity-access-server/public/workflow-role-facts";
@@ -23,36 +24,21 @@ import {
   type RecordScope,
 } from "@erpx/operations-server/public/staff-policy";
 import type {ApprovalInstance,ApprovalStep} from '@erpx/workflow-server/public/approvals';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 
 // Capture before eligibility reads, then compare inside the committing batch.
 // This includes level/routing changes and additions as well as role revocations.
-const authoritySnapshotSql = `SELECT jsonb_build_object(
- 'organization',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'status',status,'parent',parent_id,'branch',branch_id)) FROM (SELECT * FROM (${organizationProjectionSources.organization_nodes}) organization_nodes WHERE company_id=? ORDER BY id)),
- 'people',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'user',user_id,'status',status,'merged',merged_into_id)) FROM (SELECT * FROM hr_people WHERE company_id=? ORDER BY id)),
- 'engagements',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'person',person_id,'version',version,'status',status,'branch',branch_id,'department',department_id,'level',level_id,'manager',manager_person_id,'start',start_date,'end',end_date,'position',position_id)) FROM (SELECT * FROM hr_engagements WHERE company_id=? ORDER BY id)),
- 'levels',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'rank',rank,'number',level_number,'active',active)) FROM (SELECT * FROM (${operationsProjectionSources.staff_levels}) staff_levels WHERE company_id=? ORDER BY id)),
- 'positions',(SELECT erpx_json_array_agg(to_jsonb(p)) FROM (SELECT * FROM (${organizationProjectionSources.organization_positions}) organization_positions WHERE company_id=? ORDER BY id) p),
- 'template',(SELECT to_jsonb(t) FROM (${organizationLastAuditProjectionSources.spending_approval_templates}) t WHERE company_id=?),
- 'assignments',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'user',user_id,'role',role,'scope',scope_kind,'node',scope_node_id)) FROM (SELECT * FROM (${identity_accessProjectionSources.assignments}) assignments WHERE company_id=? AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_until>(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) ORDER BY id))
-) snapshot`;
+
 export async function expenseAuthoritySnapshot(
   db: SqlDatabase,
   companyId: string,
 ) {
   const args = Array(7).fill(companyId) as string[];
-  const row = await policyRead(db, JSON.stringify(["expense-authority-snapshot",companyId]), () => db
-    .prepare(authoritySnapshotSql)
-    .bind(...args)
-    .first<{ snapshot: string }>());
-  const check = {
-    query: `(${authoritySnapshotSql})=?`,
-    args: [...args, row!.snapshot],
-  };
+  const row = await policyRead(db, JSON.stringify(["expense-authority-snapshot",companyId]), () => nativePeoplePayrollReadAll<{ snapshot: string }>(PEOPLE_PAYROLL_RD_EXPENSE_AUTHORITY_SNAPSHOT,args,db).then(result=>result.results[0]??null));
   return {
-    ...check,
+    snapshot: row!.snapshot,
+    args: [...args, row!.snapshot],
     guard: (key: string, label = "expense-authority-snapshot") =>
-      assertion(db, key, label, check.query, check.args),
+      nativePpGuard("pp_guard_expense_authority_snapshot", key, label, [...args, row!.snapshot]),
   };
 }
 
@@ -89,7 +75,7 @@ export function nativeExpenseRoutingPorts(db: SqlDatabase): ExpenseRoutingPorts 
     },
     departmentEligible: async (companyId, userId, snapshot) => (await import("@erpx/organization-server/public/department-authority-reads")).departmentStepEligible(db, companyId, userId, snapshot),
     spendingUsers: (scope, role) => spendingUsers(db, scope, role),
-    claim: instance => db.prepare(ppRd36TwoPredTail("prepared_by,claimant_user_id,accounting_json","finance_expenses","id","company_id"," AND workflow_version=2")).bind(instance.record_id, instance.company_id).first<{ prepared_by: string; claimant_user_id: string; accounting_json: string }>(),
+    claim: instance => nativePeoplePayrollReadAll<{ prepared_by: string; claimant_user_id: string; accounting_json: string }>(PEOPLE_PAYROLL_RD_EXPENSE_ROUTE_CLAIM,[instance.record_id, instance.company_id],db).then(result=>result.results[0]??null),
   };
 }
 function nativeExpenseRoute(plan: ExpenseRoutePlan): ApprovalRoute {

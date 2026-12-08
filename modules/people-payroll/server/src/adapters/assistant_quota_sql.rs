@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn authority_snapshot_matches_the_retained_owner_fragments() {
-        let source = include_str!("expense-routing.ts");
+        let source = include_str!("native_read_sql.rs");
         assert!(source.contains("'organization',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'status',status,'parent',parent_id,'branch',branch_id))"));
         assert!(source.contains("'assignments',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'user',user_id,'role',role,'scope',scope_kind,'node',scope_node_id))"));
         let caller = include_str!("expense-workflow.ts");

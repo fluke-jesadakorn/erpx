@@ -1,7 +1,7 @@
 import "server-only";
 import {commandReceiptPrior} from './pp-read-tail-r53-native';
 import {PP_LOCK_PAYROLL_BATCH_SHARE, ppLockFirst} from './pp-lock-tail-r68-native';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE,PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE_TYPE} from './native-people-payroll-read';
 import { randomUUID } from "node:crypto";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";
@@ -103,7 +103,7 @@ export async function withPayrollPaymentCommand<Result>(actor: WorkContext, batc
 export async function withPayrollPaymentRead<Result>(actor: WorkContext, batchId: string, run: (database?: SqlDatabase) => Promise<Result>) {
   if (await peoplePackageEnforcementMode() === "disabled") return run();
   const database = (await holdingResources(actor.holdingId)).write;
-  const source = await nativePeoplePayrollReadAll<{ source_type: string }>(PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE,[batchId, actor.companyId],database).then(result=>result.results[0]??null);
+  const source = await nativePeoplePayrollReadAll<{ source_type: string }>(PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE_TYPE,[batchId, actor.companyId],database).then(result=>result.results[0]??null);
   return source?.source_type === "payroll" ? withPayrollPurchasedRead(actor, run, database) : run();
 }
 

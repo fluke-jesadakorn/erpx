@@ -29,6 +29,10 @@ const migrated: Record<string, string> = {
   "ppRd36TwoPredTail(\"user_id\",\"hr_people\",\"id\",\"company_id\",\" AND user_id IS NOT NULL\")": "PEOPLE_PAYROLL_RD_ROSTER_NOTICE",
   "ppRd36TwoPredTail(\"*\",\"people_roster_templates\",\"company_id\",\"department_id\",\" ORDER BY start_time,name\")": "PEOPLE_PAYROLL_RD_ROSTER_DATA_TEMPLATES",
   "ppRd36TwoPredTail(\"1\",\"staff_organization_history\",\"engagement_id\",\"company_id\",\" LIMIT 1\")": "PEOPLE_PAYROLL_RD_PAYROLL_COST_HISTORY",
+  "ppRd32TwoColProjection(\"source_type\",\"hr_payment_batches\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE_TYPE",
+  "ppRd32TwoColProjection(\"source_type,source_id\",\"hr_payment_batches\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE",
+  "ppRd36TwoPredTail(\"prepared_by,claimant_user_id,accounting_json\",\"finance_expenses\",\"id\",\"company_id\",\" AND workflow_version=2\")": "PEOPLE_PAYROLL_RD_EXPENSE_ROUTE_CLAIM",
+
 };
 
 type Row = [string, 'ppRd32TwoColProjection' | 'ppRd36TwoPredTail', string, string, boolean];
@@ -90,13 +94,13 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
       "department-override-facts.ts": 2,
       "expense-ai-source.ts": 1,
       "expense-drafts.ts": 2,
-      "expense-routing.ts": 1,
+      "expense-routing.ts": 0,
       "hire-handoff-pay-group.ts": 1,
       "leave-self-service.ts": 1,
       "operations-leave-self-service-facts.ts": 1,
       "operations-people-evaluation-facts.ts": 1,
       "overtime.ts": 1,
-      "payroll-purchases.ts": 2,
+      "payroll-purchases.ts": 0,
       "people-directory.ts": 1,
       "people-purchases.ts": 1,
     };
@@ -146,7 +150,8 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
     expect(src('pp-read-tail-r36-sources.ts')).toContain('export const ppRd36TwoPredTail');
     expect(src('pp-read-tail-r32-sources.ts')).toContain('export const ppRd32TwoColProjection');
     expect(src('overtime.ts')).toContain('PP_LOCK_OVERTIME_REQUEST_ROW');
-    expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
+    expect(src('payroll-purchases.ts')).not.toContain('FOR SHARE');
+    expect(src('payroll-purchases.ts')).toContain('pp_lock_payroll_authority_assignment_share');
     expect(src('people-roster.ts')).toContain('nativePpLock("pp_lock_roster_assignments"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
@@ -165,6 +170,6 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1341);
-    expect(total).toBe(834);
+    expect(total).toBe(586);
   });
 });
