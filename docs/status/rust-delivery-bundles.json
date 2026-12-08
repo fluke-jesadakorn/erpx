@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31452,
+    "revision": 31458,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T23:33:29.235Z",
-      "expiresAt": "2026-12-09T00:03:29.235Z",
+      "heartbeatAt": "2026-12-08T23:39:53.586Z",
+      "expiresAt": "2026-12-09T00:09:53.586Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -339431,6 +339431,73 @@
         "nextAction": "Closed at the staff policy guards commit: audit 428 -> 426.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.task-alert-authority-read",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects scheduled task alert authority read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/scheduled-tasks.ts",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": "164443d14c0a5e9be6ed6aca3edf9e62839d8b56",
+        "implementedCommit": "4356016e9a0957fb8d1bb9c2cf32161ad3333434",
+        "lastPushedSha": "4356016e9a0957fb8d1bb9c2cf32161ad3333434",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4356016e9a0957fb8d1bb9c2cf32161ad3333434",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.projects.task-alert-authority-read: the 6-bind scheduled task alert authority read is a native Projects kind used by both authority checks. The SQL was normalized to start with SELECT (inline viewer subquery) to keep the read registry contract. Global static audit 426 -> 424; projects SELECT pin 49 -> 48."
+          },
+          {
+            "command": "cargo check -p erpx-projects-server",
+            "result": "passed",
+            "sourceSha": "4356016e9a0957fb8d1bb9c2cf32161ad3333434"
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "4356016e9a0957fb8d1bb9c2cf32161ad3333434",
+            "note": "61 passed; the authority read is allow-listed and read-only."
+          },
+          {
+            "command": "projects native-lane-27 and semantic-services suites",
+            "result": "passed",
+            "sourceSha": "4356016e9a0957fb8d1bb9c2cf32161ad3333434",
+            "note": "29/29 and 120/120 passed with the projects SELECT pin at 48."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "4356016e9a0957fb8d1bb9c2cf32161ad3333434",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4356016e9a0957fb8d1bb9c2cf32161ad3333434"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the task alert authority commit: audit 426 -> 424.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -339439,21 +339506,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2949,
-      "migratedPackets": 2508,
+      "totalPackets": 2950,
+      "migratedPackets": 2509,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2508,
+        "migrated": 2509,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T23:38:51.335Z",
+    "updatedAt": "2026-12-08T23:43:11.248Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "ea4a8c6f8a14adeb28669f0f2e8e8db8bb1f575c",
