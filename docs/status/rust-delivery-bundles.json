@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30695,
+    "revision": 30702,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:21:20.665Z",
-      "expiresAt": "2026-12-08T12:51:20.665Z",
+      "heartbeatAt": "2026-12-08T12:25:23.754Z",
+      "expiresAt": "2026-12-08T12:55:23.754Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -330840,6 +330840,78 @@
         "nextAction": "Closed at 8e0dfae95: workforce source variants are native; audit 767 -> 762.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity.approval-guards",
+        "goalId": "G4",
+        "owner": "identity-access",
+        "title": "Identity Access approval override and role guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/workflow-approvals-facts.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity-access"
+        ],
+        "claim": null,
+        "baseSha": "b6e9052c9a2ec69709536e5778c3d9258f6917e6",
+        "implementedCommit": "99bf0013a1b87eb1c74cf32a76d275878eef1230",
+        "lastPushedSha": "99bf0013a1b87eb1c74cf32a76d275878eef1230",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "99bf0013a1b87eb1c74cf32a76d275878eef1230",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.identity.approval-guards: the two override-authority probes and the scoped approval-role probe are control-read guard kinds; four kinds are pinned in Rust. Global static audit 762 -> 759. The active-decision-role guard remains a literal (no company id is available for the assertion context)."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "99bf0013a1b87eb1c74cf32a76d275878eef1230"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "99bf0013a1b87eb1c74cf32a76d275878eef1230",
+            "note": "199 passed including the new approval-probe pin test, 1 failed only the pre-existing env-dependent PostgreSQL account-profile test, 7 ignored."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=identity_access.people-access.unit",
+            "result": "passed",
+            "sourceSha": "99bf0013a1b87eb1c74cf32a76d275878eef1230"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=identity_access.read-tail-r45-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "99bf0013a1b87eb1c74cf32a76d275878eef1230",
+            "note": "8 passed, 0 failed; stale 245 SELECT pin corrected to 138 and planIdentityGuard count raised to 4."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "99bf0013a1b87eb1c74cf32a76d275878eef1230",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "99bf0013a1b87eb1c74cf32a76d275878eef1230"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 99bf0013a: approval guard probes are native; audit 762 -> 759.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -330848,21 +330920,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2831,
-      "migratedPackets": 2391,
+      "totalPackets": 2832,
+      "migratedPackets": 2392,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2391,
+        "migrated": 2392,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:24:24.996Z",
+    "updatedAt": "2026-12-08T12:29:51.827Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "8e0dfae959f4636b664f82943bae180ccecf748a",
