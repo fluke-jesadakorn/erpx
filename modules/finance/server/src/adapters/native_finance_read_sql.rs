@@ -1222,6 +1222,15 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_SETTLEMENT_INVOICE_SHARE: &str = "finance_rd_settlement_invoice_share";
+const SQL_RD_SETTLEMENT_INVOICE_SHARE: &str = "SELECT * FROM finance_invoices WHERE id=? AND company_id=? FOR SHARE";
+const READ_SETTLEMENT_INVOICE_SHARE: NativeReadStatement = NativeReadStatement {
+    kind: RD_SETTLEMENT_INVOICE_SHARE,
+    sql: SQL_RD_SETTLEMENT_INVOICE_SHARE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_ACTIVE_ACCOUNT_CATEGORY_PROBE: &str = "finance_rd_active_account_category_probe";
 const SQL_RD_ACTIVE_ACCOUNT_CATEGORY_PROBE: &str = "SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category=? AND status='active'";
 const READ_ACTIVE_ACCOUNT_CATEGORY_PROBE: NativeReadStatement = NativeReadStatement {
@@ -4934,6 +4943,7 @@ const READS: &[NativeReadStatement] = &[
     READ_LEDGER_DIMENSIONS,
     READ_LEDGER_DIMENSION_VALUES,
     READ_ACTIVE_ACCOUNT_CATEGORY_PROBE,
+    READ_SETTLEMENT_INVOICE_SHARE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5879,7 +5889,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 533);
+        assert_eq!(READS.len(), 534);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

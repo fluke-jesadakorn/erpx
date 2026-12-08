@@ -215,6 +215,7 @@ export const FINANCE_RD_INVOICE_OPEN_PERIOD_LIST = 'finance_rd_invoice_open_peri
 export const FINANCE_RD_INVOICE_WORKSPACE_PARTIES = 'finance_rd_invoice_workspace_parties';
 export const FINANCE_RD_LEDGER_DIMENSIONS = 'finance_rd_ledger_dimensions';
 export const FINANCE_RD_ACTIVE_ACCOUNT_CATEGORY_PROBE = 'finance_rd_active_account_category_probe';
+export const FINANCE_RD_SETTLEMENT_INVOICE_SHARE = 'finance_rd_settlement_invoice_share';
 export const FINANCE_RD_LEDGER_DIMENSION_VALUES = 'finance_rd_ledger_dimension_values';
 export const FINANCE_RD_INVOICE_ACCOUNTS = 'finance_rd_invoice_accounts';
 export const FINANCE_RD_INVOICE_LINE_HISTORY = 'finance_rd_invoice_line_history';
