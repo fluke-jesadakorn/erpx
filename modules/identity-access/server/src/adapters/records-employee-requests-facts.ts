@@ -1,7 +1,3 @@
-import {identityVerifiedContextProjections as recordsFinalOwnerProjections} from "@erpx/records-server/public/identity-access-verified-context-projections";
-const recordsFinalSources=recordsFinalOwnerProjections();
-import {identitySnapshotSources as supportSnapshotSources} from '@erpx/support-server/public/identity-snapshot-sources';
-const supportSources=supportSnapshotSources();
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type {RecordScope} from '@erpx/operations-server/public/staff-policy';
 import type {RequestKind} from '@erpx/people-payroll-ui/lib/employee-services';
@@ -34,8 +30,7 @@ export type EmployeeRequest = RecordScope & {
     created_at: number;
     updated_at: number;
 };
-import { jsonbArrayHeadSql } from './read-tail-family-r42';
-import { planIdentityStatement, PC_EMPLOYEE_REQUEST_ACT_ON } from './native-control-read-plan';
+import { planIdentityStatement, PC_EMPLOYEE_REQUEST_ACT_ON, PC_EMPLOYEE_REQUEST_LIST } from './native-control-read-plan';
 export function EmployeeRequestsIdentityAccessFacts(database: SqlDatabase) {
     return { readActOnEmployeeRequestEffect(company_id: string) {
             return planIdentityStatement(database, PC_EMPLOYEE_REQUEST_ACT_ON, [company_id])
@@ -44,9 +39,7 @@ export function EmployeeRequestsIdentityAccessFacts(database: SqlDatabase) {
             }>();
         },
         readListEmployeeRequestsRows(companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null, value: 0 | 1, userId: string, userId2: string, userId3: string, userId4: string, userId5: string, userId6: string) {
-            return database.prepare(`SELECT r.* ${recordsFinalSources.records_employee_requests_facts_employee_requests_r_from} WHERE company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) AND
-    (?=1 OR iam_same_person(requester_user_id,?,r.company_id) OR iam_same_person(created_by,?,r.company_id) OR EXISTS(SELECT 1 ${supportSources.records_employee_requests_facts_service_team_members_m_from} WHERE m.team_id=r.team_id AND m.company_id=r.company_id AND m.user_id=?) OR EXISTS(SELECT 1 FROM erpx_json_each(r.approval_json,'$.pool') WHERE value=?) OR erpx_json_extract(r.approval_json,'$.decidedBy')=? OR EXISTS(${jsonbArrayHeadSql("COALESCE(r.approval_json::jsonb -> 'decisions','[]')")} decision WHERE decision ->> 'userId'=?)) ORDER BY updated_at DESC,id LIMIT 150`)
-                .bind(companyId, branchId, branchId2, departmentId, departmentId2, value, userId, userId2, userId3, userId4, userId5, userId6)
+            return planIdentityStatement(database, PC_EMPLOYEE_REQUEST_LIST, [companyId, branchId, branchId2, departmentId, departmentId2, value, userId, userId2, userId3, userId4, userId5, userId6])
                 .all<EmployeeRequest>();
         } };
 }

@@ -85,6 +85,7 @@ pub const PC_IAM_REVIEWS_SCOPED: &str = "pc_iam_reviews_scoped";
 pub const PC_IAM_REVIEWS_PLATFORM: &str = "pc_iam_reviews_platform";
 pub const PC_WORKFLOW_ROLE_POOLS: &str = "pc_workflow_role_pools";
 pub const PC_WORKFLOW_ROLE_USERS: &str = "pc_workflow_role_users";
+pub const PC_EMPLOYEE_REQUEST_LIST: &str = "pc_employee_request_list";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -500,6 +501,8 @@ pub const SQL_WORKFLOW_ROLE_USERS: &str = r#"SELECT staff.user_id FROM (SELECT p
     AND (?::text IS NULL OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=? AND company_id=staff.company_id AND kind='branch' AND status='active'))
     AND (?::text IS NULL OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=? AND company_id=staff.company_id AND kind='department' AND status='active'))
     GROUP BY staff.user_id HAVING COUNT(*)=1 ORDER BY staff.user_id"#;
+pub const SQL_EMPLOYEE_REQUEST_LIST: &str = r#"SELECT r.* FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) r WHERE company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) AND
+    (?=1 OR iam_same_person(requester_user_id,?,r.company_id) OR iam_same_person(created_by,?,r.company_id) OR EXISTS(SELECT 1 FROM (SELECT "company_id", "team_id", "user_id", "responsibility" FROM service_team_members) m WHERE m.team_id=r.team_id AND m.company_id=r.company_id AND m.user_id=?) OR EXISTS(SELECT 1 FROM erpx_json_each(r.approval_json,'$.pool') WHERE value=?) OR erpx_json_extract(r.approval_json,'$.decidedBy')=? OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(r.approval_json::jsonb -> 'decisions','[]')) decision WHERE decision ->> 'userId'=?)) ORDER BY updated_at DESC,id LIMIT 150"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1216,6 +1219,10 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_WORKFLOW_ROLE_USERS => (
             SQL_WORKFLOW_ROLE_USERS,
             &[Bind::Text, Bind::Int, Bind::Int, Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull],
+        ),
+        PC_EMPLOYEE_REQUEST_LIST => (
+            SQL_EMPLOYEE_REQUEST_LIST,
+            &[Bind::Text, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::Int, Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Text],
         ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
@@ -3287,7 +3294,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 87] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 88] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3371,6 +3378,7 @@ mod tests {
             (PC_IAM_REVIEWS_PLATFORM, SQL_IAM_REVIEWS_PLATFORM, "0b0fad78a66a0558cea11719aa7031391858eb1a713564f1737850c852b7903f", 285, vec![Value::from("c1"), Value::from(1_i64), Value::from("u1"), Value::from(1_i64), Value::from("n1"), Value::from("c1"), Value::from("n1")]),
             (PC_WORKFLOW_ROLE_POOLS, SQL_WORKFLOW_ROLE_POOLS, "2cf73d8ce8ab85db4379d142792edb2fa9bf86899655770a0b82a2f13b04786f", 3827, vec![Value::from("c1"), Value::from(1_i64), Value::from(1_i64), Value::from("c1"), Value::from(1_i64), Value::from(1_i64), Value::from("b1"), Value::from("d1"), Value::from("b1"), Value::from("b1"), Value::from("d1"), Value::from("d1")]),
             (PC_WORKFLOW_ROLE_USERS, SQL_WORKFLOW_ROLE_USERS, "ecb7bfda63ad589b6fbf08e3b676b3da757bcedc2f90b75593adf4f7b071c256", 3535, vec![Value::from("c1"), Value::from(1_i64), Value::from(1_i64), Value::from("c1"), Value::from("hr_admin"), Value::from("hr_admin"), Value::from(1_i64), Value::from(1_i64), Value::from("b1"), Value::from("d1"), Value::from("b1"), Value::from("b1"), Value::from("d1"), Value::from("d1")]),
+            (PC_EMPLOYEE_REQUEST_LIST, SQL_EMPLOYEE_REQUEST_LIST, "e959271c43777d99b3e2202f2a8e3f7ad06893885d4cada6b0c488d281f8ef18", 1159, vec![Value::from("c1"), Value::from("b1"), Value::from("b1"), Value::from("d1"), Value::from("d1"), Value::from(1_i64), Value::from("u1"), Value::from("u1"), Value::from("u1"), Value::from("u1"), Value::from("u1"), Value::from("u1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

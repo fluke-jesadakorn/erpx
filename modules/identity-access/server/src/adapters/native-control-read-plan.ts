@@ -86,6 +86,7 @@ export const PC_IAM_REVIEWS_SCOPED = 'pc_iam_reviews_scoped';
 export const PC_IAM_REVIEWS_PLATFORM = 'pc_iam_reviews_platform';
 export const PC_WORKFLOW_ROLE_POOLS = 'pc_workflow_role_pools';
 export const PC_WORKFLOW_ROLE_USERS = 'pc_workflow_role_users';
+export const PC_EMPLOYEE_REQUEST_LIST = 'pc_employee_request_list';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -575,6 +576,7 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_IAM_REVIEWS_PLATFORM]: ['text', 'int', 'text', 'int', 'text-or-null', 'text', 'text-or-null'],
   [PC_WORKFLOW_ROLE_POOLS]: ['text', 'int', 'int', 'text', 'int', 'int', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null'],
   [PC_WORKFLOW_ROLE_USERS]: ['text', 'int', 'int', 'text', 'text', 'text', 'int', 'int', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null'],
+  [PC_EMPLOYEE_REQUEST_LIST]: ['text', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'int', 'text', 'text', 'text', 'text', 'text', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -830,6 +832,7 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_IAM_REVIEWS_PLATFORM]: '0b0fad78a66a0558cea11719aa7031391858eb1a713564f1737850c852b7903f',
   [PC_WORKFLOW_ROLE_POOLS]: '2cf73d8ce8ab85db4379d142792edb2fa9bf86899655770a0b82a2f13b04786f',
   [PC_WORKFLOW_ROLE_USERS]: 'ecb7bfda63ad589b6fbf08e3b676b3da757bcedc2f90b75593adf4f7b071c256',
+  [PC_EMPLOYEE_REQUEST_LIST]: 'e959271c43777d99b3e2202f2a8e3f7ad06893885d4cada6b0c488d281f8ef18',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
