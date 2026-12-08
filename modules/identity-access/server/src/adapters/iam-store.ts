@@ -1,12 +1,12 @@
-import {identityVerifiedContextProjections as organizationFinalOwnerProjections} from "@erpx/organization-server/public/identity-access-verified-context-projections";
-const organizationFinalSources=organizationFinalOwnerProjections();
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
+import {identityVerifiedContextProjections as organizationFinalOwnerProjections} from "@erpx/organization-server/public/identity-access-verified-context-projections";
 const peoplepayrollSources=peoplepayrollSnapshotSources();
+const organizationFinalSources=organizationFinalOwnerProjections();
 import { createIamAuthority, type IamAuthorityMember } from "@erpx/identity-access-server/application/authority";
 import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_IAM_PUBLISHED_ROLE, PC_IAM_ROLES_JSON, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_IAM_AUTHORITY_COMPANY, PC_IAM_AUTHORITY_PLATFORM, PC_IAM_PUBLISHED_ROLE, PC_IAM_ROLES_JSON, planIdentityControlRead, planIdentityStatement } from "./native-control-read-plan";
 import { iamMemberVersionProbeSql } from "./read-tail-family-r34";
 import { revokedSessionHeadSql } from "./read-tail-family-r36";
 import "server-only";
@@ -71,49 +71,13 @@ export async function readIamAuthorityFacts(db: SqlDatabase, companyId: string, 
     // Keep policy decisions in the application service and mutation guards in the write transaction.
     // PostgreSQL resolves every referenced relation before evaluating CASE.
     // Control has no Holding HR projections; omit those relations for Platform.
-    const personFallback = companyId === 'platform' ? 'NULL::text' : `CASE WHEN q.company_id <> 'platform' THEN
-            (SELECT id ${peoplepayrollSources.iam_store_hr_people_from}
-             WHERE company_id=q.company_id AND user_id=q.user_id AND merged_into_id IS NULL LIMIT 1)
-        END`;
-    const hrAppointment = companyId === 'platform' ? 'NULL::jsonb' : `(SELECT jsonb_build_object('version',s.version)
-            ${organizationFinalSources.iam_store_authority_seats_s_from}
-            ${peoplepayrollSources.iam_store_hr_people_p_join}
-                ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL
-            ${peoplepayrollSources.iam_store_hr_engagements_e_join}
-                ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active'
-            WHERE q.company_id <> 'platform' AND s.company_id=q.company_id AND s.kind='hr'
-                AND s.scope_id=q.company_id AND s.effective_at<=q.observed_now
-                AND iam_same_person(p.user_id,q.user_id,s.company_id) LIMIT 1)`;
-    const row = await db.prepare(`WITH requested AS (
-        SELECT ?::text company_id, ?::text user_id, ?::text role_id, ?::text session_id, ?::bigint observed_now
-    ), member AS (
-        SELECT m.*,i.enabled,i.observed_at,c.status connection_status FROM requested q
-        JOIN iam_members m ON m.company_id=q.company_id AND m.user_id=q.user_id
-        LEFT JOIN iam_identities i ON i.id=m.identity_id AND i.company_id=m.company_id
-        LEFT JOIN iam_connections c ON c.id=m.connection_id AND c.company_id=m.company_id
-    ), person AS (
-        SELECT COALESCE((SELECT person_id FROM member), ${personFallback}) id FROM requested q
-    ) SELECT
-        (SELECT jsonb_build_object('id',r.id,'name',r.name,'companyId',r.company_id,
-            'revision',r.published_revision,'builtIn',r.built_in,'permissions',v.permissions_json::jsonb,
-            'grantablePermissions',v.grantable_json::jsonb,'scopes',v.scopes_json::jsonb,'status',r.status)
-         FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id
-            AND v.role_id=r.id AND v.revision=r.published_revision
-         WHERE r.company_id IN ('*',q.company_id) AND r.id=q.role_id AND r.status='active' LIMIT 1) role,
-        (SELECT to_jsonb(m) FROM member m) member,
-        (SELECT id FROM person) person_id,
-        COALESCE((SELECT jsonb_agg(m.user_id) FROM iam_members m
-            WHERE m.company_id=q.company_id AND m.person_id=(SELECT id FROM person)), '[]'::jsonb) aliases,
-        (SELECT jsonb_build_object('expires_at',expires_at) FROM iam_emergency_sessions
-            WHERE session_id=q.session_id AND user_id=q.user_id AND company_id=q.company_id) emergency,
-        ${hrAppointment} hr_appointment
-        FROM requested q`).bind(companyId, userId, roleId, sessionId ?? '', Date.now()).first<{
+    const row = await planIdentityStatement(db, companyId === 'platform' ? PC_IAM_AUTHORITY_PLATFORM : PC_IAM_AUTHORITY_COMPANY, [companyId, userId, roleId, sessionId ?? '', Date.now()]).first<{
             role: RoleRevision | string | null;
             member: IamAuthorityMember | string | null;
             person_id: string | null;
             aliases: string[] | string;
-            emergency: { expires_at: number } | string | null;
-            hr_appointment: { version: number } | string | null;
+            emergency: { expires_at: number } | null | string;
+            hr_appointment: { version: number } | null | string;
         }>();
     if (!row)
         throw new ApiError(500, 'IAM_AUTHORITY_UNAVAILABLE', 'Unable to read current authority.');
