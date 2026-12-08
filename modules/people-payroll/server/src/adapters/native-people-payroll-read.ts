@@ -479,6 +479,7 @@ export const PEOPLE_PAYROLL_RD_ATTACHMENT_TIME_ENTRY = 'people_payroll_rd_attach
 export const PEOPLE_PAYROLL_RD_ATTACHMENT_PAYROLL_RUN = 'people_payroll_rd_attachment_payroll_run';
 export const PEOPLE_PAYROLL_RD_ADDON_RECEIPTS_PAYROLL = 'people_payroll_rd_addon_receipts_payroll';
 export const PEOPLE_PAYROLL_RD_ADDON_FACTS_PAYROLL = 'people_payroll_rd_addon_facts_payroll';
+export const PEOPLE_PAYROLL_RD_STATUTORY_REMITTED = 'people_payroll_rd_statutory_remitted';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_LIST = 'people_payroll_rd_expense_visible_list';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_ROW = 'people_payroll_rd_expense_visible_row';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_IDS = 'people_payroll_rd_expense_visible_ids';

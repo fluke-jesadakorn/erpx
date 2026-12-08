@@ -3429,7 +3429,13 @@ const READ_PEOPLE_ACCESS_PEOPLE: NativeReadStatement = NativeReadStatement {
     bind_count: 1,
 };
 
+/// Native successor of the payroll-remittance `remitted` sum read.
+pub const RD_STATUTORY_REMITTED: &str = "people_payroll_rd_statutory_remitted";
+const SQL_RD_STATUTORY_REMITTED: &str = "SELECT COALESCE(SUM(amount_minor),0) AS amount_minor FROM hr_payroll_statutory_remittances WHERE run_id=? AND kind=?";
+const READ_RD_STATUTORY_REMITTED: NativeReadStatement = NativeReadStatement { kind: RD_STATUTORY_REMITTED, sql: SQL_RD_STATUTORY_REMITTED, bind_count: 2 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_STATUTORY_REMITTED,
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_RD_EXPENSE_PAYEES,
     READ_RD_EXPENSE_HISTORY,
@@ -4273,7 +4279,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 504);
+        assert_eq!(READS.len(), 505);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4298,7 +4304,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 504);
+        assert_eq!(READS.len(), 505);
     }
 
     #[test]

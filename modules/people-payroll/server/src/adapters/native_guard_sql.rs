@@ -239,7 +239,15 @@ pub const PP_GUARD_PAYSLIPS_NOT_ISSUED: &str = "pp_guard_payslips_not_issued";
 pub const PP_GUARD_EVALUATION_AI_LEASE: &str = "pp_guard_evaluation_ai_lease";
 pub const PP_GUARD_EXPENSE_AUTHORITY_SNAPSHOT: &str = "pp_guard_expense_authority_snapshot";
 
+/// Native successor of the payroll-remittance posted-run guard.
+pub const PP_GUARD_PAYROLL_RUN_POSTED: &str = "pp_guard_payroll_run_posted";
+
 const GUARDS: &[NativeGuardStatement] = &[
+    NativeGuardStatement {
+        kind: PP_GUARD_PAYROLL_RUN_POSTED,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='posted' AND version=?)",
+        bind_count: 3,
+    },
     NativeGuardStatement {
         kind: PP_GUARD_CONTRACTOR_BATCH_UNIQUE,
         condition: "NOT EXISTS(SELECT 1 FROM hr_payment_batches WHERE company_id=? AND source_type='contractor' AND source_id=? AND status<>'cancelled' AND id<>?)",
@@ -1319,7 +1327,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 199);
+        assert_eq!(GUARDS.len(), 200);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
