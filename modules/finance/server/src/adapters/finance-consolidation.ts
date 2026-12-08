@@ -1,9 +1,9 @@
+import { consolidationGroupAccountsSql } from './finance-read-tail-r42-sql';
 import { consolidationEliminationsSql, purchasedRunGuardSql } from './finance-read-tail-r49-sql';
-import { consolidationGroupAccountsSql, eliminationPendingSql } from './finance-read-tail-r42-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { CONSOLIDATION_RUN_BY_ID_SQL } from './finance-read-tail-r31-sql';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONSOLIDATION_ENTITIES, FINANCE_RD_CONSOLIDATION_PERIOD, FINANCE_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS, FINANCE_RD_CONSOLIDATION_ELIMINATION_ROW, FINANCE_RD_CONSOLIDATION_JOURNAL_LINE_COUNT, FINANCE_RD_CONSOLIDATION_RUN_DUPLICATE, FINANCE_RD_CONSOLIDATION_ELIMINATION_DETAIL, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION, FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED, FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_VERSION } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONSOLIDATION_ENTITIES, FINANCE_RD_CONSOLIDATION_PERIOD, FINANCE_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS, FINANCE_RD_CONSOLIDATION_ELIMINATION_ROW, FINANCE_RD_CONSOLIDATION_JOURNAL_LINE_COUNT, FINANCE_RD_CONSOLIDATION_RUN_DUPLICATE, FINANCE_RD_CONSOLIDATION_ELIMINATION_DETAIL, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION, FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED, FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_VERSION ,FINANCE_RD_CONSOLIDATION_PROPOSED_PENDING,FINANCE_RD_CONSOLIDATION_UNPOSTED_PENDING} from './native-finance-read';
 import { registeredGroupPurchases, requireGroupCompanyHistory, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql, consolidationHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import { financeTransaction } from '@erpx/finance-server/public/finance-transactions';
 import "server-only";
@@ -110,8 +110,8 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
         async stageCreateConsolidationRunEffect(id: string, holdingId: string, presentationCurrency: string, asOfDate: string, value: string, sourceHash: string, userId: string, now: number, now2: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_insert', [id, holdingId, presentationCurrency, asOfDate, value, sourceHash, userId, now, now2]); },
         async stageCreateConsolidationRunEffect2(value: string, id: string, holdingId: string, value2: "prepared", value3: null, value4: "draft", userId: string, value5: 1, value6: "Consolidation snapshot prepared from closed company periods.", value7: string, now: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_event_prepare', [value, id, holdingId, value2, value3, value4, userId, value5, value6, value7, now]); },
         readDecideConsolidationRunRun(runId: string, holdingId: string) { return database.prepare(groupSourceSql(CONSOLIDATION_RUN_BY_ID_SQL, [consolidationHistorySql("r",historySql)])).bind(runId, holdingId).first<ConsolidationRun>(); },
-        readDecideConsolidationRunPending(runId: string) { return database.prepare(eliminationPendingSql("status='proposed'")).bind(runId).first(); },
-        readDecideConsolidationRunPending2(runId: string) { return database.prepare(eliminationPendingSql("status<>'posted'")).bind(runId).first(); },
+        readDecideConsolidationRunPending(runId: string) { return nativeFinanceReadFirst(FINANCE_RD_CONSOLIDATION_PROPOSED_PENDING,[runId],database); },
+        readDecideConsolidationRunPending2(runId: string) { return nativeFinanceReadFirst(FINANCE_RD_CONSOLIDATION_UNPOSTED_PENDING,[runId],database); },
         async stageDecideConsolidationRunUpdate(action: keyof typeof transition, userId: string, now: number, runId: string, holdingId: string, expectedVersion: number) {
             const rule = transition[action];
             const kind = action === "review" ? "consolidation_run_update_review" : action === "approve" ? "consolidation_run_update_approve" : "consolidation_run_update_publish";

@@ -1231,6 +1231,13 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_CONSOLIDATION_PROPOSED_PENDING: &str = "finance_rd_consolidation_proposed_pending";
+const SQL_RD_CONSOLIDATION_PROPOSED_PENDING: &str = "SELECT 1 FROM finance_consolidation_eliminations WHERE run_id=? AND status='proposed' LIMIT 1";
+const READ_CONSOLIDATION_PROPOSED_PENDING: NativeReadStatement = NativeReadStatement { kind: RD_CONSOLIDATION_PROPOSED_PENDING, sql: SQL_RD_CONSOLIDATION_PROPOSED_PENDING, bind_count: 1, scope: "holding" };
+pub const RD_CONSOLIDATION_UNPOSTED_PENDING: &str = "finance_rd_consolidation_unposted_pending";
+const SQL_RD_CONSOLIDATION_UNPOSTED_PENDING: &str = "SELECT 1 FROM finance_consolidation_eliminations WHERE run_id=? AND status<>'posted' LIMIT 1";
+const READ_CONSOLIDATION_UNPOSTED_PENDING: NativeReadStatement = NativeReadStatement { kind: RD_CONSOLIDATION_UNPOSTED_PENDING, sql: SQL_RD_CONSOLIDATION_UNPOSTED_PENDING, bind_count: 1, scope: "holding" };
+
 pub const RD_GROUP_ENTITIES_PAIR: &str = "finance_rd_group_entities_pair";
 const SQL_RD_GROUP_ENTITIES_PAIR: &str = "SELECT * FROM finance_group_entities WHERE holding_id=? AND company_id IN (?,?) AND status='active' ORDER BY company_id";
 const READ_GROUP_ENTITIES_PAIR: NativeReadStatement = NativeReadStatement { kind: RD_GROUP_ENTITIES_PAIR, sql: SQL_RD_GROUP_ENTITIES_PAIR, bind_count: 3, scope: "holding" };
@@ -5394,6 +5401,8 @@ const READS: &[NativeReadStatement] = &[
     READ_GROUP_ENTITIES_PAIR,
     READ_GROUP_ENTITIES_ACTIVE,
     READ_ACQUISITION_SOURCE_EFFECT,
+    READ_CONSOLIDATION_PROPOSED_PENDING,
+    READ_CONSOLIDATION_UNPOSTED_PENDING,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6385,7 +6394,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 583);
+        assert_eq!(READS.len(), 585);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
