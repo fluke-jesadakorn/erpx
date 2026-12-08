@@ -57,6 +57,8 @@ pub const PC_OPERATIONS_WORKSPACE_CANDIDATES: &str = "pc_operations_workspace_ca
 pub const PC_PAYROLL_ADVANCE_ALERT_TARGET: &str = "pc_payroll_advance_alert_target";
 pub const PC_PAYROLL_CORRECTION_ALERT_TARGET: &str = "pc_payroll_correction_alert_target";
 pub const PC_EXECUTIVE_CURRENT_AUTHORITY: &str = "pc_executive_current_authority";
+pub const PC_SSO_CENTRAL_BINDING: &str = "pc_sso_central_binding";
+pub const PC_SSO_PARENT_SESSION: &str = "pc_sso_parent_session";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -364,6 +366,15 @@ pub const SQL_EXECUTIVE_CURRENT_AUTHORITY: &str = r#"SELECT 1 FROM assignments g
     AND (?::bigint IS NULL OR ?::bigint>?)
     AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=grant_row.company_id AND user_id=grant_row.user_id)
     AND (?::text IS NULL OR EXISTS(SELECT 1 FROM active_work_contexts w WHERE w.session_id=? AND w.company_id=grant_row.company_id AND w.user_id=grant_row.user_id AND w.assignment_id=grant_row.id AND w.revision=? AND w.assignment_version=grant_row.version AND w.expires_at>?))"#;
+pub const SQL_SSO_CENTRAL_BINDING: &str = r#"SELECT b.*,s."userId" AS user_id,s."expiresAt" AS session_expires_at
+      FROM sso_session_bindings b JOIN session s ON s.id=b.session_id
+      WHERE b.session_id=?"#;
+pub const SQL_SSO_PARENT_SESSION: &str = r#"SELECT s.id,s."expiresAt",s."userId",b.*,u.name,u.email,u."emailVerified",u.image,u."createdAt" AS user_created_at,u."updatedAt" AS user_updated_at,
+        p."expiresAt" AS parent_expires_at,p."userId" AS parent_user_id,pb.audience AS parent_audience,pb.environment AS parent_environment,pb.parent_session_id AS grandparent,
+        pb.absolute_expires_at AS parent_absolute_expires_at,pb.authenticated_at AS parent_authenticated_at
+        FROM session s JOIN sso_session_bindings b ON b.session_id=s.id JOIN "user" u ON u.id=s."userId"
+        JOIN session p ON p.id=b.parent_session_id JOIN sso_session_bindings pb ON pb.session_id=p.id
+        WHERE s.token=?"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1002,6 +1013,8 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             SQL_EXECUTIVE_CURRENT_AUTHORITY,
             &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::TextOrNull, Bind::Int, Bind::Int, Bind::IntOrNull, Bind::IntOrNull, Bind::Int, Bind::Int, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::Int, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::IntOrNull, Bind::Int],
         ),
+        PC_SSO_CENTRAL_BINDING => (SQL_SSO_CENTRAL_BINDING, &[Bind::Text]),
+        PC_SSO_PARENT_SESSION => (SQL_SSO_PARENT_SESSION, &[Bind::Text]),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -3072,7 +3085,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 59] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 61] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3128,6 +3141,8 @@ mod tests {
             (PC_PAYROLL_ADVANCE_ALERT_TARGET, SQL_PAYROLL_ADVANCE_ALERT_TARGET, "977f8864e43b387ca54bd0b4628b25465c9a64b4016c7c76ded889978b049342", 878, vec![Value::from("ad1"), Value::from("c1"), Value::from("u1"), Value::from("u1"), Value::from(1_700_000_000_000_i64)]),
             (PC_PAYROLL_CORRECTION_ALERT_TARGET, SQL_PAYROLL_CORRECTION_ALERT_TARGET, "afe55161db05e127479a4a50236642c55e5b35df8373fc5d0be8ba9957398e20", 522, vec![Value::from("u1"), Value::from("co1"), Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
             (PC_EXECUTIVE_CURRENT_AUTHORITY, SQL_EXECUTIVE_CURRENT_AUTHORITY, "ece6c2e38f63a907b2e0a1835fed3e4306568d054a4f6053afd0118f6f1c18a8", 2148, vec![Value::from("a1"), Value::from("c1"), Value::from("u1"), Value::from("staff"), Value::from("b1"), Value::from("d1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(7_i64), Value::from(7_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(3_i64), Value::from(3_i64), Value::from(2_i64), Value::from(2_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("s1"), Value::from("s1"), Value::from("s1"), Value::from(5_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_SSO_CENTRAL_BINDING, SQL_SSO_CENTRAL_BINDING, "ca4c78a4d06668a312f17e86c0b2c909734ab601c9f3c04f6d7c4f03a1da8c97", 165, vec![Value::from("s1")]),
+            (PC_SSO_PARENT_SESSION, SQL_SSO_PARENT_SESSION, "b79301992b013b7521edcebf6f0387f58225cf55b1901a350b4f307e1a1290c7", 664, vec![Value::from("t1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),
