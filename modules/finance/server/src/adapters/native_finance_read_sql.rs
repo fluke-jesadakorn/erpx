@@ -5852,6 +5852,16 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successors of the withholding remittance guards.
+pub const FINANCE_GUARD_WITHHOLDING_REMITTED_BIT: &str = "finance_guard_withholding_remitted_bit";
+const GUARD_FINANCE_GUARD_WITHHOLDING_REMITTED_BIT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_REMITTED_BIT, condition: "EXISTS(SELECT 1 FROM finance_withholding_remittance_items i JOIN finance_withholding_remittances r ON r.id=i.remittance_id WHERE i.assessment_id=? AND r.status='confirmed')::integer=?", bind_count: 2 };
+pub const FINANCE_GUARD_WITHHOLDING_PACKAGE_DRAFT_VERSION: &str = "finance_guard_withholding_package_draft_version";
+const GUARD_FINANCE_GUARD_WITHHOLDING_PACKAGE_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_PACKAGE_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_withholding_packages WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+pub const FINANCE_GUARD_WITHHOLDING_PACKAGE_APPROVED_VERSION: &str = "finance_guard_withholding_package_approved_version";
+const GUARD_FINANCE_GUARD_WITHHOLDING_PACKAGE_APPROVED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_PACKAGE_APPROVED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_withholding_packages WHERE id=? AND company_id=? AND status='approved' AND version=?)", bind_count: 3 };
+pub const FINANCE_GUARD_WITHHOLDING_REMITTANCE_CONFIRMED_VERSION: &str = "finance_guard_withholding_remittance_confirmed_version";
+const GUARD_FINANCE_GUARD_WITHHOLDING_REMITTANCE_CONFIRMED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_REMITTANCE_CONFIRMED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_withholding_remittances WHERE id=? AND company_id=? AND status='confirmed' AND version=?)", bind_count: 3 };
+
 /// Native successors of the acquisition decision guards.
 pub const FINANCE_GUARD_ACQUISITION_APPROVED_VERSION: &str = "finance_guard_acquisition_approved_version";
 const GUARD_FINANCE_GUARD_ACQUISITION_APPROVED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACQUISITION_APPROVED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_acquisitions WHERE id=? AND company_id=? AND holding_id=? AND status='approved' AND version=?)", bind_count: 4 };
@@ -5997,6 +6007,10 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_THAI_INVOICE_POSTED,
     GUARD_FINANCE_GUARD_ACQUISITION_APPROVED_VERSION,
     GUARD_FINANCE_GUARD_ACQUISITION_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_WITHHOLDING_REMITTED_BIT,
+    GUARD_FINANCE_GUARD_WITHHOLDING_PACKAGE_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_WITHHOLDING_PACKAGE_APPROVED_VERSION,
+    GUARD_FINANCE_GUARD_WITHHOLDING_REMITTANCE_CONFIRMED_VERSION,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,

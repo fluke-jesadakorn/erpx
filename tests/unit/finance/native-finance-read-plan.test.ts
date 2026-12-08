@@ -841,7 +841,7 @@ describe('finance read-tail r20 byte-identical SQL dedupe', () => {
       }
       calls += (text.match(/idCompanyStatusVersionGuard\(/g) ?? []).length;
     }
-    expect(calls).toBe(12);
+    expect(calls).toBe(9);
   });
 
   it('backs the 12 company-only plus 3 variant jsonb_agg sites with the helper and keeps COALESCE outside', async () => {
@@ -2337,8 +2337,8 @@ describe('finance native withholding-remittance point/list read family cutover',
     expect(adapter.match(/\.prepare\(["']SELECT/g)?.length ?? 0).toBe(0);
     expect(adapter.match(/FOR UPDATE/g)?.length ?? 0).toBe(0);
     expect(adapter.match(/nativeFinanceLockEffect\(FINANCE_LOCK_WITHHOLDING_/g)?.length).toBe(3);
-    expect(adapter.match(/assertion\(/g)?.length).toBe(6);
-    expect(adapter.match(/nativeFinanceGuard\(/g)?.length).toBe(4);
+    expect(adapter.match(/assertion\(/g)?.length).toBe(2);
+    expect(adapter.match(/nativeFinanceGuard\(/g)?.length).toBe(8);
     expect(adapter).toContain('nativeFinanceWhRemittance');
   });
 });
@@ -2927,7 +2927,7 @@ describe('finance native collection, payroll, commerce, refund and document read
     const withholding = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-withholding-remittance.ts', import.meta.url), 'utf8');
     expect(withholding).toContain('FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT');
     expect(withholding).toContain('FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT');
-    expect(withholding.match(/nativeFinanceGuard\(/g)?.length).toBe(4);
+    expect(withholding.match(/nativeFinanceGuard\(/g)?.length).toBe(8);
     for (const [kind, condition] of GUARDS) {
       expect(withholding).toContain(kind);
       expect(withholding).not.toContain(condition);
