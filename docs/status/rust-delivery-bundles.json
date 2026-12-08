@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31115,
+    "revision": 31116,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T17:51:37.196Z",
-      "expiresAt": "2026-12-08T18:21:37.196Z",
+      "heartbeatAt": "2026-12-08T18:03:42.865Z",
+      "expiresAt": "2026-12-08T18:33:42.865Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -335623,12 +335623,12 @@
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T18:03:30.866Z",
+    "updatedAt": "2026-12-08T18:03:42.872Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "2a63c5a7d82e8292f16aefe8047cb9252efe7e76",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 2a63c5a7d82e8292f16aefe8047cb9252efe7e76 before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed 2a63c5a7d (Finance invoice trial balance aggregate via sentinel filters; read registry 740 -> 741; 1 site; finance-invoice-read.ts now SQL-free). The strict audit fell 559 -> 558 with executeCommand 0. Finance lib 229/229; native finance plan suite 190/190; runtime executive-connections 8/8; typecheck passes. Migrated 2513, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 558 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "9106fb0b21e2294843ef7c49ba716062ed3cd54d",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 9106fb0b21e2294843ef7c49ba716062ed3cd54d before the final docs/ledger commit.",
+      "summary": "Four bounded People Payroll slices landed under run-20261208-g5-lead-r88: 70eac179c attachment-finance target reads, 0329394e9 attachment-sensitive payroll-run/person reads, e9468051d addon obligation receipts/evidence, and 9106fb0b2 addon obligation facts. Read registry 456 -> 466; payroll SELECT pin 668 -> 613; strict audit 558 -> 551 with executeCommand 0. Payroll lib 287/287 on every slice; native payroll suites pass; runtime executive-connections 8/8; typecheck passes. Migrated 2517, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 551 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -335638,14 +335638,14 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:558 at 2a63c5a7d (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 2a63c5a7d.",
-        "typecheck": "bun run typecheck exit 0 at 2a63c5a7d.",
-        "finance": "cargo test -p erpx-finance-server --lib: 229/229; read registry 741; lock registry 115; native finance plan suite 190/190; SELECT pin 858.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:551 at 9106fb0b2 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 9106fb0b2.",
+        "typecheck": "bun run typecheck exit 0 on all four candidates.",
+        "people_payroll": "cargo test -p erpx-people-payroll-server --lib: 287/287 on all four slices; read registry 466; SELECT pin 613; native suites r32/r53/r65/r66/r68/r70/r71 pass.",
+        "finance": "Earlier checks remain: cargo test -p erpx-finance-server --lib 229/229; read registry 741; lock registry 115; native finance plan suite 190/190; SELECT pin 858.",
         "collaboration": "Earlier checks remain: cargo test -p erpx-collaboration-server --lib 284/284; native work-social guard 13/13.",
         "operations": "Earlier checks remain: operations.work-social-api.unit 4/4.",
         "commerce": "Earlier checks remain: cargo test -p erpx-commerce-server --lib 122/122; STATEMENTS 193; native-read suite 55/55.",
-        "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; reads 456; locks 85; SELECT pin 668.",
         "work_projection": "Earlier checks remain: cargo test -p erpx-work-projection-server --lib 145/145; module SELECT pin 16.",
         "pms": "Earlier checks remain: cargo test -p erpx-pms-server --lib 164 passed + 2 pre-existing ERPX_TEST_ADMIN_URL failures; registry 129; module SELECT pin 124.",
         "inventory": "Earlier checks remain: cargo test -p erpx-inventory-server --lib 118/118; module SELECT pin 202.",
@@ -335663,7 +335663,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "2a63c5a7d82e8292f16aefe8047cb9252efe7e76",
+    "lastPushedSha": "9106fb0b21e2294843ef7c49ba716062ed3cd54d",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -335732,5 +335732,5 @@
       }
     ]
   },
-  "lastPushedSha": "2a63c5a7d82e8292f16aefe8047cb9252efe7e76"
+  "lastPushedSha": "9106fb0b21e2294843ef7c49ba716062ed3cd54d"
 }
