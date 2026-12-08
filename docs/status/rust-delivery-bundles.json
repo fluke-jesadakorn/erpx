@@ -339084,10 +339084,10 @@
             "note": "287 passed; both reads are SELECT-only allow-listed."
           },
           {
-            "command": "people_payroll read-plan and r21 dedupe suites",
+            "command": "people_payroll.native-people-payroll-read-plan.unit",
             "result": "passed",
             "sourceSha": "6ffaaa02f7198a08b7d552f76d2123643ef1b9a6",
-            "note": "read-plan 30/30 with registry 518; r21 dedupe passes with SELECT pin 496."
+            "note": "30/30 passed with the read registry at 518. The r21 dedupe oracle still expected the retired remittance guard caller; it was corrected at e8bf703468d14ee82889052125d943b2165f7cb4 and now passes 4/4."
           },
           {
             "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
@@ -339131,8 +339131,8 @@
     "updatedAt": "2026-12-08T23:20:27.103Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "38ffab3c4915a69f3f31a3858bac51d37c75589a",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 38ffab3c4915a69f3f31a3858bac51d37c75589a (code) with 3b18d88e7 (ledger) before the final docs commit.",
+      "verifiedPushedCheckpoint": "e8bf703468d14ee82889052125d943b2165f7cb4",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched e8bf703468d14ee82889052125d943b2165f7cb4 (oracle correction); latest code candidate remains 6ffaaa02f7198a08b7d552f76d2123643ef1b9a6.",
       "summary": "Under run-20261209-g5-lead-r2, 38ffab3c4 retired the People Payroll calendar lifecycle task and case reads into native kinds while preserving consumer result types. Strict audit 437 -> 435 with executeCommand 0; People Payroll SELECT pin 496; read registry 516. People Payroll lib 287/287; read-plan 30/30; runtime executive-connections 8/8; typecheck passes. Migrated 2568, blocked 452, open retire.* 339. G5/integration.final remains open because 435 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
