@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31264,
+    "revision": 31270,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T21:39:34.600Z",
-      "expiresAt": "2026-12-08T22:09:34.600Z",
+      "heartbeatAt": "2026-12-08T21:43:25.829Z",
+      "expiresAt": "2026-12-08T22:13:25.829Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -337292,6 +337292,73 @@
         "nextAction": "Closed at the manufacturing accounting commit: audit 489 -> 487.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.payroll-remittance-source-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance payroll remittance posted run read and liability guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/payroll-remittance-sources.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "747d86fdcac97b219d112ad552b43102243b12c3",
+        "implementedCommit": "a094587db2eb3519f7ba97e0b8a51b6a529ae6d4",
+        "lastPushedSha": "a094587db2eb3519f7ba97e0b8a51b6a529ae6d4",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a094587db2eb3519f7ba97e0b8a51b6a529ae6d4",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.payroll-remittance-source-reads: the 2-bind posted run read and 5-bind liability guard are fixed native kinds; the payroll snapshot and assertion imports were removed with their callers. Global static audit 487 -> 485; finance read registry 760 -> 761; finance SELECT pin 799 -> 796."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "a094587db2eb3519f7ba97e0b8a51b6a529ae6d4"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "a094587db2eb3519f7ba97e0b8a51b6a529ae6d4",
+            "note": "229 passed; read registry 761; liability guard registered."
+          },
+          {
+            "command": "finance native read-plan and r46 suites",
+            "result": "passed",
+            "sourceSha": "a094587db2eb3519f7ba97e0b8a51b6a529ae6d4",
+            "note": "190/190 and 8/8 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "a094587db2eb3519f7ba97e0b8a51b6a529ae6d4",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a094587db2eb3519f7ba97e0b8a51b6a529ae6d4"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the payroll remittance commit: audit 487 -> 485.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -337300,21 +337367,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2917,
-      "migratedPackets": 2477,
+      "totalPackets": 2918,
+      "migratedPackets": 2478,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2477,
+        "migrated": 2478,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T21:42:30.747Z",
+    "updatedAt": "2026-12-08T21:45:05.031Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c3ed46dda20e3bd29704ff18590c274d39e55b57",
