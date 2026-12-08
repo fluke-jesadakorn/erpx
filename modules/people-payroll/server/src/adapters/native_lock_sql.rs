@@ -66,6 +66,9 @@ pub const PP_LOCK_TABLE_PROJECT_STARTUP: &str = "pp_lock_table_project_startup";
 pub const PP_LOCK_TABLE_QUEUED_AUTHORITY: &str = "pp_lock_table_queued_authority";
 pub const PP_LOCK_TABLE_TALENT_PACKAGE: &str = "pp_lock_table_talent_package";
 pub const PP_LOCK_ASSIGNMENT_SHARE: &str = "pp_lock_assignment_share";
+pub const PP_LOCK_LEGAL_EXPENSE_SOURCES_SRE: &str = "pp_lock_legal_expense_sources_sre";
+pub const PP_LOCK_LEGAL_PEOPLE_SHARE: &str = "pp_lock_legal_people_share";
+pub const PP_LOCK_LEGAL_APPROVALS_SRE: &str = "pp_lock_legal_approvals_sre";
 pub const PP_LOCK_HIRE_COMMAND_RECEIPTS_SRE: &str = "pp_lock_hire_command_receipts_sre";
 pub const PP_LOCK_EXPENSE_AI_POLICY_ROW: &str = "pp_lock_expense_ai_policy_row";
 pub const PP_LOCK_WORKFORCE_SOURCES_SRE: &str = "pp_lock_workforce_sources_sre";
@@ -372,6 +375,21 @@ const LOCKS: &[NativeLockStatement] = &[
         bind_count: 2,
     },
     NativeLockStatement {
+        kind: PP_LOCK_LEGAL_EXPENSE_SOURCES_SRE,
+        sql: r#"LOCK TABLE finance_expenses,expense_decisions,expense_payment_drafts IN SHARE ROW EXCLUSIVE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_LEGAL_PEOPLE_SHARE,
+        sql: r#"LOCK TABLE hr_people,hr_engagements IN SHARE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_LEGAL_APPROVALS_SRE,
+        sql: r#"LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
         kind: PP_LOCK_HIRE_COMMAND_RECEIPTS_SRE,
         sql: r#"LOCK TABLE command_receipts,hr_command_receipts IN SHARE ROW EXCLUSIVE MODE"#,
         bind_count: 0,
@@ -443,7 +461,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 68);
+        assert_eq!(LOCKS.len(), 71);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")

@@ -1,11 +1,13 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {workforceSourceReadLocks} from '@erpx/people-payroll-server/adapters/workforce-purchases';
+import {nativePpLock} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {PP_LOCK_LEGAL_EXPENSE_SOURCES_SRE,PP_LOCK_LEGAL_PEOPLE_SHARE,PP_LOCK_LEGAL_APPROVALS_SRE} from './pp-lock-tail-r68-native';
 export type LegalPeopleAttachmentType='expense_claim'|'expense_payment'|'leave_request';
 /** These query-free leases protect native source/participant changes. They
  * neither purchase People nor replace the original Expense/Leave reader. */
 export function legalPeopleAttachmentSourceLocks(database:SqlDatabase,kind:LegalPeopleAttachmentType){
- return [...(kind==='leave_request'?workforceSourceReadLocks(database):[database.prepare('LOCK TABLE finance_expenses,expense_decisions,expense_payment_drafts IN SHARE ROW EXCLUSIVE MODE'),database.prepare('LOCK TABLE hr_people,hr_engagements IN SHARE MODE')]),database.prepare('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE')];
+ return [...(kind==='leave_request'?workforceSourceReadLocks(database):[nativePpLock(PP_LOCK_LEGAL_EXPENSE_SOURCES_SRE,[]).withContext({db:database}),nativePpLock(PP_LOCK_LEGAL_PEOPLE_SHARE,[]).withContext({db:database})]),nativePpLock(PP_LOCK_LEGAL_APPROVALS_SRE,[]).withContext({db:database})];
 }
 export function legalPeopleAttachmentSourceImage(database:SqlDatabase,companyId:string,kind:LegalPeopleAttachmentType,id:string){
  const approvals=(alias:string)=>`(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM approval_decisions d WHERE d.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_id=${alias}.id AND i.company_id=${alias}.company_id)`;

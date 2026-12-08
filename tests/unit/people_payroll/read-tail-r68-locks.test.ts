@@ -118,7 +118,7 @@ describe('People Payroll r68 lock and transaction wave', () => {
       expect(start, lock.kind + ' entry').toBeGreaterThan(-1);
       expect(registry.slice(start, start + 5000), lock.kind + ' binds').toContain(`bind_count: ${lock.values.length},`);
     }
-    expect(registry).toContain('assert_eq!(LOCKS.len(), 68);');
+    expect(registry).toContain('assert_eq!(LOCKS.len(), 71);');
   });
 
   test('each helper plans its kind and executes the returned statement on the caller unit', async () => {
