@@ -5090,6 +5090,32 @@ const READ_INVENTORY_CONSUMPTION_POSTING_CONFIG: NativeReadStatement = NativeRea
     scope: "holding",
 };
 
+/// Native successor of the finance due-draft read `finance_rd_due_workspace_open`.
+pub const RD_DUE_WORKSPACE_OPEN: &str = "finance_rd_due_workspace_open";
+const SQL_READ_DUE_WORKSPACE_OPEN: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND TRUE ORDER BY run_on DESC,created_at DESC LIMIT 500"#;
+const READ_DUE_WORKSPACE_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_DUE_WORKSPACE_OPEN, sql: SQL_READ_DUE_WORKSPACE_OPEN, bind_count: 1, scope: "holding" };
+
+/// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
+pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
+const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=d.company_id AND retained_at<=finance_due_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance-advanced' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=d.company_id AND retained_at<=finance_due_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='finance' AND parent.package_version IN (1))))) OR (d.kind<>'instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=d.company_id AND retained_at<=finance_due_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))))) ORDER BY run_on DESC,created_at DESC LIMIT 500"#;
+const READ_DUE_WORKSPACE_SCOPED: NativeReadStatement = NativeReadStatement { kind: RD_DUE_WORKSPACE_SCOPED, sql: SQL_READ_DUE_WORKSPACE_SCOPED, bind_count: 1, scope: "holding" };
+
+/// Native successor of the finance due-draft read `finance_rd_due_candidates_open`.
+pub const RD_DUE_CANDIDATES_OPEN: &str = "finance_rd_due_candidates_open";
+const SQL_READ_DUE_CANDIDATES_OPEN: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.id FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.holding_id=? AND status IN ('scheduled','blocked') AND run_on<=? AND next_attempt_at<=? AND TRUE ORDER BY run_on,id LIMIT 25"#;
+const READ_DUE_CANDIDATES_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_DUE_CANDIDATES_OPEN, sql: SQL_READ_DUE_CANDIDATES_OPEN, bind_count: 3, scope: "holding" };
+
+/// Native successor of the finance due-draft read `finance_rd_due_candidates_scoped`.
+pub const RD_DUE_CANDIDATES_SCOPED: &str = "finance_rd_due_candidates_scoped";
+const SQL_READ_DUE_CANDIDATES_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.id FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.holding_id=? AND status IN ('scheduled','blocked') AND run_on<=? AND next_attempt_at<=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=d.company_id AND purchase.package_id='finance-advanced' AND purchase.package_version=1 AND purchase.starts_at<=finance_due_purchase_clock.now_ms AND purchase.state<>'inactive') AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=d.company_id AND parent.package_id='finance' AND parent.package_version IN (1) AND parent.starts_at<=finance_due_purchase_clock.now_ms AND parent.state<>'inactive')))) OR (d.kind<>'instrument_payment' AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=d.company_id AND purchase.package_id='finance' AND purchase.package_version=1 AND purchase.starts_at<=finance_due_purchase_clock.now_ms AND purchase.state<>'inactive'))))) ORDER BY run_on,id LIMIT 25"#;
+const READ_DUE_CANDIDATES_SCOPED: NativeReadStatement = NativeReadStatement { kind: RD_DUE_CANDIDATES_SCOPED, sql: SQL_READ_DUE_CANDIDATES_SCOPED, bind_count: 3, scope: "holding" };
+
 /// Native successor of the commerce open-period list. Same literal and
 /// `[companyId, startDate, endDate, id, id]` binds.
 pub const RD_COMMERCE_OPEN_PERIODS: &str = "finance_rd_commerce_open_periods";
@@ -6520,6 +6546,10 @@ const READS: &[NativeReadStatement] = &[
     READ_ACTIVE_ACCOUNT_CHART_ID,
     READ_COMMERCE_GOODS_JOURNAL_LINES,
     READ_INVENTORY_CONSUMPTION_POSTING_CONFIG,
+    READ_DUE_WORKSPACE_OPEN,
+    READ_DUE_WORKSPACE_SCOPED,
+    READ_DUE_CANDIDATES_OPEN,
+    READ_DUE_CANDIDATES_SCOPED,
     READ_COMMERCE_OPEN_PERIODS,
     READ_COMMERCE_ACTIVE_PARTIES,
     READ_REFUND_FX_ACCOUNTS,
@@ -8067,7 +8097,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 743);
+        assert_eq!(READS.len(), 747);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
