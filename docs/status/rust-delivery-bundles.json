@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30219,
+    "revision": 30225,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T05:07:02.161Z",
-      "expiresAt": "2026-12-08T05:37:02.161Z",
+      "heartbeatAt": "2026-12-08T05:09:16.419Z",
+      "expiresAt": "2026-12-08T05:39:16.419Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -325110,6 +325110,74 @@
         "nextAction": "Closed at 5798f631d: product money source reads are owner-planned; audit 1055 -> 1050.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.withholding-payroll-period-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance withholding payment/period and payroll open-period reads reuse registered kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-withholding-remittance.ts",
+          "modules/finance/server/src/adapters/payroll-remittance-sources.ts",
+          "modules/finance/server/src/adapters/finance-withholding.ts",
+          "modules/finance/server/src/adapters/journal-planning.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "3133dd00b17350525c41b9514b383492b635e510",
+        "implementedCommit": "50dc0c6f5b5924801a15e649dfa134621c2443f5",
+        "lastPushedSha": "50dc0c6f5b5924801a15e649dfa134621c2443f5",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "50dc0c6f5b5924801a15e649dfa134621c2443f5",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.finance.withholding-payroll-period-reads: open-period ids in withholding-remittance and payroll-remittance, the withholding payment full row and the journal-planning period point reuse the registered finance_rd_open_period_ids, finance_rd_fin4_payment_row and finance_rd_engine_period kinds. Global static audit 1050 -> 1046."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "50dc0c6f5b5924801a15e649dfa134621c2443f5"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "50dc0c6f5b5924801a15e649dfa134621c2443f5",
+            "note": "229 passed, 0 failed; registry unchanged at 556 kinds because every read reuses an existing kind."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "50dc0c6f5b5924801a15e649dfa134621c2443f5",
+            "note": "187 passed, 0 failed; withholding read-first count pin 10 and remittance read-all pin 3 follow the added delegations."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "50dc0c6f5b5924801a15e649dfa134621c2443f5",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "50dc0c6f5b5924801a15e649dfa134621c2443f5"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 50dc0c6f5: four fixed reads reuse registered native kinds; audit 1050 -> 1046.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -325118,21 +325186,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2757,
-      "migratedPackets": 2317,
+      "totalPackets": 2758,
+      "migratedPackets": 2318,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2317,
+        "migrated": 2318,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T05:08:53.220Z",
+    "updatedAt": "2026-12-08T05:11:20.918Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "5798f631d6650419b08385c7a121582c063efeb1",
