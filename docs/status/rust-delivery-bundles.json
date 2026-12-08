@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31105,
+    "revision": 31110,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -335467,6 +335467,73 @@
         "nextAction": "Closed at the attachment sensitive reads commit: audit 556 -> 554.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.addon-obligation-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll addon package obligation receipt and evidence reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/addon-package-obligations.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "5e70851fc14031579f5b176c022caa4349f96495",
+        "implementedCommit": "e9468051d18c131b6b5a327fc132e6bb5602c822",
+        "lastPushedSha": "e9468051d18c131b6b5a327fc132e6bb5602c822",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e9468051d18c131b6b5a327fc132e6bb5602c822",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.addon-obligation-reads: payroll/expense command receipt images (1 bind) and evidence unions (10/1 binds) are native People Payroll kinds. Global static audit 554 -> 552; read registry 460 -> 464; payroll SELECT pin 665 -> 652. The facts union site remains."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "e9468051d18c131b6b5a327fc132e6bb5602c822"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "e9468051d18c131b6b5a327fc132e6bb5602c822",
+            "note": "287 passed; read registry 464."
+          },
+          {
+            "command": "people_payroll native suites (r32/r53/r65/r66/r68/r70/r71)",
+            "result": "passed",
+            "sourceSha": "e9468051d18c131b6b5a327fc132e6bb5602c822",
+            "note": "6/5/5/20/4/7/6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "e9468051d18c131b6b5a327fc132e6bb5602c822",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e9468051d18c131b6b5a327fc132e6bb5602c822"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the addon obligation commit: audit 554 -> 552.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -335475,21 +335542,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2890,
-      "migratedPackets": 2450,
+      "totalPackets": 2891,
+      "migratedPackets": 2451,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2450,
+        "migrated": 2451,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T17:58:16.662Z",
+    "updatedAt": "2026-12-08T18:01:11.809Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "2a63c5a7d82e8292f16aefe8047cb9252efe7e76",
