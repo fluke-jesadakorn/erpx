@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31204,
+    "revision": 31210,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r1",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T18:36:09.822Z",
-      "heartbeatAt": "2026-12-08T19:26:00.019Z",
-      "expiresAt": "2026-12-08T19:56:00.019Z",
+      "heartbeatAt": "2026-12-08T19:31:36.843Z",
+      "expiresAt": "2026-12-08T20:01:36.843Z",
       "generation": 333,
       "tokenHash": "ac144c7d40842136a51c2c7edad9b15e9f4df57b4e261a0a588cc0ee2445980f"
     },
@@ -336622,6 +336622,73 @@
         "nextAction": "Closed at the expense batch facts commit: audit 509 -> 506.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.attachment-owner-version-guards",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce attachment owner version guards via native guard plans",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/attachments-service-facts.ts",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "7480bfe549d9d9f282da37a59b4e5e4ad4b846bb",
+        "implementedCommit": "6fc3cb85aa54c7373b4c490813c47272ba03f6b7",
+        "lastPushedSha": "6fc3cb85aa54c7373b4c490813c47272ba03f6b7",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6fc3cb85aa54c7373b4c490813c47272ba03f6b7",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.commerce.attachment-owner-version-guards: the purchase-order, product, order and return attachment version conditions are fixed native guard kinds executed through nativeCommerceGuard; the record version-step UPDATE remains for a later slice. Global static audit 506 -> 505; commerce statement registry 193 -> 197. Stale r24 registry and SELECT pins were corrected; its pre-existing COMMERCE_OWNER_WRITE_NOOP count assertion remains."
+          },
+          {
+            "command": "cargo check -p erpx-commerce-server",
+            "result": "passed",
+            "sourceSha": "6fc3cb85aa54c7373b4c490813c47272ba03f6b7"
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "6fc3cb85aa54c7373b4c490813c47272ba03f6b7",
+            "note": "122 passed; statement registry 197."
+          },
+          {
+            "command": "commerce native and application suites",
+            "result": "passed",
+            "sourceSha": "6fc3cb85aa54c7373b4c490813c47272ba03f6b7",
+            "note": "native-commerce-read 55/55; native-commerce-orders-transport and application suites unchanged."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "6fc3cb85aa54c7373b4c490813c47272ba03f6b7",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6fc3cb85aa54c7373b4c490813c47272ba03f6b7"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the commerce attachment guard commit: audit 506 -> 505.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -336630,21 +336697,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2907,
-      "migratedPackets": 2467,
+      "totalPackets": 2908,
+      "migratedPackets": 2468,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2467,
+        "migrated": 2468,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 333,
-    "updatedAt": "2026-12-08T19:30:44.442Z",
+    "updatedAt": "2026-12-08T19:38:12.990Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "f62756d3f84f54dc359b7e1127bb361004047dba",
