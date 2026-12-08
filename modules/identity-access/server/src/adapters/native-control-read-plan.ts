@@ -48,6 +48,8 @@ export const PC_ATTACHMENT_WORKSPACE_LOCK = 'pc_attachment_workspace_lock';
 export const PC_ATTACHMENT_ASSIGNMENT_SHARE = 'pc_attachment_assignment_share';
 export const PC_EXECUTIVE_ACTIVE_GRANT = 'pc_executive_active_grant';
 export const PC_FINANCE_DUE_ASSIGNMENT = 'pc_finance_due_assignment';
+export const PC_PUSH_SESSION_GUARD = 'pc_push_session_guard';
+export const PC_ACCOUNT_DIRECTORY_GATE = 'pc_account_directory_gate';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -499,6 +501,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_ATTACHMENT_ASSIGNMENT_SHARE]: ['text', 'int', 'text', 'text', 'text', 'text-or-null', 'text-or-null'],
   [PC_EXECUTIVE_ACTIVE_GRANT]: ['text', 'text', 'text', 'text', 'int', 'text', 'text-or-null', 'int', 'int', 'int', 'int'],
   [PC_FINANCE_DUE_ASSIGNMENT]: ['text', 'text', 'text', 'text', 'int', 'int'],
+  [PC_PUSH_SESSION_GUARD]: ['text', 'text', 'text', 'int', 'int', 'int'],
+  [PC_ACCOUNT_DIRECTORY_GATE]: ['text', 'text', 'text', 'text', 'text', 'int'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -716,6 +720,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_ATTACHMENT_ASSIGNMENT_SHARE]: '7d5f97de1e349dc86d07354f667332ffb2f5a0e3fd064822e3c85bd631fed233',
   [PC_EXECUTIVE_ACTIVE_GRANT]: 'a21ef98126617257ff278fc4cba73b295461121dcc5cfa50e9e8c0e9f27f9ef3',
   [PC_FINANCE_DUE_ASSIGNMENT]: '3d083226df23f1dfff54e79684fbf6c5be8d1b8d69fb546dc65a1fd957bcef23',
+  [PC_PUSH_SESSION_GUARD]: '413c7bedc8b874c6e79c2aa36fabfbacab6dea628273b3c7f33a6322bc803b8c',
+  [PC_ACCOUNT_DIRECTORY_GATE]: '4d7414ed15c1ba34632ea60a611e59f697737c9361cd4502723ca30223e715ac',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

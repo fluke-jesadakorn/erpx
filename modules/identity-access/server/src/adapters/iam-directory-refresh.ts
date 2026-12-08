@@ -1,6 +1,5 @@
-import {revokedSessionHeadSql} from './read-tail-family-r36';
 import { accountAuthoritySnapshot } from '@erpx/identity-access-server/adapters/account-authority-snapshot';
-import 'server-only';import {iamDb} from '@erpx/identity-access-server/public/iam-db';import {ApiError} from '@erpx/platform-runtime-server/public/http';import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';import type {ConnectionRow} from '@erpx/identity-access-server/public/directory-mapping';import {createRefreshDirectoryMember} from '@erpx/identity-access-server/application/directory-refresh';import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';import { PC_DIRECTORY_REFRESH_MEMBER, planIdentityControlRead } from './native-control-read-plan';
+import 'server-only';import {iamDb} from '@erpx/identity-access-server/public/iam-db';import {ApiError} from '@erpx/platform-runtime-server/public/http';import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';import type {ConnectionRow} from '@erpx/identity-access-server/public/directory-mapping';import {createRefreshDirectoryMember} from '@erpx/identity-access-server/application/directory-refresh';import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';import { PC_ACCOUNT_DIRECTORY_GATE, PC_DIRECTORY_REFRESH_MEMBER, planIdentityControlRead } from './native-control-read-plan';
 export async function refreshDirectoryMember(db:PostgresDatabase,companyId:string,userId:string){db=iamDb(db);return createRefreshDirectoryMember({stale:async(companyId,userId,cutoff)=>{const plan=await planIdentityControlRead(PC_DIRECTORY_REFRESH_MEMBER,[companyId,userId,cutoff]);return executeNativeFirst<ConnectionRow>(db, plan);},synchronize:async()=>{},now:Date.now,error:(...args)=>new ApiError(...args)})(companyId,userId);}
 
 /** Fresh readiness; optional grants remain unusable until directory refresh succeeds. */
@@ -8,14 +7,7 @@ export async function accountDirectoryGate(raw:PostgresDatabase,companyId:string
  const db=iamDb(raw);
  const observedNow=options.observedNow??Date.now();
  let current=options.includeAccountGrants?await accountAuthoritySnapshot(raw,companyId,userId,observedNow,sessionId):undefined;
- const gate=current??await db.prepare(`WITH revoked AS MATERIALIZED (
-   SELECT EXISTS(${revokedSessionHeadSql('?','?','?','unaliased-company-first')}) blocked
- ) SELECT blocked revoked,(SELECT to_jsonb(c) FROM iam_members m
-   JOIN iam_connections c ON c.id=m.connection_id JOIN iam_identities i ON i.id=m.identity_id
-   WHERE NOT revoked.blocked AND m.company_id=? AND m.user_id=? AND m.status='active'
-     AND m.login_policy='directory' AND c.status='active' AND i.observed_at<=? LIMIT 1) stale
- FROM revoked`).bind(companyId,userId,sessionId,companyId,userId,Date.now()-300000)
- .first<{revoked:boolean;stale:ConnectionRow|string|null}>();
+ const gate=current??await executeNativeFirst<{revoked:boolean;stale:ConnectionRow|string|null}>(db, await planIdentityControlRead(PC_ACCOUNT_DIRECTORY_GATE,[companyId,userId,sessionId,companyId,userId,Date.now()-300000]));
  if(!gate)throw new ApiError(500,'ACCOUNT_ACCESS_UNAVAILABLE','Unable to read current account access.');
  const stale=typeof gate.stale==='string'?JSON.parse(gate.stale) as ConnectionRow:gate.stale;
  return {revoked:gate.revoked,get accountGrants(){return current?{rows:current.rows,roles:current.roles}:undefined;},refresh:async()=>{
