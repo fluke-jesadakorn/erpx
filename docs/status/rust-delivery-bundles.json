@@ -338189,9 +338189,9 @@
     "updatedAt": "2026-12-08T22:27:45.580Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "0091cd87628d4070ebfae904c0a00d3a9c08c260",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 0091cd87628d4070ebfae904c0a00d3a9c08c260 before the final ledger/docs commits.",
-      "summary": "Under run-20261209-g5-lead-r2, 0091cd876 retired the Inventory hospitality addon POS/PMS obligation reads into three native kinds. Strict audit 465 -> 463 with executeCommand 0; inventory SELECT pin 196. Inventory lib 118/118; residual reads 14/14; runtime executive-connections 8/8; typecheck passes. Migrated 2554, blocked 452, open retire.* 339. G5/integration.final remains open because 463 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51 before the final ledger/docs commits.",
+      "summary": "Under run-20261209-g5-lead-r2, ff1aff7c3 retired the Inventory POS package reservation and obligation facts reads into native kinds. Strict audit 463 -> 461 with executeCommand 0; inventory SELECT pin 193. Inventory lib 118/118; residual 14/14; r52 5/5; runtime executive-connections 8/8; typecheck passes. Migrated 2555, blocked 452, open retire.* 339. G5/integration.final remains open because 461 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -338201,10 +338201,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:463 at 0091cd876 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 0091cd876.",
-        "typecheck": "bun run typecheck exit 0 at 0091cd876.",
-        "inventory": "cargo test -p erpx-inventory-server --lib 118/118; SELECT pin 196; residual reads 14/14.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:461 at ff1aff7c3 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at ff1aff7c3.",
+        "typecheck": "bun run typecheck exit 0 at ff1aff7c3.",
+        "inventory": "cargo test -p erpx-inventory-server --lib 118/118; SELECT pin 193; residual 14/14; r52 5/5.",
         "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 143; package-obligations-native 15/15; legal application 73/73.",
         "finance": "Earlier checks remain: cargo test -p erpx-finance-server --lib 229/229; read registry 779; native read-plan 190/190; r46 8/8; SELECT pin 698.",
         "commerce": "Earlier checks remain: statement registry 201; native-commerce-read 55/55; native-lane-14 13/13; pre-existing r24 noop and CommercePage headers failures remain.",
@@ -338226,7 +338226,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "0091cd87628d4070ebfae904c0a00d3a9c08c260",
+    "lastPushedSha": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -338295,5 +338295,5 @@
       }
     ]
   },
-  "lastPushedSha": "0091cd87628d4070ebfae904c0a00d3a9c08c260"
+  "lastPushedSha": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51"
 }
