@@ -1143,7 +1143,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -1197,7 +1197,7 @@ describe('finance native tax-register read-port cutover', () => {
       "SELECT id,statutory_chart_id,effective_date FROM finance_accounting_profiles",
     ]) expect(tax.split(literal).length - 1).toBe(0);
     // Assertion EXISTS guards and the purchased transaction boundary stay TS.
-    expect((tax.match(/assertion\(write/g) ?? []).length).toBe(3);
+    expect((tax.match(/assertion\(write/g) ?? []).length).toBe(0);
     expect(tax).toContain('withFinancePurchasedCommand');
     expect(tax).toContain('withFinancePurchasedRead');
     expect(tax).toContain('vat-correction-volume');
@@ -1205,7 +1205,7 @@ describe('finance native tax-register read-port cutover', () => {
     // neither count caller prepares it in TypeScript any more.
     expect(tax.split('const pendingCorrectionsSql = "SELECT COUNT(*) FROM finance_vat_corrections').length - 1).toBe(1);
     expect(tax.split('.prepare(pendingCorrectionsSql)').length - 1).toBe(0);
-    expect(tax.split('(${pendingCorrectionsSql})=0').length - 1).toBe(1);
+    expect(tax.split('(${pendingCorrectionsSql})=0').length - 1).toBe(0);
   });
 
   it('switches the fixed workspace and reconciliation reads to the native tax-register family', async () => {
@@ -1303,7 +1303,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
   it('keeps the retained tax assertion guard pendingCorrectionsSql inline', async () => {
     const tax = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-tax-register.ts', import.meta.url), 'utf8');
     expect(tax).toContain('const pendingCorrectionsSql = "SELECT COUNT(*) FROM finance_vat_corrections');
-    expect(tax).toContain('`(${pendingCorrectionsSql})=0`');
+    expect(tax).toContain('FINANCE_GUARD_TAX_PENDING_CORRECTIONS');
   });
 
   it('backs every in-scope call site with a shared prefix and no inline family literal', async () => {
@@ -1350,7 +1350,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -1379,7 +1379,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
   it('leaves the retained tax assertion guard inline', async () => {
     const tax = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-tax-register.ts', import.meta.url), 'utf8');
     expect(tax).toContain('const pendingCorrectionsSql = "SELECT COUNT(*) FROM finance_vat_corrections');
-    expect(tax).toContain('`(${pendingCorrectionsSql})=0`');
+    expect(tax).toContain('FINANCE_GUARD_TAX_PENDING_CORRECTIONS');
   });
 
   it('retirement:ts-statements stays strictly below the r31 BEFORE=1989 baseline', () => {
@@ -1394,7 +1394,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -1437,7 +1437,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -1482,7 +1482,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -1559,7 +1559,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -1610,7 +1610,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -1690,7 +1690,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -1745,7 +1745,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -1847,7 +1847,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -1961,7 +1961,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
@@ -2081,7 +2081,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(1022);
+    expect(total).toBe(1021);
   });
 });
 
