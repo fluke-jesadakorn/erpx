@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30890,
+    "revision": 30897,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T15:43:47.434Z",
-      "expiresAt": "2026-12-08T16:13:47.434Z",
+      "heartbeatAt": "2026-12-08T15:50:24.463Z",
+      "expiresAt": "2026-12-08T16:20:24.463Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333264,6 +333264,73 @@
         "nextAction": "Closed at 44a2d1c8b: payroll executive evidence reads are native; audit 652 -> 648.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.asset-carrying-id-arrays",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance asset carrying journal line, posting and adjustment id-array reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-asset-carrying.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "381007cea7990a80131d2aea2d20e3bea2960e04",
+        "implementedCommit": "c3b22d3ef5b0ac07f7758478117f36c58fa8488c",
+        "lastPushedSha": "c3b22d3ef5b0ac07f7758478117f36c58fa8488c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c3b22d3ef5b0ac07f7758478117f36c58fa8488c",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.asset-carrying-id-arrays: the journal-line (1 bind), book-posting (2) and adjustment (3) reads accept comma-joined ids via string_to_array(?::text,',') as native Finance kinds. Global static audit 648 -> 645; finance read registry 636 -> 639; finance SELECT pin 926 -> 923."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "c3b22d3ef5b0ac07f7758478117f36c58fa8488c"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "c3b22d3ef5b0ac07f7758478117f36c58fa8488c",
+            "note": "229 passed; read registry 639."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "c3b22d3ef5b0ac07f7758478117f36c58fa8488c",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "c3b22d3ef5b0ac07f7758478117f36c58fa8488c",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c3b22d3ef5b0ac07f7758478117f36c58fa8488c"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the asset carrying ids commit: audit 648 -> 645.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -333272,21 +333339,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2859,
-      "migratedPackets": 2419,
+      "totalPackets": 2860,
+      "migratedPackets": 2420,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2419,
+        "migrated": 2420,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T15:48:52.661Z",
+    "updatedAt": "2026-12-08T15:54:17.730Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
