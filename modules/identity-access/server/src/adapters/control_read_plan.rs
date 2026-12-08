@@ -70,6 +70,8 @@ pub const PC_STAFF_COMPANY_AUTHORITY: &str = "pc_staff_company_authority";
 pub const PC_STAFF_REQUEST_ROUTE: &str = "pc_staff_request_route";
 pub const PC_LEGACY_LOCK_TIMEOUT: &str = "pc_legacy_lock_timeout";
 pub const PC_LEGACY_TABLE_LOCK: &str = "pc_legacy_table_lock";
+pub const PC_WORKER_STARTUP_JOB_AUTHORITY: &str = "pc_worker_startup_job_authority";
+pub const PC_EMPLOYEE_REQUEST_ACT_ON: &str = "pc_employee_request_act_on";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -427,6 +429,8 @@ pub const SQL_STAFF_REQUEST_ROUTE: &str = r#"SELECT 1 FROM assignments WHERE use
 pub const SQL_LEGACY_LOCK_TIMEOUT: &str = "SET LOCAL lock_timeout='5s'";
 pub const SQL_LEGACY_TABLE_LOCK: &str = r#"LOCK TABLE assignments,iam_roles,iam_role_revisions,iam_members,iam_identities,iam_connections,
     iam_access_subjects,um_attributes,um_values,um_groups,um_memberships,um_policies,um_attachments,um_candidates IN SHARE MODE"#;
+pub const SQL_WORKER_STARTUP_JOB_AUTHORITY: &str = r#"SELECT a.* FROM assignments a WHERE a.id=? AND a.user_id=? AND a.company_id=? AND a.role=? AND a.scope_kind='holding' AND a.version=? AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'people.manage') AND iam_role_allows(a.role,a.company_id,'organization.manage') AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions r WHERE r.session_id=? AND r.company_id=a.company_id AND r.user_id=a.user_id)"#;
+pub const SQL_EMPLOYEE_REQUEST_ACT_ON: &str = "SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND iam_role_allows(role,company_id,'company.owner') AND scope_kind='holding' AND revoked_at IS NULL AND valid_from<=(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_until>(floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1093,6 +1097,11 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_LEGACY_LOCK_TIMEOUT => (SQL_LEGACY_LOCK_TIMEOUT, &[]),
         PC_LEGACY_TABLE_LOCK => (SQL_LEGACY_TABLE_LOCK, &[]),
+        PC_WORKER_STARTUP_JOB_AUTHORITY => (
+            SQL_WORKER_STARTUP_JOB_AUTHORITY,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::TextOrNull],
+        ),
+        PC_EMPLOYEE_REQUEST_ACT_ON => (SQL_EMPLOYEE_REQUEST_ACT_ON, &[Bind::Text]),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -3163,7 +3172,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 72] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 74] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3232,6 +3241,8 @@ mod tests {
             (PC_STAFF_REQUEST_ROUTE, SQL_STAFF_REQUEST_ROUTE, "5ee74052a4a01e8f49bb6263174e6dc203f96e20077fdd070118931bdb112360", 329, vec![Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1"), Value::from("d1")]),
             (PC_LEGACY_LOCK_TIMEOUT, SQL_LEGACY_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LEGACY_TABLE_LOCK, SQL_LEGACY_TABLE_LOCK, "cc6ce2a3ee46366abd40a652fc51cb1bfed3f1a5f5d2db144b00df81a03e7cb4", 223, vec![]),
+            (PC_WORKER_STARTUP_JOB_AUTHORITY, SQL_WORKER_STARTUP_JOB_AUTHORITY, "ada97a983da4e866439be1dd6ce7d542612f8c7b7918cfd96303f042a0de4465", 578, vec![Value::from("a1"), Value::from("u1"), Value::from("c1"), Value::from("staff"), Value::from(7_i64), Value::from("s1")]),
+            (PC_EMPLOYEE_REQUEST_ACT_ON, SQL_EMPLOYEE_REQUEST_ACT_ON, "59e96a023670988376277c39e2e3ca0b53973fcd51db11f2053662a98143b7ce", 312, vec![Value::from("c1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

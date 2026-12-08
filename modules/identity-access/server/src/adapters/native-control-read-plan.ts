@@ -71,6 +71,8 @@ export const PC_STAFF_COMPANY_AUTHORITY = 'pc_staff_company_authority';
 export const PC_STAFF_REQUEST_ROUTE = 'pc_staff_request_route';
 export const PC_LEGACY_LOCK_TIMEOUT = 'pc_legacy_lock_timeout';
 export const PC_LEGACY_TABLE_LOCK = 'pc_legacy_table_lock';
+export const PC_WORKER_STARTUP_JOB_AUTHORITY = 'pc_worker_startup_job_authority';
+export const PC_EMPLOYEE_REQUEST_ACT_ON = 'pc_employee_request_act_on';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -545,6 +547,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_STAFF_REQUEST_ROUTE]: ['text', 'text', 'int', 'int', 'int', 'text-or-null', 'text-or-null'],
   [PC_LEGACY_LOCK_TIMEOUT]: [],
   [PC_LEGACY_TABLE_LOCK]: [],
+  [PC_WORKER_STARTUP_JOB_AUTHORITY]: ['text', 'text', 'text', 'text', 'int-or-null', 'text-or-null'],
+  [PC_EMPLOYEE_REQUEST_ACT_ON]: ['text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -785,6 +789,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_STAFF_REQUEST_ROUTE]: '5ee74052a4a01e8f49bb6263174e6dc203f96e20077fdd070118931bdb112360',
   [PC_LEGACY_LOCK_TIMEOUT]: '7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957',
   [PC_LEGACY_TABLE_LOCK]: 'cc6ce2a3ee46366abd40a652fc51cb1bfed3f1a5f5d2db144b00df81a03e7cb4',
+  [PC_WORKER_STARTUP_JOB_AUTHORITY]: 'ada97a983da4e866439be1dd6ce7d542612f8c7b7918cfd96303f042a0de4465',
+  [PC_EMPLOYEE_REQUEST_ACT_ON]: '59e96a023670988376277c39e2e3ca0b53973fcd51db11f2053662a98143b7ce',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

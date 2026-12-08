@@ -34,12 +34,11 @@ export type EmployeeRequest = RecordScope & {
     created_at: number;
     updated_at: number;
 };
-import {distinctAssigneeSql} from './read-tail-family-r29';
 import { jsonbArrayHeadSql } from './read-tail-family-r42';
+import { planIdentityStatement, PC_EMPLOYEE_REQUEST_ACT_ON } from './native-control-read-plan';
 export function EmployeeRequestsIdentityAccessFacts(database: SqlDatabase) {
     return { readActOnEmployeeRequestEffect(company_id: string) {
-            return database.prepare(distinctAssigneeSql("iam_role_allows(role,company_id,'company.owner') AND scope_kind='holding' AND revoked_at IS NULL AND valid_from<=(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_until>(floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"))
-                .bind(company_id)
+            return planIdentityStatement(database, PC_EMPLOYEE_REQUEST_ACT_ON, [company_id])
                 .all<{
                 user_id: string;
             }>();
