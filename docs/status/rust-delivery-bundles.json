@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30562,
+    "revision": 30569,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T11:10:09.952Z",
-      "expiresAt": "2026-12-08T11:40:09.952Z",
+      "heartbeatAt": "2026-12-08T11:13:05.358Z",
+      "expiresAt": "2026-12-08T11:43:05.358Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -329136,6 +329136,101 @@
         "nextAction": "Closed at da6391a25: AI budget locks/guards are native; audit 849 -> 844.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.attachment-assignment-payment-images",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll attachment assignment guard/lock and payment-cancel images",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/attachment-purchases.ts",
+          "modules/people-payroll/server/src/adapters/expense-payment-cancellation.ts",
+          "modules/people-payroll/server/src/adapters/pp-lock-tail-r68-native.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "23d622823d30051d8ce0c0ab1ba784bde409db7d",
+        "implementedCommit": "7617ddc32d3fae8a3558d7afe0d76536daf611d4",
+        "lastPushedSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.payroll.attachment-assignment-payment-images: the assignment FOR SHARE lock, payroll-file assignment guard and terminal/current payment-cancellation image reads are native payroll kinds. Global static audit 844 -> 840; payroll SELECT pin 754 -> 752; locks 67, guards 151."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4",
+            "note": "287 passed, 0 failed; read registry 353 kinds, lock registry 67 and guard registry 151."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7617ddc32d3fae8a3558d7afe0d76536daf611d4"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 7617ddc32: attachment assignment and payment-cancel reads are native; audit 844 -> 840.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -329144,21 +329239,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2812,
-      "migratedPackets": 2372,
+      "totalPackets": 2813,
+      "migratedPackets": 2373,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2372,
+        "migrated": 2373,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T11:12:12.866Z",
+    "updatedAt": "2026-12-08T11:15:04.474Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "da6391a25a388b1988b9ab9664028489c4e47fe3",
