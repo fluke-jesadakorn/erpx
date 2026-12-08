@@ -4,7 +4,7 @@ import { ppRd49AttachmentLinkPoint, ppRd49DraftLinkGuard } from './pp-read-tail-
 import { ppRd50SlipOwnerGuard } from './pp-read-tail-r50-sources';
 import { ppRd55AttachmentPresenceV2, ppRd55AttachmentPresenceV1 } from './pp-read-tail-r55-sources';
 import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_SETS,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_LINK,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CLAIM_INVOICE} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_SETS,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_LINK,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CLAIM_INVOICE,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE_LEGACY} from './native-people-payroll-read';
 import{paymentDraft,nativeExpensePaymentReader,paymentFromDatabase}from '@erpx/people-payroll-server/adapters/expense-payment-read';
 export{paymentDraft,nativeExpensePaymentReader,paymentFromDatabase};
 
@@ -39,11 +39,6 @@ import {
 } from "@erpx/files-server/public/attachments/feature";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
 
-function paymentSlipExistsSql() {
-  return attachmentsV2Readable()
-    ? ppRd55AttachmentPresenceV2('exists', true, true, false)
-    : ppRd55AttachmentPresenceV1('exists', true, true, false);
-}
 
 async function preparePaymentEvidence(
   db: SqlDatabase,
@@ -173,7 +168,7 @@ function originalNativeExpensePayments(write: SqlDatabase) {
     payment: (actor, id) => paymentFromDatabase(write, actor, id, true),
     payable: async (actor, expense) => (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CLAIM_INVOICE,[expense.invoice_id,actor.companyId,expense.id],write)).results[0],
     paymentEvidence: (actor, id, version, key) => preparePaymentEvidence(write, actor, id, version, key, "expense_payment_confirmation"),
-    async hasPaymentSlip(id) { return Boolean(await write.prepare(`SELECT 1 WHERE ${paymentSlipExistsSql()}`).bind(id).first()); },
+    async hasPaymentSlip(id) { return Boolean((await nativePeoplePayrollReadAll<Record<string,unknown>>(attachmentsV2Readable()?PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE:PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE_LEGACY,[id],write)).results[0]); },
     async prepareConfirmation(actor, key, id, input, expense, draft, invoice, capturedEvidence) {
       const evidence = capturedEvidence as Awaited<ReturnType<typeof preparePaymentEvidence>>;
       const prepared = await prepareInvoiceSettlement(write, actor, invoice, expense, { ...input, expectedVersion: Number(invoice.version), attachmentSetIds: [] }, key);
@@ -182,27 +177,8 @@ function originalNativeExpensePayments(write: SqlDatabase) {
       ...paymentGuards(write, actor, key, expense),
       ...(evidence?.guards ?? []),
       nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_DRAFT_COMPANY_VERSION, key, "payment-draft-version", [id, actor.companyId, input.expectedVersion]),
-      assertion(
-        write,
-        key,
-        "payment-slip",
-        evidence ? "?=?" : paymentSlipExistsSql(),
-        evidence ? [id, id] : [id],
-      ),
-      assertion(
-        write,
-        key,
-        "unique-payment-slip",
-        attachmentsV2Readable()
-          ? `NOT EXISTS(SELECT 1 FROM (${filesProjectionSources.attachments}) current
-              JOIN (${filesProjectionSources.attachment_links}) current_link ON current_link.attachment_id=current.id AND current_link.state${attachmentsV2ReadOnly() ? "='bound'" : " IN ('draft','bound')"}
-              JOIN (${filesProjectionSources.attachments}) used ON used.checksum_sha256=current.checksum_sha256 AND used.owner_type='expense_payment' AND used.revoked_at IS NULL AND used.source_state='available'
-              JOIN (${filesProjectionSources.attachment_links}) used_link ON used_link.attachment_id=used.id AND used_link.state='bound'
-              JOIN expense_payment_drafts d ON d.id=used.owner_id AND d.company_id=? AND d.status='confirmed'
-              WHERE current.owner_type='expense_payment' AND current.owner_id=? AND current.revoked_at IS NULL AND current.source_state='available')`
-          : `NOT EXISTS(SELECT 1 FROM (${filesProjectionSources.attachments}) current JOIN (${filesProjectionSources.attachments}) used ON used.checksum_sha256=current.checksum_sha256 AND used.owner_type='expense_payment' AND used.revoked_at IS NULL JOIN expense_payment_drafts d ON d.id=used.owner_id AND d.company_id=? AND d.status='confirmed' WHERE current.owner_type='expense_payment' AND current.owner_id=? AND current.revoked_at IS NULL)`,
-        [actor.companyId, id],
-      ),
+      evidence ? assertion(write, key, "payment-slip", "?=?", [id, id]) : nativePpGuard(attachmentsV2Readable()?"pp_guard_expense_payment_slip_exists_v2":"pp_guard_expense_payment_slip_exists_v1", key, "payment-slip", [id]),
+      attachmentsV2Readable() ? nativePpGuard(attachmentsV2ReadOnly()?"pp_guard_expense_payment_unique_v2_bound":"pp_guard_expense_payment_unique_v2_draft", key, "unique-payment-slip", [actor.companyId, id]) : nativePpGuard("pp_guard_expense_payment_unique_v1", key, "unique-payment-slip", [actor.companyId, id]),
       ...prepared.steps,
       ...(evidence?.steps ?? []),
       nativePpStatement('pp_expense_payments_stmt_4')
