@@ -57,35 +57,9 @@ function originalNativeExpenseAccounting(write: SqlDatabase) {
       return expenseMutation({ id, version: input.expectedVersion + 1 }, [
       authoritySnapshot.guard(key),
       staffGuard(write, key, actor.companyId, actor.userId),
-      assertion(
-        write,
-        key,
-        "accounting-independent",
-        `EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND claimant_user_id!=? AND created_by!=? AND prepared_by!=?) AND NOT EXISTS(SELECT 1 FROM (${workflowProjectionSources.approval_steps}) approval_steps WHERE instance_id=? AND state='approved' AND approver_user_id=?)`,
-        [
-          id,
-          actor.userId,
-          actor.userId,
-          actor.userId,
-          view.instance!.id,
-          actor.userId,
-        ],
-      ),
+      nativePpGuard("pp_guard_expense_accounting_independent", key, "accounting-independent", [id, actor.userId, actor.userId, actor.userId, view.instance!.id, actor.userId]),
       nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_VERSION, key, "accounting-version", [id, actor.companyId, input.expectedVersion]),
-      assertion(
-        write,
-        key,
-        "accounting-authority",
-        `EXISTS(SELECT 1 FROM (${identity_accessProjectionSources.assignments}) assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'expense.prepare') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?)))`,
-        [
-          actor.companyId,
-          actor.assignmentId,
-          now,
-          now,
-          row.branch_id,
-          row.department_id,
-        ],
-      ),
+      nativePpGuard("pp_guard_expense_accounting_authority", key, "accounting-authority", [actor.companyId, actor.assignmentId, now, now, row.branch_id, row.department_id]),
       assertion(
         write,
         key,

@@ -32,6 +32,8 @@ export const PP_LOCK_TABLE_PROJECT_STARTUP = 'pp_lock_table_project_startup';
 export const PP_LOCK_TABLE_QUEUED_AUTHORITY = 'pp_lock_table_queued_authority';
 export const PP_LOCK_TABLE_TALENT_PACKAGE = 'pp_lock_table_talent_package';
 export const PP_LOCK_TABLE_BENEFITS_PEOPLE_SOURCE = 'pp_lock_table_benefits_people_source';
+export const PP_LOCK_WORKFORCE_SOURCES_SRE = 'pp_lock_workforce_sources_sre';
+export const PP_LOCK_HR_PEOPLE_SHARE = 'pp_lock_hr_people_share';
 export const PP_LOCK_TABLE_TALENT_HIRE_PEOPLE_SOURCE = 'pp_lock_table_talent_hire_people_source';
 
 export const PP_TX_SERIALIZABLE_BEGIN = 'pp_tx_serializable_begin';

@@ -9,6 +9,8 @@ import {holdingResources} from "../../../../../platform/runtime/server/src/publi
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
+import {nativePpLock} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {PP_LOCK_WORKFORCE_SOURCES_SRE,PP_LOCK_HR_PEOPLE_SHARE} from './pp-lock-tail-r68-native';
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {peoplePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess,companyPurchaseReadLocks,holdingPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate,packageClockSql} from "@erpx/commercial-server/public/purchased-capability-sql";
@@ -25,7 +27,7 @@ function sourceQuery(target:WorkforceTarget){
  return `SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM ${table} r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?`;
 }
 const sourceArgs=(companyId:string,target:WorkforceTarget)=>target.kind==="configuration"?[companyId]:[target.id,companyId];
-export function workforceSourceReadLocks(database:SqlDatabase){return [database.prepare("LOCK TABLE hr_time_entries,hr_engagements,leave_requests,leave_day_segments,leave_balance_entries,leave_cancellation_reviews,leave_types,leave_policy_versions,leave_policy_rules,leave_policy_assignments,leave_holiday_calendars,leave_holidays,overtime_requests,overtime_eligibility,overtime_payroll_handoffs IN SHARE ROW EXCLUSIVE MODE"),database.prepare("LOCK TABLE hr_people IN SHARE MODE")];}
+export function workforceSourceReadLocks(database:SqlDatabase){return [nativePpLock(PP_LOCK_WORKFORCE_SOURCES_SRE,[]).withContext({db:database}),nativePpLock(PP_LOCK_HR_PEOPLE_SHARE,[]).withContext({db:database})];}
 export async function withWorkforcePurchasedRead<Result>(actor:WorkContext,run:(database?:SqlDatabase)=>Promise<Result>,provided?:SqlDatabase){
  const mode=await peoplePackageEnforcementMode();if(mode==="disabled")return run(provided);const database=provided??(await holdingResources(actor.holdingId)).write;await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:"people.workforce",purpose:"history"});await requirePeopleCurrentAuthority(database,actor,`workforce-read:${randomUUID()}`);return run(database);
 }

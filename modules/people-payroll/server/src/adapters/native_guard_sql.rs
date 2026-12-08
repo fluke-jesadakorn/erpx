@@ -138,6 +138,8 @@ pub const PP_GUARD_ORG_PERSON_ACTIVE_LEVEL: &str = "pp_guard_org_person_active_l
 pub const PP_GUARD_EXPENSE_PAYMENT_STAGE: &str = "pp_guard_expense_payment_stage";
 pub const PP_GUARD_EXPENSE_PAYMENT_TREASURY: &str = "pp_guard_expense_payment_treasury";
 pub const PP_GUARD_EXPENSE_PAYMENT_INDEPENDENT: &str = "pp_guard_expense_payment_independent";
+pub const PP_GUARD_EXPENSE_ACCOUNTING_INDEPENDENT: &str = "pp_guard_expense_accounting_independent";
+pub const PP_GUARD_EXPENSE_ACCOUNTING_AUTHORITY: &str = "pp_guard_expense_accounting_authority";
 pub const PP_GUARD_EXEC_SHARE_RECIPIENT: &str = "pp_guard_exec_share_recipient";
 pub const PP_GUARD_PEOPLE_MANAGER_OPTIONAL: &str = "pp_guard_people_manager_optional";
 pub const PP_GUARD_HR_ENGAGEMENT_VERSION: &str = "pp_guard_hr_engagement_version";
@@ -811,6 +813,16 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 9,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_ACCOUNTING_INDEPENDENT,
+        condition: r#"EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND claimant_user_id!=? AND created_by!=? AND prepared_by!=?) AND NOT EXISTS(SELECT 1 FROM (SELECT "id","instance_id","ordinal","approver_user_id","authority","state","approver_pool_json","required_role","stage","route_snapshot_json" FROM approval_steps) approval_steps WHERE instance_id=? AND state='approved' AND approver_user_id=?)"#,
+        bind_count: 6,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_ACCOUNTING_AUTHORITY,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'expense.prepare') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?)))"#,
+        bind_count: 6,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXEC_SHARE_RECIPIENT,
         condition: r#"iam_principal_active(?,?,?) AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignments WHERE company_id=? AND user_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND iam_assignment_active(id,?))"#,
         bind_count: 8,
@@ -930,7 +942,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 145);
+        assert_eq!(GUARDS.len(), 147);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
