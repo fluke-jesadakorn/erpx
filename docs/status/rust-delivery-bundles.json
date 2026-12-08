@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30485,
+    "revision": 30492,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T10:33:02.571Z",
-      "expiresAt": "2026-12-08T11:03:02.571Z",
+      "heartbeatAt": "2026-12-08T10:36:52.029Z",
+      "expiresAt": "2026-12-08T11:06:52.029Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -328142,6 +328142,98 @@
         "nextAction": "Closed at bba0780eb: document initial-stock guards are native; audit 910 -> 905.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.expense-draft-mapping-guards",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll expense payment drafts, posting mapping and settle guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expenses.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "0555dd8df3edb8cbf0e81367fcc53ab8f09cbc94",
+        "implementedCommit": "216caec5691a733f806417a91117b4106a4e83ed",
+        "lastPushedSha": "216caec5691a733f806417a91117b4106a4e83ed",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed",
+            "before": 6,
+            "after": 0,
+            "note": "Scoped to retire.payroll.expense-draft-mapping-guards: payment-draft, posting-mapping and claim-journal reads plus the account, employee-payee and unpaid-invoice settle guards are native payroll reads/guards. Global static audit 905 -> 899; payroll SELECT pin 811 -> 803; guards 129 -> 132."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed",
+            "note": "287 passed, 0 failed; read registry 327 kinds and guard registry 132 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "216caec5691a733f806417a91117b4106a4e83ed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 216caec56: expense drafts/mapping/settle guards are native; audit 905 -> 899.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -328150,21 +328242,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2801,
-      "migratedPackets": 2361,
+      "totalPackets": 2802,
+      "migratedPackets": 2362,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2361,
+        "migrated": 2362,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T10:36:03.661Z",
+    "updatedAt": "2026-12-08T10:40:15.078Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "bba0780eb6eb547e5ee41653b9344aa46d8bad4d",
