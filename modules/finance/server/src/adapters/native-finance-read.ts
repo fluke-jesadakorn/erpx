@@ -259,6 +259,7 @@ export const FINANCE_RD_PLAN_EDITION_PARENT = 'finance_rd_plan_edition_parent';
 export const FINANCE_RD_DUE_DRAFT_KIND = 'finance_rd_due_draft_kind';
 export const FINANCE_RD_WORKSPACE_PENDING_VAT = 'finance_rd_workspace_pending_vat';
 export const FINANCE_RD_WORKSPACE_REFUNDS = 'finance_rd_workspace_refunds';
+export const FINANCE_RD_AI_QUOTA = 'finance_rd_ai_quota';
 export const FINANCE_RD_INVOICE_ASSET_ACCOUNTS = 'finance_rd_invoice_asset_accounts';
 export const FINANCE_RD_AI_PROPOSAL_DRAFT = 'finance_rd_ai_proposal_draft';
 export const FINANCE_RD_AI_PROPOSAL_INVOICE = 'finance_rd_ai_proposal_invoice';

@@ -1231,6 +1231,10 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_AI_QUOTA: &str = "finance_rd_ai_quota";
+const SQL_RD_AI_QUOTA: &str = "SELECT (SELECT count(*) FROM (SELECT company_id,month FROM social_ai_usage UNION ALL SELECT company_id,month FROM expense_ai_usage UNION ALL SELECT company_id,month FROM (SELECT \"id\",\"company_id\",\"actor_id\",\"month\",\"state\",\"lease_until\",\"input_tokens\",\"output_tokens\",\"created_at\" FROM request_ai_usage) request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') FROM ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') FROM (SELECT \"id\",\"report_id\",\"company_id\",\"user_id\",\"assignment_id\",\"scope_key\",\"question\",\"input_json\",\"actor_json\",\"provider_json\",\"state\",\"proposal_json\",\"error\",\"lease_token\",\"lease_until\",\"attempts\",\"created_at\",\"updated_at\" FROM executive_generation_jobs) executive_generation_jobs) calls WHERE company_id=? AND month=?) used,COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100) allowance,(SELECT count(*) FROM (SELECT company_id,business_date,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE (SELECT timezone FROM finance_ai_policies WHERE company_id=expense_ai_proposals.company_id),'YYYY-MM-DD'),to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') FROM expense_ai_proposals WHERE finance_policy_version IS NOT NULL) reservations WHERE company_id=? AND business_date=?) daily,(SELECT count(*) FROM (SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') FROM expense_ai_proposals WHERE finance_policy_version IS NOT NULL) reservations WHERE company_id=? AND month=?) monthly";
+const READ_AI_QUOTA: NativeReadStatement = NativeReadStatement { kind: RD_AI_QUOTA, sql: SQL_RD_AI_QUOTA, bind_count: 7, scope: "holding" };
+
 pub const RD_WORKSPACE_REFUNDS: &str = "finance_rd_workspace_refunds";
 const SQL_RD_WORKSPACE_REFUNDS: &str = "SELECT o.id,o.return_id,o.direction,COALESCE(r.return_date,c.entry_date) due_date,o.currency,o.status,o.outstanding_minor amount_minor\n      FROM finance_refund_obligations o LEFT JOIN commerce_returns r ON r.id=o.return_id LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id\n      WHERE o.company_id=? AND o.status IN ('pending','approved') AND o.outstanding_minor>0 ORDER BY COALESCE(r.return_date,c.entry_date),o.id";
 const READ_WORKSPACE_REFUNDS: NativeReadStatement = NativeReadStatement { kind: RD_WORKSPACE_REFUNDS, sql: SQL_RD_WORKSPACE_REFUNDS, bind_count: 1, scope: "holding" };
@@ -5471,6 +5475,7 @@ const READS: &[NativeReadStatement] = &[
     READ_INVOICE_ASSET_ACCOUNTS,
     READ_WORKSPACE_PENDING_VAT,
     READ_WORKSPACE_REFUNDS,
+    READ_AI_QUOTA,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6536,7 +6541,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 600);
+        assert_eq!(READS.len(), 601);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
