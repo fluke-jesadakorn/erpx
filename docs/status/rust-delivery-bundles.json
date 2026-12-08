@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30195,
+    "revision": 30201,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T04:53:03.915Z",
-      "expiresAt": "2026-12-08T05:23:03.915Z",
+      "heartbeatAt": "2026-12-08T04:55:16.746Z",
+      "expiresAt": "2026-12-08T05:25:16.746Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -324845,6 +324845,70 @@
         "nextAction": "Closed at 8aa092e16: withholding paths reuse the native advisory lock effect; audit 1069 -> 1065.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.chart-base-version-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance active chart base-currency and assignment version reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/journal-planning.ts",
+          "modules/finance/server/src/adapters/legal-setup.ts",
+          "modules/finance/server/src/adapters/record-presentation.ts",
+          "modules/finance/server/src/adapters/finance.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "10c8d7043a90083cf5a660a1675d93fa3a25339a",
+        "implementedCommit": "fd165128f8eabe3002632defe1d042b8d5c4cb44",
+        "lastPushedSha": "fd165128f8eabe3002632defe1d042b8d5c4cb44",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "fd165128f8eabe3002632defe1d042b8d5c4cb44",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.chart-base-version-reads: the active chart base-currency and assignment version reads are owner-planned at journal planning, legal setup and record presentation. Global static audit 1065 -> 1062."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "fd165128f8eabe3002632defe1d042b8d5c4cb44"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "fd165128f8eabe3002632defe1d042b8d5c4cb44",
+            "note": "229 passed, 0 failed; read registry pin raised from 549 to 551 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "fd165128f8eabe3002632defe1d042b8d5c4cb44",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "fd165128f8eabe3002632defe1d042b8d5c4cb44"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at fd165128f: both reads are owner-planned; audit 1065 -> 1062.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -324853,21 +324917,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2753,
-      "migratedPackets": 2313,
+      "totalPackets": 2754,
+      "migratedPackets": 2314,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2313,
+        "migrated": 2314,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T04:54:52.616Z",
+    "updatedAt": "2026-12-08T04:57:11.875Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "8aa092e16aef0d3b0666f144f85560ff808a5f32",
