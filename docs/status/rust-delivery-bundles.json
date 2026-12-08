@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30327,
+    "revision": 30333,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:10:16.200Z",
-      "expiresAt": "2026-12-08T06:40:16.200Z",
+      "heartbeatAt": "2026-12-08T06:12:59.903Z",
+      "expiresAt": "2026-12-08T06:42:59.903Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -326322,6 +326322,74 @@
         "nextAction": "Closed at 1d5006b73: withholding remittance guards are native; audit 987 -> 983.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.snapshot-account-probes",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance money snapshot and active account probes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance.ts",
+          "modules/finance/server/src/adapters/sales.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "8420c165db929d16613e6df21916b670b9970303",
+        "implementedCommit": "3c9c6a55acf2cda026a6098e0207a89955fa09bd",
+        "lastPushedSha": "3c9c6a55acf2cda026a6098e0207a89955fa09bd",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "3c9c6a55acf2cda026a6098e0207a89955fa09bd",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.finance.snapshot-account-probes: the invoice/payment draft-snapshot probes, adjustment-account list and active-account version guard are native. Global static audit 983 -> 979."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "3c9c6a55acf2cda026a6098e0207a89955fa09bd"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "3c9c6a55acf2cda026a6098e0207a89955fa09bd",
+            "note": "229 passed, 0 failed; read registry pin raised from 585 to 588 kinds and the guard registry gained one entry."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "3c9c6a55acf2cda026a6098e0207a89955fa09bd",
+            "note": "187 passed, 0 failed; finance.ts native read counts follow the added delegations."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "3c9c6a55acf2cda026a6098e0207a89955fa09bd",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "3c9c6a55acf2cda026a6098e0207a89955fa09bd"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 3c9c6a55a: snapshot and account probes are native; audit 983 -> 979.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -326330,21 +326398,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2775,
-      "migratedPackets": 2335,
+      "totalPackets": 2776,
+      "migratedPackets": 2336,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2335,
+        "migrated": 2336,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T06:12:35.511Z",
+    "updatedAt": "2026-12-08T06:16:15.381Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "1d5006b733e96cec25d63a22bf9c5494274ab8a7",
