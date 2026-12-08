@@ -1,4 +1,5 @@
 import { ppRdRound2ByIdCompanyConstant } from './pp-read-tail-round2-sources';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_AUDIT_ASSIGNMENT,PEOPLE_PAYROLL_RD_EXPENSE_PARTICIPANT,PEOPLE_PAYROLL_RD_EXPENSE_LEGACY_IDS,PEOPLE_PAYROLL_RD_EXPENSE_LEGACY_VERSION_ROW} from './native-people-payroll-read';
 import {expensePaymentCancellations,expensePreparedPaymentSources,expensePaymentTreasurySql} from '@erpx/people-payroll-server/adapters/expense-payment-cancellation-sources';
 
 import {peoplePackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -68,25 +69,8 @@ export function visibility(actor: StaffActor) {
 }
 export async function currentExpenseReader(db: SqlDatabase, actor: StaffActor, row: ExpenseRow, facts?:ExpenseBatchFacts, inspection = false) {
   return createCurrentExpenseReader({
-    async auditReader(actor, row) { if(facts)return facts.auditReader(actor,row); return Boolean(await db
-      .prepare(
-        `SELECT 1 FROM (${identity_accessProjectionSources.assignments}) assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'expense.audit.read') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?))`,
-      )
-      .bind(
-        actor.companyId,
-        actor.assignmentId,
-        Date.now(),
-        Date.now(),
-        row.branch_id,
-        row.department_id,
-      )
-      .first()); },
-    async participant(actor, row) { if(facts)return facts.participant(actor,row); return Boolean(await db
-      .prepare(
-        `SELECT 1 FROM (${workflowProjectionSources.approval_decisions}) d JOIN (${workflowProjectionSources.approval_instances}) i ON i.id=d.instance_id WHERE i.record_type='expense' AND i.record_id=? AND i.company_id=? AND d.actor_user_id=? AND d.action IN ('approve','reject')`,
-      )
-      .bind(row.id, actor.companyId, actor.userId)
-      .first()); },
+    async auditReader(actor, row) { if(facts)return facts.auditReader(actor,row); return Boolean((await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_EXPENSE_AUDIT_ASSIGNMENT,[actor.companyId,actor.assignmentId,Date.now(),Date.now(),row.branch_id,row.department_id],db)).results[0]); },
+    async participant(actor, row) { if(facts)return facts.participant(actor,row); return Boolean((await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_EXPENSE_PARTICIPANT,[row.id,actor.companyId,actor.userId],db)).results[0]); },
     async canDecide(actor, id) { return (await (facts ? facts.approval(actor,id) : approvalView(db, "expense", id, inspection ? {...actor,inspection:true} : actor))).canDecide; },
   })(actor, row);
 }
@@ -105,11 +89,10 @@ export function originalNativeExpenseReads(write: SqlDatabase, actor: WorkContex
   const scope = visibility(actor);
   const reads = createExpenseReads<ExpenseRow>({
     async legacyIds(context) {
-      return (await write.prepare("SELECT id FROM finance_expenses WHERE company_id=? AND workflow_version=1 AND status='in_review' AND cancelled_at IS NULL LIMIT 250")
-        .bind(context.companyId).all<{ id: string }>()).results.map(row => row.id);
+      return (await nativePeoplePayrollReadAll<{ id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_LEGACY_IDS,[context.companyId],write)).results.map(row => row.id);
     },
     async isLegacy(context, id) {
-      return Boolean(await write.prepare(ppRdRound2ByIdCompanyConstant('1', 'finance_expenses', 'workflow_version', '1', false)).bind(id, context.companyId).first());
+      return Boolean((await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_EXPENSE_LEGACY_VERSION_ROW,[id,context.companyId],write)).results[0]);
     },
     async initializeApproval(context, id) { await approvalView(write, "expense", id, context); },
     async visibleRows() {

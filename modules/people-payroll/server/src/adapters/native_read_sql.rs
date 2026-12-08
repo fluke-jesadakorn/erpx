@@ -21,6 +21,18 @@ pub struct NativeReadStatement {
 /// posted-payroll-run supplement rows read. The owner plans this literal; the
 /// caller executes it on its open unit with the same
 /// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_EXPENSE_AUDIT_ASSIGNMENT: &str = "people_payroll_rd_expense_audit_assignment";
+const SQL_RD_EXPENSE_AUDIT_ASSIGNMENT: &str = "SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'expense.audit.read') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?))";
+const READ_RD_EXPENSE_AUDIT_ASSIGNMENT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AUDIT_ASSIGNMENT, sql: SQL_RD_EXPENSE_AUDIT_ASSIGNMENT, bind_count: 6 };
+pub const RD_EXPENSE_PARTICIPANT: &str = "people_payroll_rd_expense_participant";
+const SQL_RD_EXPENSE_PARTICIPANT: &str = "SELECT 1 FROM (SELECT \"instance_id\",\"action\",\"actor_user_id\" FROM approval_decisions) d JOIN (SELECT \"id\",\"company_id\",\"record_type\",\"record_id\" FROM approval_instances) i ON i.id=d.instance_id WHERE i.record_type='expense' AND i.record_id=? AND i.company_id=? AND d.actor_user_id=? AND d.action IN ('approve','reject')";
+const READ_RD_EXPENSE_PARTICIPANT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PARTICIPANT, sql: SQL_RD_EXPENSE_PARTICIPANT, bind_count: 3 };
+pub const RD_EXPENSE_LEGACY_IDS: &str = "people_payroll_rd_expense_legacy_ids";
+const SQL_RD_EXPENSE_LEGACY_IDS: &str = "SELECT id FROM finance_expenses WHERE company_id=? AND workflow_version=1 AND status='in_review' AND cancelled_at IS NULL LIMIT 250";
+const READ_RD_EXPENSE_LEGACY_IDS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_IDS, sql: SQL_RD_EXPENSE_LEGACY_IDS, bind_count: 1 };
+pub const RD_EXPENSE_LEGACY_VERSION_ROW: &str = "people_payroll_rd_expense_legacy_version_row";
+const SQL_RD_EXPENSE_LEGACY_VERSION_ROW: &str = "SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1";
+const READ_RD_EXPENSE_LEGACY_VERSION_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_VERSION_ROW, sql: SQL_RD_EXPENSE_LEGACY_VERSION_ROW, bind_count: 2 };
 pub const RD_EXPENSE_PAYMENT_SLIP_SETS: &str = "people_payroll_rd_expense_payment_slip_sets";
 const SQL_RD_EXPENSE_PAYMENT_SLIP_SETS: &str = "SELECT id FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"target_type\",\"target_id\",\"component_kind\",\"component_ref\",\"purpose_key\",\"expected_target_version\",\"policy_version\",\"classification\",\"audience_json\",\"retention_policy_key\",\"retention_policy_version\",\"retain_until\",\"destruction_mode\",\"required_count\",\"max_files\",\"state\",\"created_by\",\"created_at\",\"updated_at\",\"bound_at\",\"bound_command_id\" FROM attachment_sets) attachment_sets WHERE company_id=? AND target_type='expense_payment' AND target_id=?\n           AND component_kind='action' AND purpose_key='payment_slip'\n           AND expected_target_version=? AND state='draft'\n         ORDER BY created_at,id";
 const READ_RD_EXPENSE_PAYMENT_SLIP_SETS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PAYMENT_SLIP_SETS, sql: SQL_RD_EXPENSE_PAYMENT_SLIP_SETS, bind_count: 3 };
@@ -2261,6 +2273,10 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_AI_POLICY,
     READ_RD_EXPENSE_PAYMENT_DRAFTS,
     READ_RD_EXPENSE_PAYMENT_SLIP_SETS,
+    READ_RD_EXPENSE_AUDIT_ASSIGNMENT,
+    READ_RD_EXPENSE_PARTICIPANT,
+    READ_RD_EXPENSE_LEGACY_IDS,
+    READ_RD_EXPENSE_LEGACY_VERSION_ROW,
     READ_RD_EXPENSE_POSTING_MAPPING,
     READ_RD_EXPENSE_CLAIM_JOURNAL,
     READ_RD_EXPENSE_AI_POLICY_VERSION,
@@ -2922,7 +2938,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 328);
+        assert_eq!(READS.len(), 332);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2947,7 +2963,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 328);
+        assert_eq!(READS.len(), 332);
     }
 
     #[test]
