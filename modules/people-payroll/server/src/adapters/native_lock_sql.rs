@@ -23,6 +23,10 @@ pub const PP_LOCK_LEARNING_WORKER_SOURCES: &str = "pp_lock_learning_worker_sourc
 pub const PP_LOCK_PAYROLL_DEDUCTION_ADVANCES: &str = "pp_lock_payroll_deduction_advances";
 pub const PP_LOCK_PAYROLL_DEDUCTION_REPAYMENTS: &str = "pp_lock_payroll_deduction_repayments";
 pub const PP_LOCK_PEOPLE_FILE_SOURCES: &str = "pp_lock_people_file_sources";
+pub const PP_LOCK_PROJECT_WORKER_RECEIPTS_SHARE: &str = "pp_lock_project_worker_receipts_share";
+pub const PP_LOCK_PROJECT_WORKER_RECEIPTS_WRITER: &str = "pp_lock_project_worker_receipts_writer";
+pub const PP_LOCK_PROJECT_WORKER_SOURCES_SHARE: &str = "pp_lock_project_worker_sources_share";
+pub const PP_LOCK_PROJECT_WORKER_SOURCES_WRITER: &str = "pp_lock_project_worker_sources_writer";
 pub const PP_LOCK_DEFINITION: &str = "pp_lock_definition";
 pub const PP_LOCK_ASSESSMENT: &str = "pp_lock_assessment";
 pub const PP_LOCK_COMPENSATION_ENGAGEMENT: &str = "pp_lock_compensation_engagement";
@@ -473,6 +477,10 @@ const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement { kind: PP_LOCK_PAYROLL_DEDUCTION_ADVANCES, sql: "SELECT a.id FROM hr_payroll_advances a WHERE a.id IN (SELECT advance_id FROM hr_payroll_advance_repayments WHERE id = ANY(string_to_array(?::text,','))) ORDER BY a.id FOR UPDATE", bind_count: 1 },
     NativeLockStatement { kind: PP_LOCK_PAYROLL_DEDUCTION_REPAYMENTS, sql: "SELECT id FROM hr_payroll_advance_repayments WHERE id = ANY(string_to_array(?::text,',')) ORDER BY id FOR UPDATE", bind_count: 1 },
     NativeLockStatement { kind: PP_LOCK_PEOPLE_FILE_SOURCES, sql: "LOCK TABLE hr_people,hr_engagements,people_lifecycle_cases,people_preparation_tasks IN SHARE ROW EXCLUSIVE MODE", bind_count: 0 },
+    NativeLockStatement { kind: PP_LOCK_PROJECT_WORKER_RECEIPTS_SHARE, sql: "LOCK TABLE command_receipts IN SHARE MODE", bind_count: 0 },
+    NativeLockStatement { kind: PP_LOCK_PROJECT_WORKER_RECEIPTS_WRITER, sql: "LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE", bind_count: 0 },
+    NativeLockStatement { kind: PP_LOCK_PROJECT_WORKER_SOURCES_SHARE, sql: "LOCK TABLE hr_people,hr_engagements,employees,people_lifecycle_cases,people_preparation_tasks,staff_notifications,audit_events,outbox_events,iam_audit IN SHARE MODE", bind_count: 0 },
+    NativeLockStatement { kind: PP_LOCK_PROJECT_WORKER_SOURCES_WRITER, sql: "LOCK TABLE hr_people,hr_engagements,employees,people_lifecycle_cases,people_preparation_tasks,staff_notifications,audit_events,outbox_events,iam_audit IN SHARE ROW EXCLUSIVE MODE", bind_count: 0 },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -485,7 +493,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 81);
+        assert_eq!(LOCKS.len(), 85);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")

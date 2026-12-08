@@ -19,6 +19,9 @@ import {financialConstraintError} from '@erpx/workflow-server/public/command-gua
 import {registerProjectWorkerUnit,projectWorkerOwnedSelfDirectory,projectWorkerSelfDirectoryImage} from '@erpx/people-payroll-server/adapters/project-worker-startup-binding';
 import {workerStartupSourcePolicy,type WorkerStartupConsumer} from '@erpx/people-payroll-server/adapters/project-worker-startup-source-sql';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PROJECT_WORKER_OWNED_SOURCE_PROJECTS,PEOPLE_PAYROLL_RD_PROJECT_WORKER_OWNED_SOURCE_LEARN,PEOPLE_PAYROLL_RD_PROJECT_WORKER_SCHEMA} from './native-people-payroll-read';
+import {PP_LOCK_PROJECT_WORKER_RECEIPTS_SHARE,PP_LOCK_PROJECT_WORKER_RECEIPTS_WRITER,PP_LOCK_PROJECT_WORKER_SOURCES_SHARE,PP_LOCK_PROJECT_WORKER_SOURCES_WRITER} from './pp-lock-tail-r68-native';
+import {nativePpLock} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 export const projectWorkerSourceChanged=(consumer:WorkerStartupConsumer='projects')=>new ApiError(409,workerStartupSourcePolicy(consumer).errorPrefix+'SOURCE_CHANGED','The selected Company account, worker or reviewed placement changed. Reload this worker preparation.');
 export const projectWorkerContextChanged=(consumer:WorkerStartupConsumer='projects')=>new ApiError(409,workerStartupSourcePolicy(consumer).errorPrefix+'CONTEXT_CHANGED','The selected Company account or worker preparation changed. Keep the draft and review it again.');
 export function projectWorkerAuthorityImage(actor:WorkContext){return JSON.stringify([actor.holdingId,actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam]);}
@@ -29,19 +32,19 @@ async function authorityRetainsOwnedDirectoryEffect(database:SqlDatabase,before:
  // Person projection. No modified actor is passed to an authorization call.
  const expected=JSON.stringify([before.holdingId,before.companyId,before.branchId,before.departmentId,before.userId,before.assignmentId,before.role,before.authority??null,{...before.iam,personId:effect.proof.personId}]);
  if(expected!==projectWorkerAuthorityImage(after)||effect.image!==await projectWorkerSelfDirectoryImage(database,before,effect.proof))return false;
- return !!await database.prepare(`SELECT 1 FROM (${projectWorkerSourceRows}) source JOIN command_receipts receipt ON receipt.command_id=source.command_id AND receipt.operation=? AND receipt.actor_id=? AND receipt.record_id=source.person_id JOIN ${policy.starterTable} native_source ON native_source.command_id=source.command_id AND native_source.person_id=source.person_id AND native_source.company_id=source.company_id AND native_source.account_id=source.account_id AND native_source.engagement_id=source.engagement_id AND native_source.request_hash=source.request_hash AND native_source.proof_json=source.proof WHERE source.command_id=? AND source.company_id=? AND source.account_id=? AND source.person_id=? AND source.engagement_id=? AND source.proof=?::jsonb`).bind(effect.operation,before.userId,effect.key,before.companyId,before.userId,effect.proof.personId,effect.proof.engagementId,JSON.stringify(effect.proof)).first();
+ return !!await nativePeoplePayrollReadAll(consumer==='projects'?PEOPLE_PAYROLL_RD_PROJECT_WORKER_OWNED_SOURCE_PROJECTS:PEOPLE_PAYROLL_RD_PROJECT_WORKER_OWNED_SOURCE_LEARN,[effect.operation,before.userId,effect.key,before.companyId,before.userId,effect.proof.personId,effect.proof.engagementId,JSON.stringify(effect.proof)],database).then(result=>result.results[0]??null);
 }
 /** Query-free, package first and receipt before any original receipt-first
  * disabled Directory/lifecycle writer. No source table is upgraded after a read. */
 export async function projectWorkerSourceLocks(database:SqlDatabase,writer=false){
  if(writer)await lockPackageSettlementSources(database);else await database.batch([packageWriterFence(database)]);
- await database.prepare(`LOCK TABLE command_receipts IN ${writer?'SHARE ROW EXCLUSIVE':'SHARE'} MODE`).run();
- await database.prepare(`LOCK TABLE hr_people,hr_engagements,employees,people_lifecycle_cases,people_preparation_tasks,staff_notifications,audit_events,outbox_events,iam_audit IN ${writer?'SHARE ROW EXCLUSIVE':'SHARE'} MODE`).run();
+ await nativePpLock(writer?PP_LOCK_PROJECT_WORKER_RECEIPTS_WRITER:PP_LOCK_PROJECT_WORKER_RECEIPTS_SHARE,[]).withContext({db:database}).run();
+ await nativePpLock(writer?PP_LOCK_PROJECT_WORKER_SOURCES_WRITER:PP_LOCK_PROJECT_WORKER_SOURCES_SHARE,[]).withContext({db:database}).run();
  await database.batch(projectWorkerOrganizationSourceLocks(database,writer));
  await ppLockRows(PP_LOCK_TABLE_PROJECT_STARTUP, [], database);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);
 }
-export async function projectWorkerSchemaAvailable(database:SqlDatabase,consumer:WorkerStartupConsumer='projects'){const policy=workerStartupSourcePolicy(consumer);return !!await database.prepare('SELECT to_regclass(?) IS NOT NULL AND to_regclass(?) IS NOT NULL ready').bind(policy.starterTable,policy.placementTable).first<boolean>('ready');}
+export async function projectWorkerSchemaAvailable(database:SqlDatabase,consumer:WorkerStartupConsumer='projects'){const policy=workerStartupSourcePolicy(consumer);return !!await nativePeoplePayrollReadAll<{ready:boolean}>(PEOPLE_PAYROLL_RD_PROJECT_WORKER_SCHEMA,[policy.starterTable,policy.placementTable],database).then(result=>result.results[0]?.ready);}
 export async function requireProjectWorkerAuthority(database:SqlDatabase,actor:WorkContext,consumer:WorkerStartupConsumer='projects'){
  requirePermission(actor,'people.manage');requirePermission(actor,'organization.manage');
  if(actor.beta||actor.scope.kind!=='holding'||actor.branchId||actor.departmentId)throw new ApiError(403,'COMPANY_HR_REQUIRED','Use a current Company HR and Organization assignment.');
