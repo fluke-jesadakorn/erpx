@@ -1,12 +1,8 @@
-import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
-import {financeOwnedSnapshotSources as pmsSnapshotSources} from "@erpx/pms-server/public/finance-owned-snapshot-sources";
-import {financeOwnedSnapshotSources as posSnapshotSources} from "@erpx/pos-server/public/finance-owned-snapshot-sources";
 import 'server-only';
-import {FINANCE_GUARD_HOSPITALITY_TAX_DOCUMENT_CURRENT,FINANCE_RD_HOSPITALITY_TAX_DOCUMENT,FINANCE_RD_HOSPITALITY_TAX_DOCUMENTS,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_GUARD_HOSPITALITY_TAX_DOCUMENT_CURRENT,FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT,FINANCE_RD_HOSPITALITY_TAX_DOCUMENT,FINANCE_RD_HOSPITALITY_TAX_DOCUMENTS,FINANCE_RD_HOSPITALITY_TAX_INVOICE_VIEW,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { randomUUID } from 'node:crypto';
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommit} from '@erpx/finance-ui/public/native/native-finance-owner-envelope';
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
@@ -19,13 +15,7 @@ import type {Invoice,Document,TaxDocumentCommand} from "@erpx/finance-server/dom
 export {taxDocumentCommandSchema,type TaxDocumentCommand} from "@erpx/finance-server/domain/hospitality-tax-documents";
 function nativeTaxDocuments(){let pending:Promise<SqlDatabase>|undefined;const ready=(actor:WorkContext)=>pending??=holdingResources(actor.holdingId).then(r=>r.write);
  const repository:TaxDocumentRepository={
- invoice:async(actor,invoiceId)=>{const db=await ready(actor);  return db.prepare(`SELECT i.id,i.company_id,i.source_type,i.source_id,i.currency,i.total_minor,i.tax_minor,i.status,
-    CASE WHEN i.source_type='pos' THEN s.branch_id WHEN i.source_type='pms' THEN p.branch_id ELSE NULL END branch_id
-    FROM finance_invoices i
-    LEFT ${posSnapshotSources().hospitality_tax_documents_pos_sales_s_join} ON i.source_type='pos' AND s.id=i.source_id AND s.invoice_id=i.id AND s.company_id=i.company_id AND s.state='completed'
-    LEFT ${pmsSnapshotSources().hospitality_tax_documents_pms_documents_d_join} ON i.source_type='pms' AND d.finance_id=i.id AND d.kind='invoice' AND d.guest_account_id=i.source_id
-    LEFT ${pmsSnapshotSources().hospitality_tax_documents_pms_properties_p_join} ON p.id=d.property_id AND p.company_id=i.company_id
-    WHERE i.id=? AND i.company_id=?`).bind(invoiceId,actor.companyId).first<Invoice>();
+ invoice:async(actor,invoiceId)=>{const db=await ready(actor);  return nativeFinanceReadFirst<Invoice>(FINANCE_RD_HOSPITALITY_TAX_INVOICE_VIEW,[invoiceId,actor.companyId],db);
 },
  document:async(invoiceId,documentId)=>nativeFinanceReadFirst<Document>(FINANCE_RD_HOSPITALITY_TAX_DOCUMENT,[documentId,invoiceId],await pending!),
  documents:async(companyId,invoiceId)=>(await nativeFinanceReadAll<Document>(FINANCE_RD_HOSPITALITY_TAX_DOCUMENTS,[companyId,invoiceId],await pending!)).results,
@@ -35,12 +25,12 @@ function nativeTaxDocuments(){let pending:Promise<SqlDatabase>|undefined;const r
       invoice.currency,invoice.total_minor,invoice.tax_minor,command.documentTotalMinor,command.documentTaxMinor,
       actor.userId,command.reason,now,now,
     ],[
-      assertion(db,key,'invoice-current',`${INVOICE_EXISTS_PREFIX} AND source_type=? AND currency=? AND total_minor=? AND tax_minor=? AND status IN ('posted','partially_paid','paid'))`,[invoice.id,actor.companyId,invoice.source_type,invoice.currency,invoice.total_minor,invoice.tax_minor]),
+      nativeFinanceGuard(FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT,key,'invoice-current',[invoice.id,actor.companyId,invoice.source_type,invoice.currency,invoice.total_minor,invoice.tax_minor]),
     ]);},
  commitDecision:async(facts)=>{const {actor,key,operation,command,recordId,invoice,doc,next,now,state,result}=facts;const db=await ready(actor);  return nativeFinanceCommit(db,actor,key,operation,command,recordId,next,result,
     command.action==='verify'?'collab_hospitality_tax_doc_decide_verified':'collab_hospitality_tax_doc_decide_voided',
     [state,next,actor.userId,command.action==='void'?command.reason:doc.reason,now,doc.id,actor.companyId,doc.version],[
-    assertion(db,key,'invoice-current',`${INVOICE_EXISTS_PREFIX} AND source_type=? AND currency=? AND total_minor=? AND tax_minor=? AND status IN ('posted','partially_paid','paid'))`,[invoice.id,actor.companyId,invoice.source_type,invoice.currency,invoice.total_minor,invoice.tax_minor]),
+    nativeFinanceGuard(FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT,key,'invoice-current',[invoice.id,actor.companyId,invoice.source_type,invoice.currency,invoice.total_minor,invoice.tax_minor]),
     nativeFinanceGuard(FINANCE_GUARD_HOSPITALITY_TAX_DOCUMENT_CURRENT,key,'document-current',[doc.id,actor.companyId,invoice.id,doc.version,doc.state,invoice.currency,invoice.total_minor,invoice.tax_minor]),
   ]);},
  };return createHospitalityTaxDocuments({repository,ready:async actor=>{await ready(actor);},assertEnabled:async(actor,source)=>assertProductionModuleEnabled(await ready(actor),actor.companyId,source),hasPermission,now:Date.now,id:randomUUID,error:(...args)=>new ApiError(...args)});}

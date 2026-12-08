@@ -1709,6 +1709,16 @@ const SQL_READ_CONSOLIDATION_ELIM_RUN_ENFORCED: &str = r#"WITH finance_group_pur
       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT source->>'companyId' AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)))))) AND run_id=? ORDER BY created_at,id"#;
 const READ_CONSOLIDATION_ELIM_RUN_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_ELIM_RUN_ENFORCED, sql: SQL_READ_CONSOLIDATION_ELIM_RUN_ENFORCED, bind_count: 1, scope: "holding" };
+/// Native successor of the hospitality tax invoice view read.
+pub const FINANCE_RD_HOSPITALITY_TAX_INVOICE_VIEW: &str = "finance_rd_hospitality_tax_invoice_view";
+const SQL_READ_HOSPITALITY_TAX_INVOICE_VIEW: &str = r#"SELECT i.id,i.company_id,i.source_type,i.source_id,i.currency,i.total_minor,i.tax_minor,i.status,
+    CASE WHEN i.source_type='pos' THEN s.branch_id WHEN i.source_type='pms' THEN p.branch_id ELSE NULL END branch_id
+    FROM finance_invoices i
+    LEFT JOIN (SELECT "id","company_id","branch_id","register_id","shift_id","number","currency","business_date","party_id","table_id","guests","service_mode","state","subtotal_minor","tax_minor","discount_minor","total_minor","invoice_id","created_by","created_at","updated_at","version","discount_approved_by","discount_reason","accounts_json","discount_requested_by","issuer_json" FROM pos_sales) s ON i.source_type='pos' AND s.id=i.source_id AND s.invoice_id=i.id AND s.company_id=i.company_id AND s.state='completed'
+    LEFT JOIN (SELECT "id","property_id","guest_account_id","kind","finance_id","snapshot_json","created_at" FROM pms_documents) d ON i.source_type='pms' AND d.finance_id=i.id AND d.kind='invoice' AND d.guest_account_id=i.source_id
+    LEFT JOIN (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) p ON p.id=d.property_id AND p.company_id=i.company_id
+    WHERE i.id=? AND i.company_id=?"#;
+const READ_HOSPITALITY_TAX_INVOICE_VIEW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_HOSPITALITY_TAX_INVOICE_VIEW, sql: SQL_READ_HOSPITALITY_TAX_INVOICE_VIEW, bind_count: 2, scope: "holding" };
 
 
 
@@ -5986,6 +5996,7 @@ const READS: &[NativeReadStatement] = &[
     READ_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED,
     READ_CONSOLIDATION_ELIM_RUN,
     READ_CONSOLIDATION_ELIM_RUN_ENFORCED,
+    READ_HOSPITALITY_TAX_INVOICE_VIEW,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -6583,6 +6594,9 @@ const GUARD_FINANCE_GUARD_SUPPLIER_BATCH_OWNER: NativeFinanceGuard = NativeFinan
 pub const FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: &str = "finance_guard_tax_identity_status_version";
 const GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION, condition: "EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
 
+/// Native successor of the hospitality tax current-invoice guard.
+pub const FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT: &str = "finance_guard_hospitality_tax_invoice_current";
+const GUARD_FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT, condition: r#"EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND source_type=? AND currency=? AND total_minor=? AND tax_minor=? AND status IN ('posted','partially_paid','paid'))"#, bind_count: 6 };
 /// Native successor of the book-adjustment draft status/version guard.
 pub const FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT: &str = "finance_guard_book_adjustment_draft";
 const GUARD_FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT, condition: "EXISTS(SELECT 1 FROM finance_book_adjustments WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
@@ -6798,6 +6812,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED,
     GUARD_FINANCE_GUARD_BILLING_CORRECTION_DRAFT,
     GUARD_FINANCE_GUARD_BILLING_CORRECTION_INVOICE,
+    GUARD_FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -7128,7 +7143,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 691);
+        assert_eq!(READS.len(), 692);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
