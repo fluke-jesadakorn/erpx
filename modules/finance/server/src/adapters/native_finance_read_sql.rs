@@ -1990,6 +1990,16 @@ const READ_SUPPLIER_CORRECTION_CANDIDATES: NativeReadStatement = NativeReadState
 pub const FINANCE_RD_SUPPLIER_CORRECTION_PREPARED: &str = "finance_rd_supplier_correction_prepared";
 const SQL_READ_SUPPLIER_CORRECTION_PREPARED: &str = r#"SELECT DISTINCT payment.id,payment.payment_number,payment.status,created.result_json::jsonb->>'correctionPaymentId' original_id FROM command_receipts created JOIN finance_payments payment ON payment.id=created.record_id AND payment.company_id=? AND payment.created_by=created.actor_id JOIN finance_payments original ON original.id=created.result_json::jsonb->>'correctionPaymentId' AND original.company_id=payment.company_id WHERE created.operation='finance.payment.create' AND created.result_json::jsonb->>'id'=payment.id AND created.authority_json::jsonb->>'companyId'=? AND created.result_json::jsonb->>'settlementInvoiceId'=? AND original.id = ANY(string_to_array(?::text,',')) AND payment.status<>'voided' AND payment.kind='payment' AND payment.party_id=original.party_id AND payment.currency=original.currency AND payment.bank_account=original.bank_account AND payment.amount_minor=original.amount_minor AND NOT EXISTS(SELECT 1 FROM finance_allocations allocation WHERE allocation.payment_id=payment.id AND (allocation.company_id<>payment.company_id OR allocation.invoice_id<>?)) ORDER BY payment.payment_number,payment.id"#;
 const READ_SUPPLIER_CORRECTION_PREPARED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_CORRECTION_PREPARED, sql: SQL_READ_SUPPLIER_CORRECTION_PREPARED, bind_count: 5, scope: "holding" };
+/// Native successor of the ledger reference read `finance_rd_ledger_account_references`.
+pub const FINANCE_RD_LEDGER_ACCOUNT_REFERENCES: &str = "finance_rd_ledger_account_references";
+const SQL_READ_LEDGER_ACCOUNT_REFERENCES: &str = r#"SELECT * FROM finance_accounts WHERE chart_id=? AND company_id=? ORDER BY code"#;
+const READ_LEDGER_ACCOUNT_REFERENCES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEDGER_ACCOUNT_REFERENCES, sql: SQL_READ_LEDGER_ACCOUNT_REFERENCES, bind_count: 2, scope: "holding" };
+
+/// Native successor of the ledger reference read `finance_rd_ledger_period_references`.
+pub const FINANCE_RD_LEDGER_PERIOD_REFERENCES: &str = "finance_rd_ledger_period_references";
+const SQL_READ_LEDGER_PERIOD_REFERENCES: &str = r#"SELECT * FROM finance_periods WHERE company_id=? ORDER BY start_date DESC"#;
+const READ_LEDGER_PERIOD_REFERENCES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEDGER_PERIOD_REFERENCES, sql: SQL_READ_LEDGER_PERIOD_REFERENCES, bind_count: 1, scope: "holding" };
+
 
 
 
@@ -6297,6 +6307,8 @@ const READS: &[NativeReadStatement] = &[
     READ_SUPPLIER_CORRECTION_SOURCE,
     READ_SUPPLIER_CORRECTION_CANDIDATES,
     READ_SUPPLIER_CORRECTION_PREPARED,
+    READ_LEDGER_ACCOUNT_REFERENCES,
+    READ_LEDGER_PERIOD_REFERENCES,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -7459,7 +7471,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 716);
+        assert_eq!(READS.len(), 718);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
