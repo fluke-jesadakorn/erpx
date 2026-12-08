@@ -333188,9 +333188,9 @@
     "updatedAt": "2026-12-08T15:42:04.888Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "298d5dd812fb4883ccbff954f0a2d999c1050c3a",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 298d5dd812fb4883ccbff954f0a2d999c1050c3a before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed 298d5dd81 (PMS inventory-ledger, fx-rate, marketing-campaign and money-snapshot reads; registry 125 -> 129; 4 sites). The strict audit fell 660 -> 656 with executeCommand 0. PMS lib 164/164 plus 2 pre-existing env-dependent PostgreSQL tests; all pms unit suites pass; runtime executive-connections 8/8; typecheck passes. Migrated 2482, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 656 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "6ef5fb43c5c5fd26a7e9919ac7d5be89546b6368",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 6ef5fb43c5c5fd26a7e9919ac7d5be89546b6368 before the final docs/ledger commit.",
+      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed 6ef5fb43c (Work Projection calendar actor-scope plain/context and manual-release reads; module SELECT pin 17 -> 16; 4 sites). The strict audit fell 656 -> 652 with executeCommand 0. Work Projection lib 145/145; all work_projection unit suites pass; runtime executive-connections 8/8; typecheck passes. Migrated 2483, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 652 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -333200,10 +333200,11 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:656 at 298d5dd81 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 298d5dd81.",
-        "typecheck": "bun run typecheck exit 0 at 298d5dd81.",
-        "pms": "cargo test -p erpx-pms-server --lib: 164 passed + 2 pre-existing ERPX_TEST_ADMIN_URL failures; all pms unit suites pass; registry 129; module SELECT pin 124.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:652 at 6ef5fb43c (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 6ef5fb43c.",
+        "typecheck": "bun run typecheck exit 0 at 6ef5fb43c.",
+        "work_projection": "cargo test -p erpx-work-projection-server --lib: 145/145; all work_projection unit suites pass; module SELECT pin 16.",
+        "pms": "Earlier checks remain: cargo test -p erpx-pms-server --lib 164 passed + 2 pre-existing ERPX_TEST_ADMIN_URL failures; registry 129; module SELECT pin 124.",
         "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; reads 452; locks 85; SELECT pin 675.",
         "inventory": "Earlier checks remain: cargo test -p erpx-inventory-server --lib 118/118; executive-read suite 5/5; r28/r36 pass; module SELECT pin 202.",
         "organization": "Earlier checks remain: cargo test -p erpx-organization-server --lib 119/119; all organization unit suites pass; module SELECT pin 112.",
@@ -333222,7 +333223,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "298d5dd812fb4883ccbff954f0a2d999c1050c3a",
+    "lastPushedSha": "6ef5fb43c5c5fd26a7e9919ac7d5be89546b6368",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -333291,5 +333292,5 @@
       }
     ]
   },
-  "lastPushedSha": "298d5dd812fb4883ccbff954f0a2d999c1050c3a"
+  "lastPushedSha": "6ef5fb43c5c5fd26a7e9919ac7d5be89546b6368"
 }
