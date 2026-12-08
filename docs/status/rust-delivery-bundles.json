@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31270,
+    "revision": 31276,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T21:43:25.829Z",
-      "expiresAt": "2026-12-08T22:13:25.829Z",
+      "heartbeatAt": "2026-12-08T21:45:57.644Z",
+      "expiresAt": "2026-12-08T22:15:57.644Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -337359,6 +337359,73 @@
         "nextAction": "Closed at the payroll remittance commit: audit 487 -> 485.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.record-presentation-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance record presentation party list and document point reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/record-presentation.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "da3637bfd4799fc707cc3045471da1c8136c3681",
+        "implementedCommit": "25164d307ba728cd492055f20929e219b04346e6",
+        "lastPushedSha": "25164d307ba728cd492055f20929e219b04346e6",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "25164d307ba728cd492055f20929e219b04346e6",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.record-presentation-reads: the 3-bind party list and the 2-bind invoice/payment document points are fixed native kinds; journal reuses the existing point kind and the r57 helper import was removed. Global static audit 485 -> 483; finance read registry 761 -> 764; finance SELECT pin 796 -> 795."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "25164d307ba728cd492055f20929e219b04346e6"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "25164d307ba728cd492055f20929e219b04346e6",
+            "note": "229 passed; read registry 764."
+          },
+          {
+            "command": "finance native read-plan and r46 suites",
+            "result": "passed",
+            "sourceSha": "25164d307ba728cd492055f20929e219b04346e6",
+            "note": "190/190 and 8/8 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "25164d307ba728cd492055f20929e219b04346e6",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "25164d307ba728cd492055f20929e219b04346e6"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the record presentation commit: audit 485 -> 483.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -337367,21 +337434,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2918,
-      "migratedPackets": 2478,
+      "totalPackets": 2919,
+      "migratedPackets": 2479,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2478,
+        "migrated": 2479,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T21:45:05.031Z",
+    "updatedAt": "2026-12-08T21:47:22.533Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a094587db2eb3519f7ba97e0b8a51b6a529ae6d4",
