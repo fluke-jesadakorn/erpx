@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30249,
+    "revision": 30255,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T05:19:03.425Z",
-      "expiresAt": "2026-12-08T05:49:03.425Z",
+      "heartbeatAt": "2026-12-08T05:23:16.098Z",
+      "expiresAt": "2026-12-08T05:53:16.098Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -325449,6 +325449,74 @@
         "nextAction": "Closed at 1ee5a37b0: both aggregate reference images are owner-planned; audit 1039 -> 1037.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.posting-prerequisite-remaining",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance remaining posting prerequisite reads reuse registered kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/manufacturing-posting-prerequisites.ts",
+          "modules/finance/server/src/adapters/pos-startup-prerequisites.ts",
+          "modules/finance/server/src/adapters/sales-posting-setup.ts",
+          "modules/finance/server/src/adapters/supply-posting-prerequisites.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "e3d614f4b0e62bfdf7de7927558ac13f75556ebd",
+        "implementedCommit": "e38d36348eb3749e249e4e27eb446d2c39301c22",
+        "lastPushedSha": "e38d36348eb3749e249e4e27eb446d2c39301c22",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e38d36348eb3749e249e4e27eb446d2c39301c22",
+            "before": 16,
+            "after": 0,
+            "note": "Scoped to retire.finance.posting-prerequisite-remaining: manufacturing, POS-startup, sales and supply posting prerequisites reuse the registered finance_rd_posting_prereq_periods/fx_rates/money_image and finance_rd_posting_receipt_record kinds. Global static audit 1037 -> 1021."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "e38d36348eb3749e249e4e27eb446d2c39301c22"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "e38d36348eb3749e249e4e27eb446d2c39301c22",
+            "note": "229 passed, 0 failed; registry unchanged at 563 kinds because every read reuses an existing kind."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "e38d36348eb3749e249e4e27eb446d2c39301c22",
+            "note": "187 passed, 0 failed; the posting family oracle accepts all four adapters as native delegations."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "e38d36348eb3749e249e4e27eb446d2c39301c22",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e38d36348eb3749e249e4e27eb446d2c39301c22"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at e38d36348: all posting prerequisite adapters reuse native kinds; audit 1037 -> 1021.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -325457,21 +325525,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2762,
-      "migratedPackets": 2322,
+      "totalPackets": 2763,
+      "migratedPackets": 2323,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2322,
+        "migrated": 2323,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T05:22:00.907Z",
+    "updatedAt": "2026-12-08T05:27:01.855Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "1ee5a37b0151086ad4675900b732e14ae4d51735",
