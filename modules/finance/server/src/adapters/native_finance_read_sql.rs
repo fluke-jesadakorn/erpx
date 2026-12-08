@@ -1231,6 +1231,42 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_SUPPLIER_INSTRUCTION_PAYMENT: &str = "finance_rd_supplier_instruction_payment";
+const SQL_RD_SUPPLIER_INSTRUCTION_PAYMENT: &str = "SELECT to_jsonb(i)::text source FROM finance_supplier_instructions i JOIN finance_supplier_batches b ON b.id=i.batch_id WHERE i.payment_id=? AND b.company_id=?";
+const READ_SUPPLIER_INSTRUCTION_PAYMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_INSTRUCTION_PAYMENT,
+    sql: SQL_RD_SUPPLIER_INSTRUCTION_PAYMENT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_SUPPLIER_INSTRUCTION_BATCH: &str = "finance_rd_supplier_instruction_batch";
+const SQL_RD_SUPPLIER_INSTRUCTION_BATCH: &str = "SELECT to_jsonb(i)::text source FROM finance_supplier_instructions i WHERE i.batch_id=? ORDER BY i.id";
+const READ_SUPPLIER_INSTRUCTION_BATCH: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_INSTRUCTION_BATCH,
+    sql: SQL_RD_SUPPLIER_INSTRUCTION_BATCH,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_PAYMENT_ALLOCATIONS: &str = "finance_rd_payment_allocations";
+const SQL_RD_PAYMENT_ALLOCATIONS: &str = "SELECT to_jsonb(a)::text source FROM finance_allocations a WHERE a.company_id=? AND a.payment_id=? ORDER BY a.id";
+const READ_PAYMENT_ALLOCATIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_ALLOCATIONS,
+    sql: SQL_RD_PAYMENT_ALLOCATIONS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_PAYMENT_REVERSALS: &str = "finance_rd_payment_reversals";
+const SQL_RD_PAYMENT_REVERSALS: &str = "SELECT to_jsonb(r)::text source FROM finance_payment_reversals r WHERE r.payment_id=? ORDER BY r.id";
+const READ_PAYMENT_REVERSALS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_REVERSALS,
+    sql: SQL_RD_PAYMENT_REVERSALS,
+    bind_count: 1,
+    scope: "holding",
+};
+
 pub const RD_TAX_FAMILY_EVIDENCE: &str = "finance_rd_tax_family_evidence";
 const SQL_RD_TAX_FAMILY_EVIDENCE: &str = "SELECT jsonb_build_object(\n  'returns',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.id,'version',r.version,'status',r.status,'journal',r.credit_journal_id) ORDER BY r.id) FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r WHERE r.company_id=? AND r.invoice_id=?),'[]'::jsonb),\n  'billingCredits',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.id,'version',r.version,'status',r.status,'journal',r.credit_journal_id) ORDER BY r.id) FROM finance_billing_corrections r WHERE r.company_id=? AND r.invoice_id=?),'[]'::jsonb),\n  'entries',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM finance_current_tax_entries t WHERE t.company_id=? AND\n    ((t.source_type='invoice' AND t.source_id=?) OR (t.source_type='commerce_return' AND t.source_id IN (SELECT id FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) commerce_returns WHERE company_id=? AND invoice_id=?)) OR (t.source_type='billing_credit' AND t.source_id IN (SELECT id FROM finance_billing_corrections WHERE company_id=? AND invoice_id=?))))),'[]'::jsonb))::text value";
 const READ_TAX_FAMILY_EVIDENCE: NativeReadStatement = NativeReadStatement {
@@ -5274,6 +5310,10 @@ const READS: &[NativeReadStatement] = &[
     READ_MANUFACTURING_EXISTING_POSTING_IMAGE,
     READ_TAX_FAMILY_EVIDENCE,
     READ_TAX_REGISTER_JSON,
+    READ_SUPPLIER_INSTRUCTION_PAYMENT,
+    READ_SUPPLIER_INSTRUCTION_BATCH,
+    READ_PAYMENT_ALLOCATIONS,
+    READ_PAYMENT_REVERSALS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6232,7 +6272,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 567);
+        assert_eq!(READS.len(), 571);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

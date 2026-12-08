@@ -1,6 +1,7 @@
 import { bookAccountMappingImageSql } from './finance-read-tail-r40-sql';
 import { SUPPLIER_RECEIPT_SOURCE_SQL } from './finance-read-tail-r38-sql';
 import { sourceByTailSql } from './finance-read-tail-r54-sql';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_SUPPLIER_INSTRUCTION_PAYMENT,FINANCE_RD_SUPPLIER_INSTRUCTION_BATCH,FINANCE_RD_PAYMENT_ALLOCATIONS,FINANCE_RD_PAYMENT_REVERSALS} from './native-finance-read';
 import 'server-only';
 import {nativeFinanceLock,FINANCE_LOCK_ACTIVE_WORK_CONTEXTS_EXCL,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_COMPANY_MONEY_SETTINGS_SHARE,FINANCE_LOCK_SUPPLIER_BATCHES_SRE} from './native-finance-lock';
 import {isDeepStrictEqual} from 'node:util';
@@ -40,6 +41,8 @@ function requireReceiptCompany(receipt:Row|null,companyId:string){
 }
 async function rows(database:SqlDatabase,sql:string,args:(string|number|null)[]=[]){return (await database.prepare(sql).bind(...args).all<{source:string}>()).results.map(parse);}
 async function one(database:SqlDatabase,sql:string,args:(string|number|null)[]=[]){const row=await database.prepare(sql).bind(...args).first<{source:string}>();return row?parse(row):null;}
+async function nativeRows(database:SqlDatabase,kind:string,args:(string|number|null)[]=[]){return (await nativeFinanceReadAll<{source:string}>(kind,args,database)).results.map(parse);}
+async function nativeOne(database:SqlDatabase,kind:string,args:(string|number|null)[]=[]){const row=await nativeFinanceReadFirst<{source:string}>(kind,args,database);return row?parse(row):null;}
 async function authority(database:SqlDatabase,actor:WorkContext){
  try{
   const current=await requireQueuedCommandAuthority(database,actor,'finance.write');
@@ -54,11 +57,11 @@ async function references(database:SqlDatabase,companyId:string){
  return Promise.all(definitions.map(async sql=>(await database.prepare(sql).bind(companyId).all<{source:string}>()).results.map(row=>row.source)));
 }
 async function image(database:SqlDatabase,actor:WorkContext,command:Command):Promise<Image>{
- const instruction=await one(database,`SELECT to_jsonb(i)::text source FROM finance_supplier_instructions i JOIN finance_supplier_batches b ON b.id=i.batch_id WHERE i.payment_id=? AND b.company_id=?`,[command.paymentId,actor.companyId]);
+ const instruction=await nativeOne(database,FINANCE_RD_SUPPLIER_INSTRUCTION_PAYMENT,[command.paymentId,actor.companyId]);
  const batchId=typeof instruction?.batch_id==='string'?instruction.batch_id:'',invoiceId=typeof instruction?.invoice_id==='string'?instruction.invoice_id:'',paymentId=command.paymentId,bankId=typeof instruction?.bank_transaction_id==='string'?instruction.bank_transaction_id:'';
  const [batch,instructions,invoice,payment,bank]=await Promise.all([
   one(database,sourceByTailSql('b','finance_supplier_batches','b.id=? AND b.company_id=?'),[batchId,actor.companyId]),
-  rows(database,'SELECT to_jsonb(i)::text source FROM finance_supplier_instructions i WHERE i.batch_id=? ORDER BY i.id',[batchId]),
+  nativeRows(database,FINANCE_RD_SUPPLIER_INSTRUCTION_BATCH,[batchId]),
   one(database,sourceByTailSql('i','finance_invoices','i.id=? AND i.company_id=?'),[invoiceId,actor.companyId]),
   one(database,sourceByTailSql('p','finance_payments','p.id=? AND p.company_id=?'),[paymentId,actor.companyId]),
   one(database,sourceByTailSql('b','finance_bank_transactions','b.id=? AND b.company_id=?'),[bankId,actor.companyId]),
@@ -71,8 +74,8 @@ async function image(database:SqlDatabase,actor:WorkContext,command:Command):Pro
   rows(database,`SELECT to_jsonb(l)::text source FROM finance_journal_lines l WHERE l.journal_id IN (${selectedJournals}) ORDER BY l.journal_id,l.ordinal,l.id`,journalArgs),
   rows(database,`SELECT to_jsonb(e)::text source FROM finance_financial_events e WHERE e.journal_id IN (${selectedJournals}) ORDER BY e.journal_id`,journalArgs),
   rows(database,`SELECT to_jsonb(b)::text source FROM finance_book_postings b WHERE b.company_id=? AND b.primary_journal_id IN (${slots}) ORDER BY b.primary_journal_id,b.rule_id`,[actor.companyId,...journalIds]),
-  rows(database,'SELECT to_jsonb(a)::text source FROM finance_allocations a WHERE a.company_id=? AND a.payment_id=? ORDER BY a.id',[actor.companyId,paymentId]),
-  rows(database,'SELECT to_jsonb(r)::text source FROM finance_payment_reversals r WHERE r.payment_id=? ORDER BY r.id',[paymentId]),
+  nativeRows(database,FINANCE_RD_PAYMENT_ALLOCATIONS,[actor.companyId,paymentId]),
+  nativeRows(database,FINANCE_RD_PAYMENT_REVERSALS,[paymentId]),
   rows(database,`SELECT (to_jsonb(m)||jsonb_build_object('amount_units',m.amount_units::text,'usd_units',m.usd_units::text,'transaction_date',m.transaction_date::text))::text source FROM money_transaction_snapshots m WHERE m.company_id=? AND ((m.source_type='finance_supplier_instruction' AND m.source_id=?) OR (m.source_type='finance_payment' AND m.source_id=?) OR (m.source_type='finance_payment_reversal' AND m.source_id=?)) ORDER BY m.source_type,m.source_id,m.amount_kind`,[actor.companyId,typeof instruction?.id==='string'?instruction.id:'',paymentId,`payment-reversal-${command.key}`]),
   rows(database,`SELECT to_jsonb(r)::text source FROM command_receipts r WHERE r.command_id<>? AND r.record_id IN (${recordSlots}) AND r.authority_json::jsonb->>'companyId'=? ORDER BY r.command_id`,[command.key,...recordIds,actor.companyId]),
   one(database,SUPPLIER_RECEIPT_SOURCE_SQL,[command.key]),
