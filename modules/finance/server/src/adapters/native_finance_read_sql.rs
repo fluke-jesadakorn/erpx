@@ -1222,6 +1222,42 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_INVOICE_CHART_EXISTS: &str = "finance_rd_invoice_chart_exists";
+const SQL_RD_INVOICE_CHART_EXISTS: &str = "SELECT 1 FROM finance_charts WHERE id=? AND company_id=?";
+const READ_INVOICE_CHART_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_INVOICE_CHART_EXISTS,
+    sql: SQL_RD_INVOICE_CHART_EXISTS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_INVOICE_PERIOD_EXISTS: &str = "finance_rd_invoice_period_exists";
+const SQL_RD_INVOICE_PERIOD_EXISTS: &str = "SELECT 1 FROM finance_periods WHERE id=? AND company_id=?";
+const READ_INVOICE_PERIOD_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_INVOICE_PERIOD_EXISTS,
+    sql: SQL_RD_INVOICE_PERIOD_EXISTS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_INVOICE_PERIOD_DATES: &str = "finance_rd_invoice_period_dates";
+const SQL_RD_INVOICE_PERIOD_DATES: &str = "SELECT start_date,end_date FROM finance_periods WHERE id=? AND company_id=?";
+const READ_INVOICE_PERIOD_DATES: NativeReadStatement = NativeReadStatement {
+    kind: RD_INVOICE_PERIOD_DATES,
+    sql: SQL_RD_INVOICE_PERIOD_DATES,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_INVOICE_OPEN_PERIOD_LIST: &str = "finance_rd_invoice_open_period_list";
+const SQL_RD_INVOICE_OPEN_PERIOD_LIST: &str = "SELECT id,name,start_date,end_date FROM finance_periods WHERE company_id=? AND state='open' ORDER BY start_date DESC";
+const READ_INVOICE_OPEN_PERIOD_LIST: NativeReadStatement = NativeReadStatement {
+    kind: RD_INVOICE_OPEN_PERIOD_LIST,
+    sql: SQL_RD_INVOICE_OPEN_PERIOD_LIST,
+    bind_count: 1,
+    scope: "holding",
+};
+
 pub const RD_INVOICE_STATEMENT_ROWS: &str = "finance_rd_invoice_statement_rows";
 const SQL_RD_INVOICE_STATEMENT_ROWS: &str = "SELECT * FROM finance_bank_transactions WHERE statement_id=? AND company_id=? ORDER BY transaction_date,id LIMIT 31 OFFSET ?";
 const READ_INVOICE_STATEMENT_ROWS: NativeReadStatement = NativeReadStatement {
@@ -4854,6 +4890,10 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_WORKFLOW_JOURNAL_POSTED_BY,
     READ_FINANCE_RD_SOURCE_ACCESS_SCOPE,
     READ_FINANCE_RD_COMMAND_RECEIPT_EXISTS,
+    READ_INVOICE_CHART_EXISTS,
+    READ_INVOICE_PERIOD_EXISTS,
+    READ_INVOICE_PERIOD_DATES,
+    READ_INVOICE_OPEN_PERIOD_LIST,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5799,7 +5839,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 525);
+        assert_eq!(READS.len(), 529);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

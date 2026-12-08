@@ -5,17 +5,13 @@ import {
   financeInvoicesPageNative,
   financeOverviewCountsNative,
 } from './native-lane-2/client';
-import {FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,FINANCE_RD_BANK_TRANSACTION_STATEMENT,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_INVOICE_CHART_EXISTS,FINANCE_RD_INVOICE_OPEN_PERIOD_LIST,FINANCE_RD_INVOICE_PERIOD_DATES,FINANCE_RD_INVOICE_PERIOD_EXISTS,FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,FINANCE_RD_BANK_TRANSACTION_STATEMENT,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 
 import { financeInvoiceListNative } from './native-lane-7/client';
 
 
 import { requireFinanceDocumentHistory } from "@erpx/finance-server/adapters/document-purchases";
-import { OPEN_PERIOD_LIST_SQL } from './finance-read-tail-r15-sql';
-import { CHART_EXISTS_BY_COMPANY_SQL } from './finance-read-tail-r36-sql';
 import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
-import { PERIOD_EXISTS_BY_ID_SQL } from './finance-read-tail-r37-sql';
-import { PERIOD_DATES_SQL } from './finance-read-tail-r18-sql';
 import { salesInvoiceLines } from "@erpx/finance-server/adapters/sales-lines";
 
 import { createFinanceResourcePolicy } from '@erpx/finance-server/application/access';
@@ -43,10 +39,10 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
     const db = (actor: WorkContext) => pending ??= provided ? (createFinanceResourcePolicy({error:(...args)=>new ApiError(...args),hasPermission})(actor,true),Promise.resolve(provided)) : resources(actor, true).then(r => r.write);
     return createFinanceReads({ financeChartListNative, error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { currentActor = actor; await db(actor); }, currentLines: async (companyId, id, revision) => salesInvoiceLines(await pending!, currentActor!, companyId, id, revision), reportCharts: async (actor) => (await nativeFinanceReadAll<{
             id: string;
-        }>(FINANCE_RD_INVOICE_REPORT_CHARTS, [actor.companyId], await db(actor))).results, reportChart: async (actor, id) => !!await (await db(actor)).prepare(CHART_EXISTS_BY_COMPANY_SQL).bind(id, actor.companyId).first(), reportPeriod: async (actor, id) => !!await (await db(actor)).prepare(PERIOD_EXISTS_BY_ID_SQL).bind(id, actor.companyId).first(), reportPeriodDates: async (actor, id) => (await db(actor)).prepare(PERIOD_DATES_SQL).bind(id, actor.companyId).first<{
+        }>(FINANCE_RD_INVOICE_REPORT_CHARTS, [actor.companyId], await db(actor))).results, reportChart: async (actor, id) => !!await nativeFinanceReadFirst(FINANCE_RD_INVOICE_CHART_EXISTS, [id, actor.companyId], await db(actor)), reportPeriod: async (actor, id) => !!await nativeFinanceReadFirst(FINANCE_RD_INVOICE_PERIOD_EXISTS, [id, actor.companyId], await db(actor)), reportPeriodDates: async (actor, id) => nativeFinanceReadFirst<{
             start_date: string;
             end_date: string;
-        }>(), trialRows: async ({ actor, periodId, chartId, dates, options }) => {
+        }>(FINANCE_RD_INVOICE_PERIOD_DATES, [id, actor.companyId], await db(actor)), trialRows: async ({ actor, periodId, chartId, dates, options }) => {
             const write = await db(actor);
             const clauses = ["j.company_id=?", "j.status IN ('posted','reversed')"];
             const args: (string | number)[] = [actor.companyId];
@@ -102,7 +98,7 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
             return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS, [paymentId, actor.companyId], await db(actor))).results;
         },
         paymentReversal: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_INVOICE_PAYMENT_REVERSAL, [paymentId], await db(actor)); },
-        openPeriods: async (facts) => { const { actor } = facts; const write = await db(actor); return (await write.prepare(OPEN_PERIOD_LIST_SQL).bind(actor.companyId).all<FinanceRow>()).results; },
+        openPeriods: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_OPEN_PERIOD_LIST, [actor.companyId], write)).results; },
         confirmInvoices: async (facts) => { if(historyOnly)return [];
             const { actor, payment } = facts;
             const write = await db(actor);
