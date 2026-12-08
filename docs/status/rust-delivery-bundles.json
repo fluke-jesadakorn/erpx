@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31342,
+    "revision": 31348,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T22:26:06.282Z",
-      "expiresAt": "2026-12-08T22:56:06.282Z",
+      "heartbeatAt": "2026-12-08T22:28:40.553Z",
+      "expiresAt": "2026-12-08T22:58:40.553Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -338164,6 +338164,73 @@
         "nextAction": "Closed at the POS package commit: audit 463 -> 461.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.inventory.landed-attachment-purchase-reads",
+        "goalId": "G4",
+        "owner": "inventory",
+        "title": "Inventory landed-cost attachment file scope read and source guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/inventory/server/src/adapters/landed-cost-attachment-purchases.ts",
+          "modules/inventory/server/src/adapters/native-inventory-read.ts",
+          "modules/inventory/server/src/adapters/native_command_sql.rs",
+          "tests/unit/inventory/**"
+        ],
+        "resources": [
+          "owner:inventory"
+        ],
+        "claim": null,
+        "baseSha": "a926970b0252532c5dbcc1f7a3092affaae451fb",
+        "implementedCommit": "1ff0eac6520fcfb6fa51c444c77d2a15b9c19fe2",
+        "lastPushedSha": "1ff0eac6520fcfb6fa51c444c77d2a15b9c19fe2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1ff0eac6520fcfb6fa51c444c77d2a15b9c19fe2",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.inventory.landed-attachment-purchase-reads: the 8-bind landed-cost file scope read and 12-bind source guard are fixed native kinds; assertion and source/assignment imports were replaced by native guard calls. Global static audit 461 -> 459; inventory SELECT pin 193 -> 191; inventory guard registry 24 -> 25."
+          },
+          {
+            "command": "cargo check -p erpx-inventory-server",
+            "result": "passed",
+            "sourceSha": "1ff0eac6520fcfb6fa51c444c77d2a15b9c19fe2"
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "1ff0eac6520fcfb6fa51c444c77d2a15b9c19fe2",
+            "note": "118 passed; guard registry 25."
+          },
+          {
+            "command": "inventory residual and r52 suites",
+            "result": "passed",
+            "sourceSha": "1ff0eac6520fcfb6fa51c444c77d2a15b9c19fe2",
+            "note": "14/14 and 5/5 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "1ff0eac6520fcfb6fa51c444c77d2a15b9c19fe2",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1ff0eac6520fcfb6fa51c444c77d2a15b9c19fe2"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the landed attachment commit: audit 461 -> 459.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338172,21 +338239,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2930,
-      "migratedPackets": 2490,
+      "totalPackets": 2931,
+      "migratedPackets": 2491,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2490,
+        "migrated": 2491,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:27:45.580Z",
+    "updatedAt": "2026-12-08T22:30:24.179Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51",
