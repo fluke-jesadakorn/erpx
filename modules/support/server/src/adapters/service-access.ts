@@ -7,9 +7,9 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { RecordScope } from "@erpx/operations-server/public/staff-policy";
 import { companyAuthority } from "@erpx/operations-server/public/staff-policy";
 import { expenseAuthoritySnapshot } from "@erpx/people-payroll-server/public/expense-routing";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { nativeSupportReadAll, SUPPORT_RD_SERVICE_SCOPE_COMPANY, SUPPORT_RD_SERVICE_SCOPE_BRANCH, SUPPORT_RD_SERVICE_SCOPE_DEPARTMENT, SUPPORT_RD_SERVICE_MEMBER, SUPPORT_RD_COMPANY_MEMBER } from "@erpx/support-server/adapters/native-support-read";
+import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";
+import { nativeSupportReadAll, nativeSupportReadFirst, nativeSupportGuardPlan, SUPPORT_RD_SERVICE_SCOPE_COMPANY, SUPPORT_RD_SERVICE_SCOPE_BRANCH, SUPPORT_RD_SERVICE_SCOPE_DEPARTMENT, SUPPORT_RD_SERVICE_MEMBER, SUPPORT_RD_COMPANY_MEMBER, SUPPORT_RD_SERVICE_TEAM_SNAPSHOT, SUPPORT_GD_SERVICE_TEAM_AUTHORITY } from "@erpx/support-server/adapters/native-support-read";
 /** Scoped service-membership probe. The active-assignment read is planned by
  * the native owner as `support_rd_service_member`; only the four scope scalars
  * cross the wire and no TypeScript SQL remains. */
@@ -45,28 +45,13 @@ export async function requireServiceOwner(db: SqlDatabase, actor: WorkContext) {
 /** One parameterized team-set aggregate family: teams/members/coverage differ
  * only by table, projected fields and order. Rendering stays byte-identical and
  * the native service-team authority snapshot remains the authority. */
-const serviceTeamSetSql = (table: string, fields: string, order: string) =>
-    `(SELECT erpx_json_array_agg(jsonb_build_object(${fields})) FROM (SELECT * FROM ${table} WHERE company_id=? ORDER BY ${order}))`;
-const setupSql = `SELECT jsonb_build_object(
- 'teams',${serviceTeamSetSql('service_teams', "'id',id,'version',version,'active',active", 'id')},
- 'members',${serviceTeamSetSql('service_team_members', "'team',team_id,'user',user_id,'role',responsibility", 'team_id,user_id')},
- 'coverage',${serviceTeamSetSql('service_team_coverage', "'team',team_id,'category',category,'kind',scope_kind,'node',scope_node_id", 'category,scope_kind,scope_node_id')},
- 'editors',(SELECT erpx_json_array_agg(user_id) FROM (SELECT user_id FROM (${collaborationProjectionSources.handbook_editors}) handbook_editors WHERE company_id=? ORDER BY user_id))
-) snapshot`;
 export async function serviceAuthoritySnapshot(db: SqlDatabase, companyId: string) {
     const authority = await expenseAuthoritySnapshot(db, companyId);
     const args = [companyId, companyId, companyId, companyId];
-    const row = await db
-        .prepare(setupSql)
-        .bind(...args)
-        .first<{
-        snapshot: string;
-    }>();
+    const row = await nativeSupportReadFirst<{snapshot:string}>(SUPPORT_RD_SERVICE_TEAM_SNAPSHOT, args, db);
+    const guard = await nativeSupportGuardPlan(SUPPORT_GD_SERVICE_TEAM_AUTHORITY, [...args, row!.snapshot]);
     return (key: string) => [
         authority.guard(key, "service-member-authority"),
-        assertion(db, key, "service-team-authority", `(${setupSql})=?`, [
-            ...args,
-            row!.snapshot,
-        ]),
+        assertionPlan(db, key, "service-team-authority", guard),
     ];
 }

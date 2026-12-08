@@ -99,7 +99,7 @@ describe('Support SLA policy native read port (r28)', () => {
         walk(srcRoot);
         // The two shared SQL renderers are residual under
         // retire.support.read-tail-r43-r45-renderers.
-        expect(total).toBe(16);
+        expect(total).toBe(11);
         expect(total).toBeLessThanOrEqual(20);
         expect(total).toBeLessThan(50);
     });

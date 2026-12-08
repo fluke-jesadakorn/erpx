@@ -103,6 +103,8 @@ export const SUPPORT_RD_SERVICE_SCOPE_COMPANY = 'support_rd_service_scope_compan
 export const SUPPORT_RD_SERVICE_SCOPE_BRANCH = 'support_rd_service_scope_branch';
 export const SUPPORT_RD_SERVICE_SCOPE_DEPARTMENT = 'support_rd_service_scope_department';
 export const SUPPORT_RD_SERVICE_MEMBER = 'support_rd_service_member';
+export const SUPPORT_RD_SERVICE_TEAM_SNAPSHOT = 'support_rd_service_team_snapshot';
+export const SUPPORT_GD_SERVICE_TEAM_AUTHORITY = 'support_gd_service_team_authority';
 export const SUPPORT_RD_COMPANY_MEMBER = 'support_rd_company_member';
 export const SUPPORT_RD_SERVICE_TEAM_OPTION_NODES = 'support_rd_service_team_option_nodes';
 export const SUPPORT_RD_TICKET_BY_ID = 'support_rd_ticket_by_id';
@@ -160,6 +162,7 @@ const BIND_COUNTS: Readonly<Record<string, number>> = {
   [SUPPORT_RD_SERVICE_SCOPE_DEPARTMENT]: 3,
   [SUPPORT_RD_SERVICE_MEMBER]: 4,
   [SUPPORT_RD_COMPANY_MEMBER]: 2,
+  [SUPPORT_RD_SERVICE_TEAM_SNAPSHOT]: 4,
   [SUPPORT_RD_SERVICE_TEAM_OPTION_NODES]: 6,
   [SUPPORT_RD_TICKET_BY_ID]: 9,
   [SUPPORT_RD_INCIDENT_BY_ID]: 10,
@@ -388,6 +391,17 @@ export async function nativeSupportGuard(
 ): Promise<SqlStatement> {
   const { plan: planned } = await plan(kind, values, false, true);
   return assertionPlan(db, key, step, planned);
+}
+
+/** Fetch an owner-planned guard condition without binding a caller key. The
+ * caller composes the unchanged Workflow assertion synchronously on its own
+ * unit, so a snapshot factory can return fixed statement arrays. */
+export async function nativeSupportGuardPlan(
+  kind: string,
+  values: readonly unknown[],
+): Promise<{ sql: string; values: readonly unknown[] }> {
+  const { plan: planned } = await plan(kind, values, false, true);
+  return planned;
 }
 
 /** Same strict native plan, but also returns the owner-planned SQL for the

@@ -1028,7 +1028,24 @@ const GUARD_TICKET_VERSION_ACCESS: NativeSupportGuard = NativeSupportGuard {
 };
 
 
+/// Native successor of the service-team authority snapshot read retired from
+/// `service-access.ts`. The caller binds four Company scalars; the closed team
+/// sets, handbook-editor projection and JSON aggregate stay fixed native SQL.
+pub const RD_SERVICE_TEAM_SNAPSHOT: &str = "support_rd_service_team_snapshot";
+const SQL_SERVICE_TEAM_SNAPSHOT: &str = r#"SELECT jsonb_build_object(
+ 'teams',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'version',version,'active',active)) FROM (SELECT * FROM service_teams WHERE company_id=? ORDER BY id)),
+ 'members',(SELECT erpx_json_array_agg(jsonb_build_object('team',team_id,'user',user_id,'role',responsibility)) FROM (SELECT * FROM service_team_members WHERE company_id=? ORDER BY team_id,user_id)),
+ 'coverage',(SELECT erpx_json_array_agg(jsonb_build_object('team',team_id,'category',category,'kind',scope_kind,'node',scope_node_id)) FROM (SELECT * FROM service_team_coverage WHERE company_id=? ORDER BY category,scope_kind,scope_node_id)),
+ 'editors',(SELECT erpx_json_array_agg(user_id) FROM (SELECT user_id FROM (SELECT "company_id","user_id","granted_by","granted_at" FROM handbook_editors) handbook_editors WHERE company_id=? ORDER BY user_id))
+) snapshot"#;
+const READ_SERVICE_TEAM_SNAPSHOT: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_SERVICE_TEAM_SNAPSHOT,
+    sql: SQL_SERVICE_TEAM_SNAPSHOT,
+    bind_count: 4,
+};
+
 const STATEMENTS: &[NativeSupportReadStatement] = &[
+    READ_SERVICE_TEAM_SNAPSHOT,
     READ_SERVICE_COVERAGE_HISTORY,
     READ_SERVICE_TEAM_COVERAGE,
     READ_SERVICE_TEAM_NAME,
@@ -1225,7 +1242,22 @@ pub fn read_fragment(kind: &str) -> Option<&'static NativeSupportReadFragment> {
 /// The closed Support caller-unit guard registry. The route returns the fixed
 /// boolean condition only; callers pass it to the unchanged Workflow assertion
 /// writer on their own open unit.
+/// Native successor of the service-team authority guard retired from
+/// `service-access.ts`. Four Company scalars plus the snapshot compare.
+pub const GD_SERVICE_TEAM_AUTHORITY: &str = "support_gd_service_team_authority";
+const GUARD_SERVICE_TEAM_AUTHORITY: NativeSupportGuard = NativeSupportGuard {
+    kind: GD_SERVICE_TEAM_AUTHORITY,
+    condition: r#"(SELECT jsonb_build_object(
+ 'teams',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'version',version,'active',active)) FROM (SELECT * FROM service_teams WHERE company_id=? ORDER BY id)),
+ 'members',(SELECT erpx_json_array_agg(jsonb_build_object('team',team_id,'user',user_id,'role',responsibility)) FROM (SELECT * FROM service_team_members WHERE company_id=? ORDER BY team_id,user_id)),
+ 'coverage',(SELECT erpx_json_array_agg(jsonb_build_object('team',team_id,'category',category,'kind',scope_kind,'node',scope_node_id)) FROM (SELECT * FROM service_team_coverage WHERE company_id=? ORDER BY category,scope_kind,scope_node_id)),
+ 'editors',(SELECT erpx_json_array_agg(user_id) FROM (SELECT user_id FROM (SELECT "company_id","user_id","granted_by","granted_at" FROM handbook_editors) handbook_editors WHERE company_id=? ORDER BY user_id))
+) snapshot)=?"#,
+    bind_count: 5,
+};
+
 const GUARDS: &[NativeSupportGuard] = &[
+    GUARD_SERVICE_TEAM_AUTHORITY,
     GUARD_EVIDENCE_MANAGER,
     GUARD_EVIDENCE_OWNER,
     GUARD_TICKET_VERSION_ACCESS,
@@ -1471,7 +1503,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), binds);
         }
-        assert_eq!(STATEMENTS.len(), 63);
+        assert_eq!(STATEMENTS.len(), 64);
     }
 
     #[test]
@@ -1490,6 +1522,11 @@ mod tests {
             assert!(!condition.contains(';'));
         }
         assert!(guard_statement(GD_EVIDENCE_MANAGER).unwrap().condition.contains("a.user_id=?::text"));
+        let authority = guard_statement(GD_SERVICE_TEAM_AUTHORITY).expect("service-team authority guard");
+        assert_eq!(authority.condition, GUARD_SERVICE_TEAM_AUTHORITY.condition);
+        assert_eq!(authority.bind_count, 5);
+        assert_eq!(authority.condition.matches('?').count(), 5);
+        assert!(authority.condition.starts_with("(SELECT jsonb_build_object("));
         assert!(guard_statement(GD_EVIDENCE_OWNER).unwrap().condition.contains("a.user_id=t.owner_id"));
         assert!(guard_statement(GD_EVIDENCE_OWNER).unwrap().condition.ends_with("AND t.owner_id=?)"));
     }

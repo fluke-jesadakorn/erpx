@@ -48,7 +48,7 @@ describe('Support read-tail r21 workspace list family', () => {
     });
 
     test('keeps the earlier helpers and the lock/purchase/native kinds intact', () => {
-        expect(src('adapters/service-access.ts')).toContain('const serviceTeamSetSql = (table: string, fields: string, order: string) =>');
+        expect(src('adapters/service-access.ts')).toContain('SUPPORT_RD_SERVICE_TEAM_SNAPSHOT');
         expect(src('adapters/service-access.ts')).toContain('SUPPORT_RD_SERVICE_SCOPE_DEPARTMENT');
         expect(src('adapters/eligibility-projection-sources.ts')).toContain('export const supportAssignmentAccessSql = (alias: string, pad: string, tail: string) =>');
         expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
@@ -72,7 +72,7 @@ describe('Support read-tail r21 workspace list family', () => {
             }
         };
         walk(srcRoot);
-        expect(total).toBe(16);
+        expect(total).toBe(11);
         expect(total).toBeLessThan(58);
     });
 });

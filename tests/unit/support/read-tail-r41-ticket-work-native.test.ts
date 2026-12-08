@@ -94,8 +94,8 @@ describe('Support read-tail r41 ticket work native kind', () => {
         // owner SELECT count is now 31.
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(countSelect(true)).toBe(15);
-        expect(countSelect(false)).toBe(16);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 63);');
+        expect(countSelect(true)).toBe(10);
+        expect(countSelect(false)).toBe(11);
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 64);');
     });
 });

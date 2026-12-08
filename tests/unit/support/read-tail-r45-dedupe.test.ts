@@ -82,7 +82,7 @@ describe('support read-tail r45 byte-identical active-assignment EXISTS head', (
   test('native registry kinds, locks, advisory and earlier r18-r44 helpers stay untouched', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 63);');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 64);');
     expect(src('native_support_lock_sql.rs')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
     expect(src('native_support_lock_sql.rs')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
     expect(bridge).toContain('SUPPORT_RD_TICKET_WORK');
@@ -99,7 +99,7 @@ describe('support read-tail r45 byte-identical active-assignment EXISTS head', (
   test('retirement:ts-statements is 19 with the retained r43/r45 renderers', () => {
     // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
     // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-    expect(totalSelects()).toBe(15);
+    expect(totalSelects()).toBe(10);
     expect(totalSelects()).toBeLessThan(32);
   });
 });

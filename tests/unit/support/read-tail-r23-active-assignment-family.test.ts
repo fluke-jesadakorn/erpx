@@ -88,7 +88,7 @@ describe('Support read-tail r23 active-assignment family', () => {
 
     test('keeps the earlier helpers and the lock/purchase/native kinds intact', () => {
         expect(access).toContain('SUPPORT_RD_SERVICE_SCOPE_BRANCH');
-        expect(access).toContain('const serviceTeamSetSql = (table: string, fields: string, order: string) =>');
+        expect(access).toContain('SUPPORT_RD_SERVICE_TEAM_SNAPSHOT');
         expect(src('adapters/eligibility-projection-sources.ts')).toContain('export const supportAssignmentAccessSql = (alias: string, pad: string, tail: string) =>');
         expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
@@ -113,7 +113,7 @@ describe('Support read-tail r23 active-assignment family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(15);
+        expect(total).toBe(10);
         expect(total).toBeLessThan(30);
     });
 });
