@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30381,
+    "revision": 30387,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:37:46.046Z",
-      "expiresAt": "2026-12-08T07:07:46.046Z",
+      "heartbeatAt": "2026-12-08T06:40:41.624Z",
+      "expiresAt": "2026-12-08T07:10:41.624Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -326927,6 +326927,74 @@
         "nextAction": "Closed at 607c36b2c: planning book/parent/edition guards are native; audit 953 -> 949.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.due-invoice-asset-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance due-draft kind and invoice asset account reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-due-drafts.ts",
+          "modules/finance/server/src/adapters/finance-invoice-read.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "ab787dbc6eb8b4c49a058b82568a9edba1052914",
+        "implementedCommit": "22895de820a2fe2c6e39bcf60dd83f1a53ace7d2",
+        "lastPushedSha": "22895de820a2fe2c6e39bcf60dd83f1a53ace7d2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "22895de820a2fe2c6e39bcf60dd83f1a53ace7d2",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.due-invoice-asset-reads: the due-draft kind probe and the invoice asset-account list are native kinds. Global static audit 949 -> 947."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "22895de820a2fe2c6e39bcf60dd83f1a53ace7d2"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "22895de820a2fe2c6e39bcf60dd83f1a53ace7d2",
+            "note": "229 passed, 0 failed; read registry pin raised from 596 to 598 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "22895de820a2fe2c6e39bcf60dd83f1a53ace7d2",
+            "note": "187 passed, 0 failed; invoice read counts/pins follow the added delegation."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "22895de820a2fe2c6e39bcf60dd83f1a53ace7d2",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "22895de820a2fe2c6e39bcf60dd83f1a53ace7d2"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 22895de82: due-draft and invoice asset reads are native; audit 949 -> 947.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -326935,21 +327003,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2784,
-      "migratedPackets": 2344,
+      "totalPackets": 2785,
+      "migratedPackets": 2345,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2344,
+        "migrated": 2345,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T06:40:16.417Z",
+    "updatedAt": "2026-12-08T06:44:02.238Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "607c36b2c5756dc6cd42d4ec2c529b0812259dd4",
