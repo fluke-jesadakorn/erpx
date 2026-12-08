@@ -4,7 +4,7 @@ export{ensureCustomerReceipt};
 
 import "server-only";
 import {nativeFinanceLockEffect,FINANCE_LOCK_SALES_DEFAULTS_ROWU,FINANCE_LOCK_SALES_DEFAULTS_ROWS} from './native-finance-lock';
-import {nativeFinanceGuard,nativeFinanceReadScalarFirst,FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,FINANCE_RD_SALES_DOCUMENT_NUMBER_INV} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadScalarFirst,FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,FINANCE_RD_SALES_DOCUMENT_NUMBER_INV,nativeFinanceReadAll,FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO,FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE} from './native-finance-read';
 
 import { z } from "zod";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
@@ -42,7 +42,7 @@ export async function salesDefaultsWorkspace(actor:WorkContext){return salesDefa
 async function validateDefaults(db: SqlDatabase, actor: WorkContext, input: z.infer<typeof salesDefaultsSchema>) {
   const ids = [input.receivableAccountId, input.revenueAccountId, ...(input.taxAccountId ? [input.taxAccountId] : [])];
   if (new Set(ids).size !== ids.length) throw new ApiError(422, "SALES_ACCOUNTS_INVALID", "Choose distinct receivable, revenue and VAT accounts.");
-  const accounts = (await db.prepare(`SELECT a.*,c.status chart_status FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.chart_id=? AND a.currency=? AND a.id IN (${ids.map(() => "?").join(",")}) FOR SHARE OF a,c`).bind(actor.companyId, input.chartId, input.currency, ...ids).all<Row>()).results;
+  const accounts = (await nativeFinanceReadAll<Row>(ids.length===3?FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE:FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO,[actor.companyId,input.chartId,input.currency,...ids],db)).results;
   const receivable = accounts.find(row => row.id === input.receivableAccountId), revenue = accounts.find(row => row.id === input.revenueAccountId), tax = accounts.find(row => row.id === input.taxAccountId);
   if (accounts.length !== ids.length || accounts.some(row => row.status !== "active" || row.chart_status !== "active") || receivable?.control_kind !== "receivable" || revenue?.category !== "revenue" || (input.taxAccountId && (tax?.category !== "liability" || tax?.control_kind !== "none")))
     throw new ApiError(422, "SALES_ACCOUNTS_INVALID", "Use active accounts on one Company ledger: trade receivables, revenue and output VAT.");

@@ -1231,6 +1231,12 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO: &str = "finance_rd_sales_default_accounts_two";
+const SQL_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO: &str = "SELECT a.*,c.status chart_status FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.chart_id=? AND a.currency=? AND a.id IN (?,?) FOR SHARE OF a,c";
+const READ_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO, sql: SQL_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO, bind_count: 4, scope: "holding" };
+pub const FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE: &str = "finance_rd_sales_default_accounts_three";
+const SQL_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE: &str = "SELECT a.*,c.status chart_status FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.chart_id=? AND a.currency=? AND a.id IN (?,?,?) FOR SHARE OF a,c";
+const READ_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE, sql: SQL_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE, bind_count: 5, scope: "holding" };
 pub const FINANCE_RD_PMS_DAY_MISSING_DIRECT_INVOICES: &str = "finance_rd_pms_day_missing_direct_invoices";
 const SQL_FINANCE_RD_PMS_DAY_MISSING_DIRECT_INVOICES: &str = "SELECT count(*) n FROM pos_sales s WHERE s.company_id=? AND s.branch_id=? AND s.business_date=? AND s.state='completed'\n      AND s.register_id IN (SELECT id FROM pos_registers WHERE property_id=?) AND s.invoice_id IS NOT NULL AND (NOT EXISTS(SELECT 1 FROM finance_invoices i WHERE i.id=s.invoice_id AND i.company_id=s.company_id AND i.source_type='pos' AND i.source_id=s.id AND i.total_minor=s.total_minor AND i.tax_minor=s.tax_minor AND i.currency=s.currency AND i.status='paid')\n        OR NOT EXISTS(SELECT 1 FROM pos_postings pp WHERE pp.company_id=s.company_id AND pp.source_key='sale:'||s.id))";
 const READ_FINANCE_RD_PMS_DAY_MISSING_DIRECT_INVOICES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_DAY_MISSING_DIRECT_INVOICES, sql: SQL_FINANCE_RD_PMS_DAY_MISSING_DIRECT_INVOICES, bind_count: 4, scope: "holding" };
@@ -5560,6 +5566,8 @@ const READS: &[NativeReadStatement] = &[
     READ_SALES_GOODS_POSTING_HISTORY,
     READ_FINANCE_RD_DOCUMENT_INITIAL_STOCK_MARKED,
     READ_FINANCE_RD_PMS_DAY_MISSING_DIRECT_INVOICES,
+    READ_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO,
+    READ_FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE,
     READ_FINANCE_RD_PMS_DAY_UNMATCHED_TRANSFERS,
     READ_FINANCE_RD_PMS_DAY_UNMATCHED_HOTEL_TRANSFERS,
     READ_FINANCE_RD_PMS_DAY_STOCK_LEDGER,
@@ -6645,7 +6653,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 622);
+        assert_eq!(READS.len(), 624);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
