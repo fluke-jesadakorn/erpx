@@ -392,6 +392,7 @@ pub const LEGAL_GUARD_VISIBLE_ITEM_CURRENT: &str = "legal_guard_visible_item_cur
 pub const LEGAL_GUARD_VISIBLE_ITEM_CURRENT_EDIT: &str = "legal_guard_visible_item_current_edit";
 pub const LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT: &str = "legal_guard_visible_item_request_current";
 pub const LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT_EDIT: &str = "legal_guard_visible_item_request_current_edit";
+pub const LEGAL_GUARD_CORPUS_SOURCE_CLEAN: &str = "legal_guard_corpus_source_clean";
 pub const LEGAL_GUARD_ITEMS_PREPARATION: &str = "legal_guard_items_preparation";
 pub const LEGAL_GUARD_DESTRUCTION_ACTIVE: &str = "legal_guard_destruction_active";
 pub const LEGAL_GUARD_HOLD_PRESERVABLE: &str = "legal_guard_hold_preservable";
@@ -414,7 +415,7 @@ pub const LEGAL_GUARD_MEMBER_PRESENT: &str = "legal_guard_member_present";
 pub const LEGAL_GUARD_ATTACHMENT_OWNER_VERSION: &str = "legal_guard_attachment_owner_version";
 
 /// Every fixed guard kind in contract order.
-pub const LEGAL_GUARD_KINDS: [&str; 29] = [
+pub const LEGAL_GUARD_KINDS: [&str; 30] = [
     LEGAL_GUARD_LAW_SOURCE_CURRENT,
     LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,
     LEGAL_GUARD_SETTINGS_ENABLED,
@@ -444,6 +445,7 @@ pub const LEGAL_GUARD_KINDS: [&str; 29] = [
     LEGAL_GUARD_MEMBER_PRESENT,
     LEGAL_GUARD_MANAGER_AVAILABLE,
     LEGAL_GUARD_ATTACHMENT_OWNER_VERSION,
+    LEGAL_GUARD_CORPUS_SOURCE_CLEAN,
 ];
 
 static LEGAL_GUARDS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -699,7 +701,7 @@ mod tests {
     fn guard_contract_is_exact_bounded_and_outside_the_read_registry() {
         assert_eq!(
             digest(LEGAL_GUARD_PLAN_SOURCES_JSON),
-            "59be428d351e3cbcf6cad77f494bd6e11e45b9a8d35fc68545439d043b20b8b3"
+            "d4428782f96445a857a63a72af93a5175849f5ee4f1fe4ed2eaba6766222832c"
         );
         let guards = legal_guards();
         assert_eq!(guards.len(), LEGAL_GUARD_KINDS.len());

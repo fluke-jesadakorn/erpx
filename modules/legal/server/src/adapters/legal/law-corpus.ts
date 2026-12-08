@@ -4,7 +4,6 @@ import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/publi
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeLegalCommandCommit} from "../native-legal-command";
 import {legalCorpusSourceFacts} from "@erpx/files-server/public/legal-corpus-source-facts";
@@ -15,11 +14,8 @@ import {createLegalLawCorpusApplication} from "@erpx/legal-server/application/la
 import {officialLawUrl as canonicalUrl,bangkokSourceCheckDate as checkDate,type ReviewRow} from "@erpx/legal-server/domain/law-corpus";
 import type {LegalWrite} from "@erpx/legal-server/application/service";
 import { legalLawCorpus } from '@erpx/collaboration-server/public/native/native-legal-law-corpus';
-import { legalAttachmentAvailableSql } from '../legal-read-tail-r47-sources';
-import { legalDisposedGuardSql } from '../legal-read-tail-r39-sources';
-import { legalCorpusSourceCleanHead } from '../legal-read-tail-r48-sources';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
-import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_LAW_APPLICABILITY_CURRENT,LEGAL_GUARD_LAW_REVIEW_CURRENT,LEGAL_GUARD_LAW_REVIEW_RETIRING,LEGAL_GUARD_LAW_REVISION_CURRENT,LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,LEGAL_GUARD_LAW_SOURCE_CURRENT,LEGAL_GUARD_TEXT_REVIEW_CURRENT,LEGAL_GUARD_TEXT_REVIEW_RETIRING,LEGAL_RD_LAW_APPLICABILITY_POINT,LEGAL_RD_LAW_INSPECTION_OCR,LEGAL_RD_LAW_REVIEW,LEGAL_RD_LAW_REVISION_APPROVED,LEGAL_RD_LAW_SOURCE_ACTIVE,LEGAL_RD_LAW_SOURCE_CHECK_PENDING,LEGAL_RD_LAW_TEXT_REVIEW} from '../native-legal-read';
+import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_CORPUS_SOURCE_CLEAN,LEGAL_GUARD_LAW_APPLICABILITY_CURRENT,LEGAL_GUARD_LAW_REVIEW_CURRENT,LEGAL_GUARD_LAW_REVIEW_RETIRING,LEGAL_GUARD_LAW_REVISION_CURRENT,LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,LEGAL_GUARD_LAW_SOURCE_CURRENT,LEGAL_GUARD_TEXT_REVIEW_CURRENT,LEGAL_GUARD_TEXT_REVIEW_RETIRING,LEGAL_RD_LAW_APPLICABILITY_POINT,LEGAL_RD_LAW_INSPECTION_OCR,LEGAL_RD_LAW_REVIEW,LEGAL_RD_LAW_REVISION_APPROVED,LEGAL_RD_LAW_SOURCE_ACTIVE,LEGAL_RD_LAW_SOURCE_CHECK_PENDING,LEGAL_RD_LAW_TEXT_REVIEW} from '../native-legal-read';
 export {legalChunkSchema} from "@erpx/legal-server/domain/law-corpus";
 export {fetchOfficialLawSource} from "@erpx/legal-server/adapters/legal/law-source-provider";
 export {drainLegalSourceChecks} from "@erpx/legal-server/adapters/legal/law-source-worker";
@@ -56,7 +52,7 @@ review:(facts:{id:string;id2:string;companyId:string;reviewKind:"law"|"document"
 decideReview:(facts:{fact0:"approved" | "retired";actorId:string;now:number;reason:string;id:string;reviewKind:"law"|"document";})=>stage(db.prepare(`UPDATE ${reviewTables[facts.reviewKind].table} SET state=?,reviewed_by=?,reviewed_at=?,review_reason=?,version=version+1 WHERE id=?`).bind(facts.fact0,facts.actorId,facts.now,facts.reason,facts.id)),
 async reviewSourceCheck(facts){return stage(await nativeCorpus.reviewSourceCheck(facts));},
 async advanceRecord(facts){return stage(await nativeCorpus.advanceRecord({now:facts.now,id:facts.id}));},
-requireLegalCorpusSourceClean:(key:string,values:string[])=>stage(assertion(db,key,"legal-corpus-source-clean",`EXISTS(${legalCorpusSourceCleanHead(`d.item_id=? AND i.company_id=? AND d.checksum=? AND ${legalDisposedGuardSql('x','d.id')} AND ${legalAttachmentAvailableSql()}`)})`,values)),
+requireLegalCorpusSourceClean:(key:string,values:string[])=>stage(nativeLegalGuard(LEGAL_GUARD_CORPUS_SOURCE_CLEAN,key,"legal-corpus-source-clean",values,db)),
 requireLawSourceCurrent:(key:string,values:string[])=>stage(nativeLegalGuard(LEGAL_GUARD_LAW_SOURCE_CURRENT,key,"law-source-current",values,db)),
 requireLawSourceCheckCurrent:(key:string,values:string[])=>stage(nativeLegalGuard(LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,key,"law-source-check-current",values,db)),
 requireLawRevisionCurrent:(key:string,values:string[])=>stage(nativeLegalGuard(LEGAL_GUARD_LAW_REVISION_CURRENT,key,"law-revision-current",values,db)),

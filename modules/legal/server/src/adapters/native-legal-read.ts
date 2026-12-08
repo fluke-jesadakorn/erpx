@@ -181,6 +181,7 @@ export const LEGAL_GUARD_VISIBLE_ITEM_CURRENT = 'legal_guard_visible_item_curren
 export const LEGAL_GUARD_VISIBLE_ITEM_CURRENT_EDIT = 'legal_guard_visible_item_current_edit';
 export const LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT = 'legal_guard_visible_item_request_current';
 export const LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT_EDIT = 'legal_guard_visible_item_request_current_edit';
+export const LEGAL_GUARD_CORPUS_SOURCE_CLEAN = 'legal_guard_corpus_source_clean';
 export const LEGAL_GUARD_ITEMS_PREPARATION = 'legal_guard_items_preparation';
 export const LEGAL_GUARD_DESTRUCTION_ACTIVE = 'legal_guard_destruction_active';
 export const LEGAL_GUARD_HOLD_PRESERVABLE = 'legal_guard_hold_preservable';
