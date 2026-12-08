@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30465,
+    "revision": 30471,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T07:22:40.769Z",
-      "expiresAt": "2026-12-08T07:52:40.769Z",
+      "heartbeatAt": "2026-12-08T07:27:02.143Z",
+      "expiresAt": "2026-12-08T07:57:02.143Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -327893,6 +327893,97 @@
         "nextAction": "Closed at c29b86f79: payroll expense payee/period reads are native; audit 920 -> 918.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.expense-history-payments-accounts",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll expense history, payments and accounts reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expenses.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "7f64ba0a6f83fc63a122b89b904c336368be1eca",
+        "implementedCommit": "3ee595c5b4eae4055fb9909de01b28ab019bf402",
+        "lastPushedSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.payroll.expense-history-payments-accounts: the expense audit-history join, payment allocation list and expense-account join are native payroll reads. Global static audit 918 -> 915; payroll SELECT pin 828 -> 825."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402",
+            "note": "287 passed, 0 failed; read registry pin raised from 316 to 319 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "3ee595c5b4eae4055fb9909de01b28ab019bf402"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 3ee595c5b: payroll expense history/payments/accounts are native; audit 918 -> 915.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -327901,21 +327992,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2798,
-      "migratedPackets": 2358,
+      "totalPackets": 2799,
+      "migratedPackets": 2359,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2358,
+        "migrated": 2359,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T07:26:36.178Z",
+    "updatedAt": "2026-12-08T07:30:04.890Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c29b86f7985169a01193cd5c600d36896b608e90",
