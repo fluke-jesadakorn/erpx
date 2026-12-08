@@ -25,6 +25,7 @@ export const PEOPLE_PAYROLL_RD_EXPENSE_PAYEES = 'people_payroll_rd_expense_payee
 export const PEOPLE_PAYROLL_RD_EXPENSE_HISTORY = 'people_payroll_rd_expense_history';
 export const PEOPLE_PAYROLL_RD_EXPENSE_AI_POLICY = 'people_payroll_rd_expense_ai_policy';
 export const PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFTS = 'people_payroll_rd_expense_payment_drafts';
+export const PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_SETS = 'people_payroll_rd_expense_payment_slip_sets';
 export const PEOPLE_PAYROLL_RD_EXPENSE_POSTING_MAPPING = 'people_payroll_rd_expense_posting_mapping';
 export const PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_JOURNAL = 'people_payroll_rd_expense_claim_journal';
 export const PEOPLE_PAYROLL_RD_EXPENSE_AI_POLICY_VERSION = 'people_payroll_rd_expense_ai_policy_version';

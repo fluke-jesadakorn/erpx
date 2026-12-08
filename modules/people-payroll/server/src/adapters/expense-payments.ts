@@ -4,6 +4,7 @@ import { ppRd49AttachmentLinkPoint, ppRd49DraftLinkGuard } from './pp-read-tail-
 import { ppRd50SlipOwnerGuard } from './pp-read-tail-r50-sources';
 import { ppRd55AttachmentPresenceV2, ppRd55AttachmentPresenceV1 } from './pp-read-tail-r55-sources';
 import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_SETS} from './native-people-payroll-read';
 import{paymentDraft,nativeExpensePaymentReader,paymentFromDatabase}from '@erpx/people-payroll-server/adapters/expense-payment-read';
 export{paymentDraft,nativeExpensePaymentReader,paymentFromDatabase};
 
@@ -53,17 +54,7 @@ async function preparePaymentEvidence(
   bindingType: string,
 ) {
   if (!attachmentsV2Enabled()) return null;
-  const setIds = (
-    await db
-      .prepare(
-        `SELECT id FROM (${filesProjectionSources.attachment_sets}) attachment_sets WHERE company_id=? AND target_type='expense_payment' AND target_id=?
-           AND component_kind='action' AND purpose_key='payment_slip'
-           AND expected_target_version=? AND state='draft'
-         ORDER BY created_at,id`,
-      )
-      .bind(actor.companyId, id, expectedVersion)
-      .all<{ id: string }>()
-  ).results.map((row) => row.id);
+  const setIds = (await nativePeoplePayrollReadAll<{ id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_SETS,[actor.companyId,id,expectedVersion],db)).results.map((row) => row.id);
   if (!setIds.length) return null;
   return prepareAttachmentBinding(db, actor, {
     attachmentSetIds: setIds,
@@ -99,44 +90,9 @@ export function paymentGuards(
   const now = Date.now();
   return [
     staffGuard(db, key, actor.companyId, actor.userId),
-    assertion(
-      db,
-      key,
-      "payment-stage",
-      `EXISTS(SELECT 1 FROM finance_expenses x WHERE id=? AND company_id=? AND workflow_stage='payment' AND status='posted' AND cancelled_at IS NULL AND (branch_id IS NULL OR EXISTS(SELECT 1 FROM (${organizationProjectionSources.organization_nodes}) organization_nodes WHERE id=x.branch_id AND company_id=x.company_id AND status='active')) AND (department_id IS NULL OR EXISTS(SELECT 1 FROM (${organizationProjectionSources.organization_nodes}) organization_nodes WHERE id=x.department_id AND company_id=x.company_id AND status='active')))`,
-      [row.id, actor.companyId],
-    ),
-    assertion(
-      db,
-      key,
-      "treasury-authority",
-      `EXISTS(SELECT 1 FROM (${identity_accessProjectionSources.assignments}) assignments WHERE id=? AND company_id=? AND iam_role_allows(role,company_id,'expense.pay') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?)))`,
-      [
-        actor.assignmentId,
-        actor.companyId,
-        now,
-        now,
-        row.branch_id,
-        row.department_id,
-      ],
-    ),
-    assertion(
-      db,
-      key,
-      "payment-independent",
-      `EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND claimant_user_id!=? AND created_by!=? AND prepared_by!=? AND COALESCE(erpx_json_extract(accounting_json,'$.preparedBy'),'')!=?) AND NOT EXISTS(SELECT 1 FROM (${workflowProjectionSources.approval_instances}) i JOIN (${workflowProjectionSources.approval_steps}) s ON s.instance_id=i.id WHERE i.record_type='expense' AND i.record_id=? AND i.company_id=? AND s.state='approved' AND s.approver_user_id=? AND i.cycle=(SELECT MAX(cycle) FROM (${workflowProjectionSources.approval_instances}) approval_instances WHERE record_type='expense' AND record_id=?))`,
-      [
-        row.id,
-        actor.userId,
-        actor.userId,
-        actor.userId,
-        actor.userId,
-        row.id,
-        actor.companyId,
-        actor.userId,
-        row.id,
-      ],
-    ),
+    nativePpGuard("pp_guard_expense_payment_stage", key, "payment-stage", [row.id, actor.companyId]),
+    nativePpGuard("pp_guard_expense_payment_treasury", key, "treasury-authority", [actor.assignmentId, actor.companyId, now, now, row.branch_id, row.department_id]),
+    nativePpGuard("pp_guard_expense_payment_independent", key, "payment-independent", [row.id, actor.userId, actor.userId, actor.userId, actor.userId, row.id, actor.companyId, actor.userId, row.id]),
   ];
 }
 export async function confirmExpensePayment(actor: WorkContext, id: string, input: z.infer<typeof expensePaymentSchema>, key: string, expenseId?: string) {

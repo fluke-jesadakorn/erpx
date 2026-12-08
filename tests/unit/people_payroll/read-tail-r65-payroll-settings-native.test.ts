@@ -95,8 +95,8 @@ describe('People Payroll r65 payroll-settings native read family', () => {
       expect(registry.slice(start, start + 320), c.name + ' bind count').toContain(`bind_count: ${c.binds},`);
       expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
     }
-    expect(registry.match(/^const READ_[A-Z_]+: NativeReadStatement =/gm) ?? []).toHaveLength(327);
-    expect(registry).toContain('assert_eq!(READS.len(), 327);');
+    expect(registry.match(/^const READ_[A-Z_]+: NativeReadStatement =/gm) ?? []).toHaveLength(328);
+    expect(registry).toContain('assert_eq!(READS.len(), 328);');
   });
 
   test('each wrapper sends its exact kind/binds and runs the planned statement on the caller unit', async () => {
@@ -146,6 +146,6 @@ describe('People Payroll r65 payroll-settings native read family', () => {
     walk(root);
     const total = files.reduce((n, path) => n + (readFileSync(path, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1137);
-    expect(total).toBe(803);
+    expect(total).toBe(795);
   });
 });
