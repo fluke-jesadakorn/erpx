@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31422,
+    "revision": 31428,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T23:19:08.344Z",
-      "expiresAt": "2026-12-08T23:49:08.344Z",
+      "heartbeatAt": "2026-12-08T23:22:18.575Z",
+      "expiresAt": "2026-12-08T23:52:18.575Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -339106,6 +339106,74 @@
         "nextAction": "Closed at the flow settings commit: audit 435 -> 433.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.portal-share-record-reads",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal portal share record and share list reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/portal.ts",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "2871c44f0ca75fea99379b3d1a25cc4cd0698725",
+        "implementedCommit": "0b0e05b85d95b02d6509af39dbecf4393af79ea3",
+        "lastPushedSha": "0b0e05b85d95b02d6509af39dbecf4393af79ea3",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0b0e05b85d95b02d6509af39dbecf4393af79ea3",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.legal.portal-share-record-reads: the share record (4 binds) and share list (3 binds) have open and enforced native variants selected from ERPX_LEGAL_PACKAGE_ENFORCEMENT; strict history always uses the enforced kind. Global static audit 433 -> 431; legal read kinds 148 -> 152; Legal SELECT pin 24 -> 23."
+          },
+          {
+            "command": "cargo check -p erpx-legal-server",
+            "result": "passed",
+            "sourceSha": "0b0e05b85d95b02d6509af39dbecf4393af79ea3"
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "0b0e05b85d95b02d6509af39dbecf4393af79ea3",
+            "note": "176 passed; digest updated and all four kinds are SELECT-only."
+          },
+          {
+            "command": "legal package-obligations-native and application suites",
+            "result": "passed",
+            "sourceSha": "0b0e05b85d95b02d6509af39dbecf4393af79ea3",
+            "note": "15/15 and 73/73 passed with the Legal SELECT pin at 23."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "0b0e05b85d95b02d6509af39dbecf4393af79ea3",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0b0e05b85d95b02d6509af39dbecf4393af79ea3"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the portal share commit: audit 433 -> 431.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -339114,21 +339182,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2944,
-      "migratedPackets": 2504,
+      "totalPackets": 2945,
+      "migratedPackets": 2505,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2504,
+        "migrated": 2505,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T23:20:27.103Z",
+    "updatedAt": "2026-12-08T23:24:32.735Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "e8bf703468d14ee82889052125d943b2165f7cb4",
