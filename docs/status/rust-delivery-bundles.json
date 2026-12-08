@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30513,
+    "revision": 30520,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T10:46:48.585Z",
-      "expiresAt": "2026-12-08T11:16:48.585Z",
+      "heartbeatAt": "2026-12-08T10:50:44.048Z",
+      "expiresAt": "2026-12-08T11:20:44.048Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -328511,6 +328511,98 @@
         "nextAction": "Closed at b31a00ddb: AI source reads are native; audit 891 -> 885.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.approval-facts-guards",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll approval-facts chain and expense separation guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/workflow-approvals-facts.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "31a535d49bfe6a196495185def0ae0a8c59a4110",
+        "implementedCommit": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651",
+        "lastPushedSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651",
+            "before": 7,
+            "after": 0,
+            "note": "Scoped to retire.payroll.approval-facts-guards: the approval-chain guard (shared by guard4/guard35), preparer-separation and expense-separation guards plus the legacy two-column, reroute-effect and reroute-claim reads are native payroll kinds. Global static audit 885 -> 878; payroll SELECT pin 788 -> 783; reads 340, guards 139."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651",
+            "note": "287 passed, 0 failed; read registry 340 kinds and guard registry 139 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 8d63c8e75: approval facts guards are native; audit 885 -> 878.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -328519,21 +328611,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2805,
-      "migratedPackets": 2365,
+      "totalPackets": 2806,
+      "migratedPackets": 2366,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2365,
+        "migrated": 2366,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T10:49:53.940Z",
+    "updatedAt": "2026-12-08T10:52:42.435Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "b31a00ddba1f5104ee2f7ac056956e41592978ae",
