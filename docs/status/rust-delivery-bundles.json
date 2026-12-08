@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30918,
+    "revision": 30925,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T16:13:18.429Z",
-      "expiresAt": "2026-12-08T16:43:18.429Z",
+      "heartbeatAt": "2026-12-08T16:17:53.531Z",
+      "expiresAt": "2026-12-08T16:47:53.531Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333550,6 +333550,73 @@
         "nextAction": "Closed at the intercompany pair commit: audit 639 -> 636.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.intercompany-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance intercompany transaction point and workspace reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-intercompany.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "7d1d42a8c1de80b8593500d1b3be59629478c089",
+        "implementedCommit": "768aeedb3c08e028cc7af53f8a96db228ae45df4",
+        "lastPushedSha": "768aeedb3c08e028cc7af53f8a96db228ae45df4",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "768aeedb3c08e028cc7af53f8a96db228ae45df4",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.intercompany-reads: the intercompany transaction point read (2 binds) and workspace read (1 bind) exist as native Finance kinds in plain and package-history-enforced variants; history predicates and the clock CTE live only in the owner registry. Global static audit 636 -> 633; read registry 646 -> 650; finance SELECT pin 921 -> 920."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "768aeedb3c08e028cc7af53f8a96db228ae45df4"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "768aeedb3c08e028cc7af53f8a96db228ae45df4",
+            "note": "229 passed; read registry 650."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "768aeedb3c08e028cc7af53f8a96db228ae45df4",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "768aeedb3c08e028cc7af53f8a96db228ae45df4",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "768aeedb3c08e028cc7af53f8a96db228ae45df4"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the intercompany transaction commit: audit 636 -> 633.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -333558,21 +333625,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2863,
-      "migratedPackets": 2423,
+      "totalPackets": 2864,
+      "migratedPackets": 2424,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2423,
+        "migrated": 2424,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T16:16:42.449Z",
+    "updatedAt": "2026-12-08T16:19:39.928Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "4fbb1c0c4756259154a07e5ff4810bb0267d5f03",
