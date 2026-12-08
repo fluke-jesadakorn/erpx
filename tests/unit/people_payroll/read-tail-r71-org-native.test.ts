@@ -132,7 +132,7 @@ describe('People Payroll r71 Organization and IA producer ports', () => {
       const placeholders = sql.includes('$1') ? (sql.match(/\$\d/g) ?? []).length : (sql.match(/\?/g) ?? []).length;
       expect(placeholders, constant).toBe(binds.get(kind)!.length);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 443);');
+    expect(registry).toContain('assert_eq!(READS.len(), 449);');
   });
 
   test('every guard kind is allow-listed with its exact condition and bind arity', () => {
