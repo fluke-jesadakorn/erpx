@@ -1,3 +1,5 @@
+import {nativeFinanceLockEffect} from './native-finance-read';
+import {FINANCE_LOCK_SALES_GOODS_POSTING_SOURCES_SHARE} from './native-finance-lock';
 import { journalRefGuardSql } from './finance-read-tail-r49-sql';
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -19,7 +21,7 @@ export async function requireSalesGoodsPostingFinanceAuthority(database:SqlDatab
 }
 /** Financial source images stay inside the owner. No chart/account permission
  * or package is inferred from a caller's source label. */
-export function salesGoodsPostingFinanceSourceLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE finance_customer_receipts,finance_invoice_line_versions,finance_financial_events,finance_payment_reversals IN SHARE MODE')];}
+export function salesGoodsPostingFinanceSourceLocks(database:SqlDatabase){return [nativeFinanceLockEffect(FINANCE_LOCK_SALES_GOODS_POSTING_SOURCES_SHARE,[],database)];}
 export async function salesGoodsPostingFinanceState(database:SqlDatabase,actor:WorkContext){
  const [references,approved,money,history]=await Promise.all([
   commercePostingFinanceReferences(database,actor),
