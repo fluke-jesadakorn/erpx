@@ -21,21 +21,17 @@ describe('People Payroll read-tail r32 two-column projection family dedupe', () 
 
   test('callers that still compose keep no local copy and use the shared builder', () => {
     const callers: Array<[string, string, string]> = [
-      ['workflow-approvals-facts.ts', 'SELECT created_by,prepared_by FROM finance_expenses WHERE id=? AND company_id=?', "ppRd32TwoColProjection('created_by,prepared_by', 'finance_expenses', 'id', 'company_id')"],
-      ['workflow-approvals-facts.ts', 'SELECT claimant_user_id,prepared_by FROM finance_expenses WHERE id=? AND company_id=?', "ppRd32TwoColProjection('claimant_user_id,prepared_by', 'finance_expenses', 'id', 'company_id')"],
       ['payroll-purchases.ts', 'SELECT source_type,source_id FROM hr_payment_batches WHERE id=? AND company_id=?', "ppRd32TwoColProjection('source_type,source_id', 'hr_payment_batches', 'id', 'company_id')"],
       ['calendar-commands-facts.ts', 'SELECT assignee_id,responsibility FROM people_preparation_tasks WHERE id=? AND company_id=?', "ppRd32TwoColProjection('assignee_id,responsibility', 'people_preparation_tasks', 'id', 'company_id')"],
-      ['expense-purchases.ts', 'SELECT status,workflow_stage FROM finance_expenses WHERE company_id=? AND id=?', "ppRd32TwoColProjection('status,workflow_stage', 'finance_expenses', 'company_id', 'id')"],
     ];
     for (const [name, literal, call] of callers) {
       expect(src(name), name).not.toContain(`"${literal}"`);
       expect(src(name), name).not.toContain(`'${literal}'`);
       expect(src(name), name).toContain(call);
     }
-    expect(uses('workflow-approvals-facts.ts', 'ppRd32TwoColProjection\\(')).toBe(2);
+    expect(uses('workflow-approvals-facts.ts', 'ppRd32TwoColProjection\\(')).toBe(0);
     expect(uses('payroll-purchases.ts', 'ppRd32TwoColProjection\\(')).toBe(2);
     expect(uses('calendar-commands-facts.ts', 'ppRd32TwoColProjection\\(')).toBe(1);
-    expect(uses('expense-purchases.ts', 'ppRd32TwoColProjection\\(')).toBe(1);
     // payroll-payslips.ts export-byte read is native-lane-8 delegated.
     expect(uses('payroll-payslips.ts', 'ppRd32TwoColProjection\\(')).toBe(0);
     expect(src('payroll-payslips.ts')).toContain('readExportBytes');
@@ -50,6 +46,7 @@ describe('People Payroll read-tail r32 two-column projection family dedupe', () 
       ['people-payroll.ts', 'SELECT pay_group_id,period_end FROM hr_payroll_runs WHERE id=? AND company_id=?', 'RD_PAYROLL_POST_RUN', 'PEOPLE_PAYROLL_RD_PAYROLL_POST_RUN'],
       ['people-lifecycle.ts', 'SELECT version,definition FROM people_access_packages WHERE company_id=? AND id=?', 'RD_LIFECYCLE_PACKAGE_ROW', 'PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ROW'],
       ['people-lifecycle.ts', 'SELECT package_id,revision FROM people_position_packages WHERE company_id=? AND position_id=?', 'RD_LIFECYCLE_POSITION_PACKAGE', 'PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_PACKAGE'],
+      ['expense-purchases.ts', 'SELECT status,workflow_stage FROM finance_expenses WHERE company_id=? AND id=?', 'RD_EXPENSE_PURCHASE_STATUS_STAGE', 'PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_STATUS_STAGE'],
     ];
     for (const [name, literal, rustKind, tsKind] of migrated) {
       expect(src(name), name).not.toContain(literal);
@@ -90,6 +87,6 @@ describe('People Payroll read-tail r32 two-column projection family dedupe', () 
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1409);
-    expect(total).toBe(834);
+    expect(total).toBe(716);
   });
 });

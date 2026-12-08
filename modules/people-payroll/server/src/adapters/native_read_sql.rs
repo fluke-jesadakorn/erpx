@@ -66,6 +66,16 @@ const READ_RD_EXPENSE_REROUTE_CLAIM: NativeReadStatement = NativeReadStatement {
 pub const RD_EXPENSE_AI_CLAIM: &str = "people_payroll_rd_expense_ai_claim";
 const SQL_RD_EXPENSE_AI_CLAIM: &str = "SELECT * FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=2";
 const READ_RD_EXPENSE_AI_CLAIM: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_CLAIM, sql: SQL_RD_EXPENSE_AI_CLAIM, bind_count: 2 };
+pub const RD_EXPENSE_PURCHASE_AUTHORITY: &str = "people_payroll_rd_expense_purchase_authority";
+const READ_RD_EXPENSE_PURCHASE_AUTHORITY: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PURCHASE_AUTHORITY, sql: "SELECT jsonb_build_object('assignment',to_jsonb(a),'role',to_jsonb(r),'member',to_jsonb(m),'context',to_jsonb(c))::text image FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope JOIN assignments a ON a.id=? AND a.company_id=workforce_actor_scope.company_id JOIN iam_roles r ON r.id=a.role AND r.company_id IN ('*',a.company_id) LEFT JOIN iam_members m ON m.company_id=a.company_id AND m.user_id=a.user_id LEFT JOIN active_work_contexts c ON c.company_id=a.company_id AND c.user_id=a.user_id AND c.session_id=? WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))\n AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)\n AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)\n AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)", bind_count: 21 };
+pub const RD_EXPENSE_PURCHASE_AUTHORITY_CONTEXT: &str = "people_payroll_rd_expense_purchase_authority_context";
+const READ_RD_EXPENSE_PURCHASE_AUTHORITY_CONTEXT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PURCHASE_AUTHORITY_CONTEXT, sql: "SELECT jsonb_build_object('assignment',to_jsonb(a),'role',to_jsonb(r),'member',to_jsonb(m),'context',to_jsonb(c))::text image FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope JOIN assignments a ON a.id=? AND a.company_id=workforce_actor_scope.company_id JOIN iam_roles r ON r.id=a.role AND r.company_id IN ('*',a.company_id) LEFT JOIN iam_members m ON m.company_id=a.company_id AND m.user_id=a.user_id LEFT JOIN active_work_contexts c ON c.company_id=a.company_id AND c.user_id=a.user_id AND c.session_id=? WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))\n AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)\n AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)\n AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)", bind_count: 27 };
+pub const RD_EXPENSE_PURCHASE_COMMAND_RECEIPT: &str = "people_payroll_rd_expense_purchase_command_receipt";
+const READ_RD_EXPENSE_PURCHASE_COMMAND_RECEIPT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PURCHASE_COMMAND_RECEIPT, sql: "SELECT 1 FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?", bind_count: 3 };
+pub const RD_EXPENSE_PURCHASE_STATUS_STAGE: &str = "people_payroll_rd_expense_purchase_status_stage";
+const READ_RD_EXPENSE_PURCHASE_STATUS_STAGE: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PURCHASE_STATUS_STAGE, sql: "SELECT status,workflow_stage FROM finance_expenses WHERE company_id=? AND id=?", bind_count: 2 };
+pub const RD_EXPENSE_PURCHASE_APPROVAL_IMAGE: &str = "people_payroll_rd_expense_purchase_approval_image";
+const READ_RD_EXPENSE_PURCHASE_APPROVAL_IMAGE: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PURCHASE_APPROVAL_IMAGE, sql: "SELECT jsonb_build_object('id',id,'companyId',company_id,'kind',record_type,'recordId',record_id)::text image,record_type FROM approval_instances WHERE id=? AND company_id=?", bind_count: 2 };
 pub const RD_EXPENSE_AI_DRAFT_PAYMENT: &str = "people_payroll_rd_expense_ai_draft_payment";
 const SQL_RD_EXPENSE_AI_DRAFT_PAYMENT: &str = "SELECT 1 FROM expense_payment_drafts WHERE id=? AND expense_id=? AND company_id=? AND status='draft'";
 const READ_RD_EXPENSE_AI_DRAFT_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_DRAFT_PAYMENT, sql: SQL_RD_EXPENSE_AI_DRAFT_PAYMENT, bind_count: 3 };
@@ -2553,6 +2563,11 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_AUDIT_ASSIGNMENT,
     READ_RD_EXPENSE_AI_CLAIM,
     READ_RD_EXPENSE_LEGACY_TWO_COLUMN,
+    READ_RD_EXPENSE_PURCHASE_AUTHORITY,
+    READ_RD_EXPENSE_PURCHASE_AUTHORITY_CONTEXT,
+    READ_RD_EXPENSE_PURCHASE_COMMAND_RECEIPT,
+    READ_RD_EXPENSE_PURCHASE_STATUS_STAGE,
+    READ_RD_EXPENSE_PURCHASE_APPROVAL_IMAGE,
     READ_RD_LEAVE_BALANCE_EFFECT,
     READ_RD_PEOPLE_ACCESS_CUTOFF,
     READ_RD_EXEC_LIBRARY_ACCESS,
@@ -3234,7 +3249,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 406);
+        assert_eq!(READS.len(), 411);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3259,7 +3274,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 406);
+        assert_eq!(READS.len(), 411);
     }
 
     #[test]
