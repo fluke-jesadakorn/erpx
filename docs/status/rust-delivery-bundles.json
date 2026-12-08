@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30541,
+    "revision": 30548,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T10:59:41.723Z",
-      "expiresAt": "2026-12-08T11:29:41.723Z",
+      "heartbeatAt": "2026-12-08T11:02:48.547Z",
+      "expiresAt": "2026-12-08T11:32:48.547Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -328878,6 +328878,99 @@
         "nextAction": "Closed at 4eb6cc6cc: executive report sources are native; audit 867 -> 861.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.workforce-locks-expense-guards",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll workforce source locks and expense accounting guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/workforce-purchases.ts",
+          "modules/people-payroll/server/src/adapters/expense-workflow.ts",
+          "modules/people-payroll/server/src/adapters/pp-lock-tail-r68-native.ts",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "24b6fe2ced157021985cd21cfe2a0f7e11b7a646",
+        "implementedCommit": "281285000db877284a201c0a256ee58487c92fab",
+        "lastPushedSha": "281285000db877284a201c0a256ee58487c92fab",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.payroll.workforce-locks-expense-guards: the workforce source lock pair is native and the accounting-independent/authority assertions are native guards. Global static audit 861 -> 857; payroll SELECT pin 772 -> 769; locks 63 -> 65, guards 145 -> 147."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab",
+            "note": "287 passed, 0 failed; lock registry 65 kinds and guard registry 147 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "281285000db877284a201c0a256ee58487c92fab"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 281285000: workforce locks and expense guards are native; audit 861 -> 857.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -328886,21 +328979,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2809,
-      "migratedPackets": 2369,
+      "totalPackets": 2810,
+      "migratedPackets": 2370,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2369,
+        "migrated": 2370,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T11:01:58.570Z",
+    "updatedAt": "2026-12-08T11:04:59.764Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "4eb6cc6cc860858c287a29b4055c0a428b58b4d8",
