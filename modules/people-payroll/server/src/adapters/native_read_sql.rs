@@ -2630,6 +2630,18 @@ const READ_ATTACHMENT_TIME_ENTRY: NativeReadStatement = NativeReadStatement { ki
 pub const RD_ATTACHMENT_PROVISION: &str = "people_payroll_rd_attachment_provision";
 const SQL_READ_ATTACHMENT_PROVISION: &str = r#"SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM people_provision_operations WHERE id=? AND company_id=?"#;
 const READ_ATTACHMENT_PROVISION: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_PROVISION, sql: SQL_READ_ATTACHMENT_PROVISION, bind_count: 2 };
+/// Native successor of the attachment sensitive read `people_payroll_rd_attachment_payroll_run`.
+pub const RD_ATTACHMENT_PAYROLL_RUN: &str = "people_payroll_rd_attachment_payroll_run";
+const SQL_READ_ATTACHMENT_PAYROLL_RUN: &str = r#"SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM hr_payroll_runs WHERE id=? AND company_id=?"#;
+const READ_ATTACHMENT_PAYROLL_RUN: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_PAYROLL_RUN, sql: SQL_READ_ATTACHMENT_PAYROLL_RUN, bind_count: 2 };
+
+/// Native successor of the attachment sensitive read `people_payroll_rd_attachment_person`.
+pub const RD_ATTACHMENT_PERSON: &str = "people_payroll_rd_attachment_person";
+const SQL_READ_ATTACHMENT_PERSON: &str = r#"SELECT p.company_id,p.version,NULL::text branch_id,NULL::text department_id,p.status,
+        CASE WHEN EXISTS(SELECT 1 FROM hr_people h JOIN hr_engagements e ON e.person_id=h.id AND e.company_id=h.company_id WHERE h.company_id=p.company_id AND h.user_id=? AND h.status='active' AND h.merged_into_id IS NULL AND e.status='active') THEN 1 ELSE 0 END is_employee
+      FROM (SELECT "id","company_id","name","provider","coverage_type","currency","employee_deduction_minor","employer_cost_minor","effective_from","effective_to","status","created_by","reviewed_by","version","created_at","updated_at","required_eligibility_code" FROM benefit_plans) p WHERE p.id=? AND p.company_id=?"#;
+const READ_ATTACHMENT_PERSON: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_PERSON, sql: SQL_READ_ATTACHMENT_PERSON, bind_count: 3 };
+
 
 
 pub const RD_PEOPLE_ACCESS_PEOPLE: &str = "people_payroll_rd_people_access_people";
@@ -3098,6 +3110,8 @@ const READS: &[NativeReadStatement] = &[
     READ_PLACEMENT_CURRENT_EMPLOYEES,
     READ_ATTACHMENT_TIME_ENTRY,
     READ_ATTACHMENT_PROVISION,
+    READ_ATTACHMENT_PAYROLL_RUN,
+    READ_ATTACHMENT_PERSON,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -3438,7 +3452,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 458);
+        assert_eq!(READS.len(), 460);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3463,7 +3477,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 458);
+        assert_eq!(READS.len(), 460);
     }
 
     #[test]

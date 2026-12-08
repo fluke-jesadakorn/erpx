@@ -1,10 +1,8 @@
-import {peoplePayrollFinalOwnerProjections as benefitsFinalOwnerProjections} from "@erpx/benefits-server/public/people-payroll-final-owner-projections";
-const benefitsFinalSources=benefitsFinalOwnerProjections();
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { ppRd26AttachmentTargetScopeSql } from './pp-read-tail-r26-sources';
+import { nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_ATTACHMENT_PAYROLL_RUN,PEOPLE_PAYROLL_RD_ATTACHMENT_PERSON } from './native-people-payroll-read';
 import { attachAdvanceScope, attachCaseScope, attachFinalPayScope, attachPersonBranch, attachTaskScope } from './pp-read-tail-r69-native';
 const sensitiveVersionKinds: Record<string, string> = {
   hr_evaluation_assessment: 'pp_attach_sensitive_evaluation',
@@ -88,7 +86,7 @@ readPeoplePreparationTasks1:(facts:{targetId:string;companyId:string;})=>attachT
       branch_id: string | null;
       department_id: string | null;
     }>(db,facts.targetId,facts.companyId),
-readHrPayrollRuns1:(facts:{targetId:string;companyId:string;})=>db.prepare(ppRd26AttachmentTargetScopeSql('hr_payroll_runs')).bind(facts.targetId,facts.companyId).first<{ company_id: string; branch_id: null; department_id: null; version: number }>(),
+readHrPayrollRuns1:(facts:{targetId:string;companyId:string;})=>nativePeoplePayrollReadAll<{ company_id: string; branch_id: null; department_id: null; version: number }>(PEOPLE_PAYROLL_RD_ATTACHMENT_PAYROLL_RUN,[facts.targetId,facts.companyId],db).then(result=>result.results[0]??null),
 readHrPayrollAdvances1:(facts:{userId:string;targetId:string;companyId:string;})=>attachAdvanceScope<{
       company_id: string;
       version: number;
@@ -108,14 +106,12 @@ readHrPayrollFinalPayPreparations1:(facts:{targetId:string;companyId:string;})=>
       branch_id: string | null;
       department_id: string | null;
     }>(db,facts.targetId,facts.companyId),
-readHrPeople2:(facts:{userId:string;targetId:string;companyId:string;})=>db.prepare(`SELECT p.company_id,p.version,NULL::text branch_id,NULL::text department_id,p.status,
-        CASE WHEN EXISTS(SELECT 1 FROM hr_people h JOIN hr_engagements e ON e.person_id=h.id AND e.company_id=h.company_id WHERE h.company_id=p.company_id AND h.user_id=? AND h.status='active' AND h.merged_into_id IS NULL AND e.status='active') THEN 1 ELSE 0 END is_employee
-      ${benefitsFinalSources.attachments_sensitive_facts_benefit_plans_p_from} WHERE p.id=? AND p.company_id=?`).bind(facts.userId,facts.targetId,facts.companyId).first<{
+readHrPeople2:(facts:{userId:string;targetId:string;companyId:string;})=>nativePeoplePayrollReadAll<{
       company_id: string;
       version: number;
       branch_id: null;
       department_id: null;
       status: string;
       is_employee: number;
-    }>(),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>sensitiveAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>sensitiveAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
+    }>(PEOPLE_PAYROLL_RD_ATTACHMENT_PERSON,[facts.userId,facts.targetId,facts.companyId],db).then(result=>result.results[0]??null),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>sensitiveAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>sensitiveAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
 };}

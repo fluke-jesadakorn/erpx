@@ -476,6 +476,8 @@ export const PEOPLE_PAYROLL_RD_RETIREMENT_COUNTRY_PACKS = 'people_payroll_rd_ret
 export const PEOPLE_PAYROLL_RD_ORGANIZATION_DRAFT_LIFECYCLE_CASES = 'people_payroll_rd_organization_draft_lifecycle_cases';
 export const PEOPLE_PAYROLL_RD_PLACEMENT_CURRENT_EMPLOYEES = 'people_payroll_rd_placement_current_employees';
 export const PEOPLE_PAYROLL_RD_ATTACHMENT_TIME_ENTRY = 'people_payroll_rd_attachment_time_entry';
+export const PEOPLE_PAYROLL_RD_ATTACHMENT_PAYROLL_RUN = 'people_payroll_rd_attachment_payroll_run';
+export const PEOPLE_PAYROLL_RD_ATTACHMENT_PERSON = 'people_payroll_rd_attachment_person';
 export const PEOPLE_PAYROLL_RD_ATTACHMENT_PROVISION = 'people_payroll_rd_attachment_provision';
 export const PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_PEOPLE = 'people_payroll_rd_people_access_people';
 
