@@ -59,6 +59,8 @@ pub const PC_PAYROLL_CORRECTION_ALERT_TARGET: &str = "pc_payroll_correction_aler
 pub const PC_EXECUTIVE_CURRENT_AUTHORITY: &str = "pc_executive_current_authority";
 pub const PC_SSO_CENTRAL_BINDING: &str = "pc_sso_central_binding";
 pub const PC_SSO_PARENT_SESSION: &str = "pc_sso_parent_session";
+pub const PC_ATTACHMENT_REVIEW_IMAGE: &str = "pc_attachment_review_image";
+pub const PC_ATTACHMENT_MIGRATION_IMAGE: &str = "pc_attachment_migration_image";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -375,6 +377,11 @@ pub const SQL_SSO_PARENT_SESSION: &str = r#"SELECT s.id,s."expiresAt",s."userId"
         FROM session s JOIN sso_session_bindings b ON b.session_id=s.id JOIN "user" u ON u.id=s."userId"
         JOIN session p ON p.id=b.parent_session_id JOIN sso_session_bindings pb ON pb.session_id=p.id
         WHERE s.token=?"#;
+pub const SQL_ATTACHMENT_REVIEW_IMAGE: &str = r#"SELECT jsonb_build_object('review',to_jsonb(review),'audit',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.created_at,event.id) FROM iam_audit event WHERE event.company_id=review.company_id AND event.target_id=review.id))::text image FROM iam_reviews review WHERE review.id=? AND review.company_id=?"#;
+pub const SQL_ATTACHMENT_MIGRATION_IMAGE: &str = r#"SELECT jsonb_build_object('migration',to_jsonb(migration),'connection',(SELECT to_jsonb(connection) FROM iam_connections connection WHERE connection.id=migration.connection_id AND connection.company_id=migration.company_id),
+ 'previews',(SELECT jsonb_agg(to_jsonb(preview) ORDER BY preview.version) FROM iam_connection_previews preview WHERE preview.connection_id=migration.connection_id),
+ 'mappings',(SELECT jsonb_agg(to_jsonb(mapping) ORDER BY mapping.id) FROM iam_mappings mapping WHERE mapping.connection_id=migration.connection_id AND mapping.company_id=migration.company_id),
+ 'audit',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.created_at,event.id) FROM iam_audit event WHERE event.company_id=migration.company_id AND event.target_id=migration.id))::text image FROM iam_migrations migration WHERE migration.id=? AND migration.company_id=?"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1015,6 +1022,8 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_SSO_CENTRAL_BINDING => (SQL_SSO_CENTRAL_BINDING, &[Bind::Text]),
         PC_SSO_PARENT_SESSION => (SQL_SSO_PARENT_SESSION, &[Bind::Text]),
+        PC_ATTACHMENT_REVIEW_IMAGE => (SQL_ATTACHMENT_REVIEW_IMAGE, &[Bind::Text, Bind::Text]),
+        PC_ATTACHMENT_MIGRATION_IMAGE => (SQL_ATTACHMENT_MIGRATION_IMAGE, &[Bind::Text, Bind::Text]),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -3085,7 +3094,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 61] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 63] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3143,6 +3152,8 @@ mod tests {
             (PC_EXECUTIVE_CURRENT_AUTHORITY, SQL_EXECUTIVE_CURRENT_AUTHORITY, "ece6c2e38f63a907b2e0a1835fed3e4306568d054a4f6053afd0118f6f1c18a8", 2148, vec![Value::from("a1"), Value::from("c1"), Value::from("u1"), Value::from("staff"), Value::from("b1"), Value::from("d1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(7_i64), Value::from(7_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(3_i64), Value::from(3_i64), Value::from(2_i64), Value::from(2_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("s1"), Value::from("s1"), Value::from("s1"), Value::from(5_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_SSO_CENTRAL_BINDING, SQL_SSO_CENTRAL_BINDING, "ca4c78a4d06668a312f17e86c0b2c909734ab601c9f3c04f6d7c4f03a1da8c97", 165, vec![Value::from("s1")]),
             (PC_SSO_PARENT_SESSION, SQL_SSO_PARENT_SESSION, "b79301992b013b7521edcebf6f0387f58225cf55b1901a350b4f307e1a1290c7", 664, vec![Value::from("t1")]),
+            (PC_ATTACHMENT_REVIEW_IMAGE, SQL_ATTACHMENT_REVIEW_IMAGE, "fb1ccd5e1203edd431aeef5ad9054dd655f1ea08a965bd519e5452da01269f64", 301, vec![Value::from("r1"), Value::from("c1")]),
+            (PC_ATTACHMENT_MIGRATION_IMAGE, SQL_ATTACHMENT_MIGRATION_IMAGE, "34a76a9f4d46c9eb7979afbc21f16168141efa16d81b40445d316bc90be76ca3", 851, vec![Value::from("m1"), Value::from("c1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),
