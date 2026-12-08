@@ -212,6 +212,7 @@ export const FINANCE_RD_INVOICE_CHART_EXISTS = 'finance_rd_invoice_chart_exists'
 export const FINANCE_RD_INVOICE_PERIOD_EXISTS = 'finance_rd_invoice_period_exists';
 export const FINANCE_RD_INVOICE_PERIOD_DATES = 'finance_rd_invoice_period_dates';
 export const FINANCE_RD_INVOICE_OPEN_PERIOD_LIST = 'finance_rd_invoice_open_period_list';
+export const FINANCE_RD_INVOICE_WORKSPACE_PARTIES = 'finance_rd_invoice_workspace_parties';
 export const FINANCE_RD_INVOICE_ACCOUNTS = 'finance_rd_invoice_accounts';
 export const FINANCE_RD_INVOICE_LINE_HISTORY = 'finance_rd_invoice_line_history';
 export const FINANCE_RD_INVOICE_THAI_DOCUMENTS = 'finance_rd_invoice_thai_documents';

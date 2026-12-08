@@ -1,11 +1,10 @@
 import { activeAccountListSql } from './finance-read-tail-r51-sql';
-import { finPartiesAllByCompanySql } from './finance-read-tail-r57-sql';
 import {
   financeAgingBalancesNative,
   financeInvoicesPageNative,
   financeOverviewCountsNative,
 } from './native-lane-2/client';
-import {FINANCE_RD_INVOICE_CHART_EXISTS,FINANCE_RD_INVOICE_OPEN_PERIOD_LIST,FINANCE_RD_INVOICE_PERIOD_DATES,FINANCE_RD_INVOICE_PERIOD_EXISTS,FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,FINANCE_RD_BANK_TRANSACTION_STATEMENT,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_INVOICE_CHART_EXISTS,FINANCE_RD_INVOICE_OPEN_PERIOD_LIST,FINANCE_RD_INVOICE_WORKSPACE_PARTIES,FINANCE_RD_INVOICE_PERIOD_DATES,FINANCE_RD_INVOICE_PERIOD_EXISTS,FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,FINANCE_RD_BANK_TRANSACTION_STATEMENT,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 
 import { financeInvoiceListNative } from './native-lane-7/client';
 
@@ -115,7 +114,7 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
             return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE2_BANK_ACCOUNTS, [payment.bank_account, actor.companyId], await db(actor))).results;
         },
         workspaceAccounts: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,[actor.companyId],write)).results; },
-        workspaceParties: async (facts) => { const { actor } = facts; const write = await db(actor); return (await write.prepare(finPartiesAllByCompanySql(" AND status='active' AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name")).bind(actor.companyId).all<FinanceRow>()).results; },
+        workspaceParties: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_WORKSPACE_PARTIES, [actor.companyId], write)).results; },
         workspacePeriods: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_OPEN_PERIODS, [actor.companyId], await db(actor))).results; },
         statement: async (facts) => { const { id, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_INVOICE2_BANK_STATEMENT, [id, actor.companyId], await db(actor)); },
         statementRows: async (facts) => { const { id, actor, page } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_STATEMENT_ROWS, [id, actor.companyId, (page - 1) * 30], write)).results; },

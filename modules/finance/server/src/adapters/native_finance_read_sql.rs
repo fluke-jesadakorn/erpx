@@ -1222,6 +1222,15 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_INVOICE_WORKSPACE_PARTIES: &str = "finance_rd_invoice_workspace_parties";
+const SQL_RD_INVOICE_WORKSPACE_PARTIES: &str = "SELECT * FROM finance_parties WHERE company_id=? AND status='active' AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name";
+const READ_INVOICE_WORKSPACE_PARTIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_INVOICE_WORKSPACE_PARTIES,
+    sql: SQL_RD_INVOICE_WORKSPACE_PARTIES,
+    bind_count: 1,
+    scope: "holding",
+};
+
 pub const RD_INVOICE_CHART_EXISTS: &str = "finance_rd_invoice_chart_exists";
 const SQL_RD_INVOICE_CHART_EXISTS: &str = "SELECT 1 FROM finance_charts WHERE id=? AND company_id=?";
 const READ_INVOICE_CHART_EXISTS: NativeReadStatement = NativeReadStatement {
@@ -4894,6 +4903,7 @@ const READS: &[NativeReadStatement] = &[
     READ_INVOICE_PERIOD_EXISTS,
     READ_INVOICE_PERIOD_DATES,
     READ_INVOICE_OPEN_PERIOD_LIST,
+    READ_INVOICE_WORKSPACE_PARTIES,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5839,7 +5849,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 529);
+        assert_eq!(READS.len(), 530);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
