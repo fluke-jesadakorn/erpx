@@ -566,6 +566,7 @@ export const FINANCE_GUARD_RECOGNITION_DRAFT_VERSION = 'finance_guard_recognitio
 export const FINANCE_GUARD_RECOGNITION_POSTED_VERSION = 'finance_guard_recognition_posted_version';
 export const FINANCE_GUARD_PLAN_EDITION_APPROVED_VERSION = 'finance_guard_plan_edition_approved_version';
 export const FINANCE_GUARD_PLAN_EDITION_DRAFT_VERSION = 'finance_guard_plan_edition_draft_version';
+export const FINANCE_GUARD_AI_BUDGET = 'finance_guard_ai_budget';
 export const FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE = 'finance_guard_withholding_liability_account_active';
 export const FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR = 'finance_guard_withholding_payment_draft_creator';
 export const FINANCE_GUARD_ACCRUAL_SCHEDULE_VERSION = 'finance_guard_accrual_schedule_version';

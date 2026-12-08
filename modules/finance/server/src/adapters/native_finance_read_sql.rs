@@ -5925,6 +5925,10 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successor of the AI budget guard.
+pub const FINANCE_GUARD_AI_BUDGET: &str = "finance_guard_ai_budget";
+const GUARD_FINANCE_GUARD_AI_BUDGET: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_AI_BUDGET, condition: "(SELECT count(*) FROM (SELECT company_id,month FROM social_ai_usage UNION ALL SELECT company_id,month FROM expense_ai_usage UNION ALL SELECT company_id,month FROM (SELECT \"id\",\"company_id\",\"actor_id\",\"month\",\"state\",\"lease_until\",\"input_tokens\",\"output_tokens\",\"created_at\" FROM request_ai_usage) request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') FROM ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') FROM (SELECT \"id\",\"report_id\",\"company_id\",\"user_id\",\"assignment_id\",\"scope_key\",\"question\",\"input_json\",\"actor_json\",\"provider_json\",\"state\",\"proposal_json\",\"error\",\"lease_token\",\"lease_until\",\"attempts\",\"created_at\",\"updated_at\" FROM executive_generation_jobs) executive_generation_jobs) calls WHERE company_id=? AND month=?)<COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100) AND (SELECT count(*) FROM (SELECT company_id,business_date FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE (SELECT timezone FROM finance_ai_policies WHERE company_id=expense_ai_proposals.company_id),'YYYY-MM-DD') FROM expense_ai_proposals WHERE finance_policy_version IS NOT NULL) reservations WHERE company_id=? AND business_date=?)<? AND (SELECT count(*) FROM (SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') FROM expense_ai_proposals WHERE finance_policy_version IS NOT NULL) reservations WHERE company_id=? AND month=?)<? AND (SELECT count(*) FROM finance_ai_usage WHERE company_id=? AND state='reserved' AND lease_until>?)<2", bind_count: 11 };
+
 /// Native successors of the plan edition version guards.
 pub const FINANCE_GUARD_PLAN_EDITION_APPROVED_VERSION: &str = "finance_guard_plan_edition_approved_version";
 const GUARD_FINANCE_GUARD_PLAN_EDITION_APPROVED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PLAN_EDITION_APPROVED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_plan_editions WHERE id=? AND company_id=? AND version=? AND status='approved')", bind_count: 3 };
@@ -6144,6 +6148,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_RECOGNITION_POSTED_VERSION,
     GUARD_FINANCE_GUARD_PLAN_EDITION_APPROVED_VERSION,
     GUARD_FINANCE_GUARD_PLAN_EDITION_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_AI_BUDGET,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,
