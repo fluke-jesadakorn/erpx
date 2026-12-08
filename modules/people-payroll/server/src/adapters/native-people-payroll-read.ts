@@ -112,6 +112,7 @@ export const PEOPLE_PAYROLL_RD_HIRE_HANDOFF_RECEIPT = 'people_payroll_rd_hire_ha
 export const PEOPLE_PAYROLL_RD_HIRE_HANDOFF_PAY_GROUPS = 'people_payroll_rd_hire_handoff_pay_groups';
 export const PEOPLE_PAYROLL_RD_HIRE_HANDOFF_PEOPLE = 'people_payroll_rd_hire_handoff_people';
 export const PEOPLE_PAYROLL_RD_HIRE_HANDOFF_OFFER = 'people_payroll_rd_hire_handoff_offer';
+export const PEOPLE_PAYROLL_RD_PAYROLL_DEDUCTION_ITEMS = 'people_payroll_rd_payroll_deduction_items';
 export const PEOPLE_PAYROLL_RD_LEAVE_BALANCE_EFFECT = 'people_payroll_rd_leave_balance_effect';
 export const PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_CUTOFF = 'people_payroll_rd_people_access_cutoff';
 export const PEOPLE_PAYROLL_RD_EXEC_LIBRARY_ACCESS = 'people_payroll_rd_exec_library_access';

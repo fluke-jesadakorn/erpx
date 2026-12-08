@@ -20,6 +20,8 @@ pub const PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY: &str = "pp_lock_attachmen
 pub const PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_CLAIM: &str = "pp_lock_attachment_source_expense_claim";
 pub const PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_PAYMENT: &str = "pp_lock_attachment_source_expense_payment";
 pub const PP_LOCK_LEARNING_WORKER_SOURCES: &str = "pp_lock_learning_worker_sources";
+pub const PP_LOCK_PAYROLL_DEDUCTION_ADVANCES: &str = "pp_lock_payroll_deduction_advances";
+pub const PP_LOCK_PAYROLL_DEDUCTION_REPAYMENTS: &str = "pp_lock_payroll_deduction_repayments";
 pub const PP_LOCK_DEFINITION: &str = "pp_lock_definition";
 pub const PP_LOCK_ASSESSMENT: &str = "pp_lock_assessment";
 pub const PP_LOCK_COMPENSATION_ENGAGEMENT: &str = "pp_lock_compensation_engagement";
@@ -467,6 +469,8 @@ const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement { kind: PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_CLAIM, sql: "SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at')::text image FROM finance_expenses t WHERE t.id=? AND t.company_id=? FOR SHARE OF t", bind_count: 2 },
     NativeLockStatement { kind: PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_PAYMENT, sql: "SELECT jsonb_build_object('record',to_jsonb(t)-'version'-'updated_at','claim',to_jsonb(e)-'version'-'updated_at')::text image FROM expense_payment_drafts t JOIN finance_expenses e ON e.id=t.expense_id AND e.company_id=t.company_id WHERE t.id=? AND t.company_id=? FOR SHARE OF t,e", bind_count: 2 },
     NativeLockStatement { kind: PP_LOCK_LEARNING_WORKER_SOURCES, sql: "LOCK TABLE hr_people,hr_engagements IN SHARE MODE", bind_count: 0 },
+    NativeLockStatement { kind: PP_LOCK_PAYROLL_DEDUCTION_ADVANCES, sql: "SELECT a.id FROM hr_payroll_advances a WHERE a.id IN (SELECT advance_id FROM hr_payroll_advance_repayments WHERE id = ANY(string_to_array(?::text,','))) ORDER BY a.id FOR UPDATE", bind_count: 1 },
+    NativeLockStatement { kind: PP_LOCK_PAYROLL_DEDUCTION_REPAYMENTS, sql: "SELECT id FROM hr_payroll_advance_repayments WHERE id = ANY(string_to_array(?::text,',')) ORDER BY id FOR UPDATE", bind_count: 1 },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -479,7 +483,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 78);
+        assert_eq!(LOCKS.len(), 80);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")

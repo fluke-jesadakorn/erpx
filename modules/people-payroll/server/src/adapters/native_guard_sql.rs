@@ -194,6 +194,7 @@ pub const PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT: &str = "pp_guard_attachmen
 pub const PP_GUARD_COMMERCE_EXPENSE_CLAIMANT: &str = "pp_guard_commerce_expense_claimant";
 pub const PP_GUARD_COMMERCE_EXPENSE_VERSION: &str = "pp_guard_commerce_expense_version";
 pub const PP_GUARD_COMMERCE_EXPENSE_UNCLAIMED: &str = "pp_guard_commerce_expense_unclaimed";
+pub const PP_GUARD_PAYROLL_DEDUCTION_SOURCE: &str = "pp_guard_payroll_deduction_source";
 
 pub const PP_GUARD_LIFECYCLE_CASE_VERSION_CURRENT: &str = "pp_guard_lifecycle_case_version_current";
 pub const PP_GUARD_LIFECYCLE_CASE_NOOP: &str = "pp_guard_lifecycle_case_noop";
@@ -1184,6 +1185,14 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: r#"NOT EXISTS(SELECT 1 FROM hr_payment_batches WHERE source_type='expense' AND source_id=? AND status!='cancelled')"#,
         bind_count: 1,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_PAYROLL_DEDUCTION_SOURCE,
+        condition: r#"EXISTS(SELECT 1 FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id
+    WHERE r.id=? AND r.company_id=? AND r.version=? AND r.amount_minor=? AND r.status IN ('open','reserved')
+     AND (r.payroll_run_id IS NULL OR r.payroll_run_id=?) AND a.status='approved' AND a.engagement_id=?
+     AND NOT EXISTS(SELECT 1 FROM hr_payroll_deduction_consumptions c WHERE c.repayment_id=r.id))"#,
+        bind_count: 6,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -1196,7 +1205,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 185);
+        assert_eq!(GUARDS.len(), 186);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

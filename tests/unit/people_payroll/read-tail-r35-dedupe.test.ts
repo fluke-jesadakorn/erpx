@@ -32,7 +32,7 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
 
   // payroll-statutory retired its local payroll-item read to the native lane-8 owner;
   // people-payroll and payroll-adjustments moved onto native read-plan kinds.
-  const native = new Set(['payroll-statutory.ts', 'people-payroll.ts', 'payroll-adjustments.ts']);
+  const native = new Set(['payroll-statutory.ts', 'people-payroll.ts', 'payroll-adjustments.ts', 'payroll-deductions.ts']);
 
   test('each TypeScript caller keeps no local copy and uses the shared builder', () => {
     for (const [name, cols, tail, call] of callers) {
@@ -52,6 +52,7 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
     const migrated: Array<[string, string, string, string]> = [
       ['people-payroll.ts', 'SELECT id,worker_type,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id', "ppRd35PayrollItemsByRun('id,worker_type,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json', ' ORDER BY id')", 'PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_ITEMS'],
       ['payroll-adjustments.ts', 'SELECT input_snapshot_json FROM hr_payroll_items WHERE run_id=?', "ppRd35PayrollItemsByRun('input_snapshot_json')", 'PEOPLE_PAYROLL_RD_ADJ_SOURCE_FRESH_ROW'],
+      ['payroll-deductions.ts', 'SELECT id,engagement_id,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id', "ppRd35PayrollItemsByRun('id,engagement_id,input_snapshot_json,result_json', ' ORDER BY id')", 'PEOPLE_PAYROLL_RD_PAYROLL_DEDUCTION_ITEMS'],
     ];
     for (const [name, literal, call, kind] of migrated) {
       expect(src(name), name).not.toContain(`"${literal}"`);

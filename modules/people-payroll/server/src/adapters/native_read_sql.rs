@@ -135,6 +135,9 @@ const READ_RD_HIRE_HANDOFF_PEOPLE: NativeReadStatement = NativeReadStatement { k
 
 pub const RD_HIRE_HANDOFF_OFFER: &str = "people_payroll_rd_hire_handoff_offer";
 const READ_RD_HIRE_HANDOFF_OFFER: NativeReadStatement = NativeReadStatement { kind: RD_HIRE_HANDOFF_OFFER, sql: "SELECT application_id FROM talent_offers WHERE id=? AND company_id=?", bind_count: 2 };
+pub const RD_PAYROLL_DEDUCTION_ITEMS: &str = "people_payroll_rd_payroll_deduction_items";
+const READ_RD_PAYROLL_DEDUCTION_ITEMS: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_DEDUCTION_ITEMS, sql: "SELECT id,engagement_id,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id", bind_count: 1 };
+
 
 
 
@@ -2656,6 +2659,7 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_HIRE_HANDOFF_PAY_GROUPS,
     READ_RD_HIRE_HANDOFF_PEOPLE,
     READ_RD_HIRE_HANDOFF_OFFER,
+    READ_RD_PAYROLL_DEDUCTION_ITEMS,
     READ_RD_LEAVE_BALANCE_EFFECT,
     READ_RD_PEOPLE_ACCESS_CUTOFF,
     READ_RD_EXEC_LIBRARY_ACCESS,
@@ -3337,7 +3341,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 434);
+        assert_eq!(READS.len(), 435);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3362,7 +3366,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 434);
+        assert_eq!(READS.len(), 435);
     }
 
     #[test]
