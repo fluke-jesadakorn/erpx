@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30939,
+    "revision": 30946,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T16:23:41.010Z",
-      "expiresAt": "2026-12-08T16:53:41.010Z",
+      "heartbeatAt": "2026-12-08T16:30:05.102Z",
+      "expiresAt": "2026-12-08T17:00:05.102Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333769,6 +333769,85 @@
         "nextAction": "Closed at the group edition source commit: audit 630 -> 625.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.group-edition-workspace-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance group edition point/list and expansion workspace source lists",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-group-editions.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "43c9f973119add6d8a4a541ad29000c0f0a8de43",
+        "implementedCommit": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0",
+        "lastPushedSha": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0",
+            "before": 7,
+            "after": 0,
+            "note": "Scoped to retire.finance.group-edition-workspace-reads: the group report edition point (3 binds) and list (2), plus the charts/periods/accounts/journals expansion lists (1 bind each), are native Finance kinds in plain and history-enforced variants; the dynamic record point reuses the existing group-edition point and ownership/acquisition/pair row kinds with reordered binds. Global static audit 625 -> 618; read registry 663 -> 675; finance SELECT pin 915 -> 910; finance-group-editions.ts now has no TS SQL."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0",
+            "note": "229 passed; read registry 675."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r42-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0",
+            "note": "6 passed; 2 pre-existing AI/elimination oracle failures unchanged at HEAD."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r62-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0",
+            "note": "4 passed; the same 2 stale protected-family/retirement-pin failures occur at HEAD before this slice."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the group edition workspace commit: audit 625 -> 618.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -333777,21 +333856,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2866,
-      "migratedPackets": 2426,
+      "totalPackets": 2867,
+      "migratedPackets": 2427,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2426,
+        "migrated": 2427,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T16:29:02.246Z",
+    "updatedAt": "2026-12-08T16:32:57.691Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "25c9d32868a3fed005cf6e7e561c7ddacc26ec30",
