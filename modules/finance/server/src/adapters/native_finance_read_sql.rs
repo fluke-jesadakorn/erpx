@@ -1231,6 +1231,24 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_SUPPLIER_PURCHASE_OWNED: &str = "finance_rd_supplier_purchase_owned";
+const SQL_RD_SUPPLIER_PURCHASE_OWNED: &str = "SELECT EXISTS(SELECT 1 FROM finance_supplier_instructions i WHERE i.batch_id=?) AND NOT EXISTS(SELECT 1 FROM finance_supplier_instructions i WHERE i.batch_id=? AND NOT EXISTS(SELECT 1 FROM (SELECT o.company_id,f.invoice_id id FROM commerce_orders o JOIN commerce_fulfillments f ON f.order_id=o.id JOIN finance_invoices i ON i.id=f.invoice_id AND i.company_id=o.company_id AND i.kind='payable' WHERE o.kind='purchase') p WHERE p.id=i.invoice_id AND p.company_id=?)) owned";
+const READ_SUPPLIER_PURCHASE_OWNED: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_PURCHASE_OWNED,
+    sql: SQL_RD_SUPPLIER_PURCHASE_OWNED,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_SUPPLIER_PAYMENT_NATIVE: &str = "finance_rd_supplier_payment_native";
+const SQL_RD_SUPPLIER_PAYMENT_NATIVE: &str = "SELECT EXISTS(SELECT 1 FROM (SELECT payment.id,payment.company_id,payment.party_id,payment.currency,payment.amount_minor,payment.bank_account,payment.status,payment.journal_id,allocation.invoice_id,instruction.bank_transaction_id,instruction.id instruction_id,batch.id batch_id\n FROM finance_payments payment JOIN finance_supplier_instructions instruction ON instruction.payment_id=payment.id AND instruction.status='confirmed'\n JOIN finance_supplier_batches batch ON batch.id=instruction.batch_id AND batch.company_id=payment.company_id AND batch.currency=payment.currency AND batch.status='exported'\n JOIN finance_allocations allocation ON allocation.payment_id=payment.id AND allocation.company_id=payment.company_id AND allocation.invoice_id=instruction.invoice_id AND allocation.amount_minor=payment.amount_minor AND allocation.base_invoice_minor=payment.amount_minor AND allocation.base_payment_minor=payment.amount_minor\n JOIN finance_invoices invoice ON invoice.id=allocation.invoice_id AND invoice.company_id=payment.company_id AND invoice.party_id=payment.party_id AND invoice.currency=payment.currency AND invoice.kind='payable'\n JOIN finance_journals journal ON journal.id=payment.journal_id AND journal.company_id=payment.company_id AND journal.currency=payment.currency AND journal.source_type='supplier_batch' AND journal.source_id=instruction.id AND journal.status IN ('posted','reversed')\n JOIN finance_charts chart ON chart.id=journal.chart_id AND chart.company_id=payment.company_id AND chart.base_currency=payment.currency\n JOIN command_receipts command ON command.record_id=instruction.id AND command.operation='finance.supplier_batch.confirm' AND command.actor_id=instruction.resolved_by AND command.authority_json::jsonb->>'companyId'=payment.company_id AND command.result_json::jsonb->>'paymentId'=payment.id AND command.result_json::jsonb->>'journalId'=payment.journal_id\n WHERE payment.kind='payment' AND payment.status IN ('settled','voided') AND payment.amount_minor=instruction.amount_minor AND payment.amount_minor>0 AND payment.bank_account=batch.bank_account_id AND payment.created_by=batch.created_by AND payment.approved_by=batch.approved_by AND payment.released_by=batch.exported_by AND instruction.resolved_by=batch.exported_by\n AND NOT EXISTS(SELECT 1 FROM finance_allocations other WHERE other.payment_id=payment.id AND other.id<>allocation.id)) s WHERE s.id=? AND s.company_id=?) native";
+const READ_SUPPLIER_PAYMENT_NATIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_PAYMENT_NATIVE,
+    sql: SQL_RD_SUPPLIER_PAYMENT_NATIVE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_SUPPLIER_INSTRUCTION_PAYMENT: &str = "finance_rd_supplier_instruction_payment";
 const SQL_RD_SUPPLIER_INSTRUCTION_PAYMENT: &str = "SELECT to_jsonb(i)::text source FROM finance_supplier_instructions i JOIN finance_supplier_batches b ON b.id=i.batch_id WHERE i.payment_id=? AND b.company_id=?";
 const READ_SUPPLIER_INSTRUCTION_PAYMENT: NativeReadStatement = NativeReadStatement {
@@ -5314,6 +5332,8 @@ const READS: &[NativeReadStatement] = &[
     READ_SUPPLIER_INSTRUCTION_BATCH,
     READ_PAYMENT_ALLOCATIONS,
     READ_PAYMENT_REVERSALS,
+    READ_SUPPLIER_PURCHASE_OWNED,
+    READ_SUPPLIER_PAYMENT_NATIVE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6272,7 +6292,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 571);
+        assert_eq!(READS.len(), 573);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

@@ -1,7 +1,7 @@
 import { bookAccountMappingImageSql } from './finance-read-tail-r40-sql';
 import { SUPPLIER_RECEIPT_SOURCE_SQL } from './finance-read-tail-r38-sql';
 import { sourceByTailSql } from './finance-read-tail-r54-sql';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_SUPPLIER_INSTRUCTION_PAYMENT,FINANCE_RD_SUPPLIER_INSTRUCTION_BATCH,FINANCE_RD_PAYMENT_ALLOCATIONS,FINANCE_RD_PAYMENT_REVERSALS} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_SUPPLIER_PURCHASE_OWNED,FINANCE_RD_SUPPLIER_PAYMENT_NATIVE,FINANCE_RD_SUPPLIER_INSTRUCTION_PAYMENT,FINANCE_RD_SUPPLIER_INSTRUCTION_BATCH,FINANCE_RD_PAYMENT_ALLOCATIONS,FINANCE_RD_PAYMENT_REVERSALS} from './native-finance-read';
 import 'server-only';
 import {nativeFinanceLock,FINANCE_LOCK_ACTIVE_WORK_CONTEXTS_EXCL,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_COMPANY_MONEY_SETTINGS_SHARE,FINANCE_LOCK_SUPPLIER_BATCHES_SRE} from './native-finance-lock';
 import {isDeepStrictEqual} from 'node:util';
@@ -79,8 +79,8 @@ async function image(database:SqlDatabase,actor:WorkContext,command:Command):Pro
   rows(database,`SELECT (to_jsonb(m)||jsonb_build_object('amount_units',m.amount_units::text,'usd_units',m.usd_units::text,'transaction_date',m.transaction_date::text))::text source FROM money_transaction_snapshots m WHERE m.company_id=? AND ((m.source_type='finance_supplier_instruction' AND m.source_id=?) OR (m.source_type='finance_payment' AND m.source_id=?) OR (m.source_type='finance_payment_reversal' AND m.source_id=?)) ORDER BY m.source_type,m.source_id,m.amount_kind`,[actor.companyId,typeof instruction?.id==='string'?instruction.id:'',paymentId,`payment-reversal-${command.key}`]),
   rows(database,`SELECT to_jsonb(r)::text source FROM command_receipts r WHERE r.command_id<>? AND r.record_id IN (${recordSlots}) AND r.authority_json::jsonb->>'companyId'=? ORDER BY r.command_id`,[command.key,...recordIds,actor.companyId]),
   one(database,SUPPLIER_RECEIPT_SOURCE_SQL,[command.key]),
-  database.prepare(`SELECT EXISTS(SELECT 1 FROM finance_supplier_instructions i WHERE i.batch_id=?) AND NOT EXISTS(SELECT 1 FROM finance_supplier_instructions i WHERE i.batch_id=? AND NOT EXISTS(SELECT 1 FROM (${commerceFinanceRecordSources.purchase.invoice}) p WHERE p.id=i.invoice_id AND p.company_id=?)) owned`).bind(batchId,batchId,actor.companyId).first<boolean>('owned'),
-  database.prepare(`SELECT EXISTS(SELECT 1 FROM (${supplierPaymentOriginalSources}) s WHERE s.id=? AND s.company_id=?) native`).bind(paymentId,actor.companyId).first<boolean>('native'),
+  nativeFinanceReadScalarFirst<boolean>(FINANCE_RD_SUPPLIER_PURCHASE_OWNED,[batchId,batchId,actor.companyId],database,'owned'),
+  nativeFinanceReadScalarFirst<boolean>(FINANCE_RD_SUPPLIER_PAYMENT_NATIVE,[paymentId,actor.companyId],database,'native'),
  ]);
  return {batch,instructions,invoice,payment,bank,statement,journals,lines,events,books,allocations,reversals,money:money as Money[],sourceReceipts,receipt,purchaseOwned:!!purchaseOwned,native:!!native};
 }
