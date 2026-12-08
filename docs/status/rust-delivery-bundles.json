@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31434,
+    "revision": 31445,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T23:25:17.086Z",
-      "expiresAt": "2026-12-08T23:55:17.086Z",
+      "heartbeatAt": "2026-12-08T23:28:36.683Z",
+      "expiresAt": "2026-12-08T23:58:36.683Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -339241,6 +339241,85 @@
         "nextAction": "Closed at the expense requirements commit: audit 431 -> 429.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.law-corpus-source-clean-guard",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal law-corpus source-clean guard",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/law-corpus.ts",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/legal-guard-plan-sources.json",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-08T23:29:25.470Z",
+          "heartbeatAt": "2026-12-08T23:29:25.470Z",
+          "expiresAt": "2026-12-08T23:59:25.470Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates the frozen corpus source-clean guard.",
+        "handoff": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "at": "2026-12-08T23:29:22.545Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Register the 4-bind corpus source-clean guard; switch the assertion; retain the review decision UPDATE under retire.legal.law-corpus-review-write; run legal lib/tests/audit/typecheck; then hand off."
+        },
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.law-corpus-review-write",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal law-corpus review decision write",
+        "kind": "migration",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/law-corpus.ts"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "nextAction": "Add the review-decision write kind to the native Legal command registry, cut over decideReview, then remove the TypeScript prepare.",
+        "handoff": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "at": "2026-12-08T23:29:24.577Z",
+          "previousStatus": "blocked",
+          "reason": "released with work preserved",
+          "nextAction": "Add the review-decision write kind to the native Legal command registry, cut over decideReview, then remove the TypeScript prepare."
+        },
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -339249,21 +339328,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2946,
+      "totalPackets": 2948,
       "migratedPackets": 2506,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2506,
-        "blocked": 420,
+        "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T23:27:45.198Z",
+    "updatedAt": "2026-12-08T23:32:09.702Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "0298ffc68fd443d4b3b297487ee0850b6212828b",
