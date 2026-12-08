@@ -325878,9 +325878,9 @@
     "updatedAt": "2026-12-08T05:50:34.695Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "297b08b2d6a1e1627b1d8e9e8137ccbb6efa77cd",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 297b08b2d6a1e1627b1d8e9e8137ccbb6efa77cd before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r87; this round landed 297b08b2d (Finance supplier payment instruction/allocation/reversal evidence literals retired into four registered kinds; registry 567 -> 571). The global static audit held 1013 because those literals flowed through generic helper prepare(sql) sites, while the finance/server SELECT count fell 1034 -> 1030. Finance lib 229/229; finance plan suite 187/187; runtime executive-connections 8/8; typecheck passes. Migrated 2392, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 1013 global static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "5299d4dfd694d8aec1e67b28c7115d4aa5eca5a2",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 5299d4dfd694d8aec1e67b28c7115d4aa5eca5a2 before the final docs/ledger commit.",
+      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r87; this round landed 5299d4dfd (Finance document purchase source leases moved to three registered native lock kinds; lock registry 98 -> 101, 3 sites). The strict audit fell 1013 -> 1010 with executeCommand 0. Finance lib 229/229; finance plan suite 187/187; runtime executive-connections 8/8; typecheck passes. Migrated 2393, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 1010 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -325890,10 +325890,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1013 at 297b08b2d (global static inventory); scoped supplier-evidence literals 4 -> 0; --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 297b08b2d.",
-        "typecheck": "bun run typecheck exit 0 at 297b08b2d.",
-        "finance": "cargo check/test -p erpx-finance-server: 229/229; read registry 571 kinds; finance/server SELECT count 1030; finance plan suite 187/187.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1010 at 5299d4dfd (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 5299d4dfd.",
+        "typecheck": "bun run typecheck exit 0 at 5299d4dfd.",
+        "finance": "cargo check/test -p erpx-finance-server: 229/229; read registry 571 kinds; lock registry 101 kinds; finance plan suite 187/187.",
         "identity_access": "Earlier checks remain: cargo lib 197/197 plus one filtered env-dependent PostgreSQL test; registry 120 kinds.",
         "people_payroll": "Earlier checks remain: lib 287/287, read registry 314 kinds, TS SELECT total 831, r70 7/7 and r53/r65/r66/r71 pass."
       }
@@ -325906,7 +325906,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "297b08b2d6a1e1627b1d8e9e8137ccbb6efa77cd",
+    "lastPushedSha": "5299d4dfd694d8aec1e67b28c7115d4aa5eca5a2",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -325975,5 +325975,5 @@
       }
     ]
   },
-  "lastPushedSha": "297b08b2d6a1e1627b1d8e9e8137ccbb6efa77cd"
+  "lastPushedSha": "5299d4dfd694d8aec1e67b28c7115d4aa5eca5a2"
 }
