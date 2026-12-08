@@ -1,4 +1,6 @@
 import { bookAccountMappingImageSql } from './finance-read-tail-r40-sql';
+import {nativeFinanceLockEffect} from './native-finance-read';
+import {FINANCE_LOCK_PAYROLL_OTHER_CHARTS_SHARE,FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SHARE,FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SRE,FINANCE_LOCK_PAYROLL_OTHER_SETTINGS_SHARE} from './native-finance-lock';
 import 'server-only';
 import {FINANCE_RD_PAYROLL_OTHER_BANK_EVIDENCE,FINANCE_RD_PAYROLL_OTHER_JOURNAL_IMAGE,nativeFinanceReadAll,nativeFinanceReadScalarFirst,FINANCE_RD_PAYROLL_JOURNAL_LINE_IMAGE} from './native-finance-read';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -7,7 +9,7 @@ import {payrollOtherRemittanceTables,type PayrollOtherSource} from '@erpx/people
 import {imageByTailSql} from './finance-read-tail-r54-sql';
 export const payrollOtherBankMarker='__payrollOtherLiabilityBankEvidence';
 export type NativeRow=Record<string,unknown>;
-export function payrollOtherFinanceLeases(database:SqlDatabase,write:boolean){return [database.prepare('LOCK TABLE finance_charts IN SHARE MODE'),database.prepare(`LOCK TABLE finance_accounts,finance_bank_statements,finance_bank_transactions,finance_journals,finance_journal_lines,finance_financial_events,finance_book_postings,money_transaction_snapshots IN ${write?'SHARE ROW EXCLUSIVE':'SHARE'} MODE`),database.prepare('LOCK TABLE finance_periods,finance_book_rules,finance_book_account_mappings,company_money_settings,company_currency_scales,company_fx_rates IN SHARE MODE')];}
+export function payrollOtherFinanceLeases(database:SqlDatabase,write:boolean){return [nativeFinanceLockEffect(FINANCE_LOCK_PAYROLL_OTHER_CHARTS_SHARE,[],database),nativeFinanceLockEffect(write?FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SRE:FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SHARE,[],database),nativeFinanceLockEffect(FINANCE_LOCK_PAYROLL_OTHER_SETTINGS_SHARE,[],database)];}
 const rows=async(database:SqlDatabase,sql:string,args:string[]) =>(await database.prepare(sql).bind(...args).all<{image:string}>()).results.map(row=>JSON.parse(row.image) as NativeRow);
 export async function payrollOtherFinanceState(database:SqlDatabase,companyId:string,source:PayrollOtherSource){
  const journal=await nativeFinanceReadScalarFirst<string>(FINANCE_RD_PAYROLL_OTHER_JOURNAL_IMAGE, [source.journalId,companyId,source.run.id,source.run.currency], database, 'image');

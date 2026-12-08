@@ -105,6 +105,12 @@ export const FINANCE_LOCK_COMMERCE_OWNER_REFS_SHARE = 'finance_lock_commerce_own
 export const FINANCE_LOCK_COMMERCE_OWNER_DOCS_SRE = 'finance_lock_commerce_owner_docs_sre';
 export const FINANCE_LOCK_COMMERCE_OWNER_INSTRUCTIONS_SHARE = 'finance_lock_commerce_owner_instructions_share';
 export const FINANCE_LOCK_SALES_GOODS_POSTING_SOURCES_SHARE = 'finance_lock_sales_goods_posting_sources_share';
+export const FINANCE_LOCK_PRODUCT_SALES_DEFAULTS_SHARE = 'finance_lock_product_sales_defaults_share';
+export const FINANCE_LOCK_PRODUCT_MONEY_SNAPSHOTS_SRE = 'finance_lock_product_money_snapshots_sre';
+export const FINANCE_LOCK_PAYROLL_OTHER_CHARTS_SHARE = 'finance_lock_payroll_other_charts_share';
+export const FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SHARE = 'finance_lock_payroll_other_evidence_share';
+export const FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SRE = 'finance_lock_payroll_other_evidence_sre';
+export const FINANCE_LOCK_PAYROLL_OTHER_SETTINGS_SHARE = 'finance_lock_payroll_other_settings_share';
 export const FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE = 'finance_lock_source_supplier_correction_journals_sre';
 export const FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE = 'finance_lock_source_supplier_correction_charts_share';
 

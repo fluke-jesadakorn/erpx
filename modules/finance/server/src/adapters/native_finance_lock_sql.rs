@@ -119,6 +119,12 @@ pub const FINANCE_LOCK_COMMERCE_OWNER_REFS_SHARE: &str = "finance_lock_commerce_
 pub const FINANCE_LOCK_COMMERCE_OWNER_DOCS_SRE: &str = "finance_lock_commerce_owner_docs_sre";
 pub const FINANCE_LOCK_COMMERCE_OWNER_INSTRUCTIONS_SHARE: &str = "finance_lock_commerce_owner_instructions_share";
 pub const FINANCE_LOCK_SALES_GOODS_POSTING_SOURCES_SHARE: &str = "finance_lock_sales_goods_posting_sources_share";
+pub const FINANCE_LOCK_PRODUCT_SALES_DEFAULTS_SHARE: &str = "finance_lock_product_sales_defaults_share";
+pub const FINANCE_LOCK_PRODUCT_MONEY_SNAPSHOTS_SRE: &str = "finance_lock_product_money_snapshots_sre";
+pub const FINANCE_LOCK_PAYROLL_OTHER_CHARTS_SHARE: &str = "finance_lock_payroll_other_charts_share";
+pub const FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SHARE: &str = "finance_lock_payroll_other_evidence_share";
+pub const FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SRE: &str = "finance_lock_payroll_other_evidence_sre";
+pub const FINANCE_LOCK_PAYROLL_OTHER_SETTINGS_SHARE: &str = "finance_lock_payroll_other_settings_share";
 pub const FINANCE_LOCK_INVENTORY_JOURNALS_EFFECTS_SRE: &str = "finance_lock_inventory_journals_effects_sre";
 
 const LOCKS: &[NativeLockStatement] = &[
@@ -160,6 +166,36 @@ const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
         kind: FINANCE_LOCK_SALES_GOODS_POSTING_SOURCES_SHARE,
         sql: r#"LOCK TABLE finance_customer_receipts,finance_invoice_line_versions,finance_financial_events,finance_payment_reversals IN SHARE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_PRODUCT_SALES_DEFAULTS_SHARE,
+        sql: r#"LOCK TABLE finance_charts,finance_accounts,finance_sales_defaults,company_money_settings,company_currency_scales,company_fx_rates IN SHARE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_PRODUCT_MONEY_SNAPSHOTS_SRE,
+        sql: r#"LOCK TABLE money_transaction_snapshots IN SHARE ROW EXCLUSIVE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_PAYROLL_OTHER_CHARTS_SHARE,
+        sql: r#"LOCK TABLE finance_charts IN SHARE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SHARE,
+        sql: r#"LOCK TABLE finance_accounts,finance_bank_statements,finance_bank_transactions,finance_journals,finance_journal_lines,finance_financial_events,finance_book_postings,money_transaction_snapshots IN SHARE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SRE,
+        sql: r#"LOCK TABLE finance_accounts,finance_bank_statements,finance_bank_transactions,finance_journals,finance_journal_lines,finance_financial_events,finance_book_postings,money_transaction_snapshots IN SHARE ROW EXCLUSIVE MODE"#,
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: FINANCE_LOCK_PAYROLL_OTHER_SETTINGS_SHARE,
+        sql: r#"LOCK TABLE finance_periods,finance_book_rules,finance_book_account_mappings,company_money_settings,company_currency_scales,company_fx_rates IN SHARE MODE"#,
         bind_count: 0,
     },
     NativeLockStatement {
@@ -666,7 +702,7 @@ mod tests {
 
     #[test]
     fn lock_registry_is_closed_and_unique() {
-        assert_eq!(LOCKS.len(), 106);
+        assert_eq!(LOCKS.len(), 112);
         let mut kinds = std::collections::BTreeSet::new();
         for lock in LOCKS {
             assert!(lock.kind.starts_with("finance_lock_"), "{}", lock.kind);

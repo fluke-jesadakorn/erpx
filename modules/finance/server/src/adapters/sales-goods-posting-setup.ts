@@ -1,4 +1,4 @@
-import {nativeFinanceLockEffect} from './native-finance-read';
+import {nativeFinanceLockEffect,nativeFinanceReadAll,FINANCE_RD_SALES_GOODS_SETTINGS_IMAGE} from './native-finance-read';
 import {FINANCE_LOCK_SALES_GOODS_POSTING_SOURCES_SHARE} from './native-finance-lock';
 import { journalRefGuardSql } from './finance-read-tail-r49-sql';
 import 'server-only';
@@ -26,7 +26,7 @@ export async function salesGoodsPostingFinanceState(database:SqlDatabase,actor:W
  const [references,approved,money,history]=await Promise.all([
   commercePostingFinanceReferences(database,actor),
   approvedSalesPostingDefaults(database,actor.companyId),
-  database.prepare("SELECT 'settings' kind,to_jsonb(s)::text source FROM company_money_settings s WHERE s.company_id=? UNION ALL SELECT 'scale:'||s.currency,to_jsonb(s)::text FROM company_currency_scales s WHERE s.company_id=? UNION ALL SELECT 'rate:'||r.id,to_jsonb(r)::text FROM company_fx_rates r WHERE r.company_id=? ORDER BY kind").bind(actor.companyId,actor.companyId,actor.companyId).all<{kind:string;source:string}>(),
+  nativeFinanceReadAll<{kind:string;source:string}>(FINANCE_RD_SALES_GOODS_SETTINGS_IMAGE,[actor.companyId,actor.companyId,actor.companyId],database),
   database.prepare(`WITH scope AS(SELECT ?::text company_id),fulfillments AS MATERIALIZED(SELECT actual.* FROM (${salesGoodsPostingFulfillmentSources}) actual WHERE actual.company_id=(SELECT company_id FROM scope)),invoices AS MATERIALIZED(SELECT invoice.* FROM finance_invoices invoice WHERE invoice.company_id=(SELECT company_id FROM scope) AND (EXISTS(SELECT 1 FROM fulfillments f WHERE f.invoice_id=invoice.id) OR invoice.source_type='commerce_fulfillment' AND EXISTS(SELECT 1 FROM fulfillments f WHERE f.id=invoice.source_id))),payments AS MATERIALIZED(SELECT p.* FROM finance_payments p WHERE p.company_id=(SELECT company_id FROM scope) AND EXISTS(SELECT 1 FROM finance_allocations a JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=p.id AND a.company_id=p.company_id)),reversals AS MATERIALIZED(SELECT r.* FROM finance_payment_reversals r JOIN payments p ON p.id=r.payment_id),primary_journals AS MATERIALIZED(SELECT journal_id id FROM invoices WHERE journal_id IS NOT NULL UNION SELECT journal_id FROM payments WHERE journal_id IS NOT NULL UNION SELECT fx_journal_id FROM payments WHERE fx_journal_id IS NOT NULL UNION SELECT reversal_journal_id FROM reversals UNION SELECT fx_reversal_journal_id FROM reversals WHERE fx_reversal_journal_id IS NOT NULL),journals AS MATERIALIZED(SELECT id FROM primary_journals UNION SELECT b.secondary_journal_id FROM finance_book_postings b JOIN primary_journals p ON p.id=b.primary_journal_id WHERE b.company_id=(SELECT company_id FROM scope))
  SELECT 'invoice:'||i.id kind,to_jsonb(i)::text source FROM invoices i
  UNION ALL SELECT 'invoice-line:'||l.id,to_jsonb(l)::text FROM finance_invoice_line_versions l JOIN invoices i ON i.id=l.invoice_id AND i.company_id=l.company_id

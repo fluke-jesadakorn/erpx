@@ -1,6 +1,8 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {commerceFinanceJoinedFacts} from '@erpx/finance-server/adapters/commerce-joined-facts';
+import {nativeFinanceLockEffect} from './native-finance-read';
+import {FINANCE_LOCK_PRODUCT_SALES_DEFAULTS_SHARE,FINANCE_LOCK_PRODUCT_MONEY_SNAPSHOTS_SRE} from './native-finance-lock';
 import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_MONEY_SETTINGS_IMAGE,FINANCE_RD_MONEY_TXN_SNAPSHOT_SOURCE} from './native-finance-read';
 /** Private original quote fields captured by the original Commerce application.
  * This is not an input or a caller-selected source authority. */
@@ -9,8 +11,8 @@ export type ManufacturingInitialPhysicalStockProductMoney={
  amountUnits:string;usdUnits:string;currencyScale:number;rateId:string|null;usedLatestFallback:boolean;
 };
 export function manufacturingInitialPhysicalStockMasterFinanceLeases(database:SqlDatabase){return [
- database.prepare('LOCK TABLE finance_charts,finance_accounts,finance_sales_defaults,company_money_settings,company_currency_scales,company_fx_rates IN SHARE MODE'),
- database.prepare('LOCK TABLE money_transaction_snapshots IN SHARE ROW EXCLUSIVE MODE'),
+ nativeFinanceLockEffect(FINANCE_LOCK_PRODUCT_SALES_DEFAULTS_SHARE,[],database),
+ nativeFinanceLockEffect(FINANCE_LOCK_PRODUCT_MONEY_SNAPSHOTS_SRE,[],database),
 ];}
 /** The existing Finance settings reader remains authoritative for the actual
  * document currency, approved defaults and active chart. No collections escape. */
