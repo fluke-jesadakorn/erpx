@@ -93,6 +93,12 @@ pub const PC_IAM_ASSIGNMENTS_COMPANY: &str = "pc_iam_assignments_company";
 pub const PC_IAM_ASSIGNMENTS_SCOPED: &str = "pc_iam_assignments_scoped";
 pub const PC_STAFF_ACTIVE_PERSON: &str = "pc_staff_active_person";
 pub const PC_ACCOUNT_AUTHORITY_SNAPSHOT: &str = "pc_account_authority_snapshot";
+pub const PC_EXEC_ACTIVE_EVIDENCE_HOLDING: &str = "pc_exec_active_holding";
+pub const PC_EXEC_ACTIVE_EVIDENCE_BRANCH: &str = "pc_exec_active_branch";
+pub const PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT: &str = "pc_exec_active_department";
+pub const PC_EXEC_PENDING_EVIDENCE_HOLDING: &str = "pc_exec_pending_holding";
+pub const PC_EXEC_PENDING_EVIDENCE_BRANCH: &str = "pc_exec_pending_branch";
+pub const PC_EXEC_PENDING_EVIDENCE_DEPARTMENT: &str = "pc_exec_pending_department";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -622,6 +628,54 @@ pub const SQL_ACCOUNT_AUTHORITY_SNAPSHOT: &str = r#"WITH requested AS (
                 AND v.role_id=r.id AND v.revision=r.published_revision
             WHERE r.company_id IN ('*',q.company_id) AND r.status='active'
                 AND r.id IN (SELECT role FROM grants)),'[]'::jsonb) roles FROM requested q CROSS JOIN readiness gate"#;
+pub const SQL_ACTIVE_HOLDING: &str = r#"SELECT a.id,a.user_id,a.role,COALESCE(r.name,replace(a.role,'_',' ')) role_name,a.scope_kind,a.scope_node_id,
+  CASE WHEN a.scope_kind='holding' THEN 'Company-wide' ELSE COALESCE(n.display_name,a.scope_node_id,'Unavailable scope') END scope_name,
+  CASE WHEN a.scope_kind='holding' THEN 'Company-wide' WHEN a.scope_kind='branch' THEN COALESCE(n.display_name,a.scope_node_id,'Unavailable branch') ELSE COALESCE(b.display_name,n.display_name,a.scope_node_id,'Unavailable branch') END branch_name,
+  a.source,a.valid_from,a.valid_until,a.version FROM assignments a
+  LEFT JOIN LATERAL (SELECT r.name FROM iam_roles r WHERE r.id=a.role AND r.company_id IN ('*',a.company_id) AND r.status='active' ORDER BY (r.company_id=a.company_id) DESC LIMIT 1) r ON TRUE
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=a.scope_node_id AND n.company_id=a.company_id AND n.status='active'
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=CASE WHEN a.scope_kind='branch' THEN a.scope_node_id ELSE n.branch_id END AND b.company_id=a.company_id AND b.status='active'
+  WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND iam_assignment_active(a.id,?) AND a.id=? LIMIT 1"#;
+pub const SQL_ACTIVE_BRANCH: &str = r#"SELECT a.id,a.user_id,a.role,COALESCE(r.name,replace(a.role,'_',' ')) role_name,a.scope_kind,a.scope_node_id,
+  CASE WHEN a.scope_kind='holding' THEN 'Company-wide' ELSE COALESCE(n.display_name,a.scope_node_id,'Unavailable scope') END scope_name,
+  CASE WHEN a.scope_kind='holding' THEN 'Company-wide' WHEN a.scope_kind='branch' THEN COALESCE(n.display_name,a.scope_node_id,'Unavailable branch') ELSE COALESCE(b.display_name,n.display_name,a.scope_node_id,'Unavailable branch') END branch_name,
+  a.source,a.valid_from,a.valid_until,a.version FROM assignments a
+  LEFT JOIN LATERAL (SELECT r.name FROM iam_roles r WHERE r.id=a.role AND r.company_id IN ('*',a.company_id) AND r.status='active' ORDER BY (r.company_id=a.company_id) DESC LIMIT 1) r ON TRUE
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=a.scope_node_id AND n.company_id=a.company_id AND n.status='active'
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=CASE WHEN a.scope_kind='branch' THEN a.scope_node_id ELSE n.branch_id END AND b.company_id=a.company_id AND b.status='active'
+  WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND iam_assignment_active(a.id,?) AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?) OR (a.scope_kind='department' AND a.scope_node_id IN (SELECT id FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE company_id=a.company_id AND branch_id=?))) AND a.id=? LIMIT 1"#;
+pub const SQL_ACTIVE_DEPARTMENT: &str = r#"SELECT a.id,a.user_id,a.role,COALESCE(r.name,replace(a.role,'_',' ')) role_name,a.scope_kind,a.scope_node_id,
+  CASE WHEN a.scope_kind='holding' THEN 'Company-wide' ELSE COALESCE(n.display_name,a.scope_node_id,'Unavailable scope') END scope_name,
+  CASE WHEN a.scope_kind='holding' THEN 'Company-wide' WHEN a.scope_kind='branch' THEN COALESCE(n.display_name,a.scope_node_id,'Unavailable branch') ELSE COALESCE(b.display_name,n.display_name,a.scope_node_id,'Unavailable branch') END branch_name,
+  a.source,a.valid_from,a.valid_until,a.version FROM assignments a
+  LEFT JOIN LATERAL (SELECT r.name FROM iam_roles r WHERE r.id=a.role AND r.company_id IN ('*',a.company_id) AND r.status='active' ORDER BY (r.company_id=a.company_id) DESC LIMIT 1) r ON TRUE
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=a.scope_node_id AND n.company_id=a.company_id AND n.status='active'
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=CASE WHEN a.scope_kind='branch' THEN a.scope_node_id ELSE n.branch_id END AND b.company_id=a.company_id AND b.status='active'
+  WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND iam_assignment_active(a.id,?) AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?) OR (a.scope_kind='department' AND a.scope_node_id=?)) AND a.id=? LIMIT 1"#;
+pub const SQL_PENDING_HOLDING: &str = r#"SELECT i.id,i.campaign_id,i.assignment_id,i.assignment_version,i.user_id,i.role,i.scope_kind,i.scope_node_id,
+  CASE WHEN i.scope_kind='holding' THEN 'Company-wide' ELSE COALESCE(n.display_name,i.scope_node_id,'Unavailable scope') END scope_name,
+  CASE WHEN i.scope_kind='holding' THEN 'Company-wide' WHEN i.scope_kind='branch' THEN COALESCE(n.display_name,i.scope_node_id,'Unavailable branch') ELSE COALESCE(b.display_name,n.display_name,i.scope_node_id,'Unavailable branch') END branch_name,
+  i.source,i.valid_until,i.decision,c.name campaign_name,c.status campaign_status,c.due_at campaign_due_at,c.version campaign_version,c.created_at campaign_created_at
+  FROM iam_access_review_items i JOIN iam_access_review_campaigns c ON c.id=i.campaign_id AND c.company_id=i.company_id
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=i.scope_node_id AND n.company_id=i.company_id AND n.status='active'
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=CASE WHEN i.scope_kind='branch' THEN i.scope_node_id ELSE n.branch_id END AND b.company_id=i.company_id AND b.status='active'
+  WHERE i.company_id=? AND i.decision='pending' AND c.status='open' AND i.id=? LIMIT 1"#;
+pub const SQL_PENDING_BRANCH: &str = r#"SELECT i.id,i.campaign_id,i.assignment_id,i.assignment_version,i.user_id,i.role,i.scope_kind,i.scope_node_id,
+  CASE WHEN i.scope_kind='holding' THEN 'Company-wide' ELSE COALESCE(n.display_name,i.scope_node_id,'Unavailable scope') END scope_name,
+  CASE WHEN i.scope_kind='holding' THEN 'Company-wide' WHEN i.scope_kind='branch' THEN COALESCE(n.display_name,i.scope_node_id,'Unavailable branch') ELSE COALESCE(b.display_name,n.display_name,i.scope_node_id,'Unavailable branch') END branch_name,
+  i.source,i.valid_until,i.decision,c.name campaign_name,c.status campaign_status,c.due_at campaign_due_at,c.version campaign_version,c.created_at campaign_created_at
+  FROM iam_access_review_items i JOIN iam_access_review_campaigns c ON c.id=i.campaign_id AND c.company_id=i.company_id
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=i.scope_node_id AND n.company_id=i.company_id AND n.status='active'
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=CASE WHEN i.scope_kind='branch' THEN i.scope_node_id ELSE n.branch_id END AND b.company_id=i.company_id AND b.status='active'
+  WHERE i.company_id=? AND i.decision='pending' AND c.status='open' AND (i.scope_kind='holding' OR (i.scope_kind='branch' AND i.scope_node_id=?) OR (i.scope_kind='department' AND i.scope_node_id IN (SELECT id FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE company_id=i.company_id AND branch_id=?))) AND i.id=? LIMIT 1"#;
+pub const SQL_PENDING_DEPARTMENT: &str = r#"SELECT i.id,i.campaign_id,i.assignment_id,i.assignment_version,i.user_id,i.role,i.scope_kind,i.scope_node_id,
+  CASE WHEN i.scope_kind='holding' THEN 'Company-wide' ELSE COALESCE(n.display_name,i.scope_node_id,'Unavailable scope') END scope_name,
+  CASE WHEN i.scope_kind='holding' THEN 'Company-wide' WHEN i.scope_kind='branch' THEN COALESCE(n.display_name,i.scope_node_id,'Unavailable branch') ELSE COALESCE(b.display_name,n.display_name,i.scope_node_id,'Unavailable branch') END branch_name,
+  i.source,i.valid_until,i.decision,c.name campaign_name,c.status campaign_status,c.due_at campaign_due_at,c.version campaign_version,c.created_at campaign_created_at
+  FROM iam_access_review_items i JOIN iam_access_review_campaigns c ON c.id=i.campaign_id AND c.company_id=i.company_id
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=i.scope_node_id AND n.company_id=i.company_id AND n.status='active'
+  LEFT LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=CASE WHEN i.scope_kind='branch' THEN i.scope_node_id ELSE n.branch_id END AND b.company_id=i.company_id AND b.status='active'
+  WHERE i.company_id=? AND i.decision='pending' AND c.status='open' AND (i.scope_kind='holding' OR (i.scope_kind='branch' AND i.scope_node_id=?) OR (i.scope_kind='department' AND i.scope_node_id=?)) AND i.id=? LIMIT 1"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1371,6 +1425,12 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             SQL_ACCOUNT_AUTHORITY_SNAPSHOT,
             &[Bind::Text, Bind::Text, Bind::Int, Bind::TextOrNull, Bind::Int],
         ),
+        PC_EXEC_ACTIVE_EVIDENCE_HOLDING => (SQL_ACTIVE_HOLDING, &[Bind::Text, Bind::Int, Bind::Int, Bind::Int, Bind::Text]),
+        PC_EXEC_ACTIVE_EVIDENCE_BRANCH => (SQL_ACTIVE_BRANCH, &[Bind::Text, Bind::Int, Bind::Int, Bind::Int, Bind::TextOrNull, Bind::TextOrNull, Bind::Text]),
+        PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT => (SQL_ACTIVE_DEPARTMENT, &[Bind::Text, Bind::Int, Bind::Int, Bind::Int, Bind::TextOrNull, Bind::TextOrNull, Bind::Text]),
+        PC_EXEC_PENDING_EVIDENCE_HOLDING => (SQL_PENDING_HOLDING, &[Bind::Text, Bind::Text]),
+        PC_EXEC_PENDING_EVIDENCE_BRANCH => (SQL_PENDING_BRANCH, &[Bind::Text, Bind::TextOrNull, Bind::TextOrNull, Bind::Text]),
+        PC_EXEC_PENDING_EVIDENCE_DEPARTMENT => (SQL_PENDING_DEPARTMENT, &[Bind::Text, Bind::TextOrNull, Bind::TextOrNull, Bind::Text]),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -3441,7 +3501,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 95] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 101] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3533,6 +3593,12 @@ mod tests {
             (PC_IAM_ASSIGNMENTS_SCOPED, SQL_IAM_ASSIGNMENTS_SCOPED, "b37c888be6c5141c7dc32d0fd2f68894a533b338e97303f3d25df8ca2d4ef086", 1029, vec![Value::from("c1"), Value::from("c1"), Value::from("u1"), Value::from("u1"), Value::from("n1"), Value::from("n1"), Value::from("c1")]),
             (PC_STAFF_ACTIVE_PERSON, SQL_STAFF_ACTIVE_PERSON, "39757d519e9c49abb828a82f105344abc7261d7eefe69fa38225dc0465c2c3f7", 2318, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("u1")]),
             (PC_ACCOUNT_AUTHORITY_SNAPSHOT, SQL_ACCOUNT_AUTHORITY_SNAPSHOT, "37cfbee8af1e009500d0af42eb0510c085ca6c04ed7f6c3194c8b231d8fbabb3", 3554, vec![Value::from("c1"), Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from("s1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_EXEC_ACTIVE_EVIDENCE_HOLDING, SQL_ACTIVE_HOLDING, "0cffbd726fc4d1eec2a1b1e1424c1db09fa224095b86b2a1d2b2b53bcd95fc36", 1426, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("a1")]),
+            (PC_EXEC_ACTIVE_EVIDENCE_BRANCH, SQL_ACTIVE_BRANCH, "1ef70fda6fc41f77af15a8df83636d9aea460220708b73dce99d74c5a7ec8fc0", 1782, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1"), Value::from("b1"), Value::from("a1")]),
+            (PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT, SQL_ACTIVE_DEPARTMENT, "8ee25058b1b2070176013bd1cbc161df579beb084656ee919be170b9c0f111e5", 1557, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1"), Value::from("d1"), Value::from("a1")]),
+            (PC_EXEC_PENDING_EVIDENCE_HOLDING, SQL_PENDING_HOLDING, "72f56208386e6f7c67c0ef866b902a9e1d71b6386c4b5542ec7d84e6a6de380f", 1400, vec![Value::from("c1"), Value::from("i1")]),
+            (PC_EXEC_PENDING_EVIDENCE_BRANCH, SQL_PENDING_BRANCH, "8d84276787070a38ea9e2a81a343c41d81a789e0d398790de79e4ba355cb61b5", 1756, vec![Value::from("c1"), Value::from("b1"), Value::from("b1"), Value::from("i1")]),
+            (PC_EXEC_PENDING_EVIDENCE_DEPARTMENT, SQL_PENDING_DEPARTMENT, "f88487ddd5446798c902efa50b87874860f7e8d21a9b53a94a9166a495412f9b", 1531, vec![Value::from("c1"), Value::from("b1"), Value::from("d1"), Value::from("i1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

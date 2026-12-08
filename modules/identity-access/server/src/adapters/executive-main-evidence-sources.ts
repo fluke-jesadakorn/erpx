@@ -5,8 +5,8 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ActiveAssignmentEvidenceRow, PendingAccessReviewEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
-import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_USER_ID_NAME_JSON, planIdentityControlRead } from './native-control-read-plan';
+import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_EXEC_ACTIVE_EVIDENCE_BRANCH, PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT, PC_EXEC_ACTIVE_EVIDENCE_HOLDING, PC_EXEC_PENDING_EVIDENCE_BRANCH, PC_EXEC_PENDING_EVIDENCE_DEPARTMENT, PC_EXEC_PENDING_EVIDENCE_HOLDING, PC_USER_ID_NAME_JSON, planIdentityControlRead } from './native-control-read-plan';
 function identityAccessScope(alias: "a" | "i", actor: WorkContext) {
     if (actor.departmentId)
         return {
@@ -96,7 +96,8 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             row: ActiveAssignmentEvidenceRow | null;
         }> {
             const scope = identityAccessScope("a", actor);
-            const row = await db.prepare(`${activeAssignmentEvidenceSource}${scope.sql} AND a.id=? LIMIT 1`).bind(actor.companyId, now, now, now, ...scope.values, id).first<ActiveAssignmentEvidenceRow>();
+            const kind = actor.departmentId ? PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT : actor.branchId ? PC_EXEC_ACTIVE_EVIDENCE_BRANCH : PC_EXEC_ACTIVE_EVIDENCE_HOLDING;
+            const row = await executeNativeFirst<ActiveAssignmentEvidenceRow>(db, await planIdentityControlRead(kind, [actor.companyId, now, now, now, ...scope.values, id]));
             return { row };
         }, async factsSearchPendingAccessReviewEvidence(actor: WorkContext, cursor: {
             userId: string;
@@ -139,7 +140,8 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             row: PendingAccessReviewEvidenceRow | null;
         }> {
             const scope = identityAccessScope("i", actor);
-            const row = await db.prepare(`${pendingAccessReviewEvidenceSource}${scope.sql} AND i.id=? LIMIT 1`).bind(actor.companyId, ...scope.values, id).first<PendingAccessReviewEvidenceRow>();
+            const kind = actor.departmentId ? PC_EXEC_PENDING_EVIDENCE_DEPARTMENT : actor.branchId ? PC_EXEC_PENDING_EVIDENCE_BRANCH : PC_EXEC_PENDING_EVIDENCE_HOLDING;
+            const row = await executeNativeFirst<PendingAccessReviewEvidenceRow>(db, await planIdentityControlRead(kind, [actor.companyId, ...scope.values, id]));
             return { row };
         } };
 }

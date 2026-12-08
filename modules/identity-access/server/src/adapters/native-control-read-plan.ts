@@ -94,6 +94,12 @@ export const PC_IAM_ASSIGNMENTS_COMPANY = 'pc_iam_assignments_company';
 export const PC_IAM_ASSIGNMENTS_SCOPED = 'pc_iam_assignments_scoped';
 export const PC_STAFF_ACTIVE_PERSON = 'pc_staff_active_person';
 export const PC_ACCOUNT_AUTHORITY_SNAPSHOT = 'pc_account_authority_snapshot';
+export const PC_EXEC_ACTIVE_EVIDENCE_HOLDING = 'pc_exec_active_holding';
+export const PC_EXEC_ACTIVE_EVIDENCE_BRANCH = 'pc_exec_active_branch';
+export const PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT = 'pc_exec_active_department';
+export const PC_EXEC_PENDING_EVIDENCE_HOLDING = 'pc_exec_pending_holding';
+export const PC_EXEC_PENDING_EVIDENCE_BRANCH = 'pc_exec_pending_branch';
+export const PC_EXEC_PENDING_EVIDENCE_DEPARTMENT = 'pc_exec_pending_department';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -591,6 +597,12 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_IAM_ASSIGNMENTS_SCOPED]: ['text', 'text', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text'],
   [PC_STAFF_ACTIVE_PERSON]: ['text', 'int', 'int', 'text'],
   [PC_ACCOUNT_AUTHORITY_SNAPSHOT]: ['text', 'text', 'int', 'text-or-null', 'int'],
+  [PC_EXEC_ACTIVE_EVIDENCE_HOLDING]: ['text', 'int', 'int', 'int', 'text'],
+  [PC_EXEC_ACTIVE_EVIDENCE_BRANCH]: ['text', 'int', 'int', 'int', 'text-or-null', 'text-or-null', 'text'],
+  [PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT]: ['text', 'int', 'int', 'int', 'text-or-null', 'text-or-null', 'text'],
+  [PC_EXEC_PENDING_EVIDENCE_HOLDING]: ['text', 'text'],
+  [PC_EXEC_PENDING_EVIDENCE_BRANCH]: ['text', 'text-or-null', 'text-or-null', 'text'],
+  [PC_EXEC_PENDING_EVIDENCE_DEPARTMENT]: ['text', 'text-or-null', 'text-or-null', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -854,6 +866,12 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_IAM_ASSIGNMENTS_SCOPED]: 'b37c888be6c5141c7dc32d0fd2f68894a533b338e97303f3d25df8ca2d4ef086',
   [PC_STAFF_ACTIVE_PERSON]: '39757d519e9c49abb828a82f105344abc7261d7eefe69fa38225dc0465c2c3f7',
   [PC_ACCOUNT_AUTHORITY_SNAPSHOT]: '37cfbee8af1e009500d0af42eb0510c085ca6c04ed7f6c3194c8b231d8fbabb3',
+  [PC_EXEC_ACTIVE_EVIDENCE_HOLDING]: '0cffbd726fc4d1eec2a1b1e1424c1db09fa224095b86b2a1d2b2b53bcd95fc36',
+  [PC_EXEC_ACTIVE_EVIDENCE_BRANCH]: '1ef70fda6fc41f77af15a8df83636d9aea460220708b73dce99d74c5a7ec8fc0',
+  [PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT]: '8ee25058b1b2070176013bd1cbc161df579beb084656ee919be170b9c0f111e5',
+  [PC_EXEC_PENDING_EVIDENCE_HOLDING]: '72f56208386e6f7c67c0ef866b902a9e1d71b6386c4b5542ec7d84e6a6de380f',
+  [PC_EXEC_PENDING_EVIDENCE_BRANCH]: '8d84276787070a38ea9e2a81a343c41d81a789e0d398790de79e4ba355cb61b5',
+  [PC_EXEC_PENDING_EVIDENCE_DEPARTMENT]: 'f88487ddd5446798c902efa50b87874860f7e8d21a9b53a94a9166a495412f9b',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
