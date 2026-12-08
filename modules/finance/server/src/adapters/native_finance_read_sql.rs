@@ -1231,6 +1231,16 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY: &str = "finance_rd_customer_receipt_by_payment_company";
+const SQL_RD_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY: &str = "SELECT id FROM finance_customer_receipts WHERE payment_id=? AND company_id=?";
+const READ_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY: NativeReadStatement = NativeReadStatement { kind: RD_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY, sql: SQL_RD_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY, bind_count: 2, scope: "holding" };
+pub const RD_CUSTOMER_RECEIPT_BY_PAYMENT: &str = "finance_rd_customer_receipt_by_payment";
+const SQL_RD_CUSTOMER_RECEIPT_BY_PAYMENT: &str = "SELECT id FROM finance_customer_receipts WHERE payment_id=?";
+const READ_CUSTOMER_RECEIPT_BY_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_CUSTOMER_RECEIPT_BY_PAYMENT, sql: SQL_RD_CUSTOMER_RECEIPT_BY_PAYMENT, bind_count: 1, scope: "holding" };
+pub const RD_SALES_DOCUMENT_NUMBER_RC: &str = "finance_rd_sales_document_number_rc";
+const SQL_RD_SALES_DOCUMENT_NUMBER_RC: &str = "SELECT erpx_sales_document_number(?,'RC',?) number";
+const READ_SALES_DOCUMENT_NUMBER_RC: NativeReadStatement = NativeReadStatement { kind: RD_SALES_DOCUMENT_NUMBER_RC, sql: SQL_RD_SALES_DOCUMENT_NUMBER_RC, bind_count: 2, scope: "holding" };
+
 pub const RD_WITHHOLDING_MONTHLY_ROWS: &str = "finance_rd_withholding_monthly_rows";
 const SQL_RD_WITHHOLDING_MONTHLY_ROWS: &str = "SELECT a.id,a.version,a.payment_id,a.payment_date,a.tax_minor,a.income_minor,a.source_fingerprint,a.source_snapshot_json,p.version payment_version,p.journal_id,j.entry_date confirmed_date,\n  (SELECT d.id FROM finance_issued_thai_documents d WHERE d.assessment_id=a.id AND NOT EXISTS(SELECT 1 FROM finance_thai_document_events e WHERE e.document_id=d.id AND e.action IN ('cancelled','superseded')) ORDER BY d.edition DESC LIMIT 1) document_id,\n  EXISTS(EXISTS(SELECT 1 FROM finance_withholding_remittance_items i JOIN finance_withholding_remittances r ON r.id=i.remittance_id WHERE i.assessment_id=a.id AND r.status='confirmed')) already_remitted\n  FROM finance_withholding_assessments a JOIN finance_payments p ON p.id=a.payment_id AND p.company_id=a.company_id JOIN finance_journals j ON j.id=p.journal_id\n  WHERE a.company_id=? AND substring(j.entry_date,1,7)=? AND a.form_kind=? AND a.status='consumed' AND p.status='settled' AND a.tax_minor>0 AND j.status='posted' ORDER BY j.entry_date,a.id";
 const READ_WITHHOLDING_MONTHLY_ROWS: NativeReadStatement = NativeReadStatement { kind: RD_WITHHOLDING_MONTHLY_ROWS, sql: SQL_RD_WITHHOLDING_MONTHLY_ROWS, bind_count: 3, scope: "holding" };
@@ -5503,6 +5513,9 @@ const READS: &[NativeReadStatement] = &[
     READ_DUE_SOURCE_INSTRUMENT,
     READ_INITIAL_STOCK_COUNT_IMAGE,
     READ_WITHHOLDING_MONTHLY_ROWS,
+    READ_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY,
+    READ_CUSTOMER_RECEIPT_BY_PAYMENT,
+    READ_SALES_DOCUMENT_NUMBER_RC,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6581,7 +6594,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 607);
+        assert_eq!(READS.len(), 610);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
