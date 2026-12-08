@@ -1231,6 +1231,16 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_GROUP_ENTITIES_PAIR: &str = "finance_rd_group_entities_pair";
+const SQL_RD_GROUP_ENTITIES_PAIR: &str = "SELECT * FROM finance_group_entities WHERE holding_id=? AND company_id IN (?,?) AND status='active' ORDER BY company_id";
+const READ_GROUP_ENTITIES_PAIR: NativeReadStatement = NativeReadStatement { kind: RD_GROUP_ENTITIES_PAIR, sql: SQL_RD_GROUP_ENTITIES_PAIR, bind_count: 3, scope: "holding" };
+pub const RD_GROUP_ENTITIES_ACTIVE: &str = "finance_rd_group_entities_active";
+const SQL_RD_GROUP_ENTITIES_ACTIVE: &str = "SELECT * FROM finance_group_entities WHERE holding_id=? AND status='active' ORDER BY reporting_name,id";
+const READ_GROUP_ENTITIES_ACTIVE: NativeReadStatement = NativeReadStatement { kind: RD_GROUP_ENTITIES_ACTIVE, sql: SQL_RD_GROUP_ENTITIES_ACTIVE, bind_count: 1, scope: "holding" };
+pub const RD_ACQUISITION_SOURCE_EFFECT: &str = "finance_rd_acquisition_source_effect";
+const SQL_RD_ACQUISITION_SOURCE_EFFECT: &str = "SELECT 1 FROM finance_acquisitions WHERE company_id=? AND ownership_id=? AND acquisition_date=? AND currency=? AND source_hash IS NOT NULL AND status IN ('draft','approved','impaired') AND id NOT IN (?,?)";
+const READ_ACQUISITION_SOURCE_EFFECT: NativeReadStatement = NativeReadStatement { kind: RD_ACQUISITION_SOURCE_EFFECT, sql: SQL_RD_ACQUISITION_SOURCE_EFFECT, bind_count: 6, scope: "holding" };
+
 pub const RD_THAI_PARTY_FROM_PAYMENT: &str = "finance_rd_thai_party_from_payment";
 const SQL_RD_THAI_PARTY_FROM_PAYMENT: &str = "SELECT party_id FROM finance_payments WHERE id=? AND company_id=?";
 const READ_THAI_PARTY_FROM_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_THAI_PARTY_FROM_PAYMENT, sql: SQL_RD_THAI_PARTY_FROM_PAYMENT, bind_count: 2, scope: "holding" };
@@ -5381,6 +5391,9 @@ const READS: &[NativeReadStatement] = &[
     READ_THAI_PARTY_FROM_INVOICE,
     READ_THAI_PARTY_STATUS_PAYMENT,
     READ_THAI_PARTY_STATUS_INVOICE,
+    READ_GROUP_ENTITIES_PAIR,
+    READ_GROUP_ENTITIES_ACTIVE,
+    READ_ACQUISITION_SOURCE_EFFECT,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5830,6 +5843,12 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successors of the acquisition decision guards.
+pub const FINANCE_GUARD_ACQUISITION_APPROVED_VERSION: &str = "finance_guard_acquisition_approved_version";
+const GUARD_FINANCE_GUARD_ACQUISITION_APPROVED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACQUISITION_APPROVED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_acquisitions WHERE id=? AND company_id=? AND holding_id=? AND status='approved' AND version=?)", bind_count: 4 };
+pub const FINANCE_GUARD_ACQUISITION_DRAFT_VERSION: &str = "finance_guard_acquisition_draft_version";
+const GUARD_FINANCE_GUARD_ACQUISITION_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACQUISITION_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_acquisitions WHERE id=? AND company_id=? AND holding_id=? AND status='draft' AND version=?)", bind_count: 4 };
+
 /// Native successors of the Thai document amendment guards.
 pub const FINANCE_GUARD_THAI_DOCUMENT_ACTIVE: &str = "finance_guard_thai_document_active";
 const GUARD_FINANCE_GUARD_THAI_DOCUMENT_ACTIVE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_THAI_DOCUMENT_ACTIVE, condition: "NOT EXISTS(SELECT 1 FROM finance_thai_document_events WHERE document_id=? AND action IN ('cancelled','superseded'))", bind_count: 1 };
@@ -5967,6 +5986,8 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_THAI_CHANGE_DRAFT_VERSION,
     GUARD_FINANCE_GUARD_THAI_PAYMENT_SETTLED,
     GUARD_FINANCE_GUARD_THAI_INVOICE_POSTED,
+    GUARD_FINANCE_GUARD_ACQUISITION_APPROVED_VERSION,
+    GUARD_FINANCE_GUARD_ACQUISITION_DRAFT_VERSION,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,
@@ -6364,7 +6385,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 580);
+        assert_eq!(READS.len(), 583);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

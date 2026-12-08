@@ -4,7 +4,7 @@ import { groupEntitiesByHoldingSql } from './finance-read-tail-r60-sql';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
 import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
-import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP,FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION,FINANCE_RD_GROUP_CALC_RUN_PREPARED} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP,FINANCE_RD_GROUP_ENTITIES_PAIR,FINANCE_RD_GROUP_ENTITIES_ACTIVE,FINANCE_RD_ACQUISITION_SOURCE_EFFECT,FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION,FINANCE_RD_GROUP_CALC_RUN_PREPARED,FINANCE_GUARD_ACQUISITION_APPROVED_VERSION,FINANCE_GUARD_ACQUISITION_DRAFT_VERSION} from './native-finance-read';
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -34,9 +34,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
                 .first<Row>();
         },
         readOwnershipSourceEntities(holdingId: string, investorCompanyId: string, investeeCompanyId: string) {
-            return database.prepare(groupEntitiesByHoldingSql(" AND company_id IN (?,?) AND status='active' ORDER BY company_id"))
-                .bind(holdingId, investorCompanyId, investeeCompanyId)
-                .all<Row>();
+            return nativeFinanceReadAll<Row>(FINANCE_RD_GROUP_ENTITIES_PAIR,[holdingId, investorCompanyId, investeeCompanyId],database);
         },
         readOwnershipSourceOverlap(holdingId: string, id: string | number | null, id2: string | number | null, value: string | number, value2: string, effectiveFrom: string) {
             return nativeFinanceReadFirst(FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP, [holdingId, id, id2, value, value2, effectiveFrom], database);
@@ -54,9 +52,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'ownership_interest_decide', [value, userId, now, id]);
         },
         readAcquisitionSourceEffect(companyId: string, ownershipId: string, acquisitionDate: string, currency: string, value: string | number, currentId: string) {
-            return database.prepare(acquisitionReadSql('1', "company_id=? AND ownership_id=? AND acquisition_date=? AND currency=? AND source_hash IS NOT NULL AND status IN ('draft','approved','impaired') AND id NOT IN (?,?)"))
-                .bind(companyId, ownershipId, acquisitionDate, currency, value, currentId)
-                .first();
+            return nativeFinanceReadFirst(FINANCE_RD_ACQUISITION_SOURCE_EFFECT,[companyId, ownershipId, acquisitionDate, currency, value, currentId],database);
         },
         async stagePrepareAcquisitionEditionEffect(calcId: string, companyId: string, holdingId: string, currency: string, calcHash: string, value: string, value2: string, value3: string, userId: string, now: number, now2: number) {
             return await nativeFinanceOwnerWriteSystem(database, companyId, 'group_calc_run_insert', [calcId, companyId, holdingId, currency, calcHash, value, value2, value3, userId, now, now2]);
@@ -71,18 +67,13 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_CALC_RUN_PREPARED,[calculation_run_id, companyId, holdingId],database);
         },
         guard13(key: string, value: "acquisition-parent", id: string | number | null, companyId: string, holdingId: string, value2: number) {
-            return assertion(database, key, value, acquisitionVersionGuardSql('approved'), [
-                id,
-                companyId,
-                holdingId,
-                value2,
-            ]);
+            return nativeFinanceGuard(FINANCE_GUARD_ACQUISITION_APPROVED_VERSION,key,value,[id, companyId, holdingId, value2]);
         },
         async stageDecideAcquisitionEditionEffect(now: number, id: string | number | null) {
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'acquisition_supersede', [now, id]);
         },
         guard15(key: string, value: "acquisition-version", id: string, companyId: string, holdingId: string, expectedVersion: number) {
-            return assertion(database, key, value, acquisitionVersionGuardSql('draft'), [id, companyId, holdingId, expectedVersion]);
+            return nativeFinanceGuard(FINANCE_GUARD_ACQUISITION_DRAFT_VERSION,key,value,[id, companyId, holdingId, expectedVersion]);
         },
         async stageDecideAcquisitionEditionEffect2(status: "approved" | "rejected", userId: string, now: number, id: string) {
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'acquisition_decide', [status, userId, now, id]);
@@ -104,9 +95,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
                 .all<Row>();
         },
         readGroupOwnershipWorkspaceOwnershipacquisitionsentities3(holdingId: string) {
-            return database.prepare(groupEntitiesByHoldingSql(" AND status='active' ORDER BY reporting_name,id"))
-                .bind(holdingId)
-                .all<Row>();
+            return nativeFinanceReadAll<Row>(FINANCE_RD_GROUP_ENTITIES_ACTIVE,[holdingId],database);
         } };
     return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeFinanceCommandCommit(database, ...args) }, prepare: async (holding) => {
             historySql=await groupHistoryPredicate();
