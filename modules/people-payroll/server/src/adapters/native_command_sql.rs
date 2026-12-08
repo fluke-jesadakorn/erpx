@@ -1436,6 +1436,56 @@ const STATEMENTS: &[NativeStatement] = &[
         sql: r#"SELECT 1 WHERE $1||$2||$3||$4||$5||$6||$7||$8<>''"#,
         bind_count: 8,
     }, // ledger-only-caller-receipt
+    NativeStatement {
+        kind: "pp_attach_guard_finance_overtime",
+        sql: r#"INSERT INTO command_assertions(command_id,step,ok) SELECT $1,$2,EXISTS(SELECT 1 FROM overtime_requests WHERE id=$3 AND company_id=$4 AND version=$5)"#,
+        bind_count: 5,
+    }, // attachment guard
+    NativeStatement {
+        kind: "pp_attach_guard_finance_time_entry",
+        sql: r#"INSERT INTO command_assertions(command_id,step,ok) SELECT $1,$2,EXISTS(SELECT 1 FROM hr_time_entries WHERE id=$3 AND company_id=$4 AND version=$5)"#,
+        bind_count: 5,
+    }, // attachment guard
+    NativeStatement {
+        kind: "pp_attach_guard_finance_provision",
+        sql: r#"INSERT INTO command_assertions(command_id,step,ok) SELECT $1,$2,EXISTS(SELECT 1 FROM people_provision_operations WHERE id=$3 AND company_id=$4 AND version=$5)"#,
+        bind_count: 5,
+    }, // attachment guard
+    NativeStatement {
+        kind: "pp_attach_guard_sensitive_evaluation",
+        sql: r#"INSERT INTO command_assertions(command_id,step,ok) SELECT $1,$2,EXISTS(SELECT 1 FROM hr_evaluation_assessments WHERE id=$3 AND company_id=$4 AND version=$5)"#,
+        bind_count: 5,
+    }, // attachment guard
+    NativeStatement {
+        kind: "pp_attach_guard_sensitive_person",
+        sql: r#"INSERT INTO command_assertions(command_id,step,ok) SELECT $1,$2,EXISTS(SELECT 1 FROM hr_people WHERE id=$3 AND company_id=$4 AND version=$5)"#,
+        bind_count: 5,
+    }, // attachment guard
+    NativeStatement {
+        kind: "pp_attach_guard_sensitive_lifecycle_case",
+        sql: r#"INSERT INTO command_assertions(command_id,step,ok) SELECT $1,$2,EXISTS(SELECT 1 FROM people_lifecycle_cases WHERE id=$3 AND company_id=$4 AND version=$5)"#,
+        bind_count: 5,
+    }, // attachment guard
+    NativeStatement {
+        kind: "pp_attach_guard_sensitive_clearance_task",
+        sql: r#"INSERT INTO command_assertions(command_id,step,ok) SELECT $1,$2,EXISTS(SELECT 1 FROM people_preparation_tasks WHERE id=$3 AND company_id=$4 AND version=$5)"#,
+        bind_count: 5,
+    }, // attachment guard
+    NativeStatement {
+        kind: "pp_attach_guard_sensitive_payroll_run",
+        sql: r#"INSERT INTO command_assertions(command_id,step,ok) SELECT $1,$2,EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=$3 AND company_id=$4 AND version=$5)"#,
+        bind_count: 5,
+    }, // attachment guard
+    NativeStatement {
+        kind: "pp_attach_guard_sensitive_payroll_advance",
+        sql: r#"INSERT INTO command_assertions(command_id,step,ok) SELECT $1,$2,EXISTS(SELECT 1 FROM hr_payroll_advances WHERE id=$3 AND company_id=$4 AND version=$5)"#,
+        bind_count: 5,
+    }, // attachment guard
+    NativeStatement {
+        kind: "pp_attach_guard_sensitive_final_pay",
+        sql: r#"INSERT INTO command_assertions(command_id,step,ok) SELECT $1,$2,EXISTS(SELECT 1 FROM hr_payroll_final_pay_preparations WHERE id=$3 AND company_id=$4 AND version=$5)"#,
+        bind_count: 5,
+    }, // attachment guard
 ];
 
 /// The complete allow-listed set of native write kinds. Only these may cross
@@ -1455,7 +1505,7 @@ mod tests {
 
     #[test]
     fn every_statement_is_well_formed() {
-        assert_eq!(statement_count(), 280);
+        assert_eq!(statement_count(), 290);
         for item in STATEMENTS {
             assert!(!item.kind.is_empty() && !item.sql.is_empty());
             assert_eq!(

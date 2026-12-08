@@ -32,7 +32,8 @@ describe('People Payroll read-tail r26 parameterized family dedupe', () => {
     for (const [name, table] of [['attachments-finance-facts.ts', 'people_provision_operations'], ['attachments-sensitive-facts.ts', 'hr_payroll_runs']] as const) {
       const s = src(name);
       expect(s, name).not.toContain(quoted(ppRd26AttachmentTargetScopeSql(table)));
-      expect(s.match(/ppRd26AttachmentTargetScopeSql/g) ?? [], name).toHaveLength(2);
+      expect(s, name).not.toContain('ppRd26AttachmentTargetScopeSql');
+      expect(s).toContain('nativePeoplePayrollReadAll');
     }
 
     for (const [name, table] of [['final-pay-cancellation.ts', 'command_receipts']] as const) {
@@ -73,6 +74,6 @@ describe('People Payroll read-tail r26 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1448);
-    expect(total).toBe(834);
+    expect(total).toBe(611);
   });
 });

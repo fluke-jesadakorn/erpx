@@ -1,8 +1,12 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_ATTACHMENT_TIME_ENTRY,PEOPLE_PAYROLL_RD_ATTACHMENT_PROVISION } from './native-people-payroll-read';
+const financeGuardKinds: Record<string, string> = {
+  overtime_request: 'pp_attach_guard_finance_overtime',
+  time_entry: 'pp_attach_guard_finance_time_entry',
+  people_provision_operation: 'pp_attach_guard_finance_provision',
+};
 const financeVersionKinds: Record<string, string> = {
   overtime_request: 'pp_attach_finance_overtime',
   time_entry: 'pp_attach_finance_time_entry',
@@ -23,8 +27,9 @@ function financeOperationsAttachmentTargetVersionGuard(
 if(!allowedTargets.has(targetType))return null;
   const item = versionDescriptors[targetType];
   if (!item) return null;
-  const column = item.column ?? "version";
-  return assertion(db, commandId, `attachment-owner-${index}`, `EXISTS(SELECT 1 FROM ${item.table} WHERE id=? AND company_id=? AND ${column}=?${item.extra ? ` AND ${item.extra}` : ""})`, [targetId, companyId, version]);
+  const kind = financeGuardKinds[targetType];
+  if (!kind) return null;
+  return nativePpStatement(kind).bind(commandId, `attachment-owner-${index}`, targetId, companyId, version);
 }
 function financeOperationsAttachmentRecordVersionStep(
   db: SqlDatabase,

@@ -1,9 +1,17 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_ATTACHMENT_PAYROLL_RUN,PEOPLE_PAYROLL_RD_ATTACHMENT_PERSON } from './native-people-payroll-read';
 import { attachAdvanceScope, attachCaseScope, attachFinalPayScope, attachPersonBranch, attachTaskScope } from './pp-read-tail-r69-native';
+const sensitiveGuardKinds: Record<string, string> = {
+  hr_evaluation_assessment: 'pp_attach_guard_sensitive_evaluation',
+  hr_person: 'pp_attach_guard_sensitive_person',
+  people_lifecycle_case: 'pp_attach_guard_sensitive_lifecycle_case',
+  people_clearance_task: 'pp_attach_guard_sensitive_clearance_task',
+  payroll_run: 'pp_attach_guard_sensitive_payroll_run',
+  payroll_advance: 'pp_attach_guard_sensitive_payroll_advance',
+  payroll_final_pay: 'pp_attach_guard_sensitive_final_pay',
+};
 const sensitiveVersionKinds: Record<string, string> = {
   hr_evaluation_assessment: 'pp_attach_sensitive_evaluation',
   hr_person: 'pp_attach_sensitive_person',
@@ -38,15 +46,9 @@ function sensitiveAttachmentTargetVersionGuard(
   version: number,
   index: number,
 ): SqlStatement | null {
-  const table = sensitiveTables[targetType];
-  if (!table) return null;
-  return assertion(
-    db,
-    commandId,
-    `sensitive-attachment-owner-${index}`,
-    `EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)`,
-    [targetId, companyId, version],
-  );
+  const kind = sensitiveGuardKinds[targetType];
+  if (!kind) return null;
+  return nativePpStatement(kind).bind(commandId, `sensitive-attachment-owner-${index}`, targetId, companyId, version);
 }
 function sensitiveAttachmentRecordVersionStep(
   _db: SqlDatabase,
