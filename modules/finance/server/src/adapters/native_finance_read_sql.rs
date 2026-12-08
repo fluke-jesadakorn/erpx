@@ -1231,6 +1231,15 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_BANK_CASH_JOURNAL_LINE: &str = "finance_rd_bank_cash_journal_line";
+const SQL_RD_BANK_CASH_JOURNAL_LINE: &str = "SELECT l.id,l.account_id,l.debit_minor,l.credit_minor,j.id journal_id,j.currency,j.status,j.version,j.entry_date FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.id=? AND j.company_id=? AND j.status='posted' AND j.is_opening=0 AND j.source_type NOT IN ('book_projection','book_opening','withholding_remittance','withholding_remittance_reversal','payroll_remittance','payroll_payment')\n  AND NOT EXISTS(SELECT 1 FROM pos_settlements s WHERE s.company_id=j.company_id AND s.journal_id=j.id)\n  AND NOT EXISTS(SELECT 1 FROM finance_bank_match_targets WHERE journal_line_id=l.id)\n  AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_payments p ON p.id=t.matched_id WHERE t.company_id=j.company_id AND t.match_status='matched' AND t.matched_type='payment' AND p.journal_id=j.id)\n  AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t WHERE t.company_id=j.company_id AND t.match_status='matched' AND t.matched_type='journal' AND t.matched_id=j.id)";
+const READ_BANK_CASH_JOURNAL_LINE: NativeReadStatement = NativeReadStatement {
+    kind: RD_BANK_CASH_JOURNAL_LINE,
+    sql: SQL_RD_BANK_CASH_JOURNAL_LINE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_BANK_CSV_COLUMNS: &str = "finance_rd_bank_csv_columns";
 const SQL_RD_BANK_CSV_COLUMNS: &str = "SELECT columns_json FROM finance_bank_csv_mappings WHERE id=? AND company_id=?";
 const READ_BANK_CSV_COLUMNS: NativeReadStatement = NativeReadStatement {
@@ -5354,6 +5363,7 @@ const READS: &[NativeReadStatement] = &[
     READ_SUPPLIER_PAYMENT_NATIVE,
     READ_BANK_CSV_COLUMNS,
     READ_ACCOUNT_CURRENCY,
+    READ_BANK_CASH_JOURNAL_LINE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5803,6 +5813,14 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successors of the bank command transaction and journal guards.
+pub const FINANCE_GUARD_BANK_TXN_OPEN_VERSION: &str = "finance_guard_bank_txn_open_version";
+const GUARD_FINANCE_GUARD_BANK_TXN_OPEN_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_TXN_OPEN_VERSION, condition: "EXISTS(SELECT 1 FROM finance_bank_transactions WHERE id=? AND company_id=? AND version=? AND match_status IN ('unmatched','proposed'))", bind_count: 3 };
+pub const FINANCE_GUARD_BANK_TXN_MATCHED_GROUP: &str = "finance_guard_bank_txn_matched_group";
+const GUARD_FINANCE_GUARD_BANK_TXN_MATCHED_GROUP: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_TXN_MATCHED_GROUP, condition: "EXISTS(SELECT 1 FROM finance_bank_transactions WHERE id=? AND company_id=? AND match_status='matched' AND matched_type='group' AND matched_id=?)", bind_count: 3 };
+pub const FINANCE_GUARD_JOURNAL_POSTED_VERSION: &str = "finance_guard_journal_posted_version";
+const GUARD_FINANCE_GUARD_JOURNAL_POSTED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_JOURNAL_POSTED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND version=? AND status='posted')", bind_count: 3 };
+
 /// Native successors of the VAT family evidence and register JSON comparisons.
 pub const FINANCE_GUARD_TAX_FAMILY_EVIDENCE: &str = "finance_guard_tax_family_evidence";
 const GUARD_FINANCE_GUARD_TAX_FAMILY_EVIDENCE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_FAMILY_EVIDENCE, condition: "(jsonb_build_object(\n  'returns',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.id,'version',r.version,'status',r.status,'journal',r.credit_journal_id) ORDER BY r.id) FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r WHERE r.company_id=? AND r.invoice_id=?),'[]'::jsonb),\n  'billingCredits',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.id,'version',r.version,'status',r.status,'journal',r.credit_journal_id) ORDER BY r.id) FROM finance_billing_corrections r WHERE r.company_id=? AND r.invoice_id=?),'[]'::jsonb),\n  'entries',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM finance_current_tax_entries t WHERE t.company_id=? AND\n    ((t.source_type='invoice' AND t.source_id=?) OR (t.source_type='commerce_return' AND t.source_id IN (SELECT id FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) commerce_returns WHERE company_id=? AND invoice_id=?)) OR (t.source_type='billing_credit' AND t.source_id IN (SELECT id FROM finance_billing_corrections WHERE company_id=? AND invoice_id=?))))),'[]'::jsonb))::text)::jsonb=?::jsonb", bind_count: 11 };
@@ -5915,6 +5933,9 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_SUPPLIER_BATCH_OWNER,
     GUARD_FINANCE_GUARD_TAX_FAMILY_EVIDENCE,
     GUARD_FINANCE_GUARD_TAX_REGISTER_JSON,
+    GUARD_FINANCE_GUARD_BANK_TXN_OPEN_VERSION,
+    GUARD_FINANCE_GUARD_BANK_TXN_MATCHED_GROUP,
+    GUARD_FINANCE_GUARD_JOURNAL_POSTED_VERSION,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,
@@ -6312,7 +6333,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 575);
+        assert_eq!(READS.len(), 576);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

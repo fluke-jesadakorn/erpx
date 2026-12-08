@@ -1,12 +1,10 @@
-import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { columnByIdSql } from './finance-read-tail-r53-sql';
 import {nativeFinanceLockEffect,FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU} from './native-finance-lock';
 import { bankCashLinesSql } from './finance-read-tail-r39-sql';
-import { bankTxnGuardSql } from './finance-read-tail-r48-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
 import { nativeFinanceBankAutomation } from '@erpx/collaboration-server/public/native/native-finance-bank-automation';
-import {FINANCE_RD_BANK_CSV_MAPPING_LIST,FINANCE_RD_BANK_IMPORTED_FILE,FINANCE_RD_BANK_CSV_COLUMNS,FINANCE_RD_ACCOUNT_CURRENCY,FINANCE_RD_FIN4_BANK_TXN_ROW,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_BANK_CSV_MAPPING_LIST,FINANCE_RD_BANK_IMPORTED_FILE,FINANCE_RD_BANK_CSV_COLUMNS,FINANCE_RD_ACCOUNT_CURRENCY,FINANCE_RD_FIN4_BANK_TXN_ROW,FINANCE_RD_BANK_CASH_JOURNAL_LINE,FINANCE_GUARD_BANK_TXN_OPEN_VERSION,FINANCE_GUARD_BANK_TXN_MATCHED_GROUP,FINANCE_GUARD_JOURNAL_POSTED_VERSION,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard} from './native-finance-read';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import {financeBankPosCashAvailableSql} from '@erpx/pos-server/public/finance-bank-cash-source';
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
@@ -62,12 +60,7 @@ account:async(actor,accountId)=>nativeFinanceReadFirst<{ currency: string }>(FIN
 importedFile:async(actor,accountId,fileHash)=>nativeFinanceReadFirst<{statement_number:string}>(FINANCE_RD_BANK_IMPORTED_FILE,[actor.companyId,accountId,fileHash],write),
 importCommit:async(facts)=>{const {actor,key,op,input,statement,fileHash}=facts;return nativeFinanceCommit(write, actor, key, op, input, String(statement.id), 1, { ...statement, fileHash }, 'collab_bank_import_file_insert', [crypto.randomUUID(), actor.companyId, input.bankAccountId, input.mappingId, fileHash, statement.id, Date.now()]);},
 bank:async(actor,id)=>nativeFinanceReadFirst<BankRow>(FINANCE_RD_FIN4_BANK_TXN_ROW,[id, actor.companyId],write),
-line:async(actor,id)=>write
-      .prepare(
-        `SELECT l.id,l.account_id,l.debit_minor,l.credit_minor,j.id journal_id,j.currency,j.status,j.version,j.entry_date FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.id=? AND j.company_id=? AND j.status='posted' AND j.is_opening=0 AND ${availableCashSource}`,
-      )
-      .bind(id, actor.companyId)
-      .first<LedgerRow>(),
+line:async(actor,id)=>nativeFinanceReadFirst<LedgerRow>(FINANCE_RD_BANK_CASH_JOURNAL_LINE,[id, actor.companyId],write),
 proposeCommit:async(facts)=>{const {actor,key,op,input,id,source,now,allocations}=facts;return nativeFinanceCommandCommit(
     write,
     actor,
@@ -94,35 +87,18 @@ decisionCommit:async(facts)=>{const {actor,id,input,key,op,group,prepared,curren
     if (action === "confirm") {
       for (const b of current!.banks)
         steps.push(
-          assertion(
-            write,
-            key,
-            `bank-${b.id}`,
-            bankTxnGuardSql(" AND version=? AND match_status IN ('unmatched','proposed')"),
-            [b.id, actor.companyId, b.version],
-          ),
+          nativeFinanceGuard(FINANCE_GUARD_BANK_TXN_OPEN_VERSION,key,`bank-${b.id}`,[b.id, actor.companyId, b.version]),
             await nativeFinanceBankAutomation(write, actor.companyId).txnMatch([id, b.id]),
         );
       for (const l of current!.lines)
         steps.push(
-          assertion(
-            write,
-            key,
-            `journal-${l.id}`,
-            versionStatusGuardSql('finance_journals', "'posted'", ''),
-            [l.journal_id, actor.companyId, l.version],
-          ),
+          nativeFinanceGuard(FINANCE_GUARD_JOURNAL_POSTED_VERSION,key,`journal-${l.id}`,[l.journal_id, actor.companyId, l.version]),
             await nativeFinanceBankAutomation(write, actor.companyId).matchTargetInsert([l.id, id]),
         );
     } else if (action === "reverse") {
       for (const b of prepared.input.bankTransactionIds)
         steps.push(
-          assertion(
-            write,
-            key,
-            `matched-${b}`,
-            bankTxnGuardSql(" AND match_status='matched' AND matched_type='group' AND matched_id=?"),
-            [b, actor.companyId, id],
+          nativeFinanceGuard(FINANCE_GUARD_BANK_TXN_MATCHED_GROUP,key,`matched-${b}`,[b, actor.companyId, id],
           ),
             await nativeFinanceBankAutomation(write, actor.companyId).txnUnmatch([b]),
         );
