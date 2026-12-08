@@ -1,11 +1,10 @@
 import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
-import { PLAN_EDITION_POINT_SQL } from './finance-read-tail-r38-sql';
 import { planEditionPointSql } from './finance-read-tail-r48-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { ACTIVE_CHART_BASE_CURRENCY_SQL } from "./chart-base-currency-dedupe-sql";
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
-import {FINANCE_RD_PLAN_ACCOUNTS,FINANCE_RD_PLAN_ACTUAL,FINANCE_RD_PLAN_BANK_ACCOUNT,FINANCE_RD_PLAN_BUDGET_SOURCE,FINANCE_RD_PLAN_CATEGORY,FINANCE_RD_PLAN_DIMENSION,FINANCE_RD_PLAN_EDITIONS,FINANCE_RD_PLAN_EXPORT_ROW,FINANCE_RD_PLAN_LEDGER,FINANCE_RD_PLAN_SNAPSHOTS,FINANCE_RD_PLAN_SOURCE_SNAPSHOT,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
+import {FINANCE_RD_PLAN_ACCOUNTS,FINANCE_RD_PLAN_ACTUAL,FINANCE_RD_PLAN_BANK_ACCOUNT,FINANCE_RD_PLAN_BUDGET_SOURCE,FINANCE_RD_PLAN_CATEGORY,FINANCE_RD_PLAN_DIMENSION,FINANCE_RD_PLAN_EDITIONS,FINANCE_RD_PLAN_EXPORT_ROW,FINANCE_RD_PLAN_LEDGER,FINANCE_RD_PLAN_SNAPSHOTS,FINANCE_RD_PLAN_SOURCE_SNAPSHOT,FINANCE_RD_PLAN_EDITION_POINT,FINANCE_RD_PLAN_EDITION_APPROVED_POINT,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 import {nativeFinanceLockEffect,FINANCE_LOCK_ADVISORY_XACT_HASHED} from './native-finance-lock';
 import type { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -63,28 +62,20 @@ saveCommit:async(facts)=>{const {actor,kind,base,content,key,op,input,edition,id
       ),
     );}return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id, version: 1, status: "draft", edition, contentHash: hash }, 'collab_plan_edition_create', [id, actor.companyId, base.chartId, kind, base.name, base.parentId ?? null, edition, JSON.stringify(content), hash, actor.userId, now], guards);},
 bankAccount:async(actor,id)=>nativeFinanceReadFirst(FINANCE_RD_PLAN_BANK_ACCOUNT, [id, actor.companyId], write),
-decisionRow:async(actor,id)=>write
-    .prepare(PLAN_EDITION_POINT_SQL)
-    .bind(id, actor.companyId)
-    .first<PlanRow>(),
+decisionRow:async(actor,id)=>nativeFinanceReadFirst<PlanRow>(FINANCE_RD_PLAN_EDITION_POINT,[id, actor.companyId],write),
 decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,row,now}=facts;const status=action === "approve" ? "approved" : "rejected";return nativeFinanceCommit(write, actor, key, op, input, id, row.version + 1, { id, status, version: row.version + 1 }, 'collab_plan_edition_review', [status, actor.userId, input.reason, now, id], [
       assertion(write, key, "version", versionStatusGuardSql('finance_plan_editions', "'draft'", ''), [id, actor.companyId, input.expectedVersion]),
     ]);},
 editions:async(actor,chartId)=>(await nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_PLAN_EDITIONS, [actor.companyId, chartId], write)).results,
 snapshots:async(actor,chartId)=>(await nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_PLAN_SNAPSHOTS, [actor.companyId, chartId], write)).results,
-plan:async(actor,id,kind)=>db
-    .prepare(
-      planEditionPointSql(" AND kind=? AND status='approved'"),
-    )
-    .bind(id, actor.companyId, kind)
-    .first<PlanRow>(),
+plan:async(actor,id,kind)=>nativeFinanceReadFirst<PlanRow>(FINANCE_RD_PLAN_EDITION_APPROVED_POINT,[id, actor.companyId, kind],db),
 actual:async(actor,chartId,accountId,month,dims)=>nativeFinanceReadScalarFirst<number>(FINANCE_RD_PLAN_ACTUAL, [actor.companyId, chartId, accountId, month, dims], write, 'value'),
 category:async(accountId)=>nativeFinanceReadFirst<{ category: string }>(FINANCE_RD_PLAN_CATEGORY, [accountId], write),
 ledger:async(actor,chartId,endDate)=>(await nativeFinanceReadAll<LedgerLine>(FINANCE_RD_PLAN_LEDGER, [actor.companyId, chartId, endDate], db)).results,
 lockChart:async(chartId)=>nativeFinanceLockEffect(FINANCE_LOCK_ADVISORY_XACT_HASHED,[`finance-book-${chartId}`],db).run(),
 snapshotCommit:async(facts)=>{const {actor,id,input,key,op,row,snapshotId,result,sourceHash,csv,exportHash,now}=facts;return nativeFinanceCommit(db, actor, key, op, input, id, row.version, result, 'collab_plan_snapshot', [snapshotId, actor.companyId, id, input.startDate, input.endDate, JSON.stringify(result), sourceHash, actor.userId, now, csv, exportHash]);},
 exportRow:async(actor,id)=>nativeFinanceReadFirst<{result_json:string;export_content:string|null;export_sha256:string|null}>(FINANCE_RD_PLAN_EXPORT_ROW, [id, actor.companyId], write),
-recordRow:async(actor,id)=>write.prepare(PLAN_EDITION_POINT_SQL).bind(id,actor.companyId).first<PlanRow>(),
+recordRow:async(actor,id)=>nativeFinanceReadFirst<PlanRow>(FINANCE_RD_PLAN_EDITION_POINT,[id,actor.companyId],write),
 budgetSources:async(actor,chartId,accountId,month,dims,page)=>(await nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_PLAN_BUDGET_SOURCE, [actor.companyId,chartId,accountId,month,dims,(page-1)*30], write)).results,
 sourceSnapshot:async(actor,id)=>nativeFinanceReadFirst<{result_json:string;content_json:string;source_hash:string;chart_id:string;start_date:string;end_date:string}>(FINANCE_RD_PLAN_SOURCE_SNAPSHOT, [id, actor.companyId, actor.companyId], write),
 sourceJournals:async(actor,selected)=>(await write.prepare(`SELECT id journal_id,journal_number,entry_date,currency,status,(SELECT SUM(l.base_debit_minor) FROM finance_journal_lines l WHERE l.journal_id=finance_journals.id) base_debit_minor,(SELECT SUM(l.base_credit_minor) FROM finance_journal_lines l WHERE l.journal_id=finance_journals.id) base_credit_minor FROM finance_journals WHERE company_id=? AND id IN (${selected.map(()=>'?').join(',')}) ORDER BY entry_date,id`).bind(actor.companyId,...selected).all()).results}}
