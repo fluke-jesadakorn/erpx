@@ -135,6 +135,9 @@ pub const PP_GUARD_ORG_HR_APPOINTMENT_USER: &str = "pp_guard_org_hr_appointment_
 pub const PP_GUARD_ORG_ACTIVE_LEVEL_ENGAGEMENT: &str = "pp_guard_org_active_level_engagement";
 pub const PP_GUARD_ORG_PERSON_ACTIVE_LEVEL: &str = "pp_guard_org_person_active_level";
 
+pub const PP_GUARD_EXPENSE_ACCOUNT: &str = "pp_guard_expense_account";
+pub const PP_GUARD_EXPENSE_EMPLOYEE_PAYEE: &str = "pp_guard_expense_employee_payee";
+pub const PP_GUARD_EXPENSE_UNPAID_INVOICE: &str = "pp_guard_expense_unpaid_invoice";
 pub const PP_GUARD_EXPENSE_AI_EXISTS: &str = "pp_guard_expense_ai_exists";
 pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT: &str = "pp_guard_expense_payment_cancel_parent";
 pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT: &str = "pp_guard_expense_payment_cancel_draft";
@@ -780,6 +783,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 3,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_ACCOUNT,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) finance_accounts WHERE id=? AND company_id=? AND category='expense')"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_EMPLOYEE_PAYEE,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) finance_parties WHERE id=? AND company_id=? AND person_id=? AND currency=? AND status='active')"#,
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_UNPAID_INVOICE,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices) finance_invoices WHERE id=? AND status='posted' AND version=? AND outstanding_minor=total_minor) AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","payment_id","invoice_id","amount_minor","created_by","created_at","base_invoice_minor","base_payment_minor","realized_fx_minor" FROM finance_allocations) finance_allocations WHERE invoice_id=?)"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_AI_EXISTS,
         condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_stage=? AND version=? AND cancelled_at IS NULL)",
         bind_count: 4,
@@ -826,7 +844,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 129);
+        assert_eq!(GUARDS.len(), 132);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

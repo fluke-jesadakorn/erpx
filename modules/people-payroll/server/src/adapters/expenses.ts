@@ -19,7 +19,7 @@ import { workflowDecisionEffects } from "@erpx/workflow-server/public/decision-e
 import { hospitalityOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS,PEOPLE_PAYROLL_RD_EXPENSE_HISTORY,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENTS,PEOPLE_PAYROLL_RD_EXPENSE_ACCOUNTS} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS,PEOPLE_PAYROLL_RD_EXPENSE_HISTORY,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENTS,PEOPLE_PAYROLL_RD_EXPENSE_ACCOUNTS,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFTS,PEOPLE_PAYROLL_RD_EXPENSE_POSTING_MAPPING,PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_JOURNAL} from './native-people-payroll-read';
 import { hospitalityOwnerProjectionSources as workflowProjectionSources } from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
 import {expenseNativeEffects as filesExpenseEffects} from '@erpx/collaboration-server/public/native/native-expense-effects';
 import { expenseNativeEffects as financeExpenseEffects } from "@erpx/finance-server/public/expense-native-effects";
@@ -92,14 +92,7 @@ function originalNativeExpenseDetail(write: SqlDatabase) {
     async history(actor, id, expense) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_HISTORY,[actor.companyId,id,expense.invoice_id],write)).results; },
     async payments(_actor, expense) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENTS,[expense.invoice_id],write)).results; },
     async decisions(actor, id) { return (await expenseDecisions<ExpenseRow>(write, actor.companyId, id)).results; },
-    async paymentDrafts(actor, id) { return (await write
-      .prepare(
-        `SELECT d.*,CASE WHEN EXISTS(SELECT 1 FROM (${expensePreparedPaymentSources}) native WHERE native.id=d.id AND native.company_id=d.company_id) THEN 1 ELSE 0 END native_preparation,
-         terminal.reason cancellation_reason FROM expense_payment_drafts d LEFT JOIN (${expensePaymentCancellations}) terminal ON terminal.id=d.id AND terminal.company_id=d.company_id
-         WHERE d.expense_id=? AND d.company_id=? ORDER BY d.created_at`,
-      )
-      .bind(id, actor.companyId)
-      .all<ExpenseRow>()).results; },
+    async paymentDrafts(actor, id) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFTS,[id,actor.companyId],write)).results; },
     async paymentAttachments(actor, id) { return (await write
       .prepare(
         attachmentsV2Readable()
@@ -332,7 +325,7 @@ export async function postExpense(actor: WorkContext, id: string, input: z.infer
 export function nativeExpensePostingPreparation(write: SqlDatabase) {
   return createPrepareExpensePosting({
     error: violation => new ApiError(violation.status, violation.code, violation.message),
-    mapping: (actor, claim) => write.prepare(`SELECT s.* FROM (${commerceProjectionSources.commerce_settings}) s JOIN (${financeProjectionSources.finance_accounts}) a ON a.chart_id=s.chart_id WHERE s.company_id=? AND a.id=? AND s.currency=?`).bind(actor.companyId, claim.category_account_id, claim.currency).first<ExpenseRow>(),
+    mapping: async (actor, claim) => (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_POSTING_MAPPING,[actor.companyId,claim.category_account_id,claim.currency],write)).results[0],
     async journal(actor, input, key) { const native = await prepareJournal(write, actor, input, key, "posted"); return { id: native.result.id, native }; },
     async preparePosting(actor, claim, input, key, config, total, invoice, payee, preparedJournal) {
       const journal = preparedJournal.native as Awaited<ReturnType<typeof prepareJournal>>;
@@ -350,13 +343,7 @@ export function nativeExpensePostingPreparation(write: SqlDatabase) {
     }, [
       versionGuard(key, id, actor, input.expectedVersion, PP_GUARD_EXPENSE_APPROVED_VERSION),
       independentClaimant(key, id, actor),
-      assertion(
-        write,
-        key,
-        "expense-account",
-        `EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_accounts}) finance_accounts WHERE id=? AND company_id=? AND category='expense')`,
-        [claim.category_account_id, actor.companyId],
-      ),
+      nativePpGuard("pp_guard_expense_account", key, "expense-account", [claim.category_account_id, actor.companyId]),
       assertion(
         write,
         key,
@@ -368,13 +355,7 @@ export function nativeExpensePostingPreparation(write: SqlDatabase) {
       ),
       ...(claim.request_kind==="payment"&&claim.payee_party_id ? [assertion(write,key,"payee",ppRd29FinancePartySupplierSql(financeProjectionSources.finance_parties),[payee,actor.companyId,claim.currency])] : [
       await financeExpenseEffects(write).retainEmployeeParty({id:payee,companyId:actor.companyId,code:`EMP-${claim.employee_id}`,name:claim.legal_name,currency:claim.currency,personId:claim.employee_id,createdAt:now,updatedAt:now}),
-      assertion(
-        write,
-        key,
-        "payee",
-        `EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_parties}) finance_parties WHERE id=? AND company_id=? AND person_id=? AND currency=? AND status='active')`,
-        [payee, actor.companyId, claim.employee_id, claim.currency],
-      ),
+      nativePpGuard("pp_guard_expense_employee_payee", key, "payee", [payee, actor.companyId, claim.employee_id, claim.currency]),
       ]),
       ...journal.steps,
       await financeExpenseEffects(write).postPayableInvoice({id:invoice,companyId:actor.companyId,partyId:payee,number:`EXP-${(await sha256(id)).slice(0, 24).toUpperCase()}`,invoiceDate:input.entryDate,dueDate:input.entryDate,currency:claim.currency,subtotalMinor:claim.amount_minor,taxMinor:claim.tax_minor,totalMinor:total,outstandingMinor:total,debitAccountId:claim.category_account_id,creditAccountId:config.payable_account_id,taxAccountId:config.input_tax_account_id,expenseId:id,journalId:journal.result.id,createdBy:claim.prepared_by ?? claim.created_by,approvedBy:claim.approved_by,postedAt:now,createdAt:now,updatedAt:now}),
@@ -400,7 +381,7 @@ function originalNativeExpenseReversal(write: SqlDatabase) {
     authorize: actor => requirePermission(actor, "expense.approve"),
     expense: (actor, id) => expenseFromDatabase(write, actor, id),
     invoice: (actor, id, claim) => write.prepare(ppRd48ExpenseClaimInvoice()).bind(claim.invoice_id, actor.companyId, id).first<ExpenseRow>(),
-    journal: (actor, id, claim) => write.prepare(`SELECT * FROM (${financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'`).bind(claim.journal_id, actor.companyId, id).first<ExpenseRow>(),
+    journal: async (actor, id, claim) => (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_JOURNAL,[claim.journal_id,actor.companyId,id],write)).results[0],
     async prepareReversal(actor, id, input, key, claim, invoice, journal) {
       const reversal = `expense-reversal-${key}`, now = Date.now();
       const reversalMoney = await financeExpenseEffects(write).prepareReversalMoney(actor, {
@@ -415,13 +396,7 @@ function originalNativeExpenseReversal(write: SqlDatabase) {
     }, [
       versionGuard(key, id, actor, input.expectedVersion, PP_GUARD_EXPENSE_POSTED_VERSION),
       independentClaimant(key, id, actor),
-      assertion(
-        write,
-        key,
-        "unpaid",
-        `EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_invoices}) finance_invoices WHERE id=? AND status='posted' AND version=? AND outstanding_minor=total_minor) AND NOT EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_allocations}) finance_allocations WHERE invoice_id=?)`,
-        [invoice.id, invoice.version, invoice.id],
-      ),
+      nativePpGuard("pp_guard_expense_unpaid_invoice", key, "unpaid", [invoice.id, invoice.version, invoice.id]),
       nativePpGuard(
         "pp_guard_expense_unclaimed",
         key,

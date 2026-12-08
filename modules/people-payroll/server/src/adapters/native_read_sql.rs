@@ -21,6 +21,15 @@ pub struct NativeReadStatement {
 /// posted-payroll-run supplement rows read. The owner plans this literal; the
 /// caller executes it on its open unit with the same
 /// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_EXPENSE_PAYMENT_DRAFTS: &str = "people_payroll_rd_expense_payment_drafts";
+const SQL_RD_EXPENSE_PAYMENT_DRAFTS: &str = "SELECT d.*,CASE WHEN EXISTS(SELECT 1 FROM (SELECT d.id,d.expense_id,d.company_id FROM expense_payment_drafts d JOIN command_receipts prepared\n ON prepared.operation='expense.payment.prepare' AND prepared.record_id=d.expense_id\n AND prepared.actor_id=d.created_by AND prepared.authority_json::jsonb->>'companyId'=d.company_id\n AND d.id='expense-payment-'||prepared.command_id AND prepared.result_json::jsonb->>'id'=d.expense_id\n AND prepared.result_json::jsonb->>'draftId'=d.id) native WHERE native.id=d.id AND native.company_id=d.company_id) THEN 1 ELSE 0 END native_preparation,\n         terminal.reason cancellation_reason FROM expense_payment_drafts d LEFT JOIN (SELECT d.id,d.expense_id,d.company_id,d.version,c.actor_id,\n c.result_json::jsonb->>'reason' reason,(c.result_json::jsonb->>'version')::bigint cancelled_version\n FROM expense_payment_drafts d JOIN finance_expenses e ON e.id=d.expense_id AND e.company_id=d.company_id\n JOIN command_receipts c ON c.operation='expense.payment.cancel' AND c.record_id=d.id\n  AND c.authority_json::jsonb->>'companyId'=d.company_id\n  AND c.result_json::jsonb->>'id'=d.id AND c.result_json::jsonb->>'expenseId'=d.expense_id\n  AND c.result_json::jsonb->>'status'='cancelled' AND c.result_json::jsonb->>'paymentNotExecuted'='true'\n WHERE d.status='cancelled' AND d.payment_id IS NULL\n  AND c.result_json::jsonb->>'version'~'^[1-9][0-9]*$'\n  AND c.result_json::jsonb->>'expenseVersion'~'^[1-9][0-9]*$'\n  AND (c.result_json::jsonb->>'expenseVersion')::bigint<=e.version\n  AND length(trim(c.result_json::jsonb->>'reason')) BETWEEN 3 AND 2000\n  AND EXISTS(SELECT 1 FROM command_receipts prepared WHERE prepared.operation='expense.payment.prepare'\n   AND prepared.record_id=e.id AND prepared.authority_json::jsonb->>'companyId'=e.company_id\n   AND prepared.actor_id=d.created_by AND d.id='expense-payment-'||prepared.command_id\n   AND prepared.result_json::jsonb->>'id'=e.id AND prepared.result_json::jsonb->>'draftId'=d.id)\n  AND NOT EXISTS(SELECT 1 FROM command_receipts confirmed WHERE confirmed.operation='expense.payment.confirm' AND confirmed.record_id=d.id)\n  AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT (c.result_json::jsonb->>'version')::bigint\n   UNION SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,\n source.expected_target_version previous_version,source.expected_target_version+1 next_version,\n command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image\n FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'\n JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id\n AND command.authority_json::jsonb->>'companyId'=source.company_id\n WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND\n ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'\n AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)\n OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'\n AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding\n    ON binding.previous_version=versions.version AND binding.company_id=d.company_id\n    AND binding.target_type='expense_payment' AND binding.target_id=d.id WHERE binding.next_version<=d.version)\n   SELECT 1 FROM versions WHERE version=d.version)) terminal ON terminal.id=d.id AND terminal.company_id=d.company_id\n         WHERE d.expense_id=? AND d.company_id=? ORDER BY d.created_at";
+const READ_RD_EXPENSE_PAYMENT_DRAFTS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PAYMENT_DRAFTS, sql: SQL_RD_EXPENSE_PAYMENT_DRAFTS, bind_count: 2 };
+pub const RD_EXPENSE_POSTING_MAPPING: &str = "people_payroll_rd_expense_posting_mapping";
+const SQL_RD_EXPENSE_POSTING_MAPPING: &str = "SELECT s.* FROM (SELECT \"company_id\",\"chart_id\",\"currency\",\"receivable_account_id\",\"payable_account_id\",\"revenue_account_id\",\"inventory_account_id\",\"clearing_account_id\",\"cogs_account_id\",\"input_tax_account_id\",\"output_tax_account_id\",\"cash_account_id\" FROM commerce_settings) s JOIN (SELECT \"id\",\"chart_id\",\"company_id\",\"code\",\"name\",\"category\",\"parent_id\",\"currency\",\"is_control\",\"status\",\"version\",\"created_at\",\"updated_at\",\"control_kind\" FROM finance_accounts) a ON a.chart_id=s.chart_id WHERE s.company_id=? AND a.id=? AND s.currency=?";
+const READ_RD_EXPENSE_POSTING_MAPPING: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_POSTING_MAPPING, sql: SQL_RD_EXPENSE_POSTING_MAPPING, bind_count: 3 };
+pub const RD_EXPENSE_CLAIM_JOURNAL: &str = "people_payroll_rd_expense_claim_journal";
+const SQL_RD_EXPENSE_CLAIM_JOURNAL: &str = "SELECT * FROM (SELECT \"id\",\"company_id\",\"chart_id\",\"period_id\",\"journal_number\",\"entry_date\",\"currency\",\"fx_rate_micros\",\"source_type\",\"source_id\",\"memo\",\"status\",\"is_opening\",\"version\",\"created_by\",\"posted_by\",\"posted_at\",\"reversed_by\",\"reversed_at\",\"created_at\",\"updated_at\" FROM finance_journals) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'";
+const READ_RD_EXPENSE_CLAIM_JOURNAL: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_CLAIM_JOURNAL, sql: SQL_RD_EXPENSE_CLAIM_JOURNAL, bind_count: 3 };
 pub const RD_EXPENSE_AI_POLICY: &str = "people_payroll_rd_expense_ai_policy";
 const SQL_RD_EXPENSE_AI_POLICY: &str = "SELECT version,timezone,daily_limit,monthly_limit FROM (SELECT \"company_id\",\"enabled\",\"version\",\"kinds_json\",\"timezone\",\"daily_limit\",\"monthly_limit\",\"owner_actor_json\",\"reason\",\"changed_by\",\"changed_at\",\"next_scan_at\",\"last_error\" FROM finance_ai_policies) finance_ai_policies WHERE company_id=? AND enabled AND version=? AND jsonb_exists(kinds_json::jsonb,'receipt_extraction')";
 const READ_RD_EXPENSE_AI_POLICY: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_POLICY, sql: SQL_RD_EXPENSE_AI_POLICY, bind_count: 2 };
@@ -2247,6 +2256,9 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_PAYEES,
     READ_RD_EXPENSE_HISTORY,
     READ_RD_EXPENSE_AI_POLICY,
+    READ_RD_EXPENSE_PAYMENT_DRAFTS,
+    READ_RD_EXPENSE_POSTING_MAPPING,
+    READ_RD_EXPENSE_CLAIM_JOURNAL,
     READ_RD_EXPENSE_AI_POLICY_VERSION,
     READ_RD_EXPENSE_AI_ACCOUNTS,
     READ_RD_EXPENSE_AI_PERIODS,
@@ -2906,7 +2918,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 324);
+        assert_eq!(READS.len(), 327);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2931,7 +2943,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 324);
+        assert_eq!(READS.len(), 327);
     }
 
     #[test]
