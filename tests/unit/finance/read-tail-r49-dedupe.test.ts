@@ -36,7 +36,7 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
       ['finance-assets.ts', 0], ['finance-books.ts', 0], ['finance-business-contracts.ts', 0],
       ['finance-book-adjustments.ts', 1], ['finance-instruments.ts', 0], ['finance-bank-automation.ts', 0],
       ['finance-collections.ts', 0], ['refund-bank-evidence.ts', 0],
-      ['finance-thai-documents.ts', 1], ['document-posting-preview.ts', 1], ['workflow-document-sources.ts', 1],
+      ['finance-thai-documents.ts', 1], ['document-posting-preview.ts', 1], ['workflow-document-sources.ts', 0],
     ];
     let total = 0;
     for (const [file, expected] of perFile) {
@@ -45,7 +45,7 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
       if (expected > 0) expect(src).toContain("from './finance-read-tail-r49-sql'");
       total += expected;
     }
-    expect(total).toBe(8); // the retired lock sites plus the remaining scout/dynamic/reversed-order sites
+    expect(total).toBe(7); // the retired lock sites plus the remaining scout/dynamic/reversed-order sites
     expect(read('supplier-payment-corrections.ts')).toContain('FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW');
     const nativeRecordFacts = read('records-record-details-owned-facts.ts');
     expect(nativeRecordFacts).not.toContain('tableByIdSql(');
@@ -55,7 +55,7 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
     expect(bank).toContain('FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU');
     expect(books).toContain('FINANCE_LOCK_BOOK_RULES_ROWU');
     expect(read('finance-due-drafts.ts')).toContain('tableByIdSql(sources[input.kind])');
-    expect(read('workflow-document-sources.ts')).toContain('tableByIdSql(tables[kind])).bind(id,companyId)');
+    expect(read('workflow-document-sources.ts')).toContain('FINANCE_RD_WORKFLOW_DOCUMENT_INVOICE');
     expect(read('document-posting-preview.ts')).toContain("tableByIdSql('finance_invoices')).bind(invoiceId, companyId)");
     expect(bank).not.toContain('SELECT * FROM finance_bank_match_groups WHERE id=? AND company_id=? FOR UPDATE');
   });

@@ -2408,6 +2408,36 @@ const SQL_READ_LEDGER_JOURNALS: &str = r#"WITH finance_ledger_clock AS MATERIALI
       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_finance_document.company_id AND retained_at<=finance_ledger_clock.now_ms
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) AND TRUE AND TRUE AND TRUE) END))) FROM finance_ledger_clock) GROUP BY j.id ORDER BY j.created_at DESC,j.id"#;
 const READ_LEDGER_JOURNALS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEDGER_JOURNALS, sql: SQL_READ_LEDGER_JOURNALS, bind_count: 3, scope: "holding" };
+/// Native successor of the workflow document read `finance_rd_workflow_document_invoice`.
+pub const FINANCE_RD_WORKFLOW_DOCUMENT_INVOICE: &str = "finance_rd_workflow_document_invoice";
+const SQL_READ_WORKFLOW_DOCUMENT_INVOICE: &str = r#"SELECT * FROM finance_invoices WHERE id=? AND company_id=?"#;
+const READ_WORKFLOW_DOCUMENT_INVOICE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_WORKFLOW_DOCUMENT_INVOICE, sql: SQL_READ_WORKFLOW_DOCUMENT_INVOICE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the workflow document read `finance_rd_workflow_document_journal`.
+pub const FINANCE_RD_WORKFLOW_DOCUMENT_JOURNAL: &str = "finance_rd_workflow_document_journal";
+const SQL_READ_WORKFLOW_DOCUMENT_JOURNAL: &str = r#"SELECT * FROM finance_journals WHERE id=? AND company_id=?"#;
+const READ_WORKFLOW_DOCUMENT_JOURNAL: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_WORKFLOW_DOCUMENT_JOURNAL, sql: SQL_READ_WORKFLOW_DOCUMENT_JOURNAL, bind_count: 2, scope: "holding" };
+
+/// Native successor of the workflow document read `finance_rd_workflow_page_invoice`.
+pub const FINANCE_RD_WORKFLOW_PAGE_INVOICE: &str = "finance_rd_workflow_page_invoice";
+const SQL_READ_WORKFLOW_PAGE_INVOICE: &str = r#"SELECT * FROM finance_invoices WHERE company_id=? AND id>? ORDER BY id LIMIT 100"#;
+const READ_WORKFLOW_PAGE_INVOICE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_WORKFLOW_PAGE_INVOICE, sql: SQL_READ_WORKFLOW_PAGE_INVOICE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the workflow document read `finance_rd_workflow_page_journal`.
+pub const FINANCE_RD_WORKFLOW_PAGE_JOURNAL: &str = "finance_rd_workflow_page_journal";
+const SQL_READ_WORKFLOW_PAGE_JOURNAL: &str = r#"SELECT * FROM finance_journals WHERE company_id=? AND id>? ORDER BY id LIMIT 100"#;
+const READ_WORKFLOW_PAGE_JOURNAL: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_WORKFLOW_PAGE_JOURNAL, sql: SQL_READ_WORKFLOW_PAGE_JOURNAL, bind_count: 2, scope: "holding" };
+
+/// Native successor of the workflow document read `finance_rd_workflow_reference_invoice`.
+pub const FINANCE_RD_WORKFLOW_REFERENCE_INVOICE: &str = "finance_rd_workflow_reference_invoice";
+const SQL_READ_WORKFLOW_REFERENCE_INVOICE: &str = r#"SELECT * FROM finance_invoices WHERE company_id=? AND NOT erpx_finance_field_invoice_owned(id,company_id) ORDER BY updated_at DESC"#;
+const READ_WORKFLOW_REFERENCE_INVOICE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_WORKFLOW_REFERENCE_INVOICE, sql: SQL_READ_WORKFLOW_REFERENCE_INVOICE, bind_count: 1, scope: "holding" };
+
+/// Native successor of the workflow document read `finance_rd_workflow_reference_journal`.
+pub const FINANCE_RD_WORKFLOW_REFERENCE_JOURNAL: &str = "finance_rd_workflow_reference_journal";
+const SQL_READ_WORKFLOW_REFERENCE_JOURNAL: &str = r#"SELECT * FROM finance_journals WHERE company_id=? AND NOT erpx_finance_field_journal_owned(id,company_id) ORDER BY created_at DESC"#;
+const READ_WORKFLOW_REFERENCE_JOURNAL: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_WORKFLOW_REFERENCE_JOURNAL, sql: SQL_READ_WORKFLOW_REFERENCE_JOURNAL, bind_count: 1, scope: "holding" };
+
 
 
 
@@ -6721,6 +6751,12 @@ const READS: &[NativeReadStatement] = &[
     READ_LEDGER_PERIOD_REFERENCES,
     READ_LEDGER_JOURNALS_PAGED,
     READ_LEDGER_JOURNALS,
+    READ_WORKFLOW_DOCUMENT_INVOICE,
+    READ_WORKFLOW_DOCUMENT_JOURNAL,
+    READ_WORKFLOW_PAGE_INVOICE,
+    READ_WORKFLOW_PAGE_JOURNAL,
+    READ_WORKFLOW_REFERENCE_INVOICE,
+    READ_WORKFLOW_REFERENCE_JOURNAL,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -7883,7 +7919,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 720);
+        assert_eq!(READS.len(), 726);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
