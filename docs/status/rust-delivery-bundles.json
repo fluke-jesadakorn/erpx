@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30478,
+    "revision": 30485,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T10:30:38.514Z",
-      "expiresAt": "2026-12-08T11:00:38.515Z",
+      "heartbeatAt": "2026-12-08T10:33:02.571Z",
+      "expiresAt": "2026-12-08T11:03:02.571Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -328075,6 +328075,73 @@
         "nextAction": "Closed at 22e15bc9d: payroll expense AI policy/quota reads are native; audit 915 -> 910.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.document-initial-stock-guards",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance document initial-stock journal guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/document-purchases.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "407e8d5d21459041db7e6b027c1d0f87cc3c4110",
+        "implementedCommit": "bba0780eb6eb547e5ee41653b9344aa46d8bad4d",
+        "lastPushedSha": "bba0780eb6eb547e5ee41653b9344aa46d8bad4d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "bba0780eb6eb547e5ee41653b9344aa46d8bad4d",
+            "before": 5,
+            "after": 0,
+            "note": "Scoped to retire.finance.document-initial-stock-guards: the marked initial-stock journal lookup and the four scheduled physical-stock guards are native finance reads with the owner-join and predicate SQL rendered into the registry. Global static audit 910 -> 905."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "bba0780eb6eb547e5ee41653b9344aa46d8bad4d"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "bba0780eb6eb547e5ee41653b9344aa46d8bad4d",
+            "note": "229 passed, 0 failed; read registry pin raised from 613 to 618 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "bba0780eb6eb547e5ee41653b9344aa46d8bad4d",
+            "note": "187 passed, 0 failed; the r19 owner-join helper pin follows 22 -> 21 retired sites."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "bba0780eb6eb547e5ee41653b9344aa46d8bad4d",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "bba0780eb6eb547e5ee41653b9344aa46d8bad4d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at bba0780eb: document initial-stock guards are native; audit 910 -> 905.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -328083,21 +328150,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2800,
-      "migratedPackets": 2360,
+      "totalPackets": 2801,
+      "migratedPackets": 2361,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2360,
+        "migrated": 2361,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T10:32:00.443Z",
+    "updatedAt": "2026-12-08T10:36:03.661Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "22e15bc9df889b7427fb7854ee48e94c30e105ad",
