@@ -1,9 +1,8 @@
 import { FINANCE_SCOPE_NULL_BIND_SQL } from './finance-read-tail-r44-sql';
 import {materializedClockCteSql} from './finance-read-tail-r19-sql';
-import { COMMAND_RECEIPT_RECORD_IMAGE_SQL } from './finance-read-tail-r15-sql';
 import 'server-only';
 import {FINANCE_LOCK_CHARTS_SETTINGS_SHARE,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_WRITER_ACCOUNT_SRE,FINANCE_LOCK_WRITER_CHART_SRE,FINANCE_LOCK_WRITER_PERIOD_SRE,FINANCE_LOCK_WRITER_RATE_SRE,nativeFinanceLock} from './native-finance-lock';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_IMAGE,FINANCE_RD_FINANCE_RECEIPT_IMAGE} from "./native-finance-read";
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_IMAGE,FINANCE_RD_FINANCE_RECEIPT_IMAGE,FINANCE_RD_COMMAND_RECEIPT_RECORD_IMAGE} from './native-finance-read';
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {currencyScale,decimalUnits} from '@erpx/finance-ui/lib/company-money';
@@ -144,7 +143,7 @@ export async function expensePostingPrerequisiteConfirmation(actor:WorkContext,r
  if(!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))throw new ApiError(422,'COMMAND_KEY_REQUIRED','Use the original Idempotency-Key.');
  try{return await (await owner(actor)).transaction(async database=>{
   await leases(database,actor.companyId,undefined,true);const current=await authority(database,actor,permission);for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose:'history'});
-  const before=await references(database,actor),receipt=await database.prepare(COMMAND_RECEIPT_RECORD_IMAGE_SQL).bind(key,operation,actor.userId,actor.companyId).first<{record_id:string;image:string}>();
+  const before=await references(database,actor),receipt=await nativeFinanceReadFirst<{record_id:string;image:string}>(FINANCE_RD_COMMAND_RECEIPT_RECORD_IMAGE,[key,operation,actor.userId,actor.companyId],database);
   if(!receipt)throw new ApiError(404,'EXPENSE_POSTING_CONFIRMATION_NOT_FOUND','The original Expense prerequisite receipt is unavailable.');
   const original=await replayCommand<{id:string}>(database,actor,key,operation,receipt.record_id,input.request),native=before[kind].find(row=>row.id===receipt.record_id);if(!original||original.id!==receipt.record_id||!native)throw changed();
   const source=JSON.parse(native.source) as Record<string,unknown>,state=expensePostingPrerequisiteNativeStatusSchema.safeParse(kind==='rate'?'confirmed':kind==='period'?source.state:source.status),allowed:Record<Kind,readonly string[]>={chart:['draft','active','archived'],account:['active','inactive'],period:['open','closing','closed'],rate:['confirmed']};if(!state.success||!allowed[kind].includes(state.data))throw changed();
