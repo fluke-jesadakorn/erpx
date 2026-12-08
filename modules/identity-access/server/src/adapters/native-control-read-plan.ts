@@ -79,6 +79,11 @@ export const PC_EXEC_RECIPIENT_PREVIEW_ASSIGNMENTS = 'pc_exec_recipient_preview_
 export const PC_EXEC_RECIPIENT_ACTIVE_CONTEXTS = 'pc_exec_recipient_active_contexts';
 export const PC_EXEC_RECIPIENT_CONTEXT = 'pc_exec_recipient_context';
 export const PC_MANAGE_ERPX_GRANTS = 'pc_manage_erpx_grants';
+export const PC_IAM_SERVICE_NODES = 'pc_iam_service_nodes';
+export const PC_IAM_MAPPINGS_ALL = 'pc_iam_mappings_all';
+export const PC_IAM_MAPPINGS_SCOPED = 'pc_iam_mappings_scoped';
+export const PC_IAM_REVIEWS_SCOPED = 'pc_iam_reviews_scoped';
+export const PC_IAM_REVIEWS_PLATFORM = 'pc_iam_reviews_platform';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -561,6 +566,11 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_EXEC_RECIPIENT_ACTIVE_CONTEXTS]: ['text', 'text', 'int'],
   [PC_EXEC_RECIPIENT_CONTEXT]: ['text', 'text', 'text', 'int'],
   [PC_MANAGE_ERPX_GRANTS]: ['text', 'int', 'int', 'int', 'int'],
+  [PC_IAM_SERVICE_NODES]: ['text', 'int', 'text-or-null', 'text-or-null'],
+  [PC_IAM_MAPPINGS_ALL]: ['text'],
+  [PC_IAM_MAPPINGS_SCOPED]: ['text', 'text-or-null', 'text-or-null', 'text'],
+  [PC_IAM_REVIEWS_SCOPED]: ['text', 'int', 'text', 'int', 'text-or-null', 'text', 'text-or-null'],
+  [PC_IAM_REVIEWS_PLATFORM]: ['text', 'int', 'text', 'int', 'text-or-null', 'text', 'text-or-null'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -809,6 +819,11 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_EXEC_RECIPIENT_ACTIVE_CONTEXTS]: '6e5f486de4f6e6dcfd51d090c09f38cf54d44f593d98646401e75da303dbb88f',
   [PC_EXEC_RECIPIENT_CONTEXT]: 'ca5b1a5fc7163585e5663ab159be0ee77c8ac3fb3b642a7262cca1579f7aab0f',
   [PC_MANAGE_ERPX_GRANTS]: '2edd269c19e4f978da6711336fa5a6b86820b2a5bacb62597b12526c90463762',
+  [PC_IAM_SERVICE_NODES]: '81cd00858ac5f636a7052c6e623e18d0de74cefff77fe51776bee3f03c76957c',
+  [PC_IAM_MAPPINGS_ALL]: 'c50e8ab4b6ea31f1ab33ee78175db2e907781d3933e7de457f76ba553aeeae40',
+  [PC_IAM_MAPPINGS_SCOPED]: 'ab8da42bf1c8a6376bcd6d7b41db75dbe26007c179864c0a4348c3c3349d646a',
+  [PC_IAM_REVIEWS_SCOPED]: '01473921d9c024e1ddd615b3d087ccee07ee5b7a3bbda0387c4af7dacc0aeb32',
+  [PC_IAM_REVIEWS_PLATFORM]: '0b0fad78a66a0558cea11719aa7031391858eb1a713564f1737850c852b7903f',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

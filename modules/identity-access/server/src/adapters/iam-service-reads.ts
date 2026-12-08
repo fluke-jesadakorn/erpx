@@ -10,7 +10,7 @@ import {runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,PC_ASSIGNMENT_ACTIVE_PROBE,PC_CAMPAIGN_ITEMS_JSON,PC_IAM_AUDIT_FEED,PC_IAM_MIGRATIONS_PAGE,PC_IAM_RECENT_AUDIT,PC_MFA_ENABLED,PC_REVIEW_CAMPAIGN_PAGE,PC_USER_ID_NAME_EMAIL_JSON} from './native-control-read-plan';
+import {planIdentityControlRead,PC_ASSIGNMENT_ACTIVE_PROBE,PC_CAMPAIGN_ITEMS_JSON,PC_IAM_AUDIT_FEED,PC_IAM_MAPPINGS_ALL,PC_IAM_MAPPINGS_SCOPED,PC_IAM_MIGRATIONS_PAGE,PC_IAM_RECENT_AUDIT,PC_IAM_REVIEWS_PLATFORM,PC_IAM_REVIEWS_SCOPED,PC_IAM_SERVICE_NODES,PC_MFA_ENABLED,PC_REVIEW_CAMPAIGN_PAGE,PC_USER_ID_NAME_EMAIL_JSON} from './native-control-read-plan';
 import type {RoleRevision} from '@erpx/identity-access-ui/lib/iam';
 import {type IamActor,iamPermission} from '@erpx/identity-access-server/domain/iam-actor';
 import {createAssertCompanyScope} from '@erpx/identity-access-server/application/iam-context';
@@ -43,12 +43,7 @@ function readService(database: PostgresDatabase) {
                 user_id: string | null;
                 legal_name: string;
             }>(db, actor.companyId, actor.scopeKind === "holding", actor.scopeNodeId as string)).results,
-        nodes: async (actor) => {
-            return (await db
-                .prepare(`SELECT id,display_name,kind,branch_id ${organizationSources.iam_service_organization_nodes_from} WHERE company_id=? AND status='active' AND (? OR id=? OR branch_id=?) ORDER BY kind,display_name`)
-                .bind(actor.companyId, actor.scopeKind === "holding", actor.scopeNodeId, actor.scopeNodeId)
-                .all()).results;
-        },
+        nodes: async (actor) => (await executeNativeAll(db, await planIdentityControlRead(PC_IAM_SERVICE_NODES, [actor.companyId, actor.scopeKind === "holding" ? 1 : 0, actor.scopeNodeId, actor.scopeNodeId]))).results,
         migrations: async (actor) => {
             const plan = await planIdentityControlRead(PC_IAM_MIGRATIONS_PAGE, [actor.companyId]);
             return (await executeNativeAll(db, plan)).results;
@@ -86,22 +81,16 @@ function readService(database: PostgresDatabase) {
             nativeDirectoryConfig(undefined, "groups", false, actor.companyId),
         previews: async (actor) =>
             nativeDirectoryConfig(undefined, "previews", false, actor.companyId),
-        mappings: async (actor) => {
-            return (await db
-                .prepare(`SELECT * FROM iam_mappings WHERE company_id=? ${["holding", "platform"].includes(actor.scopeKind) ? "" : `AND (scope_node_id=? OR scope_node_id IN (${iamServiceNodeSubquerySql(organizationSources.iam_service_organization_nodes_from,'branch-first')}))`} ORDER BY id`)
-                .bind(actor.companyId, ...(["holding", "platform"].includes(actor.scopeKind)
-                ? []
-                : [actor.scopeNodeId, actor.scopeNodeId, actor.companyId]))
-                .all()).results;
-        },
+        mappings: async (actor) => ["holding", "platform"].includes(actor.scopeKind)
+            ? (await executeNativeAll(db, await planIdentityControlRead(PC_IAM_MAPPINGS_ALL, [actor.companyId]))).results
+            : (await executeNativeAll(db, await planIdentityControlRead(PC_IAM_MAPPINGS_SCOPED, [actor.companyId, actor.scopeNodeId, actor.scopeNodeId, actor.companyId]))).results,
         identities: async (actor) =>
             nativeDirectoryConfig(undefined, "identities", false, actor.companyId),
         reviews: async (actor) => {
-            return (await db
-                .prepare(`SELECT * FROM iam_reviews WHERE company_id=? AND (? OR created_by=? OR (? AND kind IN ('assignment.grant','invitation.authorize','mapping.activate','policy.grant') AND (payload->>'scopeNodeId'=? OR ${actor.platform ? "false AND ?::text IS NULL AND ?::text IS NULL" : `payload->>'scopeNodeId' IN (${iamServiceNodeSubquerySql(organizationSources.iam_service_organization_nodes_from,'company-first')})`}))) ORDER BY created_at DESC LIMIT 100`)
-                .bind(actor.companyId, hasPermission(actor, iamPermission(actor, "iam.review")) &&
-                ["holding", "platform"].includes(actor.scopeKind), actor.userId, hasPermission(actor, iamPermission(actor, "iam.review")), actor.scopeNodeId, actor.companyId, actor.scopeNodeId)
-                .all()).results;
+            const mayReview = hasPermission(actor, iamPermission(actor, "iam.review"));
+            const scopeFlag = mayReview && ["holding", "platform"].includes(actor.scopeKind) ? 1 : 0;
+            const kind = actor.platform ? PC_IAM_REVIEWS_PLATFORM : PC_IAM_REVIEWS_SCOPED;
+            return (await executeNativeAll(db, await planIdentityControlRead(kind, [actor.companyId, scopeFlag, actor.userId, mayReview ? 1 : 0, actor.scopeNodeId, actor.companyId, actor.scopeNodeId]))).results;
         },
         recentAudit: async (actor) => {
             const plan = await planIdentityControlRead(PC_IAM_RECENT_AUDIT, [actor.companyId]);
