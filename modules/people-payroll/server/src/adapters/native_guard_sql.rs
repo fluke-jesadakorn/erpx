@@ -143,6 +143,10 @@ pub const PP_GUARD_EXPENSE_PAYMENT_SLIP_EXISTS_V1: &str = "pp_guard_expense_paym
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V2_BOUND: &str = "pp_guard_expense_payment_unique_v2_bound";
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V2_DRAFT: &str = "pp_guard_expense_payment_unique_v2_draft";
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V1: &str = "pp_guard_expense_payment_unique_v1";
+pub const PP_GUARD_WORKFORCE_SOURCE_TIME: &str = "pp_guard_workforce_source_time";
+pub const PP_GUARD_WORKFORCE_SOURCE_LEAVE: &str = "pp_guard_workforce_source_leave";
+pub const PP_GUARD_WORKFORCE_SOURCE_OVERTIME: &str = "pp_guard_workforce_source_overtime";
+pub const PP_GUARD_WORKFORCE_SOURCE_CONFIGURATION: &str = "pp_guard_workforce_source_configuration";
 pub const PP_GUARD_WORKFORCE_ASSIGNMENT: &str = "pp_guard_workforce_assignment";
 pub const PP_GUARD_EXPENSE_CLAIMANT_ACCESS: &str = "pp_guard_expense_claimant_access";
 pub const PP_GUARD_EXPENSE_CATEGORY: &str = "pp_guard_expense_category";
@@ -874,6 +878,26 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_WORKFORCE_SOURCE_TIME,
+        condition: r#"(SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM hr_time_entries r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?`)=?"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_WORKFORCE_SOURCE_LEAVE,
+        condition: r#"(SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM leave_requests r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?`)=?"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_WORKFORCE_SOURCE_OVERTIME,
+        condition: r#"(SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM overtime_requests r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?`)=?"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_WORKFORCE_SOURCE_CONFIGURATION,
+        condition: r#"(SELECT jsonb_build_object('engagements',(SELECT jsonb_agg(jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'workerType',e.worker_type,'status',e.status,'startDate',e.start_date,'endDate',e.end_date,'version',e.version,'topLevel',e.self_service_top_level) ORDER BY e.id) FROM hr_engagements e WHERE e.company_id=scope.company_id),'assignments',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM leave_policy_assignments a WHERE a.company_id=scope.company_id),'policies',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM leave_policy_versions p WHERE p.company_id=scope.company_id),'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.policy_version_id,r.leave_type_id) FROM leave_policy_rules r JOIN leave_policy_versions p ON p.id=r.policy_version_id WHERE p.company_id=scope.company_id),'types',(SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM leave_types t WHERE t.company_id=scope.company_id),'calendars',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM leave_holiday_calendars c WHERE c.company_id=scope.company_id),'holidays',(SELECT jsonb_agg(to_jsonb(h) ORDER BY h.id) FROM leave_holidays h JOIN leave_holiday_calendars c ON c.id=h.calendar_id WHERE c.company_id=scope.company_id),'eligibility',(SELECT jsonb_agg(to_jsonb(o) ORDER BY o.engagement_id) FROM overtime_eligibility o WHERE o.company_id=scope.company_id))::text image FROM (SELECT ?::text company_id) scope)=?"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_WORKFORCE_ASSIGNMENT,
         condition: r#"EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=? AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id) AND role.status='active'))"#,
         bind_count: 4,
@@ -1088,7 +1112,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 169);
+        assert_eq!(GUARDS.len(), 173);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

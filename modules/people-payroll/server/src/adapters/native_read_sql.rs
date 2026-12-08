@@ -90,6 +90,18 @@ const READ_RD_EXPENSE_LEGACY_IDS: NativeReadStatement = NativeReadStatement { ki
 pub const RD_EXPENSE_LEGACY_VERSION_ROW: &str = "people_payroll_rd_expense_legacy_version_row";
 const SQL_RD_EXPENSE_LEGACY_VERSION_ROW: &str = "SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1";
 const READ_RD_EXPENSE_LEGACY_VERSION_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_VERSION_ROW, sql: SQL_RD_EXPENSE_LEGACY_VERSION_ROW, bind_count: 2 };
+pub const RD_WORKFORCE_SOURCE_TIME: &str = "people_payroll_rd_workforce_source_time";
+const SQL_RD_WORKFORCE_SOURCE_TIME: &str = "SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM hr_time_entries r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?`";
+const READ_RD_WORKFORCE_SOURCE_TIME: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_SOURCE_TIME, sql: SQL_RD_WORKFORCE_SOURCE_TIME, bind_count: 2 };
+pub const RD_WORKFORCE_SOURCE_LEAVE: &str = "people_payroll_rd_workforce_source_leave";
+const SQL_RD_WORKFORCE_SOURCE_LEAVE: &str = "SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM leave_requests r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?`";
+const READ_RD_WORKFORCE_SOURCE_LEAVE: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_SOURCE_LEAVE, sql: SQL_RD_WORKFORCE_SOURCE_LEAVE, bind_count: 2 };
+pub const RD_WORKFORCE_SOURCE_OVERTIME: &str = "people_payroll_rd_workforce_source_overtime";
+const SQL_RD_WORKFORCE_SOURCE_OVERTIME: &str = "SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM overtime_requests r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?`";
+const READ_RD_WORKFORCE_SOURCE_OVERTIME: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_SOURCE_OVERTIME, sql: SQL_RD_WORKFORCE_SOURCE_OVERTIME, bind_count: 2 };
+pub const RD_WORKFORCE_SOURCE_CONFIGURATION: &str = "people_payroll_rd_workforce_source_configuration";
+const SQL_RD_WORKFORCE_SOURCE_CONFIGURATION: &str = "SELECT jsonb_build_object('engagements',(SELECT jsonb_agg(jsonb_build_object('id',e.id,'personId',e.person_id,'companyId',e.company_id,'branchId',e.branch_id,'departmentId',e.department_id,'workerType',e.worker_type,'status',e.status,'startDate',e.start_date,'endDate',e.end_date,'version',e.version,'topLevel',e.self_service_top_level) ORDER BY e.id) FROM hr_engagements e WHERE e.company_id=scope.company_id),'assignments',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM leave_policy_assignments a WHERE a.company_id=scope.company_id),'policies',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM leave_policy_versions p WHERE p.company_id=scope.company_id),'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.policy_version_id,r.leave_type_id) FROM leave_policy_rules r JOIN leave_policy_versions p ON p.id=r.policy_version_id WHERE p.company_id=scope.company_id),'types',(SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM leave_types t WHERE t.company_id=scope.company_id),'calendars',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM leave_holiday_calendars c WHERE c.company_id=scope.company_id),'holidays',(SELECT jsonb_agg(to_jsonb(h) ORDER BY h.id) FROM leave_holidays h JOIN leave_holiday_calendars c ON c.id=h.calendar_id WHERE c.company_id=scope.company_id),'eligibility',(SELECT jsonb_agg(to_jsonb(o) ORDER BY o.engagement_id) FROM overtime_eligibility o WHERE o.company_id=scope.company_id))::text image FROM (SELECT ?::text company_id) scope";
+const READ_RD_WORKFORCE_SOURCE_CONFIGURATION: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_SOURCE_CONFIGURATION, sql: SQL_RD_WORKFORCE_SOURCE_CONFIGURATION, bind_count: 1 };
 pub const RD_EXPENSE_AI_JOB_SOURCE: &str = "people_payroll_rd_expense_ai_job_source";
 const SQL_RD_EXPENSE_AI_JOB_SOURCE: &str = "SELECT jsonb_build_object('id',id,'companyId',company_id,'expenseId',expense_id,'paymentId',payment_draft_id,'actor',actor_json,'evidence',evidence_digest,'provider',provider_json,'financePolicy',finance_policy_version,'stage',stage)::text image,actor_json,company_id FROM expense_ai_proposals WHERE id=?";
 const READ_RD_EXPENSE_AI_JOB_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_JOB_SOURCE, sql: SQL_RD_EXPENSE_AI_JOB_SOURCE, bind_count: 1 };
@@ -2497,6 +2509,10 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_PROJECT_WORKER_ACCOUNT_PROJECTS,
     READ_RD_PROJECT_WORKER_JOB_PREFLIGHT,
     READ_RD_EXPENSE_AI_JOB_SOURCE,
+    READ_RD_WORKFORCE_SOURCE_TIME,
+    READ_RD_WORKFORCE_SOURCE_LEAVE,
+    READ_RD_WORKFORCE_SOURCE_OVERTIME,
+    READ_RD_WORKFORCE_SOURCE_CONFIGURATION,
     READ_RD_PROJECT_WORKER_JOB_SOURCE,
     READ_RD_PROJECT_WORKER_JOB_STATUS,
     READ_RD_PROJECT_WORKER_RETAINED_PROJECTS,
@@ -3218,7 +3234,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 402);
+        assert_eq!(READS.len(), 406);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3243,7 +3259,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 402);
+        assert_eq!(READS.len(), 406);
     }
 
     #[test]
