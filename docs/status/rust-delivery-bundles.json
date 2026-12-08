@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30869,
+    "revision": 30875,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T15:13:47.314Z",
-      "expiresAt": "2026-12-08T15:43:47.314Z",
+      "heartbeatAt": "2026-12-08T15:17:33.923Z",
+      "expiresAt": "2026-12-08T15:47:33.923Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333029,6 +333029,43 @@
         "nextAction": "Closed at 3155c5d63: project worker unit reads/locks are native; audit 664 -> 660.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.pms.command-projection-reads",
+        "goalId": "G4",
+        "owner": "pms",
+        "title": "PMS command inventory, fx, marketing and money projection reads",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pms/server/src/adapters/pms.ts",
+          "modules/pms/server/src/adapters/native-pms-read.ts",
+          "modules/pms/server/src/adapters/native_read_sql.rs",
+          "tests/unit/pms/**"
+        ],
+        "resources": [
+          "owner:pms"
+        ],
+        "claim": {
+          "runId": "run-20261208-g5-lead-r88",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-08T15:18:26.179Z",
+          "heartbeatAt": "2026-12-08T15:18:26.179Z",
+          "expiresAt": "2026-12-08T15:48:26.179Z",
+          "generation": 332
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates the frozen PMS command reads.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -333037,13 +333074,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2856,
+      "totalPackets": 2857,
       "migratedPackets": 2416,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2416,
         "blocked": 420,
         "deferred": 0,
@@ -333051,7 +333088,7 @@
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T15:16:32.946Z",
+    "updatedAt": "2026-12-08T15:33:56.926Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
