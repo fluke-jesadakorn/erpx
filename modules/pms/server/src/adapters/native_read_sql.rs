@@ -23,6 +23,10 @@ pub struct NativeReadStatement {
 /// plans this literal; the caller executes it on its open unit with the same
 /// `[propertyId, propertyId]` binds.
 pub const PMS_RD_INVENTORY_COMMAND: &str = "pms_rd_inventory_command";
+pub const PMS_RD_COMMAND_INVENTORY_LEDGER: &str = "pms_rd_command_inventory_ledger";
+pub const PMS_RD_COMMAND_FX_RATE: &str = "pms_rd_command_fx_rate";
+pub const PMS_RD_COMMAND_MARKETING_CAMPAIGN: &str = "pms_rd_command_marketing_campaign";
+pub const PMS_RD_COMMAND_MONEY_SNAPSHOT: &str = "pms_rd_command_money_snapshot";
 /// Native successors of the owner-local booking-change idempotency reads. They
 /// carry no receipt/audit/outbox ledger and touch no refund or lock path; the
 /// caller runs them on its already-open booking transaction.
@@ -1818,6 +1822,35 @@ const GUARD_COLLABORATION_SOURCE: NativeGuardStatement = NativeGuardStatement {
     bind_count: 5,
 };
 
+/// Native successor of the PMS command projection read.
+const SQL_PMS_RD_COMMAND_INVENTORY_LEDGER: &str = "SELECT 1 FROM (SELECT \"id\",\"warehouse_id\",\"product_id\",\"quantity_milli\",\"value_minor\",\"created_at\",\"movement_date\",\"source_type\",\"source_id\",\"source_number\" FROM inventory_ledger) inventory_ledger WHERE warehouse_id=? AND product_id=? AND movement_date>? LIMIT 1";
+const READ_PMS_RD_COMMAND_INVENTORY_LEDGER: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_COMMAND_INVENTORY_LEDGER,
+    sql: SQL_PMS_RD_COMMAND_INVENTORY_LEDGER,
+    bind_count: 3,
+};
+/// Native successor of the PMS command projection read.
+const SQL_PMS_RD_COMMAND_FX_RATE: &str = "SELECT id FROM (SELECT \"id\",\"company_id\",\"currency\",\"effective_date\",\"currency_per_usd\",\"confirmed_by\",\"confirmed_at\",\"note\" FROM company_fx_rates) company_fx_rates WHERE company_id=? AND currency=? ORDER BY effective_date DESC,confirmed_at DESC LIMIT 1";
+const READ_PMS_RD_COMMAND_FX_RATE: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_COMMAND_FX_RATE,
+    sql: SQL_PMS_RD_COMMAND_FX_RATE,
+    bind_count: 2,
+};
+/// Native successor of the PMS command projection read.
+const SQL_PMS_RD_COMMAND_MARKETING_CAMPAIGN: &str = "SELECT 1 FROM (SELECT \"id\",\"company_id\",\"code\",\"name\",\"created_by\",\"created_at\",\"version\" FROM marketing_campaigns) marketing_campaigns WHERE company_id=? AND code=?";
+const READ_PMS_RD_COMMAND_MARKETING_CAMPAIGN: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_COMMAND_MARKETING_CAMPAIGN,
+    sql: SQL_PMS_RD_COMMAND_MARKETING_CAMPAIGN,
+    bind_count: 2,
+};
+/// Native successor of the PMS command projection read.
+const SQL_PMS_RD_COMMAND_MONEY_SNAPSHOT: &str = "SELECT source_id FROM (SELECT \"company_id\",\"source_type\",\"source_id\",\"amount_kind\",\"transaction_date\",\"currency\",\"currency_scale\",\"amount_units\",\"usd_units\",\"fx_rate_id\",\"used_latest_fallback\",\"captured_at\",\"original_source_type\",\"original_source_id\",\"original_amount_kind\",\"carried_source_type\",\"carried_source_id\",\"carried_amount_kind\",\"carried_allocation_offset_units\" FROM money_transaction_snapshots) money_transaction_snapshots WHERE company_id=? AND source_type='pms_stay_price'\n        AND source_id LIKE ? AND amount_kind=? AND amount_units=?";
+const READ_PMS_RD_COMMAND_MONEY_SNAPSHOT: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_COMMAND_MONEY_SNAPSHOT,
+    sql: SQL_PMS_RD_COMMAND_MONEY_SNAPSHOT,
+    bind_count: 4,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_INVENTORY_COMMAND,
     READ_BOOKING_CHANGE,
@@ -1944,6 +1977,10 @@ const READS: &[NativeReadStatement] = &[
     READ_ADDON_PACKAGE_FACTS_POS,
     READ_ADDON_PACKAGE_FACTS_LINEN,
     READ_EXECUTIVE_NIGHT_ROOM_REVENUE,
+    READ_PMS_RD_COMMAND_INVENTORY_LEDGER,
+    READ_PMS_RD_COMMAND_FX_RATE,
+    READ_PMS_RD_COMMAND_MARKETING_CAMPAIGN,
+    READ_PMS_RD_COMMAND_MONEY_SNAPSHOT,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -2480,7 +2517,7 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_section_related_records_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2505,7 +2542,7 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_guest_booking_document_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2528,7 +2565,7 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_hotel_metrics_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2558,7 +2595,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_receipt_by_key_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2592,7 +2629,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_documents_v2"));
         assert!(!is_read("pms_rd_change_payment_pending_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2627,7 +2664,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_allocations_v2"));
         assert!(!is_read("pms_rd_refund_request_allocations_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2660,7 +2697,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_transfer_requests_v2"));
         assert!(!is_read("pms_rd_guest_documents_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2694,7 +2731,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_allocation_exists_v2"));
         assert!(!is_read("pms_rd_pending_jobs_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2738,7 +2775,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_records_search_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2778,7 +2815,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_charge_corrections_front_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2817,7 +2854,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_token_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2841,7 +2878,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_failed_counter_refunds_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2874,7 +2911,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_rollout_setup_ready_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2908,7 +2945,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_attachment_owner_fact_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2939,7 +2976,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_dashboard_records_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2974,7 +3011,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_pms_choices_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -2999,7 +3036,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_operation_related_records_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]
@@ -3037,7 +3074,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_operations_page_v2"));
-        assert_eq!(READS.len(), 125);
+        assert_eq!(READS.len(), 129);
     }
 
     #[test]

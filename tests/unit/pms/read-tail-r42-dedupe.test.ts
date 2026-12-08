@@ -136,8 +136,8 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(128);
-    expect(bare).toBe(129);
+    expect(spaced).toBe(124);
+    expect(bare).toBe(125);
     expect(spaced).toBeLessThan(302);
   });
 });

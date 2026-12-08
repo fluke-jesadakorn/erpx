@@ -80,7 +80,7 @@ describe('pms read-tail r46 retirement after the native point-read cut', () => {
     expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE');
     expect(rust).toContain('SELECT company_id,branch_id FROM pms_properties WHERE id=? FOR KEY SHARE');
     expect(rust).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(125);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(129);
     for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
@@ -93,8 +93,8 @@ describe('pms read-tail r46 retirement after the native point-read cut', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(128);
-    expect(bare).toBe(129);
+    expect(spaced).toBe(124);
+    expect(bare).toBe(125);
     expect(spaced).toBeLessThan(220);
   });
 });

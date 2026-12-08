@@ -40,7 +40,7 @@ import { pmsPosFacts } from "@erpx/pos-server/public/pms-command-facts";
 import { pmsWorkflowFacts } from "@erpx/workflow-server/public/pms-command-facts";
 import { pmsFilesFacts } from "@erpx/files-server/public/pms-command-facts";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_PROPERTY_POINT, PMS_LOCK_PROPERTY_COMMAND, PMS_LOCK_CHARGE_CORRECTION, PMS_LOCK_TRANSFER_REQUEST, PMS_LOCK_PROPERTY_ID, PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD, PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_GUEST_COMMAND_RECORD, PMS_RD_STAY_COMMAND, PMS_RD_CASHIER_COMMAND, PMS_RD_POS_COMMAND, PMS_RD_NIGHT_COMMAND, PMS_RD_HOUSEKEEPING_COMMAND, PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS, PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS, PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT, PMS_RD_IMPORT_BALANCES, PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, PMS_RD_RESERVATION_COMMAND_RECORDS, PMS_RD_PROPERTY_LIST, PMS_RD_PROPERTY_LIST_BRANCH, PMS_RD_DOCUMENTS, PMS_RD_RECEIPT_ALLOCATION_CREDITS, PMS_RD_BOOKING_EMAILS, PMS_RD_STRIPE_REFUNDS_PROPERTY, PMS_RD_STRIPE_PAYMENTS_PROPERTY, PMS_RD_REFUND_DETAIL_RECEIPTS, PMS_RD_WRITE_CONTEXT } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_PROPERTY_POINT, PMS_LOCK_PROPERTY_COMMAND, PMS_LOCK_CHARGE_CORRECTION, PMS_LOCK_TRANSFER_REQUEST, PMS_LOCK_PROPERTY_ID, PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD, PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_GUEST_COMMAND_RECORD, PMS_RD_STAY_COMMAND, PMS_RD_CASHIER_COMMAND, PMS_RD_POS_COMMAND, PMS_RD_NIGHT_COMMAND, PMS_RD_HOUSEKEEPING_COMMAND, PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS, PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS, PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT, PMS_RD_IMPORT_BALANCES, PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, PMS_RD_RESERVATION_COMMAND_RECORDS, PMS_RD_PROPERTY_LIST, PMS_RD_PROPERTY_LIST_BRANCH, PMS_RD_DOCUMENTS, PMS_RD_RECEIPT_ALLOCATION_CREDITS, PMS_RD_BOOKING_EMAILS, PMS_RD_STRIPE_REFUNDS_PROPERTY, PMS_RD_STRIPE_PAYMENTS_PROPERTY, PMS_RD_REFUND_DETAIL_RECEIPTS, PMS_RD_WRITE_CONTEXT, PMS_RD_COMMAND_INVENTORY_LEDGER, PMS_RD_COMMAND_FX_RATE, PMS_RD_COMMAND_MARKETING_CAMPAIGN, PMS_RD_COMMAND_MONEY_SNAPSHOT } from "./native-pms-read";
 function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<SqlStatement> {
         const write = (kind: string, values: unknown[]): any => nativePmsOwnerWrite(companyId, kind, values);
     const identity_access = pmsIdentityAccessFacts(db);
@@ -176,7 +176,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             warehouseId: string;
             productId: string;
             date: string;
-        }) => db.prepare(`SELECT 1 FROM (${inventoryProjectionSources.inventory_ledger}) inventory_ledger WHERE warehouse_id=? AND product_id=? AND movement_date>? LIMIT 1`).bind(facts.warehouseId, facts.productId, facts.date).first(),
+        }) => nativePmsReadFirst(PMS_RD_COMMAND_INVENTORY_LEDGER,[facts.warehouseId, facts.productId, facts.date],db),
         updateCommerceStock: facts => commerce.updateCommerceStock(facts),
         insertPmsStockMoves: (facts: {
             id: string;
@@ -346,11 +346,11 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         readCompanyFxRates: (facts: {
             companyId: string;
             requestedCurrency: string;
-        }) => db.prepare(`SELECT id FROM (${financeLastAuditProjectionSources.company_fx_rates}) company_fx_rates WHERE company_id=? AND currency=? ORDER BY effective_date DESC,confirmed_at DESC LIMIT 1`).bind(facts.companyId, facts.requestedCurrency).first(),
+        }) => nativePmsReadFirst(PMS_RD_COMMAND_FX_RATE,[facts.companyId, facts.requestedCurrency],db),
         readMarketingCampaigns: (facts: {
             companyId: string;
             fact1: string;
-        }) => db.prepare(`SELECT 1 FROM (${marketingProjectionSources.marketing_campaigns}) marketing_campaigns WHERE company_id=? AND code=?`).bind(facts.companyId, facts.fact1).first(),
+        }) => nativePmsReadFirst(PMS_RD_COMMAND_MARKETING_CAMPAIGN,[facts.companyId, facts.fact1],db),
         readPmsTransferRequests3: (facts: {
             id: string;
             companyId: string;
@@ -460,10 +460,9 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             fact1: string;
             date: string;
             fact3: string;
-        }) => db.prepare(`SELECT source_id FROM (${financeLastAuditProjectionSources.money_transaction_snapshots}) money_transaction_snapshots WHERE company_id=? AND source_type='pms_stay_price'
-        AND source_id LIKE ? AND amount_kind=? AND amount_units=?`).bind(facts.companyId, facts.fact1, facts.date, facts.fact3).all<{
+        }) => nativePmsReadAll<{
             source_id: string;
-        }>(),
+        }>(PMS_RD_COMMAND_MONEY_SNAPSHOT,[facts.companyId, facts.fact1, facts.date, facts.fact3],db),
         readPmsDashboard: (arg0: string, arg1: string) => readPmsDashboard(db, actor.holdingId ? actor : { companyId }, arg0, arg1),
         readPmsOperationsList: (arg0: string, arg1: string, arg2: {
             view: "list";

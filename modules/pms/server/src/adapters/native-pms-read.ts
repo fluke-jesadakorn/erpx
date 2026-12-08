@@ -300,6 +300,10 @@ export const PMS_RD_EXEC_METRIC_HOTEL_ADR = 'pms_rd_exec_metric_hotel_adr';
 export const PMS_RD_EXEC_METRIC_HOTEL_REVPAR = 'pms_rd_exec_metric_hotel_revpar';
 export const PMS_RD_EXEC_METRIC_HOTEL_GUEST_ACCOUNT_BALANCE = 'pms_rd_exec_metric_hotel_guest_account_balance';
 export const PMS_RD_EXEC_METRIC_HOTEL_NIGHT_AUDIT_BLOCKERS = 'pms_rd_exec_metric_hotel_night_audit_blockers';
+export const PMS_RD_COMMAND_INVENTORY_LEDGER = 'pms_rd_command_inventory_ledger';
+export const PMS_RD_COMMAND_FX_RATE = 'pms_rd_command_fx_rate';
+export const PMS_RD_COMMAND_MARKETING_CAMPAIGN = 'pms_rd_command_marketing_campaign';
+export const PMS_RD_COMMAND_MONEY_SNAPSHOT = 'pms_rd_command_money_snapshot';
 
 /** Native caller-unit guards for owner-local assertion conditions. The guard
  * condition is selected by the Rust allow-list and handed to the unchanged

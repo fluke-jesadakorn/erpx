@@ -2424,7 +2424,9 @@ describe('native PMS next read family', () => {
     expect(stripe).toContain('nativePmsLockFirst');
     expect(stripe).toContain('PMS_LOCK_STRIPE_PAYMENT_BY_ID');
     expect(stripe).not.toContain(nativeLockSql.STRIPE_PAYMENT_BY_ID);
-    expect(pms).toContain('company_fx_rates');
+    expect(pms).toContain('PMS_RD_COMMAND_FX_RATE');
+    expect(pms).not.toContain('company_fx_rates');
+    expect(pms).not.toContain('inventory_ledger')
   });
 
   it('plans and runs every next-family read on the caller unit', async () => {

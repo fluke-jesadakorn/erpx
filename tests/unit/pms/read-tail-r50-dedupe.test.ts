@@ -113,10 +113,10 @@ describe('pms read-tail r50 settled projection head dedupe', () => {
 
   it('leaves native registry, r47/r48 pins and prior helpers untouched; lock kinds migrated to the native registry', async () => {
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(125);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(129);
     expect(rust).toContain('pub const PMS_RD_SECTION_RELATED_RECORDS: &str = "pms_rd_section_related_records";');
     const bridge = await src('adapters/native-pms-read.ts');
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(140);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(144);
     // Lock ownership moved to the native registry: TS call sites bind lock kinds
     // while the retired literals stay byte-identical in native_read_sql.rs.
     const pms = await src('adapters/pms.ts');
@@ -146,8 +146,8 @@ describe('pms read-tail r50 settled projection head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(128);
-    expect(bare).toBe(129);
+    expect(spaced).toBe(124);
+    expect(bare).toBe(125);
     expect(spaced).toBeLessThan(255);
     expect(bare).toBeLessThan(257);
   });

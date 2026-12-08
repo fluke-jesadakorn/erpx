@@ -71,12 +71,12 @@ describe('pms read-tail r48 native read retirement', () => {
     const end = lines.findIndex((line, i) => i > start && line === '];');
     const block = lines.slice(start + 1, end);
     expect(block.map((l) => l.trim())).toContain('READ_SECTION_RELATED_RECORDS,');
-    expect(block.length).toBe(125);
-    expect(block[block.length - 1].trim()).toBe('READ_EXECUTIVE_NIGHT_ROOM_REVENUE,');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(125);
+    expect(block.length).toBe(129);
+    expect(block[block.length - 1].trim()).toBe('READ_PMS_RD_COMMAND_MONEY_SNAPSHOT,');
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(129);
     const bridge = await src('adapters/native-pms-read.ts');
     expect(bridge).toContain("export const PMS_RD_SECTION_RELATED_RECORDS = 'pms_rd_section_related_records';");
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(140);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(144);
   });
 
   it('routes sectionRelatedRecords through the native transport and removes the inline SQL', async () => {
@@ -157,8 +157,8 @@ describe('pms read-tail r48 native read retirement', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(128);
-    expect(bare).toBe(129);
+    expect(spaced).toBe(124);
+    expect(bare).toBe(125);
     expect(spaced).toBeLessThan(275);
     expect(bare).toBeLessThan(277);
   });

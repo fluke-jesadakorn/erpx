@@ -104,12 +104,12 @@ describe('pms read-tail r53 owner projection head dedupe', () => {
     expect(r20).toContain('export const PMS_PROPERTIES_PROJECTION_SQL = "SELECT \\"id\\",\\"company_id\\",');
     expect(r29).toContain('export const PMS_PROPERTIES_TEN_COL_JOIN_SQL = "JOIN (SELECT \\"id\\",\\"company_id\\",');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(125);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(129);
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
     expect(rust).toContain('pub const PMS_RD_STAY_COMMAND: &str = "pms_rd_stay_command";');
     expect(rust).toContain('pub const PMS_RD_SECTION_RELATED_RECORDS: &str = "pms_rd_section_related_records";');
     const bridge = await src('adapters/native-pms-read.ts');
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(140);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(144);
     // Lock ownership moved to the native registry: TS call sites bind lock kinds
     // while the retired literals stay byte-identical in native_read_sql.rs.
     const pms = await src('adapters/pms.ts');
@@ -139,8 +139,8 @@ describe('pms read-tail r53 owner projection head dedupe', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(128);
-    expect(bare).toBe(129);
+    expect(spaced).toBe(124);
+    expect(bare).toBe(125);
     expect(spaced).toBeLessThan(246);
     expect(bare).toBeLessThan(248);
   });
