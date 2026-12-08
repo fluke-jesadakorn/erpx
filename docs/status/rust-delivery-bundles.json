@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30632,
+    "revision": 30639,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T11:47:37.826Z",
-      "expiresAt": "2026-12-08T12:17:37.826Z",
+      "heartbeatAt": "2026-12-08T11:51:33.801Z",
+      "expiresAt": "2026-12-08T12:21:33.801Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -330056,6 +330056,107 @@
         "nextAction": "Closed at 28523e33b: legal locks and leave reads are native; audit 804 -> 797.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.workforce-attachment-record-guards",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll workforce attachment and record purchase guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/workforce-attachment-purchases.ts",
+          "modules/people-payroll/server/src/adapters/workforce-record-purchases.ts",
+          "modules/people-payroll/server/src/adapters/pp-lock-tail-r68-native.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "ec32c20f76f1511c6aa9cf1da71f03421f0082a1",
+        "implementedCommit": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51",
+        "lastPushedSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.payroll.workforce-attachment-record-guards: the employees-share lock, workforce-file assignment guard and flow-assignment receipt read are native, reusing the legal approvals lock. Global static audit 797 -> 793; reads 378, locks 72, guards 169."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51",
+            "note": "287 passed, 0 failed; read registry 378 kinds, lock registry 72, guard registry 169."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51",
+            "note": "Role-active usage split: people-purchases 2, workforce-attachment 1 (import only)."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0cbb33aadb0693a4c3fffae2ad34650d78bb5e51"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 0cbb33aad: workforce purchase guards are native; audit 797 -> 793.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -330064,21 +330165,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2822,
-      "migratedPackets": 2382,
+      "totalPackets": 2823,
+      "migratedPackets": 2383,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2382,
+        "migrated": 2383,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T11:50:39.573Z",
+    "updatedAt": "2026-12-08T11:54:34.110Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "28523e33baa58315f1aecdd852474690c95c9117",
