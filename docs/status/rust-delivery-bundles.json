@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30189,
+    "revision": 30195,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T04:50:14.755Z",
-      "expiresAt": "2026-12-08T05:20:14.755Z",
+      "heartbeatAt": "2026-12-08T04:53:03.915Z",
+      "expiresAt": "2026-12-08T05:23:03.915Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -324784,6 +324784,67 @@
         "nextAction": "Closed at 66a229500: all four reference reads are owner-planned; audit 1073 -> 1069.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.withholding-advisory-lock-effects",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance withholding advisory lock effect cutover",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-thai-documents.ts",
+          "modules/finance/server/src/adapters/finance-withholding.ts",
+          "modules/finance/server/src/adapters/finance-withholding-remittance.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "37f548c9bc503602c9a4bb0ec458e62a7c59f945",
+        "implementedCommit": "8aa092e16aef0d3b0666f144f85560ff808a5f32",
+        "lastPushedSha": "8aa092e16aef0d3b0666f144f85560ff808a5f32",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8aa092e16aef0d3b0666f144f85560ff808a5f32",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.finance.withholding-advisory-lock-effects: the Thai document, withholding and withholding-remittance paths reuse the existing advisory lock kind via nativeFinanceLockEffect. Global static audit 1069 -> 1065."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "8aa092e16aef0d3b0666f144f85560ff808a5f32"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "8aa092e16aef0d3b0666f144f85560ff808a5f32",
+            "note": "229 passed, 0 failed; no registry change required."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "8aa092e16aef0d3b0666f144f85560ff808a5f32",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8aa092e16aef0d3b0666f144f85560ff808a5f32"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 8aa092e16: withholding paths reuse the native advisory lock effect; audit 1069 -> 1065.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -324792,21 +324853,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2752,
-      "migratedPackets": 2312,
+      "totalPackets": 2753,
+      "migratedPackets": 2313,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2312,
+        "migrated": 2313,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T04:52:38.964Z",
+    "updatedAt": "2026-12-08T04:54:52.616Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "66a229500880ae7b251d4c31c9533a61666baa0f",
