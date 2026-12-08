@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30447,
+    "revision": 30453,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T07:13:21.985Z",
-      "expiresAt": "2026-12-08T07:43:21.985Z",
+      "heartbeatAt": "2026-12-08T07:16:05.626Z",
+      "expiresAt": "2026-12-08T07:46:05.626Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -327668,6 +327668,78 @@
         "nextAction": "Closed at ef7315208: source lease locks are native; audit 933 -> 929.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.product-payroll-lease-locks",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance product and payroll source lease locks plus sales-goods settings image",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/manufacturing-initial-physical-stock-master-sources.ts",
+          "modules/finance/server/src/adapters/pos-startup-master-sources.ts",
+          "modules/finance/server/src/adapters/payroll-other-remittance-facts.ts",
+          "modules/finance/server/src/adapters/sales-goods-posting-setup.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "8a8a1cd7acdc47e2002d3884f4e119da6d53dcb1",
+        "implementedCommit": "ca1b0a600b02ace2e0e11cea9753a69443c413ad",
+        "lastPushedSha": "ca1b0a600b02ace2e0e11cea9753a69443c413ad",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ca1b0a600b02ace2e0e11cea9753a69443c413ad",
+            "before": 8,
+            "after": 0,
+            "note": "Scoped to retire.finance.product-payroll-lease-locks: the product master leases (manufacturing/POS), payroll-other leases and sales-goods settings image are native. Global static audit 929 -> 921."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "ca1b0a600b02ace2e0e11cea9753a69443c413ad"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "ca1b0a600b02ace2e0e11cea9753a69443c413ad",
+            "note": "229 passed, 0 failed; lock registry pin raised from 106 to 112 kinds and read registry from 611 to 612."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "ca1b0a600b02ace2e0e11cea9753a69443c413ad",
+            "note": "187 passed, 0 failed; exact finance SELECT pin follows 1000 -> 997."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "ca1b0a600b02ace2e0e11cea9753a69443c413ad",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ca1b0a600b02ace2e0e11cea9753a69443c413ad"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at ca1b0a600: product/payroll leases and settings image are native; audit 929 -> 921.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -327676,21 +327748,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2795,
-      "migratedPackets": 2355,
+      "totalPackets": 2796,
+      "migratedPackets": 2356,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2355,
+        "migrated": 2356,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T07:15:37.870Z",
+    "updatedAt": "2026-12-08T07:19:23.875Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "ef7315208c246fa688491fea78a1bcb4dce2d572",
