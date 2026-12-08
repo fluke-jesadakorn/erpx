@@ -20,6 +20,14 @@ pub const PC_PLATFORM_SELF_ASSIGNMENTS: &str = "pc_platform_self_assignments";
 pub const PC_FINANCE_SETUP_CANDIDATES: &str = "pc_finance_setup_candidates";
 pub const PC_FINANCE_SETUP_INDEPENDENT: &str = "pc_finance_setup_independent";
 pub const PC_PEOPLE_ACCESS_IDENTITIES: &str = "pc_people_access_identities";
+pub const PC_PEOPLE_ACCESS_EXTERNAL_ORGS: &str = "pc_people_access_external_orgs";
+pub const PC_PEOPLE_ACCESS_EXTERNAL_TEAMS: &str = "pc_people_access_external_teams";
+pub const PC_PEOPLE_ACCESS_EXTERNAL_SUBJECTS: &str = "pc_people_access_external_subjects";
+pub const PC_PEOPLE_ACCESS_ROLES: &str = "pc_people_access_roles";
+pub const PC_PEOPLE_ACCESS_ASSIGNMENTS: &str = "pc_people_access_assignments";
+pub const PC_PEOPLE_ACCESS_PARENT_ASSIGNMENT: &str = "pc_people_access_parent_assignment";
+pub const PC_PEOPLE_ACCESS_MEMBERS: &str = "pc_people_access_members";
+pub const PC_PEOPLE_ACCESS_INTERNAL_SUBJECTS: &str = "pc_people_access_internal_subjects";
 pub const PC_PEOPLE_ACCESS_HIERARCHIES: &str = "pc_people_access_hierarchies";
 pub const PC_LOCK_IAM_PERMISSIONS_SHARE: &str = "pc_lock_iam_permissions_share";
 pub const PC_ACCESS_DIAGNOSIS_NODE: &str = "pc_access_diagnosis_node";
@@ -323,6 +331,22 @@ pub const SQL_PEOPLE_ACCESS_IDENTITIES: &str =
     "SELECT i.*,c.provider,c.health,c.status connection_status,c.last_sync_at FROM iam_identities i JOIN iam_connections c ON c.id=i.connection_id AND c.company_id=i.company_id WHERE i.company_id=?";
 pub const SQL_PEOPLE_ACCESS_HIERARCHIES: &str =
     "SELECT h.* FROM iam_directory_hierarchies h JOIN iam_connections c ON c.id=h.connection_id WHERE c.company_id=?";
+pub const SQL_PEOPLE_ACCESS_EXTERNAL_ORGS: &str =
+    "SELECT id,name,kind,version FROM iam_external_organizations WHERE company_id=? ORDER BY name,id";
+pub const SQL_PEOPLE_ACCESS_EXTERNAL_TEAMS: &str =
+    "SELECT id,name,organization_id AS \"organizationId\",department_id AS \"departmentId\",version FROM iam_external_teams WHERE company_id=? ORDER BY name,id";
+pub const SQL_PEOPLE_ACCESS_EXTERNAL_SUBJECTS: &str =
+    "SELECT id,name,email,kind,user_id AS \"userId\",person_id AS \"personId\",NULL::text AS \"departmentId\",organization_id AS \"organizationId\",team_id AS \"teamId\",sponsor_person_id AS \"sponsorPersonId\",expires_at AS \"expiresAt\",status,version FROM iam_access_subjects WHERE company_id=? AND kind='external' ORDER BY name,id";
+pub const SQL_PEOPLE_ACCESS_ROLES: &str =
+    "SELECT r.id,r.name,r.built_in AS \"builtIn\",r.published_revision AS revision,v.permissions_json AS permissions,v.grantable_json AS grantable,v.scopes_json AS scopes FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',?) AND r.status='active' ORDER BY r.name,r.id";
+pub const SQL_PEOPLE_ACCESS_ASSIGNMENTS: &str =
+    "SELECT id,user_id AS \"userId\",role AS \"roleId\",scope_kind AS \"scopeKind\",scope_node_id AS \"scopeNodeId\",valid_until AS \"validUntil\",version,iam_assignment_active(id,?) AS active FROM assignments WHERE company_id=? AND revoked_at IS NULL ORDER BY user_id,id";
+pub const SQL_PEOPLE_ACCESS_PARENT_ASSIGNMENT: &str =
+    "SELECT valid_until FROM assignments WHERE id=? AND company_id=?";
+pub const SQL_PEOPLE_ACCESS_MEMBERS: &str =
+    "SELECT user_id,person_id,login_policy FROM iam_members WHERE company_id=?";
+pub const SQL_PEOPLE_ACCESS_INTERNAL_SUBJECTS: &str =
+    "SELECT id,status,user_id,name,email,person_id,version FROM iam_access_subjects WHERE company_id=? AND kind='internal'";
 pub const SQL_LOCK_IAM_PERMISSIONS_SHARE: &str = "LOCK TABLE iam_permissions IN SHARE MODE";
 pub const SQL_ACCESS_DIAGNOSIS_NODE: &str = r#"SELECT n.id,n.parent_id,n.company_id,n.status FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n WHERE n.kind=? AND n.slug=?
             AND (?::text IS NULL OR n.kind='branch' OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b WHERE b.id=n.branch_id AND b.slug=?))
@@ -1253,6 +1277,14 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_PEOPLE_ACCESS_IDENTITIES => (SQL_PEOPLE_ACCESS_IDENTITIES, &[Bind::Text]),
         PC_PEOPLE_ACCESS_HIERARCHIES => (SQL_PEOPLE_ACCESS_HIERARCHIES, &[Bind::Text]),
+        PC_PEOPLE_ACCESS_EXTERNAL_ORGS => (SQL_PEOPLE_ACCESS_EXTERNAL_ORGS, &[Bind::Text]),
+        PC_PEOPLE_ACCESS_EXTERNAL_TEAMS => (SQL_PEOPLE_ACCESS_EXTERNAL_TEAMS, &[Bind::Text]),
+        PC_PEOPLE_ACCESS_EXTERNAL_SUBJECTS => (SQL_PEOPLE_ACCESS_EXTERNAL_SUBJECTS, &[Bind::Text]),
+        PC_PEOPLE_ACCESS_ROLES => (SQL_PEOPLE_ACCESS_ROLES, &[Bind::Text]),
+        PC_PEOPLE_ACCESS_ASSIGNMENTS => (SQL_PEOPLE_ACCESS_ASSIGNMENTS, &[Bind::Int, Bind::Text]),
+        PC_PEOPLE_ACCESS_PARENT_ASSIGNMENT => (SQL_PEOPLE_ACCESS_PARENT_ASSIGNMENT, &[Bind::Text, Bind::Text]),
+        PC_PEOPLE_ACCESS_MEMBERS => (SQL_PEOPLE_ACCESS_MEMBERS, &[Bind::Text]),
+        PC_PEOPLE_ACCESS_INTERNAL_SUBJECTS => (SQL_PEOPLE_ACCESS_INTERNAL_SUBJECTS, &[Bind::Text]),
         PC_LOCK_IAM_PERMISSIONS_SHARE => (SQL_LOCK_IAM_PERMISSIONS_SHARE, &[]),
         PC_ACCESS_DIAGNOSIS_NODE => (
             SQL_ACCESS_DIAGNOSIS_NODE,
@@ -2405,6 +2437,29 @@ mod tests {
             host: host.into(),
             holding_slug: "acme".into(),
             origin: format!("https://{host}"),
+        }
+    }
+
+
+    #[test]
+    fn people_access_snapshot_plans_pin_fixed_selects() {
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 8] = [
+            (PC_PEOPLE_ACCESS_EXTERNAL_ORGS, SQL_PEOPLE_ACCESS_EXTERNAL_ORGS, "fd35fd6677c94a4a6b639ba216a33b68de94e68fea06b56fc169a24b89ebc1b0", 95, vec![Value::from("c1")]),
+            (PC_PEOPLE_ACCESS_EXTERNAL_TEAMS, SQL_PEOPLE_ACCESS_EXTERNAL_TEAMS, "4ecfca98c8908e0332c4d026cce05e75e4ca960003ae23f52200166fee240ede", 150, vec![Value::from("c1")]),
+            (PC_PEOPLE_ACCESS_EXTERNAL_SUBJECTS, SQL_PEOPLE_ACCESS_EXTERNAL_SUBJECTS, "99dd618cecc131c194756842b0b311325f7d8d4f3f3ef820be793dba1f93938c", 315, vec![Value::from("c1")]),
+            (PC_PEOPLE_ACCESS_ROLES, SQL_PEOPLE_ACCESS_ROLES, "8e565a0b73ba07a17f7b9ff793c42a0f6df7d029eed05fac5f1c02ca14ec9d39", 363, vec![Value::from("c1")]),
+            (PC_PEOPLE_ACCESS_ASSIGNMENTS, SQL_PEOPLE_ACCESS_ASSIGNMENTS, "9577142cdc268655fca4cc0034e4026864bbf6fd2c5b73375d7edb31715336ae", 256, vec![Value::from(1_700_000_000_000_i64), Value::from("c1")]),
+            (PC_PEOPLE_ACCESS_PARENT_ASSIGNMENT, SQL_PEOPLE_ACCESS_PARENT_ASSIGNMENT, "247bf0768ba7249df91a7b1abaae53d1e59e93bc659d8d617ccf466bd15541e2", 63, vec![Value::from("c1"), Value::from("c1")]),
+            (PC_PEOPLE_ACCESS_MEMBERS, SQL_PEOPLE_ACCESS_MEMBERS, "7771610120fe1164728b497fb2e54a6816ae453ea9f0ef06557ecd7b26c9f1c0", 73, vec![Value::from("c1")]),
+            (PC_PEOPLE_ACCESS_INTERNAL_SUBJECTS, SQL_PEOPLE_ACCESS_INTERNAL_SUBJECTS, "231bc6cdb2919ebc306fb90b7013348c8b999dfc047cb824c1b0258f583f9796", 117, vec![Value::from("c1")]),
+        ];
+        for (kind, sql, sha, bytes, values) in &cases {
+            let planned = plan(kind, values).unwrap();
+            assert_eq!(planned.sql, *sql, "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+            assert_eq!(planned.sql.len(), *bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), *sha, "{kind}");
+            assert!(planned.sql.starts_with("SELECT "), "{kind}");
         }
     }
 

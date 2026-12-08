@@ -303,7 +303,7 @@ describe('Identity access read-tail r36 retained dynamic boundaries', () => {
     expect(read('adapters/iam-migrations.ts')).toContain('peoplepayrollSources.iam_migrations_hr_people_from');
   });
 
-  test('the identity_access TypeScript SELECT tail now holds 339 tokens', () => {
+  test('the identity_access TypeScript SELECT tail now holds 138 tokens', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -313,6 +313,6 @@ describe('Identity access read-tail r36 retained dynamic boundaries', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(245);
+    expect(total).toBe(138);
   });
 });

@@ -1,5 +1,5 @@
 import "server-only";
-import { planIdentityStatement, PC_USER_IDS_NAME_EMAIL_JSON } from "./native-control-read-plan";
+import { planIdentityStatement, PC_USER_IDS_NAME_EMAIL_JSON, PC_PEOPLE_ACCESS_EXTERNAL_ORGS, PC_PEOPLE_ACCESS_EXTERNAL_TEAMS, PC_PEOPLE_ACCESS_EXTERNAL_SUBJECTS, PC_PEOPLE_ACCESS_ROLES, PC_PEOPLE_ACCESS_ASSIGNMENTS, PC_PEOPLE_ACCESS_PARENT_ASSIGNMENT, PC_PEOPLE_ACCESS_MEMBERS, PC_PEOPLE_ACCESS_INTERNAL_SUBJECTS } from "./native-control-read-plan";
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { PeopleAccessSnapshot, AccessSubject, PeopleRelationshipsSnapshot } from "@erpx/identity-access-ui/lib/people-access";
@@ -37,14 +37,14 @@ async function snapshot(client: PoolClient, actor: IamActor): Promise<PeopleAcce
   const db = transactionDatabase(client), company = actor.companyId;
   const [internal, units, organizations, teams, external, roles, assignments, parent, members, internalSubjects] = await Promise.all([
     internalAccessPeople(db, company), accessUnitFacts(db, company),
-    client.query(`SELECT id,name,kind,version FROM iam_external_organizations WHERE company_id=$1 ORDER BY name,id`, [company]),
-    client.query(`SELECT id,name,organization_id AS "organizationId",department_id AS "departmentId",version FROM iam_external_teams WHERE company_id=$1 ORDER BY name,id`, [company]),
-    client.query(`SELECT id,name,email,kind,user_id AS "userId",person_id AS "personId",NULL::text AS "departmentId",organization_id AS "organizationId",team_id AS "teamId",sponsor_person_id AS "sponsorPersonId",expires_at AS "expiresAt",status,version FROM iam_access_subjects WHERE company_id=$1 AND kind='external' ORDER BY name,id`, [company]),
-    client.query(`SELECT r.id,r.name,r.built_in AS "builtIn",r.published_revision AS revision,v.permissions_json AS permissions,v.grantable_json AS grantable,v.scopes_json AS scopes FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',$1) AND r.status='active' ORDER BY r.name,r.id`, [company]),
-    client.query(`SELECT id,user_id AS "userId",role AS "roleId",scope_kind AS "scopeKind",scope_node_id AS "scopeNodeId",valid_until AS "validUntil",version,iam_assignment_active(id,$2) AS active FROM assignments WHERE company_id=$1 AND revoked_at IS NULL ORDER BY user_id,id`, [company, Date.now()]),
-    client.query(`SELECT valid_until FROM assignments WHERE id=$1 AND company_id=$2`, [actor.assignmentId, company]),
-    client.query(`SELECT user_id,person_id,login_policy FROM iam_members WHERE company_id=$1`, [company]),
-    client.query(`SELECT id,status,user_id,name,email,person_id,version FROM iam_access_subjects WHERE company_id=$1 AND kind='internal'`, [company]),
+    planIdentityStatement(db,PC_PEOPLE_ACCESS_EXTERNAL_ORGS,[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,PC_PEOPLE_ACCESS_EXTERNAL_TEAMS,[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,PC_PEOPLE_ACCESS_EXTERNAL_SUBJECTS,[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,PC_PEOPLE_ACCESS_ROLES,[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,PC_PEOPLE_ACCESS_ASSIGNMENTS,[Date.now(), company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,PC_PEOPLE_ACCESS_PARENT_ASSIGNMENT,[actor.assignmentId, company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,PC_PEOPLE_ACCESS_MEMBERS,[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,PC_PEOPLE_ACCESS_INTERNAL_SUBJECTS,[company]).all<any>().then(r=>({rows:r.results})),
   ]);
   const ceiling = actor.iam?.grantablePermissions ?? [];
   const availableRoles = roles.rows.map(r => ({ ...r, permissions:json<string[]>(r.permissions),grantable:json<string[]>(r.grantable),scopes:json<string[]>(r.scopes) }));
