@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31198,
+    "revision": 31204,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r1",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T18:36:09.822Z",
-      "heartbeatAt": "2026-12-08T19:22:24.258Z",
-      "expiresAt": "2026-12-08T19:52:24.258Z",
+      "heartbeatAt": "2026-12-08T19:26:00.019Z",
+      "expiresAt": "2026-12-08T19:56:00.019Z",
       "generation": 333,
       "tokenHash": "ac144c7d40842136a51c2c7edad9b15e9f4df57b4e261a0a588cc0ee2445980f"
     },
@@ -336555,6 +336555,73 @@
         "nextAction": "Closed at the performance purchase commit: audit 512 -> 509.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.expense-batch-facts-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll expense batch audit, participant and receipt facts",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expense-batch-facts.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "56d5d57dda4047d0e0762cea8a64ff10dfdbcc9d",
+        "implementedCommit": "f62756d3f84f54dc359b7e1127bb361004047dba",
+        "lastPushedSha": "f62756d3f84f54dc359b7e1127bb361004047dba",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f62756d3f84f54dc359b7e1127bb361004047dba",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.expense-batch-facts-reads: the batch audit reader (6 binds), approval participant (3) and both attachment presence (1) variants are fixed native kinds; the V1/V2 const names avoid digits so the registry pattern counts them. Global static audit 509 -> 506; read registry 500 -> 504; payroll SELECT pin 508 -> 503."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "f62756d3f84f54dc359b7e1127bb361004047dba"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "f62756d3f84f54dc359b7e1127bb361004047dba",
+            "note": "287 passed; read registry 504."
+          },
+          {
+            "command": "people_payroll native and accounting suites (r21/r26/r29/r32/r53/r65/r66/r68/r70/r71/accounting)",
+            "result": "passed",
+            "sourceSha": "f62756d3f84f54dc359b7e1127bb361004047dba",
+            "note": "4/4/5/6/5/5/20/4/7/6/103 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "f62756d3f84f54dc359b7e1127bb361004047dba",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f62756d3f84f54dc359b7e1127bb361004047dba"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the expense batch facts commit: audit 509 -> 506.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -336563,21 +336630,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2906,
-      "migratedPackets": 2466,
+      "totalPackets": 2907,
+      "migratedPackets": 2467,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2466,
+        "migrated": 2467,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 333,
-    "updatedAt": "2026-12-08T19:24:58.602Z",
+    "updatedAt": "2026-12-08T19:30:44.442Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "ddefef0af23d5d33c6ddaa7b03cf305256cf0ea9",
