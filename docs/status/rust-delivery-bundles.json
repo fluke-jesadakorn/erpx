@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31399,
+    "revision": 31404,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -338836,6 +338836,75 @@
         "nextAction": "Closed at the department override commit: audit 443 -> 441.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.access-visibility-reads",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal item visibility read and released guard variants",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/access.ts",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/legal-guard-plan-sources.json",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "b7637f248faa698794cacd1f4950ab15fa226074",
+        "implementedCommit": "d58f4b2d906baebec714cce3969d5d2bbf165840",
+        "lastPushedSha": "d58f4b2d906baebec714cce3969d5d2bbf165840",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d58f4b2d906baebec714cce3969d5d2bbf165840",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.legal.access-visibility-reads: the open/requester item visibility reads (7/8 binds) and four released-item guard variants (8/9/9/10 binds) are native Legal kinds selected from the actor role and edit flag. Global static audit 441 -> 439; legal read kinds 146 -> 148; legal guard kinds 25 -> 29."
+          },
+          {
+            "command": "cargo check -p erpx-legal-server",
+            "result": "passed",
+            "sourceSha": "d58f4b2d906baebec714cce3969d5d2bbf165840"
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "d58f4b2d906baebec714cce3969d5d2bbf165840",
+            "note": "176 passed; both digests updated and the high-bind exceptions are pinned exactly."
+          },
+          {
+            "command": "legal package-obligations-native and application suites",
+            "result": "passed",
+            "sourceSha": "d58f4b2d906baebec714cce3969d5d2bbf165840",
+            "note": "15/15 and 73/73 passed; Legal SELECT pin 24."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "d58f4b2d906baebec714cce3969d5d2bbf165840",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d58f4b2d906baebec714cce3969d5d2bbf165840"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the legal access commit: audit 441 -> 439.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338844,21 +338913,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2940,
-      "migratedPackets": 2500,
+      "totalPackets": 2941,
+      "migratedPackets": 2501,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2500,
+        "migrated": 2501,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T23:03:23.138Z",
+    "updatedAt": "2026-12-08T23:07:52.016Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "8f83c140e4369aa144bac6fd40173a3cacad199a",
