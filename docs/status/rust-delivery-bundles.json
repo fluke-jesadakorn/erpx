@@ -337517,9 +337517,9 @@
     "updatedAt": "2026-12-08T21:50:38.561Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "25164d307ba728cd492055f20929e219b04346e6",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 25164d307ba728cd492055f20929e219b04346e6 before the final ledger/docs commits.",
-      "summary": "Under run-20261209-g5-lead-r2, 25164d307 retired the Finance record presentation party list and invoice/payment document points into fixed native kinds. Strict audit 485 -> 483 with executeCommand 0; finance read registry 764; finance SELECT pin 795. Finance lib 229/229; native read-plan 190/190; r46 8/8; runtime executive-connections 8/8; typecheck passes. Migrated 2544, blocked 452, open retire.* 339. G5/integration.final remains open because 483 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "52856d8a6872eb60dce9399a758a97e1158f012d",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 52856d8a6872eb60dce9399a758a97e1158f012d before the final ledger/docs commits.",
+      "summary": "Under run-20261209-g5-lead-r2, 52856d8a6 moved both sales-service-product finance leases onto existing native lock kinds. Strict audit 483 -> 481 with executeCommand 0; no registry or SELECT pin change. Finance lib 229/229; finance native read-plan 190/190; commerce native-read 55/55; runtime executive-connections 8/8; typecheck passes. Migrated 2545, blocked 452, open retire.* 339. G5/integration.final remains open because 481 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -337529,17 +337529,17 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:483 at 25164d307 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 25164d307.",
-        "typecheck": "bun run typecheck exit 0 at 25164d307.",
-        "finance": "cargo test -p erpx-finance-server --lib 229/229; read registry 764; native read-plan 190/190; r46 8/8; SELECT pin 795.",
-        "commerce": "Earlier checks remain: cargo test -p erpx-commerce-server --lib 122/122; statement registry 197; native-commerce-read 55/55.",
-        "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; read registry 504; lock registry 90; guard registry 199; SELECT pin 503; native suites r21/r26/r29/r32/r53/r65/r66/r68/r70/r71 pass; accounting 103/103.",
-        "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; legal application 73/73; package-obligations-native 15/15; native-lane-26 27/27; read kinds 138; guard kinds 25.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:481 at 52856d8a6 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 52856d8a6.",
+        "typecheck": "bun run typecheck exit 0 at 52856d8a6.",
+        "finance": "cargo test -p erpx-finance-server --lib 229/229; native read-plan 190/190; commerce native-read 55/55; pre-existing commerce application headers-outside-request-scope failures remain.",
+        "commerce": "Earlier checks remain: statement registry 197; native-commerce-read 55/55; two pre-existing CommercePage headers failures.",
+        "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; read registry 504; lock registry 90; guard registry 199; SELECT pin 503; native suites pass; accounting 103/103.",
+        "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; legal application 73/73; package-obligations-native 15/15; native-lane-26 27/27.",
         "collaboration": "Earlier checks remain: cargo test -p erpx-collaboration-server --lib 284/284; native work-social guard 13/13.",
         "operations": "Earlier checks remain: operations.work-social-api.unit 4/4.",
         "work_projection": "Earlier checks remain: cargo test -p erpx-work-projection-server --lib 145/145; module SELECT pin 16.",
-        "pms": "Earlier checks remain: cargo test -p erpx-pms-server --lib 164 passed + 2 pre-existing ERPX_TEST_ADMIN_URL failures; registry 129; module SELECT pin 124.",
+        "pms": "Earlier checks remain: cargo test -p erpx-pms-server --lib 164 passed + 2 pre-existing ERPX_TEST_ADMIN_URL failures.",
         "inventory": "Earlier checks remain: cargo test -p erpx-inventory-server --lib 118/118; module SELECT pin 202.",
         "organization": "Earlier checks remain: cargo test -p erpx-organization-server --lib 119/119; module SELECT pin 112.",
         "billing": "Earlier checks remain: cargo test -p erpx-billing-server --lib 71/71.",
@@ -337554,7 +337554,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "25164d307ba728cd492055f20929e219b04346e6",
+    "lastPushedSha": "52856d8a6872eb60dce9399a758a97e1158f012d",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -337623,5 +337623,5 @@
       }
     ]
   },
-  "lastPushedSha": "25164d307ba728cd492055f20929e219b04346e6"
+  "lastPushedSha": "52856d8a6872eb60dce9399a758a97e1158f012d"
 }
