@@ -1719,6 +1719,14 @@ const SQL_READ_HOSPITALITY_TAX_INVOICE_VIEW: &str = r#"SELECT i.id,i.company_id,
     LEFT JOIN (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) p ON p.id=d.property_id AND p.company_id=i.company_id
     WHERE i.id=? AND i.company_id=?"#;
 const READ_HOSPITALITY_TAX_INVOICE_VIEW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_HOSPITALITY_TAX_INVOICE_VIEW, sql: SQL_READ_HOSPITALITY_TAX_INVOICE_VIEW, bind_count: 2, scope: "holding" };
+/// Native successor of the inventory-count functional currency read.
+pub const FINANCE_RD_COUNT_FUNCTIONAL_CURRENCY: &str = "finance_rd_count_functional_currency";
+const SQL_READ_COUNT_FUNCTIONAL_CURRENCY: &str = r#"SELECT c.base_currency currency FROM commerce_settings s JOIN finance_charts c ON c.id=s.chart_id AND c.company_id=s.company_id WHERE s.company_id=?"#;
+const READ_COUNT_FUNCTIONAL_CURRENCY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COUNT_FUNCTIONAL_CURRENCY, sql: SQL_READ_COUNT_FUNCTIONAL_CURRENCY, bind_count: 1, scope: "holding" };
+/// Native successor of the inventory-count variance posting config read.
+pub const FINANCE_RD_COUNT_VARIANCE_CONFIG: &str = "finance_rd_count_variance_config";
+const SQL_READ_COUNT_VARIANCE_CONFIG: &str = r#"SELECT s.*,c.base_currency currency,a.id variance_account_id FROM commerce_settings s JOIN finance_charts c ON c.id=s.chart_id AND c.company_id=s.company_id JOIN finance_accounts a ON a.chart_id=s.chart_id AND a.company_id=s.company_id AND a.currency=c.base_currency AND a.code='5400' AND a.category='expense' AND a.status='active' WHERE s.company_id=?"#;
+const READ_COUNT_VARIANCE_CONFIG: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COUNT_VARIANCE_CONFIG, sql: SQL_READ_COUNT_VARIANCE_CONFIG, bind_count: 1, scope: "holding" };
 
 
 
@@ -5997,6 +6005,8 @@ const READS: &[NativeReadStatement] = &[
     READ_CONSOLIDATION_ELIM_RUN,
     READ_CONSOLIDATION_ELIM_RUN_ENFORCED,
     READ_HOSPITALITY_TAX_INVOICE_VIEW,
+    READ_COUNT_FUNCTIONAL_CURRENCY,
+    READ_COUNT_VARIANCE_CONFIG,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -6594,6 +6604,9 @@ const GUARD_FINANCE_GUARD_SUPPLIER_BATCH_OWNER: NativeFinanceGuard = NativeFinan
 pub const FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: &str = "finance_guard_tax_identity_status_version";
 const GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION, condition: "EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
 
+/// Native successor of the inventory-count open-period guard.
+pub const FINANCE_GUARD_COUNT_OPEN_PERIOD: &str = "finance_guard_count_open_period";
+const GUARD_FINANCE_GUARD_COUNT_OPEN_PERIOD: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COUNT_OPEN_PERIOD, condition: "EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND state='open')", bind_count: 1 };
 /// Native successor of the hospitality tax current-invoice guard.
 pub const FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT: &str = "finance_guard_hospitality_tax_invoice_current";
 const GUARD_FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT, condition: r#"EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND source_type=? AND currency=? AND total_minor=? AND tax_minor=? AND status IN ('posted','partially_paid','paid'))"#, bind_count: 6 };
@@ -6813,6 +6826,7 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_BILLING_CORRECTION_DRAFT,
     GUARD_FINANCE_GUARD_BILLING_CORRECTION_INVOICE,
     GUARD_FINANCE_GUARD_HOSPITALITY_TAX_INVOICE_CURRENT,
+    GUARD_FINANCE_GUARD_COUNT_OPEN_PERIOD,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -7143,7 +7157,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 692);
+        assert_eq!(READS.len(), 694);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
