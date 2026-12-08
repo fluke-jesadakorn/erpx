@@ -90,6 +90,9 @@ const READ_RD_EXPENSE_LEGACY_IDS: NativeReadStatement = NativeReadStatement { ki
 pub const RD_EXPENSE_LEGACY_VERSION_ROW: &str = "people_payroll_rd_expense_legacy_version_row";
 const SQL_RD_EXPENSE_LEGACY_VERSION_ROW: &str = "SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1";
 const READ_RD_EXPENSE_LEGACY_VERSION_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_VERSION_ROW, sql: SQL_RD_EXPENSE_LEGACY_VERSION_ROW, bind_count: 2 };
+pub const RD_WORKFORCE_FLOW_ASSIGN_RECEIPT: &str = "people_payroll_rd_workforce_flow_assign_receipt";
+const SQL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation='flow.assign' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_FLOW_ASSIGN_RECEIPT, sql: SQL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT, bind_count: 4 };
 pub const RD_LEAVE_DECISION_EVIDENCE_RULE: &str = "people_payroll_rd_leave_decision_evidence_rule";
 const SQL_RD_LEAVE_DECISION_EVIDENCE_RULE: &str = "SELECT evidence_min_units,evidence_purpose,evidence_min_count,\n             evidence_due_stage,evidence_grace_days,evidence_note,evidence_privacy\n           FROM leave_policy_rules\n           WHERE policy_version_id=? AND leave_type_id=?";
 const READ_RD_LEAVE_DECISION_EVIDENCE_RULE: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_DECISION_EVIDENCE_RULE, sql: SQL_RD_LEAVE_DECISION_EVIDENCE_RULE, bind_count: 2 };
@@ -2417,6 +2420,7 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_DRAFT_CLAIMANT,
     READ_RD_HIRE_HANDOFF_CONSUMED,
     READ_RD_LEAVE_DECISION_EVIDENCE_RULE,
+    READ_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT,
     READ_RD_LEAVE_DECISION_ROW,
     READ_RD_LEAVE_CANCELLATION_ROW,
     READ_RD_HIRE_PAY_GROUPS,
@@ -3118,7 +3122,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 377);
+        assert_eq!(READS.len(), 378);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3143,7 +3147,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 377);
+        assert_eq!(READS.len(), 378);
     }
 
     #[test]

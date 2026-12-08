@@ -1,4 +1,7 @@
 import { PP_RD21_CLOCK_NOW_MS_SQL } from './pp-read-tail-r21-sources';
+import {nativePpLock} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {PP_LOCK_LEGAL_APPROVALS_SRE} from './pp-lock-tail-r68-native';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT} from './native-people-payroll-read';
 import {rosterNotificationReadScope} from '@erpx/people-payroll-server/adapters/roster-notification-purchases';
 import 'server-only';
 import {randomUUID} from 'node:crypto';
@@ -84,9 +87,9 @@ export async function workforceDocumentFlow(database:SqlDatabase,actor:StaffActo
 export async function withWorkforceFlowAssignment<Result>(owner:SqlDatabase,actor:StaffActor,id:string,command:{key:string;stepKey:string;saveDefault:boolean},run:(database:SqlDatabase)=>Promise<Result>){
  const mode=await peoplePackageEnforcementMode();if(mode==='disabled')return run(owner);if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'WORKFORCE_TRANSACTION_REQUIRED','Leave routing requires its original Holding transaction.');
  try{return await owner.transaction(async database=>{
-  const locks=companyPurchaseReadLocks(database,actor.companyId);await database.batch([locks[0],...workforceSourceReadLocks(database),database.prepare('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE'),...locks.slice(1)]);
+  const locks=companyPurchaseReadLocks(database,actor.companyId);await database.batch([locks[0],...workforceSourceReadLocks(database),nativePpLock(PP_LOCK_LEGAL_APPROVALS_SRE,[]).withContext({db:database}),...locks.slice(1)]);
   const before=await read(database,actor,'leave',id,false);if(!before)throw new ApiError(404,'WORKFORCE_SOURCE_NOT_FOUND','The original Leave source is unavailable in the current role.');
-  const replay=await database.prepare("SELECT 1 FROM command_receipts WHERE command_id=? AND operation='flow.assign' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?").bind(command.key,id,actor.userId,actor.companyId).first(),purpose=replay?'history' as const:command.saveDefault||['draft','rejected'].includes(before.state)||command.stepKey==='draft'?'new-work' as const:'settle-existing' as const,scope={companyId:actor.companyId,capability:'people.workforce',purpose},key=`workforce-flow:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope)!;
+  const replay=await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT,[command.key,id,actor.userId,actor.companyId],database).then(result=>result.results[0]),purpose=replay?'history' as const:command.saveDefault||['draft','rejected'].includes(before.state)||command.stepKey==='draft'?'new-work' as const:'settle-existing' as const,scope={companyId:actor.companyId,capability:'people.workforce',purpose},key=`workforce-flow:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope)!;
   await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database, boundary.before);const result=await run(database);await flushFinanceDeferredEffects(database);
   const after=await read(database,actor,'leave',id,false);if(!after||after.image!==before.image)throw new ApiError(409,'WORKFORCE_SOURCE_CHANGED','The actual Leave source or current role changed before routing committed.');
   const final=queries(actor,['leave'],'workforce_input.id','workforce_input.company_id',false);const observations=await executeWithNativeEffects(database,[...boundary.after,assertion(database,key,'workforce-flow-source',`EXISTS(SELECT 1 FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(${final.sql})visible WHERE visible.image=?)`,[id,actor.companyId,...final.args,before.image]),clearWorkflowCommandAssertions(database, key)],{db:database,companyId:actor.companyId,key,now:Date.now()});boundary.observe?.(observations);return result;

@@ -49,8 +49,9 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
     }
     for (const name of ['people-purchases.ts', 'workforce-attachment-purchases.ts']) {
       expect(src(name), name).not.toContain("EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id)");
-      expect(uses(name, 'PP_RD29_IAM_ROLE_ACTIVE_SQL'), name).toBe(2); // import + interpolation
     }
+    expect(uses('people-purchases.ts', 'PP_RD29_IAM_ROLE_ACTIVE_SQL'), 'people-purchases.ts').toBe(2);
+    expect(uses('workforce-attachment-purchases.ts', 'PP_RD29_IAM_ROLE_ACTIVE_SQL'), 'workforce-attachment-purchases.ts').toBe(1);
     for (const name of ['project-package-obligations.ts', 'learning-package-obligations.ts']) {
       expect(src(name), name).not.toContain('NOT EXISTS(SELECT 1 FROM (${projectWorkerPlacementTerminalRows}) terminal WHERE terminal.id=c.id');
       expect(uses(name, 'ppRd29PlacementTerminalSql\\('), name).toBe(1);

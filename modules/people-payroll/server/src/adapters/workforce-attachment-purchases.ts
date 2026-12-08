@@ -1,4 +1,6 @@
 import "server-only";
+import {nativePpLock,nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {PP_LOCK_WORKFORCE_EMPLOYEES_SHARE} from './pp-lock-tail-r68-native';
 import {PP_RD29_IAM_ROLE_ACTIVE_SQL} from './pp-read-tail-r29-sources';
 import {randomUUID} from "node:crypto";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -46,12 +48,12 @@ export async function authorizeWorkforceAttachmentPurchase(database:SqlDatabase,
 export async function workforceAttachmentSourceReadLocks(database:SqlDatabase,scopes:readonly WorkforceAttachmentPurchase[]){
  if(!scopes.length||await peoplePackageEnforcementMode()==='disabled')return [];
  const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(companyId=>companyPurchaseReadLocks(database,companyId));
- return [...locks.map(items=>items[0]),...workforceSourceReadLocks(database),database.prepare('LOCK TABLE employees IN SHARE MODE'),...locks.flatMap(items=>items.slice(1))];
+ return [...locks.map(items=>items[0]),...workforceSourceReadLocks(database),nativePpLock(PP_LOCK_WORKFORCE_EMPLOYEES_SHARE,[]).withContext({db:database}),...locks.flatMap(items=>items.slice(1))];
 }
 export async function workforceAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly WorkforceAttachmentPurchase[]){
  const mode=await peoplePackageEnforcementMode();if(!scopes.length||mode==='disabled')return undefined;
  const unique=[...new Map(scopes.map(scope=>[`${scope.companyId}:${scope.targetType}:${scope.targetId}:${scope.purpose}`,scope])).values()],boundaries=unique.map(scope=>{const key=`workforce-file-purchase:${randomUUID()}`;return {key,boundary:purchaseCommandBoundary(database,mode,key,scope)!};});
- const guards=(phase:string)=>unique.flatMap(scope=>{const actor=scope.actor,key=`workforce-file-${phase}:${randomUUID()}`;return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),assertion(database,key,'workforce-file-authority',`EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=? AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND ${PP_RD29_IAM_ROLE_ACTIVE_SQL})`,[actor.assignmentId,actor.userId,actor.role,actor.companyId]),assertion(database,key,'workforce-file-source',`EXISTS(SELECT 1 FROM (${source(scope.targetType)}) workforce_file WHERE image=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))`,[scope.targetId,scope.companyId,scope.sourceImage,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]),clearWorkflowCommandAssertions(database, key)];});
+ const guards=(phase:string)=>unique.flatMap(scope=>{const actor=scope.actor,key=`workforce-file-${phase}:${randomUUID()}`;return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),nativePpGuard('pp_guard_workforce_assignment',key,'workforce-file-authority',[actor.assignmentId,actor.userId,actor.role,actor.companyId]),assertion(database,key,'workforce-file-source',`EXISTS(SELECT 1 FROM (${source(scope.targetType)}) workforce_file WHERE image=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))`,[scope.targetId,scope.companyId,scope.sourceImage,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]),clearWorkflowCommandAssertions(database, key)];});
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...guards('before')],after:[...financeDeferredEffectStatements(database),...guards('after'),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database, item.key))],observe:mode==='shadow'?observePurchaseResults:undefined};
 }
 export function workforceAttachmentFailure(error:unknown){let cause=error;for(let depth=0;depth<5&&cause&&typeof cause==='object';depth++){const value=cause as {code?:string;detail?:string;cause?:unknown};if(value.code==='23514'&&value.detail?.includes('workforce-file-')){const failure=new ApiError(409,'WORKFORCE_ATTACHMENT_CHANGED','The original Workforce evidence source or selected role changed. Refresh before retrying.');failure.cause=cause;return failure;}cause=value.cause;}return null;}

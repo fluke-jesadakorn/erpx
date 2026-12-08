@@ -143,6 +143,7 @@ pub const PP_GUARD_EXPENSE_PAYMENT_SLIP_EXISTS_V1: &str = "pp_guard_expense_paym
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V2_BOUND: &str = "pp_guard_expense_payment_unique_v2_bound";
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V2_DRAFT: &str = "pp_guard_expense_payment_unique_v2_draft";
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V1: &str = "pp_guard_expense_payment_unique_v1";
+pub const PP_GUARD_WORKFORCE_ASSIGNMENT: &str = "pp_guard_workforce_assignment";
 pub const PP_GUARD_EXPENSE_CLAIMANT_ACCESS: &str = "pp_guard_expense_claimant_access";
 pub const PP_GUARD_EXPENSE_CATEGORY: &str = "pp_guard_expense_category";
 pub const PP_GUARD_EXPENSE_PAYMENT_DRAFT_STATUS: &str = "pp_guard_expense_payment_draft_status";
@@ -873,6 +874,11 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_WORKFORCE_ASSIGNMENT,
+        condition: r#"EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=? AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id) AND role.status='active'))"#,
+        bind_count: 4,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_CLAIMANT_ACCESS,
         condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignments WHERE user_id=? AND company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>?)"#,
         bind_count: 4,
@@ -1082,7 +1088,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 168);
+        assert_eq!(GUARDS.len(), 169);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

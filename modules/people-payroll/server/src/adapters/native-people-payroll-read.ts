@@ -35,6 +35,7 @@ export const PEOPLE_PAYROLL_RD_EXPENSE_TREASURY_AUTHORITY = 'people_payroll_rd_e
 export const PEOPLE_PAYROLL_RD_EXPENSE_DRAFT_CLAIMANT = 'people_payroll_rd_expense_draft_claimant';
 export const PEOPLE_PAYROLL_RD_HIRE_HANDOFF_CONSUMED = 'people_payroll_rd_hire_handoff_consumed';
 export const PEOPLE_PAYROLL_RD_LEAVE_DECISION_EVIDENCE_RULE = 'people_payroll_rd_leave_decision_evidence_rule';
+export const PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT = 'people_payroll_rd_workforce_flow_assign_receipt';
 export const PEOPLE_PAYROLL_RD_LEAVE_DECISION_ROW = 'people_payroll_rd_leave_decision_row';
 export const PEOPLE_PAYROLL_RD_LEAVE_CANCELLATION_ROW = 'people_payroll_rd_leave_cancellation_row';
 export const PEOPLE_PAYROLL_RD_HIRE_PAY_GROUPS = 'people_payroll_rd_hire_pay_groups';

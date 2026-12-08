@@ -36,6 +36,7 @@ export const PP_LOCK_WORKFORCE_SOURCES_SRE = 'pp_lock_workforce_sources_sre';
 export const PP_LOCK_EXPENSE_AI_POLICY_ROW = 'pp_lock_expense_ai_policy_row';
 export const PP_LOCK_HIRE_COMMAND_RECEIPTS_SRE = 'pp_lock_hire_command_receipts_sre';
 export const PP_LOCK_LEGAL_EXPENSE_SOURCES_SRE = 'pp_lock_legal_expense_sources_sre';
+export const PP_LOCK_WORKFORCE_EMPLOYEES_SHARE = 'pp_lock_workforce_employees_share';
 export const PP_LOCK_LEGAL_PEOPLE_SHARE = 'pp_lock_legal_people_share';
 export const PP_LOCK_LEGAL_APPROVALS_SRE = 'pp_lock_legal_approvals_sre';
 export const PP_LOCK_ASSIGNMENT_SHARE = 'pp_lock_assignment_share';
