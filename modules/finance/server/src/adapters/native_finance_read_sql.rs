@@ -5878,6 +5878,14 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successors of the reporting statement and year-closing guards.
+pub const FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION: &str = "finance_guard_statement_package_draft_version";
+const GUARD_FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_statement_packages WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+pub const FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION: &str = "finance_guard_year_closing_draft_version";
+const GUARD_FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_year_closings WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+pub const FINANCE_GUARD_EARLIER_PERIODS_CLOSED: &str = "finance_guard_earlier_periods_closed";
+const GUARD_FINANCE_GUARD_EARLIER_PERIODS_CLOSED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_EARLIER_PERIODS_CLOSED, condition: "NOT EXISTS(SELECT 1 FROM finance_periods WHERE company_id=? AND id<>? AND start_date<=? AND end_date>=? AND state<>'closed')", bind_count: 4 };
+
 /// Native successors of the invoice-line command guards.
 pub const FINANCE_GUARD_ACTIVE_PARTY_VERSION: &str = "finance_guard_active_party_version";
 const GUARD_FINANCE_GUARD_ACTIVE_PARTY_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACTIVE_PARTY_VERSION, condition: "EXISTS(SELECT 1 FROM finance_parties WHERE id=? AND company_id=? AND version=? AND status='active')", bind_count: 3 };
@@ -6061,6 +6069,9 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_TAX_PENDING_CORRECTIONS,
     GUARD_FINANCE_GUARD_ACTIVE_PARTY_VERSION,
     GUARD_FINANCE_GUARD_INVOICE_LINE_REVISION,
+    GUARD_FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_EARLIER_PERIODS_CLOSED,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,

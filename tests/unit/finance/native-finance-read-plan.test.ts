@@ -841,7 +841,7 @@ describe('finance read-tail r20 byte-identical SQL dedupe', () => {
       }
       calls += (text.match(/idCompanyStatusVersionGuard\(/g) ?? []).length;
     }
-    expect(calls).toBe(8);
+    expect(calls).toBe(6);
   });
 
   it('backs the 12 company-only plus 3 variant jsonb_agg sites with the helper and keeps COALESCE outside', async () => {
@@ -2245,7 +2245,7 @@ describe('finance native reporting point/list read family cutover', () => {
     expect(adapter.match(/\.prepare\(["']SELECT/g)?.length ?? 0).toBe(0);
     expect(adapter.match(/FOR UPDATE/g)?.length ?? 0).toBe(0);
     expect(adapter).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
-    expect(adapter.match(/assertion\(/g)?.length).toBe(5);
+    expect(adapter.match(/assertion\(/g)?.length ?? 0).toBe(0);
     expect(adapter).toContain('nativeFinanceReporting');
   });
 });

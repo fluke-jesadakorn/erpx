@@ -2,7 +2,7 @@ import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { EARLIER_PERIODS_GUARD_SQL, PERIOD_OPEN_END_DATE_GUARD_SQL } from './finance-read-tail-r45-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceReporting } from '@erpx/collaboration-server/public/native/native-finance-reporting';
-import {FINANCE_GUARD_REPORTING_PROFILE,FINANCE_GUARD_REPORTING_REVISION,FINANCE_GUARD_STATEMENT_EDITION_NEW,FINANCE_GUARD_YEAR_DRAFT_JOURNALS,FINANCE_RD_REPORTING_SOURCE_LINES,FINANCE_RD_REPORT_ACCOUNT_LIST,FINANCE_RD_REPORT_CHART,FINANCE_RD_REPORT_CHART_EXISTS,FINANCE_RD_REPORT_CLOSING_LIST,FINANCE_RD_REPORT_EQUITY_ACCOUNT,FINANCE_RD_REPORT_EXISTING_CLOSING,FINANCE_RD_REPORT_NEXT_EDITION,FINANCE_RD_REPORT_PACKAGE,FINANCE_RD_REPORT_PACKAGE_LIST,FINANCE_RD_REPORT_PERIOD,FINANCE_RD_REPORT_PREVIOUS_PACKAGE,FINANCE_RD_REPORT_PROFILE,FINANCE_RD_REPORT_REVISION,FINANCE_RD_REPORT_STATEMENT_HISTORY,FINANCE_RD_REPORT_YEAR_CLOSING,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
+import {FINANCE_GUARD_REPORTING_PROFILE,FINANCE_GUARD_REPORTING_REVISION,FINANCE_GUARD_STATEMENT_EDITION_NEW,FINANCE_GUARD_YEAR_DRAFT_JOURNALS,FINANCE_RD_REPORTING_SOURCE_LINES,FINANCE_RD_REPORT_ACCOUNT_LIST,FINANCE_RD_REPORT_CHART,FINANCE_RD_REPORT_CHART_EXISTS,FINANCE_RD_REPORT_CLOSING_LIST,FINANCE_RD_REPORT_EQUITY_ACCOUNT,FINANCE_RD_REPORT_EXISTING_CLOSING,FINANCE_RD_REPORT_NEXT_EDITION,FINANCE_RD_REPORT_PACKAGE,FINANCE_RD_REPORT_PACKAGE_LIST,FINANCE_RD_REPORT_PERIOD,FINANCE_RD_REPORT_PREVIOUS_PACKAGE,FINANCE_RD_REPORT_PROFILE,FINANCE_RD_REPORT_REVISION,FINANCE_RD_REPORT_STATEMENT_HISTORY,FINANCE_RD_REPORT_YEAR_CLOSING,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION,FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION,FINANCE_GUARD_PERIOD_OPEN_END_DATE,FINANCE_GUARD_EARLIER_PERIODS_CLOSED} from './native-finance-read';
 import { fiscalCloseSourceSql } from "@erpx/finance-server/public/finance-fiscal-close-source";
 import "server-only";
 import {nativeFinanceLockEffect,FINANCE_LOCK_REPORTING_REVISIONS_ROWU} from './native-finance-lock';
@@ -76,7 +76,7 @@ function nativeReporting(provided?:SqlDatabase) {
                 `statement-event-${key}`, id, actor.companyId, status, actor.userId, next, input.reason, key, now,
             ], [
                 ...(action === "issue" ? sourceGuards(write, actor, key, String(row.chart_id), String(row.profile_id), Number(row.profile_version), Number(row.source_revision)) : []),
-                assertion(write, key, "statement-version", idCompanyStatusVersionGuard("finance_statement_packages", "draft"), [id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard(FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION,key,"statement-version",[id, actor.companyId, input.expectedVersion]),
             ]);
         }, commitYearClosing: async ({ actor, input, key, id, op, profile, sourceRevision, sourceFingerprint, snapshot, profit, now }) => {
             const write = await database();
@@ -85,7 +85,7 @@ function nativeReporting(provided?:SqlDatabase) {
                 `year-closing-event-${key}`, id, actor.companyId, actor.userId, input.reason, key, now,
             ], [
                 ...sourceGuards(write, actor, key, input.chartId, profile.id, profile.version, sourceRevision),
-                assertion(write, key, "earlier-periods", EARLIER_PERIODS_GUARD_SQL, [actor.companyId, input.periodId, input.endDate, input.startDate]),
+                nativeFinanceGuard(FINANCE_GUARD_EARLIER_PERIODS_CLOSED,key,"earlier-periods",[actor.companyId, input.periodId, input.endDate, input.startDate]),
                 nativeFinanceGuard(FINANCE_GUARD_YEAR_DRAFT_JOURNALS, key, "year-drafts", [actor.companyId, input.chartId, input.startDate, input.endDate]),
             ]);
         }, commitClosingDecision: async ({ actor, id, action, input, key, op, row, now, status, next, journalId }) => {
@@ -93,8 +93,8 @@ function nativeReporting(provided?:SqlDatabase) {
             const journal = journalId ? journals.get(journalId)! : null;
             return nativeFinanceCommit(write, actor, key, op, input, id, next, { id, status, version: next, profitMinor: Number(row.profit_minor), journalId: journal?.result.id ?? null }, 'collab_year_closing_decision', [status, journal?.result.id ?? null, actor.userId, input.reason, now, now, id, `year-closing-event-${key}`, id, actor.companyId, status, actor.userId, next, input.reason, key, now], [
                 ...(action === "post" ? sourceGuards(write, actor, key, String(row.chart_id), String(row.profile_id), Number(row.profile_version), Number(row.source_revision)) : []),
-                assertion(write, key, "closing-version", idCompanyStatusVersionGuard("finance_year_closings", "draft"), [id, actor.companyId, input.expectedVersion]),
-                ...(action === "post" ? [assertion(write, key, "closing-period", PERIOD_OPEN_END_DATE_GUARD_SQL, [row.period_id, actor.companyId, row.end_date]), assertion(write, key, "earlier-periods", EARLIER_PERIODS_GUARD_SQL, [actor.companyId, row.period_id, row.end_date, row.start_date])] : []),
+                nativeFinanceGuard(FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION,key,"closing-version",[id, actor.companyId, input.expectedVersion]),
+                ...(action === "post" ? [nativeFinanceGuard(FINANCE_GUARD_PERIOD_OPEN_END_DATE,key,"closing-period",[row.period_id, actor.companyId, row.end_date]), nativeFinanceGuard(FINANCE_GUARD_EARLIER_PERIODS_CLOSED,key,"earlier-periods",[actor.companyId, row.period_id, row.end_date, row.start_date])] : []),
                 ...(journal?.steps ?? []),
             ]);
         }
