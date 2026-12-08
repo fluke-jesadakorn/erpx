@@ -35,6 +35,8 @@ export const PC_AGENT_ASSIGNMENT_PROBE = 'pc_agent_assignment_probe';
 export const PC_PAYROLL_ACTIVE_GRANT = 'pc_payroll_active_grant';
 export const PC_INBOX_AUDIENCE_RECIPIENTS = 'pc_inbox_audience_recipients';
 export const PC_INBOX_ACTIVE_FANOUT = 'pc_inbox_active_fanout';
+export const PC_COLLAB_TEXT_MENTION_ACCOUNTS = 'pc_collab_text_mention_accounts';
+export const PC_MEMBER_DIRECTORY_MEMBER_IDS = 'pc_member_directory_member_ids';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -473,6 +475,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_PAYROLL_ACTIVE_GRANT]: ['text', 'text', 'text', 'text', 'int', 'int', 'text', 'text-or-null', 'text-or-null'],
   [PC_INBOX_AUDIENCE_RECIPIENTS]: ['text', 'int', 'int', 'text', 'text', 'text', 'text', 'text', 'text', 'text'],
   [PC_INBOX_ACTIVE_FANOUT]: ['text', 'text', 'int', 'int'],
+  [PC_COLLAB_TEXT_MENTION_ACCOUNTS]: ['text', 'int', 'int'],
+  [PC_MEMBER_DIRECTORY_MEMBER_IDS]: ['text', 'int', 'int', 'int', 'text-or-null', 'text-or-null'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -677,6 +681,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_PAYROLL_ACTIVE_GRANT]: '167d30d9f5dce4e989b547b80e66ecde097551a7d7e568ff3cd420331200c0fe',
   [PC_INBOX_AUDIENCE_RECIPIENTS]: '8e24a221df86428f098a1922226241fc3e29bcb1fd8bf090203e4500b03e15e0',
   [PC_INBOX_ACTIVE_FANOUT]: 'c902c006ed6f594e4d36e9932f43990582335b13be200f4f752d02e5f0cab24f',
+  [PC_COLLAB_TEXT_MENTION_ACCOUNTS]: 'a26d70c72e39ab35221112b801da9f15703d100322a475a37162704776726a54',
+  [PC_MEMBER_DIRECTORY_MEMBER_IDS]: '069e181e9d8189de4a363a4041d65caec994cce8b1709a8acdc01ae9e9c368ec',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
