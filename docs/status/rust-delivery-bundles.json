@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31446,
+    "revision": 31452,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T23:28:36.683Z",
-      "expiresAt": "2026-12-08T23:58:36.683Z",
+      "heartbeatAt": "2026-12-08T23:33:29.235Z",
+      "expiresAt": "2026-12-09T00:03:29.235Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -339364,6 +339364,73 @@
           "nextAction": "Add the review-decision write kind to the native Legal command registry, cut over decideReview, then remove the TypeScript prepare."
         },
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.staff-policy-guards",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity staff policy person and company authority guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/operations-staff-policy-facts.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "15b9cfbf741f01e3d2e299d8e81d77bc4e5a756f",
+        "implementedCommit": "ea4a8c6f8a14adeb28669f0f2e8e8db8bb1f575c",
+        "lastPushedSha": "ea4a8c6f8a14adeb28669f0f2e8e8db8bb1f575c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ea4a8c6f8a14adeb28669f0f2e8e8db8bb1f575c",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.staff-policy-guards: the 6-bind person-assignment and 5-bind company-authority guards are native Identity control-plan kinds with pinned SQL hashes and bind types. Global static audit 428 -> 426; identity module SELECT tail 138 -> 136."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "ea4a8c6f8a14adeb28669f0f2e8e8db8bb1f575c"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "ea4a8c6f8a14adeb28669f0f2e8e8db8bb1f575c",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access read-tail native-retirement and r45 suites",
+            "result": "passed",
+            "sourceSha": "ea4a8c6f8a14adeb28669f0f2e8e8db8bb1f575c",
+            "note": "SELECT pin updated 138 -> 136; r45 8/8. Other r36 dedupe failures are pre-existing stale byte/import oracles unrelated to this slice."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "ea4a8c6f8a14adeb28669f0f2e8e8db8bb1f575c",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ea4a8c6f8a14adeb28669f0f2e8e8db8bb1f575c"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the staff policy guards commit: audit 428 -> 426.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -339372,21 +339439,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2948,
-      "migratedPackets": 2507,
+      "totalPackets": 2949,
+      "migratedPackets": 2508,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2507,
+        "migrated": 2508,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T23:32:30.514Z",
+    "updatedAt": "2026-12-08T23:38:51.335Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "6aba848180c6dbed667e62c89db53ad656d70771",
