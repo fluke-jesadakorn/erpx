@@ -3558,7 +3558,25 @@ const SQL_RD_WORK_VISIBLE_LEAVE_ENFORCED: &str = r#"SELECT l.id,l.number,l.state
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) workforce_history_clock) AND (l.created_by=? OR l.decided_by=? OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='leave' AND ai.record_id=l.id AND ai.company_id=l.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))) OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='leave_cancellation' AND ai.record_id=l.id AND ai.company_id=l.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id))))) ORDER BY l.updated_at DESC,l.id LIMIT 250"#;
 const READ_RD_WORK_VISIBLE_LEAVE_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_WORK_VISIBLE_LEAVE_ENFORCED, sql: SQL_RD_WORK_VISIBLE_LEAVE_ENFORCED, bind_count: 7 };
 
+/// Native successors of the work-report candidate reads.
+pub const RD_WORK_REPORT_EXPENSE_OPEN: &str = "people_payroll_rd_work_report_expense_open";
+const SQL_RD_WORK_REPORT_EXPENSE_OPEN: &str = r#"SELECT NULL::text approval_json,NULL::text items_json,id,'expense' kind,'expense' type,COALESCE(merchant,'Expense claim') title,status,COALESCE(claimant_user_id,created_by) requester,branch_id branch,department_id department,currency,(amount_minor+tax_minor)::bigint amount,NULL::numeric units,submitted_at,created_at,updated_at FROM finance_expenses WHERE company_id=? AND TRUE"#;
+const READ_RD_WORK_REPORT_EXPENSE_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_WORK_REPORT_EXPENSE_OPEN, sql: SQL_RD_WORK_REPORT_EXPENSE_OPEN, bind_count: 1 };
+pub const RD_WORK_REPORT_EXPENSE_ENFORCED: &str = "people_payroll_rd_work_report_expense_enforced";
+const SQL_RD_WORK_REPORT_EXPENSE_ENFORCED: &str = r#"SELECT NULL::text approval_json,NULL::text items_json,id,'expense' kind,'expense' type,COALESCE(merchant,'Expense claim') title,status,COALESCE(claimant_user_id,created_by) requester,branch_id branch,department_id department,currency,(amount_minor+tax_minor)::bigint amount,NULL::numeric units,submitted_at,created_at,updated_at FROM finance_expenses WHERE company_id=? AND EXISTS(WITH expense_company_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM expense_company_clock WHERE ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=finance_expenses.company_id AND starts_at<=expense_company_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=finance_expenses.company_id AND retained_at<=expense_company_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=finance_expenses.company_id AND starts_at<=expense_company_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=finance_expenses.company_id AND retained_at<=expense_company_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))))"#;
+const READ_RD_WORK_REPORT_EXPENSE_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_WORK_REPORT_EXPENSE_ENFORCED, sql: SQL_RD_WORK_REPORT_EXPENSE_ENFORCED, bind_count: 1 };
+pub const RD_WORK_REPORT_LEAVE: &str = "people_payroll_rd_work_report_leave";
+const SQL_RD_WORK_REPORT_LEAVE: &str = r#"SELECT NULL::text approval_json,NULL::text items_json,id,'leave' kind,'leave' type,number title,state status,created_by requester,branch_id branch,department_id department,NULL::text currency,NULL::bigint amount,COALESCE(calculated_units,days)::numeric units,submitted_at,created_at,updated_at FROM leave_requests WHERE company_id=?"#;
+const READ_RD_WORK_REPORT_LEAVE: NativeReadStatement = NativeReadStatement { kind: RD_WORK_REPORT_LEAVE, sql: SQL_RD_WORK_REPORT_LEAVE, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_WORK_REPORT_EXPENSE_OPEN,
+    READ_RD_WORK_REPORT_EXPENSE_ENFORCED,
+    READ_RD_WORK_REPORT_LEAVE,
     READ_RD_WORK_PENDING_LEAVE_OPEN,
     READ_RD_WORK_PENDING_LEAVE_ENFORCED,
     READ_RD_WORK_VISIBLE_LEAVE_OPEN,
@@ -4427,7 +4445,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 529);
+        assert_eq!(READS.len(), 532);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4452,7 +4470,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 529);
+        assert_eq!(READS.len(), 532);
     }
 
     #[test]
