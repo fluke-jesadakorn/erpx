@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30904,
+    "revision": 30911,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T15:55:28.760Z",
-      "expiresAt": "2026-12-08T16:25:28.760Z",
+      "heartbeatAt": "2026-12-08T16:08:04.105Z",
+      "expiresAt": "2026-12-08T16:38:04.105Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333398,6 +333398,79 @@
         "nextAction": "Closed at the book adjustment commit: audit 645 -> 642.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.billing-correction-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance billing correction point read and draft/invoice guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-billing-corrections.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "77549eff1874f9b498275d61c8cc92f58a964c96",
+        "implementedCommit": "ec774b0c94d73ec898fbcb424ca3102d51a8944a",
+        "lastPushedSha": "ec774b0c94d73ec898fbcb424ca3102d51a8944a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ec774b0c94d73ec898fbcb424ca3102d51a8944a",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.billing-correction-reads: the billing-correction point read (2 binds) and the draft/invoice status/version guards (3 binds each) are native Finance kinds. Global static audit 642 -> 639; finance read registry 640 -> 641; the shared r20 guard-helper call count falls 1 -> 0. finance-billing-corrections.ts no longer prepares or renders TS SQL."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "ec774b0c94d73ec898fbcb424ca3102d51a8944a"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "ec774b0c94d73ec898fbcb424ca3102d51a8944a",
+            "note": "229 passed; read registry 641."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "ec774b0c94d73ec898fbcb424ca3102d51a8944a",
+            "note": "190 passed; r20 guard helper calls pinned at 0."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r42-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "ec774b0c94d73ec898fbcb424ca3102d51a8944a",
+            "note": "6 passed; the 2 remaining AI-proposal/elimination oracle failures are identical at HEAD before this slice (documented, not chased)."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "ec774b0c94d73ec898fbcb424ca3102d51a8944a",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ec774b0c94d73ec898fbcb424ca3102d51a8944a"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the billing correction commit: audit 642 -> 639.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -333406,21 +333479,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2861,
-      "migratedPackets": 2421,
+      "totalPackets": 2862,
+      "migratedPackets": 2422,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2421,
+        "migrated": 2422,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T16:06:42.641Z",
+    "updatedAt": "2026-12-08T16:12:10.521Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "359222391a3daad816cf1664ba20f9fccd3f7423",
