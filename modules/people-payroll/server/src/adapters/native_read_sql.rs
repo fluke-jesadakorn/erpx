@@ -3037,6 +3037,28 @@ const READ_EVALUATION_AI_STATUS: NativeReadStatement = NativeReadStatement { kin
 pub const RD_EVALUATION_AI_DRAIN: &str = "people_payroll_rd_evaluation_ai_drain";
 const SQL_READ_EVALUATION_AI_DRAIN: &str = r#"SELECT id FROM hr_evaluation_ai_jobs WHERE attempts<3 AND (state='queued' OR (state='running' AND claim_until<?)) ORDER BY created_at LIMIT 2"#;
 const READ_EVALUATION_AI_DRAIN: NativeReadStatement = NativeReadStatement { kind: RD_EVALUATION_AI_DRAIN, sql: SQL_READ_EVALUATION_AI_DRAIN, bind_count: 1 };
+/// Native successor of the IAM purchase receipt probe.
+pub const RD_IAM_PURCHASE_RECEIPT: &str = "people_payroll_rd_iam_purchase_receipt";
+const SQL_READ_IAM_PURCHASE_RECEIPT: &str = r#"SELECT 1 FROM iam_receipts WHERE id=? AND company_id=? AND actor_id=?"#;
+const READ_IAM_PURCHASE_RECEIPT: NativeReadStatement = NativeReadStatement { kind: RD_IAM_PURCHASE_RECEIPT, sql: SQL_READ_IAM_PURCHASE_RECEIPT, bind_count: 3 };
+
+/// Native successor of the IAM purchase authority context read.
+pub const RD_IAM_PURCHASE_AUTHORITY: &str = "people_payroll_rd_iam_purchase_authority";
+const SQL_READ_IAM_PURCHASE_AUTHORITY: &str = r#"SELECT to_jsonb(a) assignment,a.version selected_version,r.published_revision,m.version identity_version,m.status identity_status,m.login_policy,m.identity_id,
+   w.assignment_id,w.assignment_version,w.revision,w.expires_at,
+   iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+   AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions s WHERE s.session_id=? AND s.company_id=? AND s.user_id=?) active
+   FROM assignments a JOIN iam_roles r ON r.id=a.role AND r.company_id IN ('*',a.company_id) AND r.status='active'
+   LEFT JOIN iam_members m ON m.company_id=a.company_id AND m.user_id=a.user_id
+   JOIN active_work_contexts w ON w.session_id=? AND w.company_id=a.company_id
+   WHERE a.id=? AND a.company_id=? AND a.user_id=? AND a.role=?"#;
+const READ_IAM_PURCHASE_AUTHORITY: NativeReadStatement = NativeReadStatement { kind: RD_IAM_PURCHASE_AUTHORITY, sql: SQL_READ_IAM_PURCHASE_AUTHORITY, bind_count: 8 };
+
+/// Native successor of the package revision read.
+pub const RD_IAM_PACKAGE_REVISION: &str = "people_payroll_rd_iam_package_revision";
+const SQL_READ_IAM_PACKAGE_REVISION: &str = r#"SELECT * FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?"#;
+const READ_IAM_PACKAGE_REVISION: NativeReadStatement = NativeReadStatement { kind: RD_IAM_PACKAGE_REVISION, sql: SQL_READ_IAM_PACKAGE_REVISION, bind_count: 3 };
+
 
 
 
@@ -3526,6 +3548,9 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_POSTING_MAPPING,
     READ_EVALUATION_AI_STATUS,
     READ_EVALUATION_AI_DRAIN,
+    READ_IAM_PURCHASE_RECEIPT,
+    READ_IAM_PURCHASE_AUTHORITY,
+    READ_IAM_PACKAGE_REVISION,
     READ_PEOPLE_ACCESS_PEOPLE,
 ];
 
@@ -3866,7 +3891,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 473);
+        assert_eq!(READS.len(), 476);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3891,7 +3916,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 473);
+        assert_eq!(READS.len(), 476);
     }
 
     #[test]

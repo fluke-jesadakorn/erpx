@@ -1,7 +1,7 @@
 import {ppRd36NumberedTwoPred} from './pp-read-tail-r36-sources';
-import {ppRd39NumberedThreePred} from './pp-read-tail-r39-sources';
 import {nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID} from './native-people-payroll-read';
 import {iamAccessPackage, iamAssignmentActive, iamCaseGrants, iamCaseImage, iamCaseKindCompany, iamCaseKindId, iamOrgPosition, iamPackageRevisions, iamPositionPackage} from './pp-read-tail-r69-native';
+import {PEOPLE_PAYROLL_RD_IAM_PURCHASE_RECEIPT,PEOPLE_PAYROLL_RD_IAM_PURCHASE_AUTHORITY,PEOPLE_PAYROLL_RD_IAM_PACKAGE_REVISION} from './native-people-payroll-read';
 import "server-only";
 import {randomUUID} from "node:crypto";
 import type {PoolClient} from "pg";
@@ -22,19 +22,11 @@ async function prepare(client:PoolClient,actor:IamActor,key:string,capability:st
  if(actor.platform||actor.scopeKind!=="holding")throw new ApiError(403,"COMPANY_SCOPE_REQUIRED","Choose current Company authority for this work.");
  const database=transactionDatabase(client),checkKey=`people-iam:${randomUUID()}`;
  await database.batch(companyPurchaseReadLocks(database,actor.companyId));
- const replay=Boolean((await client.query(ppRd39NumberedThreePred("1","iam_receipts","id","company_id","actor_id"),[key,actor.companyId,actor.userId])).rowCount),scope={companyId:actor.companyId,capability,purpose:replay?"history" as const:purpose},boundary=purchaseCommandBoundary(database,mode,checkKey,scope)!;
+ const replay=(await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_IAM_PURCHASE_RECEIPT,[key,actor.companyId,actor.userId],database)).results.length>0,scope={companyId:actor.companyId,capability,purpose:replay?"history" as const:purpose},boundary=purchaseCommandBoundary(database,mode,checkKey,scope)!;
  // The selected assignment, identity, role publication and work context remain
  // exactly those that authorized the command; no alternate account role helps.
  const authority=async()=>{
-  const result=await client.query(`SELECT to_jsonb(a) assignment,a.version selected_version,r.published_revision,m.version identity_version,m.status identity_status,m.login_policy,m.identity_id,
-   w.assignment_id,w.assignment_version,w.revision,w.expires_at,
-   iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-   AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions s WHERE s.session_id=$4 AND s.company_id=$2 AND s.user_id=$3) active
-   FROM assignments a JOIN iam_roles r ON r.id=a.role AND r.company_id IN ('*',a.company_id) AND r.status='active'
-   LEFT JOIN iam_members m ON m.company_id=a.company_id AND m.user_id=a.user_id
-   JOIN active_work_contexts w ON w.session_id=$4 AND w.company_id=a.company_id
-   WHERE a.id=$1 AND a.company_id=$2 AND a.user_id=$3 AND a.role=$5`,[actor.assignmentId,actor.companyId,actor.userId,actor.sessionId,actor.role]);
-  const row=result.rows[0];
+  const row=(await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_IAM_PURCHASE_AUTHORITY,[actor.sessionId,actor.companyId,actor.userId,actor.sessionId,actor.assignmentId,actor.companyId,actor.userId,actor.role],database)).results[0];
   if(!row?.active||row.assignment_id!==actor.assignmentId||Number(row.assignment_version)!==Number(row.selected_version)||Number(row.expires_at)<=Date.now()||actor.authority&&Number(row.revision)!==actor.authority.revision||actor.iam&&(Number(row.published_revision)!==actor.iam.roleRevision||Number(row.identity_version??0)!==actor.iam.identityVersion))throw new ApiError(403,"PEOPLE_IAM_AUTHORITY_CHANGED","Choose your current authorized work role again.");
   return JSON.stringify(row);
  };
@@ -67,7 +59,7 @@ export async function preparePeopleIamCommand(client:PoolClient,actor:IamActor,k
  }
  if(operation.startsWith("people.position.")){
   const id=String(value.positionId);
-  return prepare(client,actor,key,"foundation.identity",operation.endsWith("preview")?"history":"new-work",async()=>({position:await iamOrgPosition<Record<string,unknown>>(database,actor.companyId,id),binding:await iamPositionPackage<Record<string,unknown>>(database,actor.companyId,id),package:(await client.query(ppRd39NumberedThreePred("*","people_package_revisions","company_id","package_id","revision"),[actor.companyId,value.packageId,value.revision])).rows[0]??null}));
+  return prepare(client,actor,key,"foundation.identity",operation.endsWith("preview")?"history":"new-work",async()=>({position:await iamOrgPosition<Record<string,unknown>>(database,actor.companyId,id),binding:await iamPositionPackage<Record<string,unknown>>(database,actor.companyId,id),package:(await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_IAM_PACKAGE_REVISION,[actor.companyId,value.packageId,value.revision],database)).results[0]??null}));
  }
  if(operation==="people.lifecycle.request-access"){
   const id=String(value.id),row=await iamCaseKindCompany<{kind:string}>(database,actor.companyId,id);
