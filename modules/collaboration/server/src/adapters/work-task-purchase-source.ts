@@ -3,10 +3,11 @@ import {workOperationsSettlementSources} from '@erpx/operations-server/public/wo
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {workSocialNativePostPredicate} from '@erpx/collaboration-server/adapters/work-social-source';
 import {socialTaskOriginPostExists,socialTaskOriginGuard,workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPostRevisionsAgg,socialPostRevisionsFileAgg} from './read-tail-sql';
-export function workTaskSocialSourceLocks(database:SqlDatabase){return database.prepare('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');}
+import {nativeCollaborationLock,COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES,COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE} from './native-collaboration-lock';
+export function workTaskSocialSourceLocks(database:SqlDatabase){return nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES);}
 /** Original team audience membership is a source of private conversation
  * authority. Its lease must precede a consumer's first Holding snapshot. */
-export function workTaskSocialAudienceSourceLocks(database:SqlDatabase){return database.prepare('LOCK TABLE messaging_teams,messaging_team_members IN SHARE MODE');}
+export function workTaskSocialAudienceSourceLocks(database:SqlDatabase){return nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE);}
 /** A linked-module label never licenses freeform social content. Native
  * non-system posts require Work Social unless actual PMS/Project source FKs
  * prove their included owner. Unknown lineage stays conservative. Resolve

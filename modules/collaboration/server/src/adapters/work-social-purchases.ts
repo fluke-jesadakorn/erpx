@@ -62,7 +62,7 @@ import type {Reply} from '@erpx/collaboration-server/domain/social-agent';
 async function locks(database:SqlDatabase,companyId:string,privateImages=false,providerSources=false){
  await database.batch([companyPurchaseReadLocks(database,companyId)[0]]);await lockWorkOperationsSettlementSources(database);
  const social=await nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES);
- await database.batch([social,workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);if(providerSources)await socialAiProviderSourceReadLocks(database).run();if(privateImages)await socialAgentImageSourceReadLocks(database).run();await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,companyId).slice(1));
+ await database.batch([social,await workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);if(providerSources)await socialAiProviderSourceReadLocks(database).run();if(privateImages)await socialAgentImageSourceReadLocks(database).run();await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,companyId).slice(1));
 }
 async function target(database:SqlDatabase,actor:Pick<StaffActor,'companyId'>,command:Command){if(!command.id)return null;const kind=command.type==='post'?'work_social_target_post':command.type==='draft'?'work_social_target_draft':'work_social_target_story';return nativeOwnerReadFirst<string>(database,actor.companyId,kind,[command.id,actor.companyId],'image');}
 
