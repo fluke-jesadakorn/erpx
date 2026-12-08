@@ -111,7 +111,7 @@ describe('Projects read-tail r37 fact union and NOT EXISTS proof dedupe', () => 
     walk(srcRoot);
     // r36 left 93. r37 Rank1 folds the four fact UNION arms into one closed
     // helper (-3) and Rank2 folds three NOT EXISTS proofs into notExistsRow (-2).
-    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(48); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

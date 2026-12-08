@@ -23,6 +23,7 @@ type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: 
 /** Read-kind ids shared with the Rust read registry in `native_read_sql.rs`. */
 export const PROJECTS_RD_TASK_ALERT_IMAGE = 'projects_rd_task_alert_image';
 export const PROJECTS_RD_ALERT_RECIPIENT_ASSIGNMENTS = 'projects_rd_alert_recipient_assignments';
+export const PROJECTS_RD_TASK_ALERT_AUTHORITY = 'projects_rd_task_alert_authority';
 export const PROJECTS_RD_PURCHASE_SOURCE = 'projects_rd_purchase_source';
 export const PROJECTS_RD_COMMAND_RECEIPT_OPERATION = 'projects_rd_command_receipt_operation';
 export const PROJECTS_RD_PROJECT_MEMBER_ROWS = 'projects_rd_project_member_rows';

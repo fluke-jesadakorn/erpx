@@ -78,7 +78,7 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(48); // Native allocation decisions resolve the project in Rust.
   });
 });
 
