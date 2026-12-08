@@ -1,7 +1,7 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {commerceFinanceJoinedFacts} from '@erpx/finance-server/adapters/commerce-joined-facts';
-import { MONEY_SETTINGS_IMAGE_SQL, MONEY_TXN_SNAPSHOT_SOURCE_SQL } from './finance-read-tail-r18-sql';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_MONEY_SETTINGS_IMAGE,FINANCE_RD_MONEY_TXN_SNAPSHOT_SOURCE} from './native-finance-read';
 /** Private original quote fields captured by the original Commerce application.
  * This is not an input or a caller-selected source authority. */
 export type ManufacturingInitialPhysicalStockProductMoney={
@@ -17,12 +17,12 @@ export function manufacturingInitialPhysicalStockMasterFinanceLeases(database:Sq
 export async function manufacturingInitialPhysicalStockMasterFinanceSource(database:SqlDatabase,companyId:string,chartId:string,currency:string){
  const [effective,reference]=await Promise.all([
   commerceFinanceJoinedFacts(database).readCommerceSettings1({companyId}),
-  database.prepare(MONEY_SETTINGS_IMAGE_SQL).bind(chartId,companyId,companyId,companyId,currency,companyId,currency).first<string>('image'),
+  nativeFinanceReadFirst<string>(FINANCE_RD_MONEY_SETTINGS_IMAGE,[chartId,companyId,companyId,companyId,currency,companyId,currency],database),
  ]);return {effective,image:JSON.stringify([effective,reference])};
 }
 type MoneyRow={company_id:string;source_type:string;source_id:string;amount_kind:string;transaction_date:string;currency:string;currency_scale:number;amount_units:string;usd_units:string;fx_rate_id:string|null;used_latest_fallback:boolean;captured_at:number;source:string};
 export async function manufacturingInitialPhysicalStockProductMoneySource(database:SqlDatabase,companyId:string,productId:string){
- return (await database.prepare(MONEY_TXN_SNAPSHOT_SOURCE_SQL).bind(companyId,`${productId}:1`).all<MoneyRow>()).results;
+ return (await nativeFinanceReadAll<MoneyRow>(FINANCE_RD_MONEY_TXN_SNAPSHOT_SOURCE,[companyId,`${productId}:1`],database)).results;
 }
 export function manufacturingInitialPhysicalStockProductMoneyMatches(rows:Awaited<ReturnType<typeof manufacturingInitialPhysicalStockProductMoneySource>>,companyId:string,productId:string,expected:ManufacturingInitialPhysicalStockProductMoney){
  const row=rows[0],input=expected.input,source=row?JSON.parse(row.source) as Record<string,unknown>:null;

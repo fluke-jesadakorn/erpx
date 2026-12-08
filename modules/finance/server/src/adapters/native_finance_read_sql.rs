@@ -1222,6 +1222,24 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_MONEY_SETTINGS_IMAGE: &str = "finance_rd_money_settings_image";
+const SQL_RD_MONEY_SETTINGS_IMAGE: &str = "SELECT jsonb_build_object('chart',(SELECT to_jsonb(c) FROM finance_charts c WHERE c.id=? AND c.company_id=?),'settings',(SELECT to_jsonb(s) FROM company_money_settings s WHERE s.company_id=?),'scale',(SELECT to_jsonb(s) FROM company_currency_scales s WHERE s.company_id=? AND s.currency=?),'rates',COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM company_fx_rates r WHERE r.company_id=? AND r.currency=?),'[]'::jsonb))::text image";
+const READ_MONEY_SETTINGS_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_MONEY_SETTINGS_IMAGE,
+    sql: SQL_RD_MONEY_SETTINGS_IMAGE,
+    bind_count: 7,
+    scope: "holding",
+};
+
+pub const RD_MONEY_TXN_SNAPSHOT_SOURCE: &str = "finance_rd_money_txn_snapshot_source";
+const SQL_RD_MONEY_TXN_SNAPSHOT_SOURCE: &str = "SELECT s.company_id,s.source_type,s.source_id,s.amount_kind,s.transaction_date::text,s.currency,s.currency_scale,s.amount_units::text,s.usd_units::text,s.fx_rate_id,s.used_latest_fallback,s.captured_at,to_jsonb(s)::text source FROM money_transaction_snapshots s WHERE s.company_id=? AND s.source_type='commerce_product_revision' AND s.source_id=? ORDER BY s.amount_kind";
+const READ_MONEY_TXN_SNAPSHOT_SOURCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_MONEY_TXN_SNAPSHOT_SOURCE,
+    sql: SQL_RD_MONEY_TXN_SNAPSHOT_SOURCE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_LEDGER_JOURNAL: &str = "finance_rd_ledger_journal";
 const SQL_RD_LEDGER_JOURNAL: &str = "SELECT j.*,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=j.created_by AND p.company_id=j.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked account') created_by_name,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=j.posted_by AND p.company_id=j.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked account') posted_by_name FROM finance_journals j WHERE j.id=? AND j.company_id=?";
 const READ_LEDGER_JOURNAL: NativeReadStatement = NativeReadStatement {
@@ -5144,6 +5162,8 @@ const READS: &[NativeReadStatement] = &[
     READ_LEDGER_JOURNAL,
     READ_LEDGER_JOURNAL_LINES,
     READ_LEDGER_DRAFT_HISTORY,
+    READ_MONEY_SETTINGS_IMAGE,
+    READ_MONEY_TXN_SNAPSHOT_SOURCE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6089,7 +6109,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 554);
+        assert_eq!(READS.len(), 556);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
