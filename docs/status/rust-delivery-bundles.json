@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30729,
+    "revision": 30736,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:42:42.891Z",
-      "expiresAt": "2026-12-08T13:12:42.891Z",
+      "heartbeatAt": "2026-12-08T12:50:01.898Z",
+      "expiresAt": "2026-12-08T13:20:01.898Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -331207,6 +331207,73 @@
         "nextAction": "Closed at a0295537c: portal share/receipt/release reads are native; audit 744 -> 740.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.executive-evidence-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance executive invoice and close-blocker evidence reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "634590f0cd49801ac6191f23dd6110390588349c",
+        "implementedCommit": "a1d6380dfd68d6b155259b311186fca48ffe8c82",
+        "lastPushedSha": "a1d6380dfd68d6b155259b311186fca48ffe8c82",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a1d6380dfd68d6b155259b311186fca48ffe8c82",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.finance.executive-evidence-reads: invoice evidence search/point and close-blocker search/point are native Finance reads. Statuses use = ANY(string_to_array(?::text,',')), and optional query/cursor filters use null-sentinel predicates. Global static audit 740 -> 736; finance read registry 628 -> 632; finance SELECT pin 935 -> 931."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "a1d6380dfd68d6b155259b311186fca48ffe8c82"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "a1d6380dfd68d6b155259b311186fca48ffe8c82",
+            "note": "229 passed, 0 failed; read registry 632 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "a1d6380dfd68d6b155259b311186fca48ffe8c82",
+            "note": "189 passed, 0 failed; new oracle pins the four kinds and the null-sentinel/comma-status binds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "a1d6380dfd68d6b155259b311186fca48ffe8c82",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a1d6380dfd68d6b155259b311186fca48ffe8c82"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at a1d6380df: executive evidence reads are native; audit 740 -> 736.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -331215,21 +331282,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2836,
-      "migratedPackets": 2396,
+      "totalPackets": 2837,
+      "migratedPackets": 2397,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2396,
+        "migrated": 2397,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:48:34.561Z",
+    "updatedAt": "2026-12-08T12:54:40.848Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a0295537c5f19f7aa9bcab98cc192407a5d37510",
