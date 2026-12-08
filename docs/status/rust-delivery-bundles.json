@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30618,
+    "revision": 30625,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T11:39:29.732Z",
-      "expiresAt": "2026-12-08T12:09:29.732Z",
+      "heartbeatAt": "2026-12-08T11:42:51.530Z",
+      "expiresAt": "2026-12-08T12:12:51.530Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -329869,6 +329869,99 @@
         "nextAction": "Closed at a46d489fa: PMS day-control reads are native; audit 813 -> 809.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.hire-handoff-pay-group",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll hire handoff pay-group lock and reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/hire-handoff-pay-group.ts",
+          "modules/people-payroll/server/src/adapters/pp-lock-tail-r68-native.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "5037cfae82caec84a0fd35dcd6c73f2876310427",
+        "implementedCommit": "23333cdf2b22e4d997b1365556004321b9717750",
+        "lastPushedSha": "23333cdf2b22e4d997b1365556004321b9717750",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750",
+            "before": 5,
+            "after": 0,
+            "note": "Scoped to retire.payroll.hire-handoff-pay-group: the hire receipt lock and consumed/groups/command-receipt/pay-group-image reads are native payroll kinds. Global static audit 809 -> 804; reads 374, locks 68."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750",
+            "note": "287 passed, 0 failed; read registry 374 kinds and lock registry 68 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "23333cdf2b22e4d997b1365556004321b9717750"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 23333cdf2: hire pay-group reads are native; audit 809 -> 804.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -329877,21 +329970,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2820,
-      "migratedPackets": 2380,
+      "totalPackets": 2821,
+      "migratedPackets": 2381,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2380,
+        "migrated": 2381,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T11:41:59.725Z",
+    "updatedAt": "2026-12-08T11:46:40.996Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a46d489fa8c90f71bc26c6662f03948cb8aad7bc",
