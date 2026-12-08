@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30315,
+    "revision": 30321,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:05:20.321Z",
-      "expiresAt": "2026-12-08T06:35:20.322Z",
+      "heartbeatAt": "2026-12-08T06:07:51.126Z",
+      "expiresAt": "2026-12-08T06:37:51.126Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -326188,6 +326188,73 @@
         "nextAction": "Closed at 72272f483: group ownership acquisition reads and guards are native; audit 994 -> 989.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.consolidation-pending-probes",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance consolidation pending elimination probes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-consolidation.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "7e997bd2d25dc909bd3574f98988c576eca5f731",
+        "implementedCommit": "ebe9f4b69a558c6b7f52ee0500825025e31a97c2",
+        "lastPushedSha": "ebe9f4b69a558c6b7f52ee0500825025e31a97c2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ebe9f4b69a558c6b7f52ee0500825025e31a97c2",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.consolidation-pending-probes: the proposed and unposted consolidation pending-elimination probes are native reads. Global static audit 989 -> 987."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "ebe9f4b69a558c6b7f52ee0500825025e31a97c2"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "ebe9f4b69a558c6b7f52ee0500825025e31a97c2",
+            "note": "229 passed, 0 failed; read registry pin raised from 583 to 585 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "ebe9f4b69a558c6b7f52ee0500825025e31a97c2",
+            "note": "187 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "ebe9f4b69a558c6b7f52ee0500825025e31a97c2",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ebe9f4b69a558c6b7f52ee0500825025e31a97c2"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at ebe9f4b69: consolidation pending probes are native; audit 989 -> 987.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -326196,21 +326263,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2773,
-      "migratedPackets": 2333,
+      "totalPackets": 2774,
+      "migratedPackets": 2334,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2333,
+        "migrated": 2334,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T06:07:26.101Z",
+    "updatedAt": "2026-12-08T06:09:51.832Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "72272f4831590304e2186f726bce2a104e605151",
