@@ -1,8 +1,5 @@
-import { OPEN_PERIOD_GUARD_SQL } from './finance-read-tail-r16-sql';
-import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_OPENING_JOURNAL_EXISTS,FINANCE_GUARD_POSTING_CHART_ACTIVE,FINANCE_GUARD_OPENING_JOURNAL_ABSENT,FINANCE_RD_ACTIVE_CHART_BASE_CURRENCY,FINANCE_RD_ENGINE_PERIOD} from './native-finance-read';
+import {FINANCE_RD_JOURNAL_ACTIVE_ACCOUNT_IDS,FINANCE_GUARD_JOURNAL_OPEN_PERIOD,FINANCE_GUARD_JOURNAL_POSTING_ACCOUNT,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_OPENING_JOURNAL_EXISTS,FINANCE_GUARD_POSTING_CHART_ACTIVE,FINANCE_GUARD_OPENING_JOURNAL_ABSENT,FINANCE_RD_ACTIVE_CHART_BASE_CURRENCY,FINANCE_RD_ENGINE_PERIOD} from './native-finance-read';
 import {FINANCE_RD_JOURNAL_CLOSED_PERIOD_COVER} from './native-finance-read';
-import { accountChartGuardSql } from './finance-read-tail-r46-sql';
-import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
 
 
 import type { JournalPlan } from '@erpx/finance-server/application/journal';
@@ -34,17 +31,15 @@ export function journalPreparation(write: SqlDatabase) {
     return createJournalPreparation({ error: (...args) => new ApiError(...args), now: Date.now, chart: (companyId, chartId) => nativeFinanceReadFirst<{
             id: string;
             base_currency: string;
-        }>(FINANCE_RD_ACTIVE_CHART_BASE_CURRENCY,[chartId, companyId],write), period: (actor, periodId, date) => ensurePeriod(write, actor, periodId, date), moneyScale: (companyId, currency) => requireFinanceMoneyScale(write, companyId, currency), functionalFx: (actor, currency, baseCurrency, date) => confirmedFunctionalFx(write, actor, currency, baseCurrency, date), accounts: async (companyId, chartId, accountIds) => (await write.prepare(`${ACCOUNT_SELECT_PREFIX}company_id=? AND chart_id=? AND status='active' AND id IN (${accountIds.map(() => "?").join(",")})`).bind(companyId, chartId, ...accountIds).all<{
-            id: string;
-        }>()).results, openingExists: async (companyId, chartId) => !!await nativeFinanceReadFirst(FINANCE_RD_OPENING_JOURNAL_EXISTS,[companyId,chartId],write) });
+        }>(FINANCE_RD_ACTIVE_CHART_BASE_CURRENCY,[chartId, companyId],write), period: (actor, periodId, date) => ensurePeriod(write, actor, periodId, date), moneyScale: (companyId, currency) => requireFinanceMoneyScale(write, companyId, currency), functionalFx: (actor, currency, baseCurrency, date) => confirmedFunctionalFx(write, actor, currency, baseCurrency, date), accounts: async (companyId, chartId, accountIds) => (await nativeFinanceReadAll<{ id: string }>(FINANCE_RD_JOURNAL_ACTIVE_ACCOUNT_IDS,[companyId, chartId, accountIds.join(',')],write)).results, openingExists: async (companyId, chartId) => !!await nativeFinanceReadFirst(FINANCE_RD_OPENING_JOURNAL_EXISTS,[companyId,chartId],write) });
 }
 export async function journalStatements(write: SqlDatabase, actor: WorkContext, input: JournalInput, key: string, status: "draft" | "posted", plan: JournalPlan) {
     const { fx, accountIds, journalId, number, now, values, preparedFxEvidence } = plan;
     const guards: SqlStatement[] = [
-        assertion(write, key, "posting-period", OPEN_PERIOD_GUARD_SQL, [input.periodId, actor.companyId, input.entryDate, input.entryDate]),
+        nativeFinanceGuard(FINANCE_GUARD_JOURNAL_OPEN_PERIOD, key, "posting-period", [input.periodId, actor.companyId, input.entryDate, input.entryDate]),
         nativeFinanceGuard(FINANCE_GUARD_POSTING_CHART_ACTIVE, key, "posting-chart", [input.chartId, actor.companyId]),
         ...(input.isOpening ? [nativeFinanceGuard(FINANCE_GUARD_OPENING_JOURNAL_ABSENT, key, "opening-balance", [actor.companyId, input.chartId])] : []),
-        ...accountIds.map((accountId, index) => assertion(write, key, `posting-account-${index}`, accountChartGuardSql(" AND status='active'"), [accountId, actor.companyId, input.chartId])),
+        ...accountIds.map((accountId, index) => nativeFinanceGuard(FINANCE_GUARD_JOURNAL_POSTING_ACCOUNT, key, `posting-account-${index}`, [accountId, actor.companyId, input.chartId])),
     ];
     const steps: SqlStatement[] = [...guards,
         await financeJournalPlanning(write, actor.companyId, actor.userId).journal({ journalId, companyId: actor.companyId, chartId: input.chartId, periodId: input.periodId, number, entryDate: input.entryDate, currency: input.currency, fx, sourceType: input.sourceType, sourceId: input.sourceId ?? null, memo: input.memo, isOpening: input.isOpening, status, now, userId: actor.userId }),

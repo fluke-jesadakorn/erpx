@@ -41,7 +41,7 @@ describe('Finance read-tail r46 Rank1 account/chart guards', () => {
     const manufacturing = read('manufacturing-accounting-sources.ts');
 
     expect(count(commerce, 'accountChartGuardSql(')).toBe(0);
-    expect(count(planning, 'accountChartGuardSql(')).toBe(1);
+    expect(count(planning, 'accountChartGuardSql(')).toBe(0);
     expect(count(goods, 'accountChartGuardSql(')).toBe(1);
     expect(transit).not.toContain('accountChartGuardSql');
     expect(count(manufacturing, 'accountChartGuardSql(')).toBe(1);
@@ -51,7 +51,7 @@ describe('Finance read-tail r46 Rank1 account/chart guards', () => {
     expect(commerce).toContain('FINANCE_GUARD_COMMERCE_ACCOUNT_CHART_ACTIVE');
     expect(commerce).toContain('FINANCE_GUARD_COMMERCE_BANK_CHART_ACTIVE');
     // Binds stay 3 (status), 4 (bank), 3 (posting), 5 (goods), 3 (manufacturing).
-            expect(planning).toContain('[accountId, actor.companyId, input.chartId]');
+    expect(planning).toContain('FINANCE_GUARD_JOURNAL_POSTING_ACCOUNT');
     expect(goods).toContain('accountChartGuardSql(" AND currency=? AND category=? AND status=\'active\'"),facts.values)');
     expect(transit).not.toContain('guardLossAccount');
     expect(manufacturing).toContain("control_kind='none' ${accountKind");
