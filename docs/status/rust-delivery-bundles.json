@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30883,
+    "revision": 30890,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T15:35:24.624Z",
-      "expiresAt": "2026-12-08T16:05:24.624Z",
+      "heartbeatAt": "2026-12-08T15:43:47.434Z",
+      "expiresAt": "2026-12-08T16:13:47.434Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333163,6 +333163,107 @@
         "nextAction": "Closed at 6ef5fb43c: calendar purchase reads are native; audit 656 -> 652.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.executive-evidence-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll executive payroll, leave, overtime and leave-visibility evidence",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "84710f14b8e9daf00d06a10d684153d3f2e5bbf9",
+        "implementedCommit": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
+        "lastPushedSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.executive-evidence-reads: payroll summary (12 binds), approved leave (21), authorized overtime (18) and leave visibility (8) are native reads with null-sentinel query/cursor/record filters. Global static audit 652 -> 648; read registry 452 -> 456; payroll SELECT pin 675 -> 668."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
+            "note": "287 passed, 0 failed; read registry 456."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
+            "note": "20 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
+            "note": "4 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
+            "note": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
+            "note": "6 passed."
+          },
+          {
+            "command": "vitest tests/unit/shared.runtime/runtime-executive-services.test.ts",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
+            "note": "53 passed; executive evidence shapes preserved."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "44a2d1c8b1c4b43fff6ca528b4eb2d72b0423774"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 44a2d1c8b: payroll executive evidence reads are native; audit 652 -> 648.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -333171,21 +333272,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2858,
-      "migratedPackets": 2418,
+      "totalPackets": 2859,
+      "migratedPackets": 2419,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2418,
+        "migrated": 2419,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T15:42:04.888Z",
+    "updatedAt": "2026-12-08T15:48:52.661Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "6ef5fb43c5c5fd26a7e9919ac7d5be89546b6368",
