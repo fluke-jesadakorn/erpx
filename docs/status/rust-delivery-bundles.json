@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30333,
+    "revision": 30339,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:12:59.903Z",
-      "expiresAt": "2026-12-08T06:42:59.903Z",
+      "heartbeatAt": "2026-12-08T06:16:40.536Z",
+      "expiresAt": "2026-12-08T06:46:40.536Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -326390,6 +326390,74 @@
         "nextAction": "Closed at 3c9c6a55a: snapshot and account probes are native; audit 983 -> 979.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.thai-rows-document-number",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance Thai document rows and sales document number reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-thai-documents.ts",
+          "modules/finance/server/src/adapters/sales.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "3cc57080ad12aa78422fef83ed5e7befe9c49843",
+        "implementedCommit": "b74d820ed443dc3719c2eb0590f763ea37e77e75",
+        "lastPushedSha": "b74d820ed443dc3719c2eb0590f763ea37e77e75",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b74d820ed443dc3719c2eb0590f763ea37e77e75",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.thai-rows-document-number: the Thai event/change row reads and the INV document-number call are native kinds. Global static audit 979 -> 976."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "b74d820ed443dc3719c2eb0590f763ea37e77e75"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "b74d820ed443dc3719c2eb0590f763ea37e77e75",
+            "note": "229 passed, 0 failed; read registry pin raised from 588 to 591 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "b74d820ed443dc3719c2eb0590f763ea37e77e75",
+            "note": "187 passed, 0 failed; the r39 oracle accepts the sales native document-number delegation."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "b74d820ed443dc3719c2eb0590f763ea37e77e75",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b74d820ed443dc3719c2eb0590f763ea37e77e75"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at b74d820ed: Thai rows and INV number reads are native; audit 979 -> 976.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -326398,21 +326466,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2776,
-      "migratedPackets": 2336,
+      "totalPackets": 2777,
+      "migratedPackets": 2337,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2336,
+        "migrated": 2337,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T06:16:15.381Z",
+    "updatedAt": "2026-12-08T06:18:57.003Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "3c9c6a55acf2cda026a6098e0207a89955fa09bd",
