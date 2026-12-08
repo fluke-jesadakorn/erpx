@@ -1448,6 +1448,62 @@ const SQL_READ_INTERCOMPANY_WORKSPACE_ENFORCED: &str = r#"WITH finance_group_pur
       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT finance_intercompany_transactions.target_company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND holding_id=? ORDER BY created_at DESC,id DESC LIMIT 200"#;
 const READ_INTERCOMPANY_WORKSPACE_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INTERCOMPANY_WORKSPACE_ENFORCED, sql: SQL_READ_INTERCOMPANY_WORKSPACE_ENFORCED, bind_count: 1, scope: "holding" };
+/// Native successor of the group ownership read `finance_rd_group_ownership_row`.
+pub const FINANCE_RD_GROUP_OWNERSHIP_ROW: &str = "finance_rd_group_ownership_row";
+const SQL_READ_GROUP_OWNERSHIP_ROW: &str = r#"SELECT * FROM finance_ownership_interests WHERE id=? AND holding_id=? AND company_id=?"#;
+const READ_GROUP_OWNERSHIP_ROW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_OWNERSHIP_ROW, sql: SQL_READ_GROUP_OWNERSHIP_ROW, bind_count: 3, scope: "holding" };
+
+/// Native successor of the group ownership read `finance_rd_group_ownership_row_enforced`.
+pub const FINANCE_RD_GROUP_OWNERSHIP_ROW_ENFORCED: &str = "finance_rd_group_ownership_row_enforced";
+const SQL_READ_GROUP_OWNERSHIP_ROW_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_ownership_interests WHERE (((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT (SELECT e.company_id FROM finance_group_entities e WHERE e.id=finance_ownership_interests.investor_entity_id) AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT (SELECT e.company_id FROM finance_group_entities e WHERE e.id=finance_ownership_interests.investee_entity_id) AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND id=? AND holding_id=? AND company_id=?"#;
+const READ_GROUP_OWNERSHIP_ROW_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_OWNERSHIP_ROW_ENFORCED, sql: SQL_READ_GROUP_OWNERSHIP_ROW_ENFORCED, bind_count: 3, scope: "holding" };
+
+/// Native successor of the group ownership read `finance_rd_group_acquisition_row`.
+pub const FINANCE_RD_GROUP_ACQUISITION_ROW: &str = "finance_rd_group_acquisition_row";
+const SQL_READ_GROUP_ACQUISITION_ROW: &str = r#"SELECT * FROM finance_acquisitions WHERE id=? AND holding_id=? AND company_id=?"#;
+const READ_GROUP_ACQUISITION_ROW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_ACQUISITION_ROW, sql: SQL_READ_GROUP_ACQUISITION_ROW, bind_count: 3, scope: "holding" };
+
+/// Native successor of the group ownership read `finance_rd_group_acquisition_row_enforced`.
+pub const FINANCE_RD_GROUP_ACQUISITION_ROW_ENFORCED: &str = "finance_rd_group_acquisition_row_enforced";
+const SQL_READ_GROUP_ACQUISITION_ROW_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_acquisitions WHERE (((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT (SELECT e.company_id FROM finance_group_entities e WHERE e.id=(SELECT o.investor_entity_id FROM finance_ownership_interests o WHERE o.id=finance_acquisitions.ownership_id)) AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT (SELECT e.company_id FROM finance_group_entities e WHERE e.id=finance_acquisitions.investee_entity_id) AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND id=? AND holding_id=? AND company_id=?"#;
+const READ_GROUP_ACQUISITION_ROW_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_ACQUISITION_ROW_ENFORCED, sql: SQL_READ_GROUP_ACQUISITION_ROW_ENFORCED, bind_count: 3, scope: "holding" };
+
+/// Native successor of the group ownership read `finance_rd_group_ownership_list`.
+pub const FINANCE_RD_GROUP_OWNERSHIP_LIST: &str = "finance_rd_group_ownership_list";
+const SQL_READ_GROUP_OWNERSHIP_LIST: &str = r#"SELECT o.*,i.company_id investor_company,v.company_id investee_company,i.reporting_name investor_name,v.reporting_name investee_name FROM finance_ownership_interests o JOIN finance_group_entities i ON i.id=o.investor_entity_id JOIN finance_group_entities v ON v.id=o.investee_entity_id WHERE o.holding_id=? AND o.company_id=? ORDER BY o.created_at DESC,o.id LIMIT 200"#;
+const READ_GROUP_OWNERSHIP_LIST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_OWNERSHIP_LIST, sql: SQL_READ_GROUP_OWNERSHIP_LIST, bind_count: 2, scope: "holding" };
+
+/// Native successor of the group ownership read `finance_rd_group_ownership_list_enforced`.
+pub const FINANCE_RD_GROUP_OWNERSHIP_LIST_ENFORCED: &str = "finance_rd_group_ownership_list_enforced";
+const SQL_READ_GROUP_OWNERSHIP_LIST_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT o.*,i.company_id investor_company,v.company_id investee_company,i.reporting_name investor_name,v.reporting_name investee_name FROM finance_ownership_interests o JOIN finance_group_entities i ON i.id=o.investor_entity_id JOIN finance_group_entities v ON v.id=o.investee_entity_id WHERE (((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT (SELECT e.company_id FROM finance_group_entities e WHERE e.id=o.investor_entity_id) AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT (SELECT e.company_id FROM finance_group_entities e WHERE e.id=o.investee_entity_id) AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND o.holding_id=? AND o.company_id=? ORDER BY o.created_at DESC,o.id LIMIT 200"#;
+const READ_GROUP_OWNERSHIP_LIST_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_OWNERSHIP_LIST_ENFORCED, sql: SQL_READ_GROUP_OWNERSHIP_LIST_ENFORCED, bind_count: 2, scope: "holding" };
+
+/// Native successor of the group ownership read `finance_rd_group_acquisition_list`.
+pub const FINANCE_RD_GROUP_ACQUISITION_LIST: &str = "finance_rd_group_acquisition_list";
+const SQL_READ_GROUP_ACQUISITION_LIST: &str = r#"SELECT a.*,e.reporting_name investee_name FROM finance_acquisitions a JOIN finance_group_entities e ON e.id=a.investee_entity_id WHERE a.holding_id=? AND a.company_id=? ORDER BY a.created_at DESC,a.id LIMIT 200"#;
+const READ_GROUP_ACQUISITION_LIST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_ACQUISITION_LIST, sql: SQL_READ_GROUP_ACQUISITION_LIST, bind_count: 2, scope: "holding" };
+
+/// Native successor of the group ownership read `finance_rd_group_acquisition_list_enforced`.
+pub const FINANCE_RD_GROUP_ACQUISITION_LIST_ENFORCED: &str = "finance_rd_group_acquisition_list_enforced";
+const SQL_READ_GROUP_ACQUISITION_LIST_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT a.*,e.reporting_name investee_name FROM finance_acquisitions a JOIN finance_group_entities e ON e.id=a.investee_entity_id WHERE (((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT (SELECT e.company_id FROM finance_group_entities e WHERE e.id=(SELECT o.investor_entity_id FROM finance_ownership_interests o WHERE o.id=a.ownership_id)) AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT (SELECT e.company_id FROM finance_group_entities e WHERE e.id=a.investee_entity_id) AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND a.holding_id=? AND a.company_id=? ORDER BY a.created_at DESC,a.id LIMIT 200"#;
+const READ_GROUP_ACQUISITION_LIST_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_ACQUISITION_LIST_ENFORCED, sql: SQL_READ_GROUP_ACQUISITION_LIST_ENFORCED, bind_count: 2, scope: "holding" };
+
 
 
 pub const RD_ACQUISITION_SOURCE_EFFECT: &str = "finance_rd_acquisition_source_effect";
@@ -5680,6 +5736,14 @@ const READS: &[NativeReadStatement] = &[
     READ_INTERCOMPANY_POINT_ENFORCED,
     READ_INTERCOMPANY_WORKSPACE,
     READ_INTERCOMPANY_WORKSPACE_ENFORCED,
+    READ_GROUP_OWNERSHIP_ROW,
+    READ_GROUP_OWNERSHIP_ROW_ENFORCED,
+    READ_GROUP_ACQUISITION_ROW,
+    READ_GROUP_ACQUISITION_ROW_ENFORCED,
+    READ_GROUP_OWNERSHIP_LIST,
+    READ_GROUP_OWNERSHIP_LIST_ENFORCED,
+    READ_GROUP_ACQUISITION_LIST,
+    READ_GROUP_ACQUISITION_LIST_ENFORCED,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -6822,7 +6886,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 650);
+        assert_eq!(READS.len(), 658);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

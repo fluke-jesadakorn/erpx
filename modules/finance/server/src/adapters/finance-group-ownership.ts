@@ -1,10 +1,9 @@
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { acquisitionReadSql, acquisitionVersionGuardSql } from './finance-read-tail-r48-sql';
-import { groupEntitiesByHoldingSql } from './finance-read-tail-r60-sql';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
+import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
-import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP,FINANCE_RD_GROUP_ENTITIES_PAIR,FINANCE_RD_GROUP_ENTITIES_ACTIVE,FINANCE_RD_ACQUISITION_SOURCE_EFFECT,FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION,FINANCE_RD_GROUP_CALC_RUN_PREPARED,FINANCE_GUARD_ACQUISITION_APPROVED_VERSION,FINANCE_GUARD_ACQUISITION_DRAFT_VERSION} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_GROUP_OWNERSHIP_ROW,FINANCE_RD_GROUP_OWNERSHIP_ROW_ENFORCED,FINANCE_RD_GROUP_ACQUISITION_ROW,FINANCE_RD_GROUP_ACQUISITION_ROW_ENFORCED,FINANCE_RD_GROUP_OWNERSHIP_LIST,FINANCE_RD_GROUP_OWNERSHIP_LIST_ENFORCED,FINANCE_RD_GROUP_ACQUISITION_LIST,FINANCE_RD_GROUP_ACQUISITION_LIST_ENFORCED,FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP,FINANCE_RD_GROUP_ENTITIES_PAIR,FINANCE_RD_GROUP_ENTITIES_ACTIVE,FINANCE_RD_ACQUISITION_SOURCE_EFFECT,FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION,FINANCE_RD_GROUP_CALC_RUN_PREPARED,FINANCE_GUARD_ACQUISITION_APPROVED_VERSION,FINANCE_GUARD_ACQUISITION_DRAFT_VERSION} from './native-finance-read';
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -29,9 +28,10 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
     let database = provided!;
     let historySql: (company:string)=>string = inheritedHistory ?? (()=>"TRUE");
     const repository: FinanceGroupOwnershipRepository<SqlStatement> = { readGetRow(id: string, holdingId: string, companyId: string, table: "finance_ownership_interests" | "finance_acquisitions") {
-            return database.prepare(groupSourceSql(`SELECT * FROM ${table} WHERE id=? AND holding_id=? AND company_id=?`, [groupRecordHistorySql(table === "finance_ownership_interests" ? "ownership" : "acquisition",table,historySql)]))
-                .bind(id, holdingId, companyId)
-                .first<Row>();
+            const kind = table === "finance_ownership_interests"
+                ? (historySql("ownership") === "TRUE" ? FINANCE_RD_GROUP_OWNERSHIP_ROW : FINANCE_RD_GROUP_OWNERSHIP_ROW_ENFORCED)
+                : (historySql("acquisition") === "TRUE" ? FINANCE_RD_GROUP_ACQUISITION_ROW : FINANCE_RD_GROUP_ACQUISITION_ROW_ENFORCED);
+            return nativeFinanceReadFirst<Row>(kind, [id, holdingId, companyId], database);
         },
         readOwnershipSourceEntities(holdingId: string, investorCompanyId: string, investeeCompanyId: string) {
             return nativeFinanceReadAll<Row>(FINANCE_RD_GROUP_ENTITIES_PAIR,[holdingId, investorCompanyId, investeeCompanyId],database);
@@ -85,14 +85,12 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'group_calc_event_decide', [value, calculation_run_id, action, userId, reason, value2, now]);
         },
         readGroupOwnershipWorkspaceOwnershipacquisitionsentities(holdingId: string, companyId: string) {
-            return database.prepare(groupSourceSql("SELECT o.*,i.company_id investor_company,v.company_id investee_company,i.reporting_name investor_name,v.reporting_name investee_name FROM finance_ownership_interests o JOIN finance_group_entities i ON i.id=o.investor_entity_id JOIN finance_group_entities v ON v.id=o.investee_entity_id WHERE o.holding_id=? AND o.company_id=? ORDER BY o.created_at DESC,o.id LIMIT 200", [groupRecordHistorySql("ownership","o",historySql)]))
-                .bind(holdingId, companyId)
-                .all<Row>();
+            const kind = historySql("ownership") === "TRUE" ? FINANCE_RD_GROUP_OWNERSHIP_LIST : FINANCE_RD_GROUP_OWNERSHIP_LIST_ENFORCED;
+            return nativeFinanceReadAll<Row>(kind, [holdingId, companyId], database);
         },
         readGroupOwnershipWorkspaceOwnershipacquisitionsentities2(holdingId: string, companyId: string) {
-            return database.prepare(groupSourceSql("SELECT a.*,e.reporting_name investee_name FROM finance_acquisitions a JOIN finance_group_entities e ON e.id=a.investee_entity_id WHERE a.holding_id=? AND a.company_id=? ORDER BY a.created_at DESC,a.id LIMIT 200", [groupRecordHistorySql("acquisition","a",historySql)]))
-                .bind(holdingId, companyId)
-                .all<Row>();
+            const kind = historySql("acquisition") === "TRUE" ? FINANCE_RD_GROUP_ACQUISITION_LIST : FINANCE_RD_GROUP_ACQUISITION_LIST_ENFORCED;
+            return nativeFinanceReadAll<Row>(kind, [holdingId, companyId], database);
         },
         readGroupOwnershipWorkspaceOwnershipacquisitionsentities3(holdingId: string) {
             return nativeFinanceReadAll<Row>(FINANCE_RD_GROUP_ENTITIES_ACTIVE,[holdingId],database);
