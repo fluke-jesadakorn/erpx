@@ -1,12 +1,10 @@
-import { intercompanyPairPointSql } from './finance-read-tail-r42-sql';
-import { acquisitionReadSql } from './finance-read-tail-r48-sql';
 import { groupReportEditionSql } from './finance-read-tail-r62-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { financeGroupEditions } from '@erpx/collaboration-server/public/native/native-finance-group-editions';
 import { groupCompanyPurchases, groupEditionPurchases, requireGroupCompanyHistory, groupHistoryPredicate, groupSourceSql, groupEditionHistorySql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import {groupReportingPersonNames} from '@erpx/people-payroll-server/public/finance-group-person-facts';
 import { intercompanyPairSchema } from '@erpx/finance-server/public/finance-intercompany-pairs';
-import { fiscalCloseSourceSql, capturedFiscalClose } from "@erpx/finance-server/public/finance-fiscal-close-source";
+import { capturedFiscalClose } from "@erpx/finance-server/public/finance-fiscal-close-source";
 import "server-only";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -15,7 +13,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-money-policy";
-import {FINANCE_GUARD_GROUP_EDITION_VERSION,FINANCE_RD_GROUP_EDITION_APPROVED_RUNS,FINANCE_RD_GROUP_EDITION_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_CALC,FINANCE_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY,FINANCE_RD_GROUP_EDITION_SOURCE_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_REGISTRATION,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_GUARD_GROUP_EDITION_VERSION,FINANCE_RD_GROUP_EDITION_APPROVED_RUNS,FINANCE_RD_GROUP_EDITION_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_CALC,FINANCE_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY,FINANCE_RD_GROUP_EDITION_SOURCE_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_REGISTRATION,FINANCE_RD_GROUP_EDITION_SOURCE_PERIODS,FINANCE_RD_GROUP_EDITION_SOURCE_LINES,FINANCE_RD_GROUP_EDITION_SOURCE_PAIR,FINANCE_RD_GROUP_EDITION_SOURCE_ACQUISITION,FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { groupOwnershipWorkspace } from "@erpx/finance-server/public/finance-group-ownership";
 import { intercompanyPairWorkspace } from "@erpx/finance-server/public/finance-intercompany-pairs";
@@ -43,24 +41,16 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             periodIds: string[];
             method: "full" | "equity";
         }) {
-            return database.prepare(`SELECT id,start_date,end_date,state,close_version FROM finance_periods WHERE company_id=? AND id IN (${entity.periodIds.map(() => "?").join(",")}) ORDER BY start_date,id`)
-                .bind(companyId, ...periodIds)
-                .all<Row>();
+            return nativeFinanceReadAll<Row>(FINANCE_RD_GROUP_EDITION_SOURCE_PERIODS,[companyId, periodIds.join(',')],database);
         },
         readSourceLines(companyId: string, chartId: string, endDate: string) {
-            return database.prepare(`SELECT l.id,l.account_id,l.debit_minor,l.credit_minor,l.base_debit_minor,l.base_credit_minor,l.dimension_json,j.id journal_id,j.version,j.entry_date,j.status,j.source_type,CASE WHEN ${fiscalCloseSourceSql()} THEN 1 ELSE 0 END is_fiscal_close,j.source_id,j.currency,j.memo,a.code,a.name,a.category,a.version account_version FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id JOIN finance_accounts a ON a.id=l.account_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<=? ORDER BY j.entry_date,j.id,l.ordinal LIMIT 100001`)
-                .bind(companyId, chartId, endDate)
-                .all<Row>();
+            return nativeFinanceReadAll<Row>(FINANCE_RD_GROUP_EDITION_SOURCE_LINES,[companyId, chartId, endDate],database);
         },
         readSourcePair(id: string, holdingId: string) {
-            return database.prepare(intercompanyPairPointSql(" AND status='confirmed'"))
-                .bind(id, holdingId)
-                .first<Row>();
+            return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_EDITION_SOURCE_PAIR,[id, holdingId],database);
         },
         readSourceAcquisition(acquisitionId: string, holdingId: string, companyId: string, currency: string, endDate: string) {
-            return database.prepare(acquisitionReadSql('*', "id=? AND holding_id=? AND company_id=? AND status='approved' AND currency=? AND acquisition_date<=?"))
-                .bind(acquisitionId, holdingId, companyId, currency, endDate)
-                .first<Row>();
+            return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_EDITION_SOURCE_ACQUISITION,[acquisitionId, holdingId, companyId, currency, endDate],database);
         },
         readSourceOwnership(ownership_id: string | number, holdingId: string) {
             return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_EDITION_SOURCE_OWNERSHIP, [ownership_id, holdingId], database);
@@ -75,9 +65,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_EDITION_OWNERSHIP,[ownershipId,holdingId,startDate,endDate],database);
         },
         readSourceEffect(value: string, holdingId: string, investee_entity_id: string | number | null, endDate: string, currency: string, id: string | number | null) {
-            return database.prepare(acquisitionReadSql('*', "id=? AND holding_id=? AND investee_entity_id=? AND status IN ('approved','impaired') AND acquisition_date<=? AND currency=? AND calculation_run_id=?"))
-                .bind(value, holdingId, investee_entity_id, endDate, currency, id)
-                .first<Row>();
+            return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT,[value, holdingId, investee_entity_id, endDate, currency, id],database);
         },
         readGetR(id: string, holdingId: string, companyId: string) {
             return database.prepare(groupSourceSql(groupReportEditionSql("id=? AND holding_id=? AND company_id=?"), [groupEditionHistorySql("r",historySql)]))

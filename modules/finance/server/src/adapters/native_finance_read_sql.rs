@@ -1503,6 +1503,31 @@ const SQL_READ_GROUP_ACQUISITION_LIST_ENFORCED: &str = r#"WITH finance_group_pur
       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT (SELECT e.company_id FROM finance_group_entities e WHERE e.id=a.investee_entity_id) AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND a.holding_id=? AND a.company_id=? ORDER BY a.created_at DESC,a.id LIMIT 200"#;
 const READ_GROUP_ACQUISITION_LIST_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_ACQUISITION_LIST_ENFORCED, sql: SQL_READ_GROUP_ACQUISITION_LIST_ENFORCED, bind_count: 2, scope: "holding" };
+/// Native successor of the group edition source read `finance_rd_group_edition_source_periods`.
+pub const FINANCE_RD_GROUP_EDITION_SOURCE_PERIODS: &str = "finance_rd_group_edition_source_periods";
+const SQL_READ_GROUP_EDITION_SOURCE_PERIODS: &str = r#"SELECT id,start_date,end_date,state,close_version FROM finance_periods WHERE company_id=? AND id = ANY(string_to_array(?::text,',')) ORDER BY start_date,id"#;
+const READ_GROUP_EDITION_SOURCE_PERIODS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_SOURCE_PERIODS, sql: SQL_READ_GROUP_EDITION_SOURCE_PERIODS, bind_count: 2, scope: "holding" };
+
+/// Native successor of the group edition source read `finance_rd_group_edition_source_lines`.
+pub const FINANCE_RD_GROUP_EDITION_SOURCE_LINES: &str = "finance_rd_group_edition_source_lines";
+const SQL_READ_GROUP_EDITION_SOURCE_LINES: &str = r#"SELECT l.id,l.account_id,l.debit_minor,l.credit_minor,l.base_debit_minor,l.base_credit_minor,l.dimension_json,j.id journal_id,j.version,j.entry_date,j.status,j.source_type,CASE WHEN (j.source_type='fiscal_close' OR (j.source_type='book_projection' AND EXISTS (SELECT 1 FROM finance_journals fiscal_origin WHERE fiscal_origin.id=j.source_id AND fiscal_origin.company_id=j.company_id AND fiscal_origin.source_type='fiscal_close'))) THEN 1 ELSE 0 END is_fiscal_close,j.source_id,j.currency,j.memo,a.code,a.name,a.category,a.version account_version FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id JOIN finance_accounts a ON a.id=l.account_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<=? ORDER BY j.entry_date,j.id,l.ordinal LIMIT 100001"#;
+const READ_GROUP_EDITION_SOURCE_LINES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_SOURCE_LINES, sql: SQL_READ_GROUP_EDITION_SOURCE_LINES, bind_count: 3, scope: "holding" };
+
+/// Native successor of the group edition source read `finance_rd_group_edition_source_pair`.
+pub const FINANCE_RD_GROUP_EDITION_SOURCE_PAIR: &str = "finance_rd_group_edition_source_pair";
+const SQL_READ_GROUP_EDITION_SOURCE_PAIR: &str = r#"SELECT * FROM finance_intercompany_document_pairs WHERE id=? AND holding_id=? AND status='confirmed'"#;
+const READ_GROUP_EDITION_SOURCE_PAIR: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_SOURCE_PAIR, sql: SQL_READ_GROUP_EDITION_SOURCE_PAIR, bind_count: 2, scope: "holding" };
+
+/// Native successor of the group edition source read `finance_rd_group_edition_source_acquisition`.
+pub const FINANCE_RD_GROUP_EDITION_SOURCE_ACQUISITION: &str = "finance_rd_group_edition_source_acquisition";
+const SQL_READ_GROUP_EDITION_SOURCE_ACQUISITION: &str = r#"SELECT * FROM finance_acquisitions WHERE id=? AND holding_id=? AND company_id=? AND status='approved' AND currency=? AND acquisition_date<=?"#;
+const READ_GROUP_EDITION_SOURCE_ACQUISITION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_SOURCE_ACQUISITION, sql: SQL_READ_GROUP_EDITION_SOURCE_ACQUISITION, bind_count: 5, scope: "holding" };
+
+/// Native successor of the group edition source read `finance_rd_group_edition_source_effect`.
+pub const FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT: &str = "finance_rd_group_edition_source_effect";
+const SQL_READ_GROUP_EDITION_SOURCE_EFFECT: &str = r#"SELECT * FROM finance_acquisitions WHERE id=? AND holding_id=? AND investee_entity_id=? AND status IN ('approved','impaired') AND acquisition_date<=? AND currency=? AND calculation_run_id=?"#;
+const READ_GROUP_EDITION_SOURCE_EFFECT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT, sql: SQL_READ_GROUP_EDITION_SOURCE_EFFECT, bind_count: 6, scope: "holding" };
+
 
 
 
@@ -5744,6 +5769,11 @@ const READS: &[NativeReadStatement] = &[
     READ_GROUP_OWNERSHIP_LIST_ENFORCED,
     READ_GROUP_ACQUISITION_LIST,
     READ_GROUP_ACQUISITION_LIST_ENFORCED,
+    READ_GROUP_EDITION_SOURCE_PERIODS,
+    READ_GROUP_EDITION_SOURCE_LINES,
+    READ_GROUP_EDITION_SOURCE_PAIR,
+    READ_GROUP_EDITION_SOURCE_ACQUISITION,
+    READ_GROUP_EDITION_SOURCE_EFFECT,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -6886,7 +6916,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 658);
+        assert_eq!(READS.len(), 663);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

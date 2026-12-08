@@ -92,7 +92,9 @@ describe('Finance read-tail r48 Rank3 acquisition reads and guards', () => {
   test('all five sites delegate with their original binds', () => {
     const editions = read('finance-group-editions.ts');
     const ownership = read('finance-group-ownership.ts');
-    expect(count(editions, 'acquisitionReadSql(')).toBe(2);
+    expect(count(editions, 'acquisitionReadSql(')).toBe(0);
+    expect(editions).toContain('FINANCE_RD_GROUP_EDITION_SOURCE_ACQUISITION');
+    expect(editions).toContain('FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT');
     expect(count(ownership, 'acquisitionReadSql(')).toBe(1);
     expect(count(ownership, 'acquisitionVersionGuardSql(')).toBe(2);
     for (const src of [editions, ownership]) {
@@ -102,8 +104,6 @@ describe('Finance read-tail r48 Rank3 acquisition reads and guards', () => {
       expect(src).not.toContain(ACQ_PARENT);
       expect(src).not.toContain(ACQ_VERSION);
     }
-    expect(editions).toContain('.bind(acquisitionId, holdingId, companyId, currency, endDate)');
-    expect(editions).toContain('.bind(value, holdingId, investee_entity_id, endDate, currency, id)');
     expect(ownership).toContain('.bind(companyId, ownershipId, acquisitionDate, currency, value, currentId)');
     expect(ownership).toContain("acquisitionVersionGuardSql('approved'), [");
     expect(ownership).toContain("acquisitionVersionGuardSql('draft'), [id, companyId, holdingId, expectedVersion]");

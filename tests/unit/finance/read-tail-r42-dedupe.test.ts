@@ -81,7 +81,8 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     expect(intercompanyPairPointSql(" AND status='confirmed'")).toBe(`${PAIR_POINT} AND status='confirmed'`);
     expect(count(read('finance-intercompany-pairs.ts'), 'intercompanyPairPointSql(')).toBe(0);
     expect(read('finance-intercompany-pairs.ts')).toContain('FINANCE_RD_INTERCOMPANY_PAIR_POINT');
-    expect(count(read('finance-group-editions.ts'), 'intercompanyPairPointSql(')).toBe(1);
+    expect(count(read('finance-group-editions.ts'), 'intercompanyPairPointSql(')).toBe(0);
+    expect(read('finance-group-editions.ts')).toContain('FINANCE_RD_GROUP_EDITION_SOURCE_PAIR');
 
     expect(chartPointSql('')).toBe(CHART_POINT);
     expect(chartPointSql(" AND status='active'")).toBe(`${CHART_POINT} AND status='active'`);
