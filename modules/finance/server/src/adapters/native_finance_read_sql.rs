@@ -1421,6 +1421,34 @@ const SQL_READ_INTERCOMPANY_PAIR_WORKSPACE_ENFORCED: &str = r#"WITH finance_grou
       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT finance_intercompany_document_pairs.target_company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND holding_id=? AND company_id=? ORDER BY created_at DESC,id LIMIT 200"#;
 const READ_INTERCOMPANY_PAIR_WORKSPACE_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INTERCOMPANY_PAIR_WORKSPACE_ENFORCED, sql: SQL_READ_INTERCOMPANY_PAIR_WORKSPACE_ENFORCED, bind_count: 2, scope: "holding" };
+/// Native successor of the intercompany transaction read `finance_rd_intercompany_point`.
+pub const FINANCE_RD_INTERCOMPANY_POINT: &str = "finance_rd_intercompany_point";
+const SQL_READ_INTERCOMPANY_POINT: &str = r#"SELECT * FROM finance_intercompany_transactions WHERE id=? AND holding_id=?"#;
+const READ_INTERCOMPANY_POINT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INTERCOMPANY_POINT, sql: SQL_READ_INTERCOMPANY_POINT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the intercompany transaction read `finance_rd_intercompany_point_enforced`.
+pub const FINANCE_RD_INTERCOMPANY_POINT_ENFORCED: &str = "finance_rd_intercompany_point_enforced";
+const SQL_READ_INTERCOMPANY_POINT_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_intercompany_transactions WHERE (((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT finance_intercompany_transactions.source_company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT finance_intercompany_transactions.target_company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND id=? AND holding_id=?"#;
+const READ_INTERCOMPANY_POINT_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INTERCOMPANY_POINT_ENFORCED, sql: SQL_READ_INTERCOMPANY_POINT_ENFORCED, bind_count: 2, scope: "holding" };
+
+/// Native successor of the intercompany transaction read `finance_rd_intercompany_workspace`.
+pub const FINANCE_RD_INTERCOMPANY_WORKSPACE: &str = "finance_rd_intercompany_workspace";
+const SQL_READ_INTERCOMPANY_WORKSPACE: &str = r#"SELECT * FROM finance_intercompany_transactions WHERE holding_id=? ORDER BY created_at DESC,id DESC LIMIT 200"#;
+const READ_INTERCOMPANY_WORKSPACE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INTERCOMPANY_WORKSPACE, sql: SQL_READ_INTERCOMPANY_WORKSPACE, bind_count: 1, scope: "holding" };
+
+/// Native successor of the intercompany transaction read `finance_rd_intercompany_workspace_enforced`.
+pub const FINANCE_RD_INTERCOMPANY_WORKSPACE_ENFORCED: &str = "finance_rd_intercompany_workspace_enforced";
+const SQL_READ_INTERCOMPANY_WORKSPACE_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_intercompany_transactions WHERE (((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT finance_intercompany_transactions.source_company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT finance_intercompany_transactions.target_company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND holding_id=? ORDER BY created_at DESC,id DESC LIMIT 200"#;
+const READ_INTERCOMPANY_WORKSPACE_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INTERCOMPANY_WORKSPACE_ENFORCED, sql: SQL_READ_INTERCOMPANY_WORKSPACE_ENFORCED, bind_count: 1, scope: "holding" };
+
 
 pub const RD_ACQUISITION_SOURCE_EFFECT: &str = "finance_rd_acquisition_source_effect";
 const SQL_RD_ACQUISITION_SOURCE_EFFECT: &str = "SELECT 1 FROM finance_acquisitions WHERE company_id=? AND ownership_id=? AND acquisition_date=? AND currency=? AND source_hash IS NOT NULL AND status IN ('draft','approved','impaired') AND id NOT IN (?,?)";
@@ -5648,6 +5676,10 @@ const READS: &[NativeReadStatement] = &[
     READ_INTERCOMPANY_PAIR_POINT_ENFORCED,
     READ_INTERCOMPANY_PAIR_WORKSPACE,
     READ_INTERCOMPANY_PAIR_WORKSPACE_ENFORCED,
+    READ_INTERCOMPANY_POINT,
+    READ_INTERCOMPANY_POINT_ENFORCED,
+    READ_INTERCOMPANY_WORKSPACE,
+    READ_INTERCOMPANY_WORKSPACE_ENFORCED,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -6790,7 +6822,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 646);
+        assert_eq!(READS.len(), 650);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

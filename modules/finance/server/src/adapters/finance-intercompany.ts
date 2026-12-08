@@ -1,8 +1,7 @@
-import { INTERCOMPANY_BY_ID_SQL } from './finance-read-tail-r39-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceIntercompany } from '@erpx/collaboration-server/public/native/native-finance-intercompany';
-import {FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE,FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT,FINANCE_GUARD_INTERCOMPANY_VERSION,FINANCE_RD_INTERCOMPANY_AVAILABLE_COMPANIES,FINANCE_RD_INTERCOMPANY_ENTITIES,FINANCE_RD_INTERCOMPANY_EXISTING_ENTITY,FINANCE_RD_INTERCOMPANY_JOURNAL,FINANCE_RD_INTERCOMPANY_PREVIOUS_ACTOR,FINANCE_RD_INTERCOMPANY_WORKSPACE_ENTITIES,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
-import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
+import {FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE,FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT,FINANCE_GUARD_INTERCOMPANY_VERSION,FINANCE_RD_INTERCOMPANY_POINT,FINANCE_RD_INTERCOMPANY_POINT_ENFORCED,FINANCE_RD_INTERCOMPANY_WORKSPACE,FINANCE_RD_INTERCOMPANY_WORKSPACE_ENFORCED,FINANCE_RD_INTERCOMPANY_AVAILABLE_COMPANIES,FINANCE_RD_INTERCOMPANY_ENTITIES,FINANCE_RD_INTERCOMPANY_EXISTING_ENTITY,FINANCE_RD_INTERCOMPANY_JOURNAL,FINANCE_RD_INTERCOMPANY_PREVIOUS_ACTOR,FINANCE_RD_INTERCOMPANY_WORKSPACE_ENTITIES,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
 import type { z } from "zod";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
@@ -22,10 +21,10 @@ import {financeIntercompanyActiveCompany} from '@erpx/organization-server/public
 export {groupEntitySchema,intercompanyTransactionSchema,intercompanyDecisionSchema} from '@erpx/finance-server/domain/intercompany';
 export type {GroupEntity,IntercompanyRow} from '@erpx/finance-server/domain/intercompany';
 function nativeIntercompany(provided?:SqlDatabase){let write:SqlDatabase;let historySql:(company:string)=>string=()=>"TRUE";return createIntercompanyService({error:(...args)=>new ApiError(...args),permission:requirePermission,allowed:hasPermission,ready:async actor=>{historySql=await groupHistoryPredicate();write=provided??(await holdingResources(actor.holdingId)).write},amount:decimalToMinor,now:Date.now,replay:(actor,key,op,id,input)=>replayCommand(write,actor,key,op,id,input),entities:async(actor,targetCompanyId)=>(await nativeFinanceReadAll<{ company_id: string }>(FINANCE_RD_INTERCOMPANY_ENTITIES,[actor.holdingId, actor.companyId, targetCompanyId],write)).results,
-transaction:async(actor,id)=>write.prepare(groupSourceSql(INTERCOMPANY_BY_ID_SQL,[groupRecordHistorySql("intercompany","finance_intercompany_transactions",historySql)])).bind(id, actor.holdingId).first<IntercompanyRow>(),
+transaction:async(actor,id)=>nativeFinanceReadFirst<IntercompanyRow>(historySql('intercompany')==="TRUE"?FINANCE_RD_INTERCOMPANY_POINT:FINANCE_RD_INTERCOMPANY_POINT_ENFORCED,[id, actor.holdingId],write),
 journal:async(id,companyId,currency)=>nativeFinanceReadFirst(FINANCE_RD_INTERCOMPANY_JOURNAL,[id, companyId, currency],write),
 workspace:async(actor)=>{  const [transactions, groupEntities, availableCompanies] = await Promise.all([
-    write.prepare(groupSourceSql("SELECT * FROM finance_intercompany_transactions WHERE holding_id=? ORDER BY created_at DESC,id DESC LIMIT 200",[groupRecordHistorySql("intercompany","finance_intercompany_transactions",historySql)])).bind(actor.holdingId).all<IntercompanyRow>(),
+    nativeFinanceReadAll<IntercompanyRow>(historySql('intercompany')==="TRUE"?FINANCE_RD_INTERCOMPANY_WORKSPACE:FINANCE_RD_INTERCOMPANY_WORKSPACE_ENFORCED,[actor.holdingId],write),
     nativeFinanceReadAll<GroupEntity>(FINANCE_RD_INTERCOMPANY_WORKSPACE_ENTITIES,[actor.holdingId],write),
     (await nativeFinanceReadAll<{company_id:string;display_name:string}>(FINANCE_RD_INTERCOMPANY_AVAILABLE_COMPANIES,[actor.holdingId],write)).results,
   ]);
@@ -49,7 +48,7 @@ decisionCommit:async(facts)=>{const {actor,id,input,key,rule,row,version,now,res
     nativeFinanceGuard(FINANCE_GUARD_INTERCOMPANY_VERSION, key, "intercompany-version", [id, actor.holdingId, rule.from, input.expectedVersion]),
     nativeFinanceGuard(FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT, key, "intercompany-independent", [id, id, actor.userId]),
   ]);},
-detail:async(actor,id)=>write.prepare(groupSourceSql(INTERCOMPANY_BY_ID_SQL,[groupRecordHistorySql("intercompany","finance_intercompany_transactions",historySql)])).bind(id,actor.holdingId).first<IntercompanyRow>()})}
+detail:async(actor,id)=>nativeFinanceReadFirst<IntercompanyRow>(historySql('intercompany')==="TRUE"?FINANCE_RD_INTERCOMPANY_POINT:FINANCE_RD_INTERCOMPANY_POINT_ENFORCED,[id, actor.holdingId],write)})}
 export const intercompanyWorkspace=(actor:WorkContext,provided?:SqlDatabase)=>provided?nativeIntercompany(provided).intercompanyWorkspace(actor):withFinancePurchasedRead(actor,db=>nativeIntercompany(db).intercompanyWorkspace(actor),"finance.advanced");
 export const createGroupEntity=(actor:WorkContext,input:z.infer<typeof groupEntitySchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.group-entity.create",purpose:"new-work",capability:"finance.advanced",companyPurchases:()=>Promise.resolve(groupCompanyPurchases([input.companyId]))},tx=>nativeIntercompany(tx).createGroupEntity(actor,input,key));
 export const createIntercompany=(actor:WorkContext,input:z.infer<typeof intercompanyTransactionSchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.intercompany.create",purpose:"new-work",capability:"finance.advanced",companyPurchases:()=>Promise.resolve(groupCompanyPurchases([actor.companyId,input.targetCompanyId]))},tx=>nativeIntercompany(tx).createIntercompany(actor,input,key));
