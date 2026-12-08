@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30520,
+    "revision": 30527,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T10:50:44.048Z",
-      "expiresAt": "2026-12-08T11:20:44.048Z",
+      "heartbeatAt": "2026-12-08T10:53:31.507Z",
+      "expiresAt": "2026-12-08T11:23:31.507Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -328603,6 +328603,97 @@
         "nextAction": "Closed at 8d63c8e75: approval facts guards are native; audit 885 -> 878.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.leave-self-service-reads",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll leave self-service balance, type and point reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/leave-self-service.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "a342b64a6166ab348ef8ff1c3f355e4d90a3ac20",
+        "implementedCommit": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca",
+        "lastPushedSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca",
+            "before": 5,
+            "after": 0,
+            "note": "Scoped to retire.payroll.leave-self-service-reads: the leave balance effect, leave-type preview, legacy normalize, calendar-exists and policy-version reads are native payroll reads. Global static audit 878 -> 873; payroll SELECT pin 783 -> 782."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca",
+            "note": "287 passed, 0 failed; read registry pin raised from 340 to 345 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1a84b593e0809085e600cf6a8aa7db8038b4c9ca"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 1a84b593e: leave self-service reads are native; audit 878 -> 873.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -328611,21 +328702,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2806,
-      "migratedPackets": 2366,
+      "totalPackets": 2807,
+      "migratedPackets": 2367,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2366,
+        "migrated": 2367,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T10:52:42.435Z",
+    "updatedAt": "2026-12-08T10:55:53.072Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "8d63c8e75339bea4dbdffca53e3a8ed7547ab651",
