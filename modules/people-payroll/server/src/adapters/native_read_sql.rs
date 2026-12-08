@@ -3495,7 +3495,25 @@ pub const RD_LEAVE_POLICY_HISTORY: &str = "people_payroll_rd_leave_policy_histor
 const SQL_RD_LEAVE_POLICY_HISTORY: &str = "SELECT name title,version,created_by actor,created_at at,'Leave policy' kind FROM leave_policy_versions WHERE company_id=? ORDER BY created_at DESC";
 const READ_RD_LEAVE_POLICY_HISTORY: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_POLICY_HISTORY, sql: SQL_RD_LEAVE_POLICY_HISTORY, bind_count: 1 };
 
+/// Native successors of the expense active-level and attachment presence reads.
+pub const RD_EXPENSE_ACTIVE_LEVEL: &str = "people_payroll_rd_expense_active_level";
+const SQL_RD_EXPENSE_ACTIVE_LEVEL: &str = r#"SELECT 1 FROM (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) staff_levels) staff_levels WHERE id=? AND company_id=? AND active=1"#;
+const READ_RD_EXPENSE_ACTIVE_LEVEL: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_ACTIVE_LEVEL, sql: SQL_RD_EXPENSE_ACTIVE_LEVEL, bind_count: 2 };
+pub const RD_EXPENSE_ATTACHMENT_V2: &str = "people_payroll_rd_expense_attachment_v2";
+const SQL_RD_EXPENSE_ATTACHMENT_V2: &str = r#"SELECT 1 FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) a JOIN (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) l ON l.attachment_id=a.id
+             JOIN (SELECT "id","company_id","branch_id","department_id","target_type","target_id","component_kind","component_ref","purpose_key","expected_target_version","policy_version","classification","audience_json","retention_policy_key","retention_policy_version","retain_until","destruction_mode","required_count","max_files","state","created_by","created_at","updated_at","bound_at","bound_command_id" FROM attachment_sets) s ON s.id=l.set_id
+             WHERE a.owner_type='expense_claim' AND a.owner_id=? AND a.revoked_at IS NULL
+               AND a.source_state='available' AND l.state='bound'
+               AND s.target_type='expense_claim' AND s.target_id=a.owner_id LIMIT 1"#;
+const READ_RD_EXPENSE_ATTACHMENT_V2: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_ATTACHMENT_V2, sql: SQL_RD_EXPENSE_ATTACHMENT_V2, bind_count: 1 };
+pub const RD_EXPENSE_ATTACHMENT_V1: &str = "people_payroll_rd_expense_attachment_v1";
+const SQL_RD_EXPENSE_ATTACHMENT_V1: &str = r#"SELECT 1 FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) attachments WHERE owner_type='expense_claim' AND owner_id=? AND revoked_at IS NULL LIMIT 1"#;
+const READ_RD_EXPENSE_ATTACHMENT_V1: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_ATTACHMENT_V1, sql: SQL_RD_EXPENSE_ATTACHMENT_V1, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_EXPENSE_ACTIVE_LEVEL,
+    READ_RD_EXPENSE_ATTACHMENT_V2,
+    READ_RD_EXPENSE_ATTACHMENT_V1,
     READ_RD_ACTIVE_LEAVE_POLICY,
     READ_RD_LEAVE_POLICY_HISTORY,
     READ_RD_CALENDAR_LIFECYCLE_TASKS,
@@ -4353,7 +4371,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 518);
+        assert_eq!(READS.len(), 521);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4378,7 +4396,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 518);
+        assert_eq!(READS.len(), 521);
     }
 
     #[test]
