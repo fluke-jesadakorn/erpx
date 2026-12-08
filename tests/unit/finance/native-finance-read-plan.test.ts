@@ -2267,7 +2267,7 @@ describe('finance native withholding point/list read family cutover', () => {
     expect(adapter).toContain("from './native-finance-read'");
     for (const [kind] of FAMILY) expect(adapter).toContain(kind);
     expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(7);
-    expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(9);
+    expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(10);
     for (const [, sql] of FAMILY) {
       // Two literals are shared with retained assertion guards.
       expect(adapter.split(sql).length - 1).toBeLessThanOrEqual(1);
@@ -2311,7 +2311,7 @@ describe('finance native withholding-remittance point/list read family cutover',
     const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-withholding-remittance.ts', import.meta.url), 'utf8');
     expect(adapter).toContain("from './native-finance-read'");
     for (const [kind] of FAMILY) expect(adapter).toContain(kind);
-    expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(2);
+    expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(3);
     expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(5);
     expect(adapter.match(/nativeFinanceReadScalarFirst[<(]/g)?.length).toBe(1);
     for (const [, sql] of FAMILY) expect(adapter.split(sql).length - 1).toBe(0);

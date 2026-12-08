@@ -2,10 +2,9 @@ import { bankMatchGuardSql } from './finance-read-tail-r56-sql';
 import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { withholdingRemittedGuardSql } from './finance-read-tail-r41-sql';
-import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceWhRemittance } from '@erpx/collaboration-server/public/native/native-finance-wh-remittance';
-import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, nativeFinanceGuard, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE, FINANCE_RD_WITHHOLDING_REMIT_DOCUMENT, FINANCE_RD_WITHHOLDING_REMIT_JOURNAL_VALUE, FINANCE_RD_WITHHOLDING_REMIT_BANK_TXN, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_EDITION, FINANCE_RD_WITHHOLDING_REMIT_ROW, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_LIST, FINANCE_RD_WITHHOLDING_REMIT_BANK_CANDIDATES, FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT, FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT, FINANCE_GUARD_WITHHOLDING_ASSESSMENT_SOURCE, FINANCE_GUARD_WITHHOLDING_PACKAGE_PENDING } from './native-finance-read';
+import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, nativeFinanceGuard, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE, FINANCE_RD_OPEN_PERIOD_IDS, FINANCE_RD_WITHHOLDING_REMIT_DOCUMENT, FINANCE_RD_WITHHOLDING_REMIT_JOURNAL_VALUE, FINANCE_RD_WITHHOLDING_REMIT_BANK_TXN, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_EDITION, FINANCE_RD_WITHHOLDING_REMIT_ROW, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_LIST, FINANCE_RD_WITHHOLDING_REMIT_BANK_CANDIDATES, FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT, FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT, FINANCE_GUARD_WITHHOLDING_ASSESSMENT_SOURCE, FINANCE_GUARD_WITHHOLDING_PACKAGE_PENDING } from './native-finance-read';
 import { createWithholdingMonth } from '@erpx/finance-server/application/withholding-month';
 import { createWithholdingMonthSource } from '@erpx/finance-server/application/withholding-month-source';
 import "server-only";
@@ -58,9 +57,9 @@ function monthlySource(db: SqlDatabase) {
   (SELECT d.id FROM finance_issued_thai_documents d WHERE d.assessment_id=a.id AND NOT EXISTS(SELECT 1 FROM finance_thai_document_events e WHERE e.document_id=d.id AND e.action IN ('cancelled','superseded')) ORDER BY d.edition DESC LIMIT 1) document_id,
   EXISTS(${withholdingRemittedGuardSql('a.id')}) already_remitted
   FROM finance_withholding_assessments a JOIN finance_payments p ON p.id=a.payment_id AND p.company_id=a.company_id JOIN finance_journals j ON j.id=p.journal_id
-  WHERE a.company_id=? AND substring(j.entry_date,1,7)=? AND a.form_kind=? AND a.status='consumed' AND p.status='settled' AND a.tax_minor>0 AND j.status='posted' ORDER BY j.entry_date,a.id`).bind(actor.companyId, month, formKind).all<Row>()).results, certificate: async (actor, id) => nativeFinanceReadFirst<{ snapshot_json: string; document_number: string; export_sha256: string }>(FINANCE_RD_WITHHOLDING_REMIT_DOCUMENT, [id, actor.companyId], db), postedLiability: async (journalId, accountId) => nativeFinanceReadScalarFirst<number>(FINANCE_RD_WITHHOLDING_REMIT_JOURNAL_VALUE, [journalId, accountId], db, 'value'), bankMovement: async (actor, id) => nativeFinanceReadFirst<Row>(FINANCE_RD_WITHHOLDING_REMIT_BANK_TXN, [id, actor.companyId], db), openPeriods: async (actor, date) => (await db.prepare(OPEN_PERIOD_IDS_SQL).bind(actor.companyId, date, date).all<{
+  WHERE a.company_id=? AND substring(j.entry_date,1,7)=? AND a.form_kind=? AND a.status='consumed' AND p.status='settled' AND a.tax_minor>0 AND j.status='posted' ORDER BY j.entry_date,a.id`).bind(actor.companyId, month, formKind).all<Row>()).results, certificate: async (actor, id) => nativeFinanceReadFirst<{ snapshot_json: string; document_number: string; export_sha256: string }>(FINANCE_RD_WITHHOLDING_REMIT_DOCUMENT, [id, actor.companyId], db), postedLiability: async (journalId, accountId) => nativeFinanceReadScalarFirst<number>(FINANCE_RD_WITHHOLDING_REMIT_JOURNAL_VALUE, [journalId, accountId], db, 'value'), bankMovement: async (actor, id) => nativeFinanceReadFirst<Row>(FINANCE_RD_WITHHOLDING_REMIT_BANK_TXN, [id, actor.companyId], db), openPeriods: async (actor, date) => (await nativeFinanceReadAll<{
             id: string;
-        }>()).results });
+        }>(FINANCE_RD_OPEN_PERIOD_IDS,[actor.companyId, date, date],db)).results });
 }
 function monthlyService(provided?:SqlDatabase) {
     let pending: Promise<SqlDatabase> | undefined=provided?Promise.resolve(provided):undefined;
