@@ -138,6 +138,8 @@ pub const PP_GUARD_ORG_PERSON_ACTIVE_LEVEL: &str = "pp_guard_org_person_active_l
 pub const PP_GUARD_EXPENSE_PAYMENT_STAGE: &str = "pp_guard_expense_payment_stage";
 pub const PP_GUARD_EXPENSE_PAYMENT_TREASURY: &str = "pp_guard_expense_payment_treasury";
 pub const PP_GUARD_EXPENSE_PAYMENT_INDEPENDENT: &str = "pp_guard_expense_payment_independent";
+pub const PP_GUARD_EXPENSE_PAYMENT_SLIP_OWNER: &str = "pp_guard_expense_payment_slip_owner";
+pub const PP_GUARD_EXPENSE_PAYMENT_DRAFT_LINK: &str = "pp_guard_expense_payment_draft_link";
 pub const PP_GUARD_PAYROLL_FILE_ASSIGNMENT: &str = "pp_guard_payroll_file_assignment";
 pub const PP_GUARD_EXPENSE_AI_BUDGET: &str = "pp_guard_expense_ai_budget";
 pub const PP_GUARD_EXPENSE_AI_QUOTA: &str = "pp_guard_expense_ai_quota";
@@ -817,6 +819,16 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 9,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_PAYMENT_SLIP_OWNER,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) attachments WHERE id=? AND owner_type='expense_payment' AND owner_id=? AND revoked_at IS NULL)"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_PAYMENT_DRAFT_LINK,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) attachment_links WHERE id=? AND state='draft')"#,
+        bind_count: 1,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_PAYROLL_FILE_ASSIGNMENT,
         condition: r#"EXISTS(SELECT 1 FROM assignments WHERE id=? AND company_id=? AND user_id=? AND role=? AND valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND revoked_at IS NULL AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?))"#,
         bind_count: 6,
@@ -966,7 +978,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 151);
+        assert_eq!(GUARDS.len(), 153);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

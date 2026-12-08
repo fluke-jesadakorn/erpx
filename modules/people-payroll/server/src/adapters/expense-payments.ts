@@ -4,7 +4,7 @@ import { ppRd49AttachmentLinkPoint, ppRd49DraftLinkGuard } from './pp-read-tail-
 import { ppRd50SlipOwnerGuard } from './pp-read-tail-r50-sources';
 import { ppRd55AttachmentPresenceV2, ppRd55AttachmentPresenceV1 } from './pp-read-tail-r55-sources';
 import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_SETS} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_SETS,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_LINK,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CLAIM_INVOICE} from './native-people-payroll-read';
 import{paymentDraft,nativeExpensePaymentReader,paymentFromDatabase}from '@erpx/people-payroll-server/adapters/expense-payment-read';
 export{paymentDraft,nativeExpensePaymentReader,paymentFromDatabase};
 
@@ -128,30 +128,17 @@ function originalNativeExpensePaymentSlipRemoval(write: SqlDatabase) {
     readOnly: attachmentsV2ReadOnly,
     payment: (actor, id) => paymentFromDatabase(write, actor, id, true),
     link: (actor, id, attachmentId) => attachmentsV2Readable()
-      ? write.prepare(ppRd49AttachmentLinkPoint('expense_payment'))
-        .bind(attachmentId, actor.companyId, id).first<{ id: string; state: string; set_id: string }>()
+      ? nativePeoplePayrollReadAll<{ id: string; state: string; set_id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_LINK,[attachmentId,actor.companyId,id],write).then(result=>result.results[0])
       : Promise.resolve(null),
     async prepareRemoval(actor, key, id, attachmentId, expectedVersion, expense, canonical) {
       const now = Date.now();
       return expenseMutation({ id, version: expectedVersion + 1 }, [
       ...paymentGuards(write, actor, key, expense),
       nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION, key, "payment-draft-version", [id, expectedVersion]),
-      assertion(
-        write,
-        key,
-        "slip-owner",
-        ppRd50SlipOwnerGuard('expense_payment', true),
-        [attachmentId, id],
-      ),
+      nativePpGuard("pp_guard_expense_payment_slip_owner", key, "slip-owner", [attachmentId, id]),
       ...(canonical
         ? [
-            assertion(
-              write,
-              key,
-              "canonical-slip-draft",
-              ppRd49DraftLinkGuard(),
-              [canonical.id],
-            ),
+            nativePpGuard("pp_guard_expense_payment_draft_link", key, "canonical-slip-draft", [canonical.id]),
             await filesExpenseEffects(write).withdrawLink({at:now,actorId:actor.userId,reason:"Removed from payment preparation",linkId:canonical.id,companyId:actor.companyId}),
             await filesExpenseEffects(write).withdrawEvent({id:`attachment-event-${crypto.randomUUID()}`,companyId:actor.companyId,attachmentId:attachmentId,linkId:canonical.id,setId:canonical.set_id,actorId:actor.userId,details:JSON.stringify({ reason: "Removed from payment preparation" }),at:now}),
           ]
@@ -184,7 +171,7 @@ function originalNativeExpensePayments(write: SqlDatabase) {
     ]);
     },
     payment: (actor, id) => paymentFromDatabase(write, actor, id, true),
-    payable: (actor, expense) => write.prepare(ppRd48ExpenseClaimInvoice()).bind(expense.invoice_id, actor.companyId, expense.id).first<ExpenseRow>(),
+    payable: async (actor, expense) => (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CLAIM_INVOICE,[expense.invoice_id,actor.companyId,expense.id],write)).results[0],
     paymentEvidence: (actor, id, version, key) => preparePaymentEvidence(write, actor, id, version, key, "expense_payment_confirmation"),
     async hasPaymentSlip(id) { return Boolean(await write.prepare(`SELECT 1 WHERE ${paymentSlipExistsSql()}`).bind(id).first()); },
     async prepareConfirmation(actor, key, id, input, expense, draft, invoice, capturedEvidence) {
