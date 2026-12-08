@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30417,
+    "revision": 30423,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:57:30.208Z",
-      "expiresAt": "2026-12-08T07:27:30.208Z",
+      "heartbeatAt": "2026-12-08T07:00:33.874Z",
+      "expiresAt": "2026-12-08T07:30:33.874Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -327332,6 +327332,73 @@
         "nextAction": "Closed at 489843e6e: initial stock count image/leases are native; audit 943 -> 940.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.withholding-bank-guards",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance withholding bank match and account guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-withholding-remittance.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "d907511f3209cbf228adb0c181076bbf205c5b00",
+        "implementedCommit": "e87ac5695290ca5eda3c8be34b3bf6a65be4ed8f",
+        "lastPushedSha": "e87ac5695290ca5eda3c8be34b3bf6a65be4ed8f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e87ac5695290ca5eda3c8be34b3bf6a65be4ed8f",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.withholding-bank-guards: the bank-match and active-bank-account checks are native guards (a new active-account guard distinct from the existing THB chart guard). Global static audit 940 -> 938."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "e87ac5695290ca5eda3c8be34b3bf6a65be4ed8f"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "e87ac5695290ca5eda3c8be34b3bf6a65be4ed8f",
+            "note": "229 passed, 0 failed; the guard registry gained two entries."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "e87ac5695290ca5eda3c8be34b3bf6a65be4ed8f",
+            "note": "187 passed, 0 failed; withholding guard-count oracles follow the native delegation."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "e87ac5695290ca5eda3c8be34b3bf6a65be4ed8f",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e87ac5695290ca5eda3c8be34b3bf6a65be4ed8f"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at e87ac5695: withholding bank guards are native; audit 940 -> 938.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -327340,21 +327407,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2790,
-      "migratedPackets": 2350,
+      "totalPackets": 2791,
+      "migratedPackets": 2351,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2350,
+        "migrated": 2351,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T07:00:07.808Z",
+    "updatedAt": "2026-12-08T07:03:33.563Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "489843e6e83c3004cdef59897bd7ff60ec805563",
