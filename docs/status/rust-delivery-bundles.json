@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31210,
+    "revision": 31216,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r1",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T18:36:09.822Z",
-      "heartbeatAt": "2026-12-08T19:31:36.843Z",
-      "expiresAt": "2026-12-08T20:01:36.843Z",
+      "heartbeatAt": "2026-12-08T19:39:13.260Z",
+      "expiresAt": "2026-12-08T20:09:13.260Z",
       "generation": 333,
       "tokenHash": "ac144c7d40842136a51c2c7edad9b15e9f4df57b4e261a0a588cc0ee2445980f"
     },
@@ -336689,6 +336689,73 @@
         "nextAction": "Closed at the commerce attachment guard commit: audit 506 -> 505.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.commerce-goods-journal-lines-read",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance commerce goods journal lines read and account category guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/commerce-goods-accounting-facts.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "948aff8f971e7aa4b9b861ff807ffd6dbe4031d3",
+        "implementedCommit": "89c44b2ef275c55e8412f60079104e93bfd9c6f7",
+        "lastPushedSha": "89c44b2ef275c55e8412f60079104e93bfd9c6f7",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "89c44b2ef275c55e8412f60079104e93bfd9c6f7",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.commerce-goods-journal-lines-read: the 9-bind commerce goods journal-line read and the 5-bind account category guard are fixed native kinds. Global static audit 505 -> 503; finance read registry 741 -> 742; finance SELECT pin 858 -> 855. Stale r46 sales/withholding lock assertions were corrected."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "89c44b2ef275c55e8412f60079104e93bfd9c6f7"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "89c44b2ef275c55e8412f60079104e93bfd9c6f7",
+            "note": "229 passed; read registry 742; account category guard registered."
+          },
+          {
+            "command": "finance native read-plan and r46 suites",
+            "result": "passed",
+            "sourceSha": "89c44b2ef275c55e8412f60079104e93bfd9c6f7",
+            "note": "190/190 and 8/8 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "89c44b2ef275c55e8412f60079104e93bfd9c6f7",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "89c44b2ef275c55e8412f60079104e93bfd9c6f7"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the commerce goods journal-line commit: audit 505 -> 503.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -336697,21 +336764,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2908,
-      "migratedPackets": 2468,
+      "totalPackets": 2909,
+      "migratedPackets": 2469,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2468,
+        "migrated": 2469,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 333,
-    "updatedAt": "2026-12-08T19:38:12.990Z",
+    "updatedAt": "2026-12-08T19:44:24.576Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "6fc3cb85aa54c7373b4c490813c47272ba03f6b7",
