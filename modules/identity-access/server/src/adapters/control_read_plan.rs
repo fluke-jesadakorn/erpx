@@ -66,6 +66,8 @@ pub const PC_LEGACY_ASSIGNMENTS_ROWS: &str = "pc_legacy_assignments_rows";
 pub const PC_LEGACY_DIRECTORY_STALE: &str = "pc_legacy_directory_stale";
 pub const PC_LEGACY_WITNESS_VALID: &str = "pc_legacy_witness_valid";
 pub const PC_LEGACY_TRANSITION_DEADLINE: &str = "pc_legacy_transition_deadline";
+pub const PC_STAFF_COMPANY_AUTHORITY: &str = "pc_staff_company_authority";
+pub const PC_STAFF_REQUEST_ROUTE: &str = "pc_staff_request_route";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -417,6 +419,9 @@ pub const SQL_LEGACY_TRANSITION_DEADLINE: &str = r#"WITH boundaries AS (
     UNION ALL SELECT CASE WHEN (definition->>'validUntil') ~ '^[0-9]+$' THEN (definition->>'validUntil')::bigint END
       FROM um_candidates WHERE company_id=? AND status IN ('pending','active','rejected','blocked')
   ) SELECT min(stamp) AS deadline FROM boundaries WHERE stamp>?"#;
+pub const SQL_STAFF_COMPANY_AUTHORITY: &str = r#"SELECT 1 FROM assignments WHERE id=? AND company_id=? AND iam_role_allows(role,company_id,?) AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? LIMIT 1"#;
+pub const SQL_STAFF_REQUEST_ROUTE: &str = r#"SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND iam_role_allows(role,company_id,'workflow.people_manager') AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND iam_assignment_active(id,?) AND (scope_kind='holding' OR scope_kind='branch' AND scope_node_id=? OR scope_kind='department' AND scope_node_id=?)"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1072,6 +1077,14 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_LEGACY_TRANSITION_DEADLINE => (
             SQL_LEGACY_TRANSITION_DEADLINE,
             &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_STAFF_COMPANY_AUTHORITY => (
+            SQL_STAFF_COMPANY_AUTHORITY,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int],
+        ),
+        PC_STAFF_REQUEST_ROUTE => (
+            SQL_STAFF_REQUEST_ROUTE,
+            &[Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::Int, Bind::TextOrNull, Bind::TextOrNull],
         ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
@@ -3143,7 +3156,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 68] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 70] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3208,6 +3221,8 @@ mod tests {
             (PC_LEGACY_DIRECTORY_STALE, SQL_LEGACY_DIRECTORY_STALE, "76de0a81e757f94d047229567e8ceeab5520d4466492818f008e6959c786319b", 484, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_LEGACY_WITNESS_VALID, SQL_LEGACY_WITNESS_VALID, "47c95ec99441f70580cdda26b59c9aac0d624f6d723f1f5f62535f0d845b3f36", 416, vec![Value::from(1_700_000_000_000_i64), Value::from("[]"), Value::from("c1")]),
             (PC_LEGACY_TRANSITION_DEADLINE, SQL_LEGACY_TRANSITION_DEADLINE, "93f5bb85c5df1083685f1f2d78d73ffce7489be8f362bb669b57844112d8477a", 820, vec![Value::from("c1"), Value::from("c1"), Value::from("c1"), Value::from("c1"), Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_STAFF_COMPANY_AUTHORITY, SQL_STAFF_COMPANY_AUTHORITY, "e4185f3f5f1e87a3c31a13578351b3d9336493022df39ab27d3f94ab8569d522", 467, vec![Value::from("a1"), Value::from("c1"), Value::from("workflow.manage"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_STAFF_REQUEST_ROUTE, SQL_STAFF_REQUEST_ROUTE, "5ee74052a4a01e8f49bb6263174e6dc203f96e20077fdd070118931bdb112360", 329, vec![Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1"), Value::from("d1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

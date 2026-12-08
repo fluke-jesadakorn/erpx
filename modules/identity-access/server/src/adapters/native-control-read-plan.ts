@@ -67,6 +67,8 @@ export const PC_LEGACY_ASSIGNMENTS_ROWS = 'pc_legacy_assignments_rows';
 export const PC_LEGACY_DIRECTORY_STALE = 'pc_legacy_directory_stale';
 export const PC_LEGACY_WITNESS_VALID = 'pc_legacy_witness_valid';
 export const PC_LEGACY_TRANSITION_DEADLINE = 'pc_legacy_transition_deadline';
+export const PC_STAFF_COMPANY_AUTHORITY = 'pc_staff_company_authority';
+export const PC_STAFF_REQUEST_ROUTE = 'pc_staff_request_route';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -537,6 +539,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_LEGACY_DIRECTORY_STALE]: ['text', 'int', 'int', 'int'],
   [PC_LEGACY_WITNESS_VALID]: ['int', 'text', 'text'],
   [PC_LEGACY_TRANSITION_DEADLINE]: ['text', 'text', 'text', 'text', 'text', 'int'],
+  [PC_STAFF_COMPANY_AUTHORITY]: ['text', 'text', 'text', 'int', 'int'],
+  [PC_STAFF_REQUEST_ROUTE]: ['text', 'text', 'int', 'int', 'int', 'text-or-null', 'text-or-null'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -773,6 +777,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_LEGACY_DIRECTORY_STALE]: '76de0a81e757f94d047229567e8ceeab5520d4466492818f008e6959c786319b',
   [PC_LEGACY_WITNESS_VALID]: '47c95ec99441f70580cdda26b59c9aac0d624f6d723f1f5f62535f0d845b3f36',
   [PC_LEGACY_TRANSITION_DEADLINE]: '93f5bb85c5df1083685f1f2d78d73ffce7489be8f362bb669b57844112d8477a',
+  [PC_STAFF_COMPANY_AUTHORITY]: 'e4185f3f5f1e87a3c31a13578351b3d9336493022df39ab27d3f94ab8569d522',
+  [PC_STAFF_REQUEST_ROUTE]: '5ee74052a4a01e8f49bb6263174e6dc203f96e20077fdd070118931bdb112360',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
