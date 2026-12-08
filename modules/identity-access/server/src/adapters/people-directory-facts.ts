@@ -6,12 +6,11 @@ import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/ru
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {userAttributeByIdSql} from './identity-user-projection-family-r18';
 import {assignmentUserScopeProbeSql} from './read-tail-family-r29';
-import { planIdentityStatement, PC_DIRECTORY_PERSON_ASSIGNMENTS } from './native-control-read-plan';
+import { planIdentityStatement, PC_DIRECTORY_PERSON_ASSIGNMENTS, PC_DIRECTORY_USER_EMAIL, PC_DIRECTORY_USER_ID_NAME_EMAIL } from './native-control-read-plan';
 export function peopleDirectoryIdentityFacts(database: SqlDatabase) {
     return { async readSaveDirectoryPersonAccount(linkedMemberUserId: string) {
             const env = await runtimeEnv();
-            return env.CONTROL_DB.prepare(userAttributeByIdSql('id,email'))
-                .bind(linkedMemberUserId)
+            return planIdentityStatement(env.CONTROL_DB, PC_DIRECTORY_USER_EMAIL, [linkedMemberUserId])
                 .first<{
                 id: string;
                 email: string;
@@ -34,8 +33,7 @@ export function peopleDirectoryIdentityFacts(database: SqlDatabase) {
         },
         async readPersonAccessAccount(user_id: string | number) {
             const env = await runtimeEnv();
-            return env.CONTROL_DB.prepare(userAttributeByIdSql('id,name,email'))
-                .bind(user_id)
+            return planIdentityStatement(env.CONTROL_DB, PC_DIRECTORY_USER_ID_NAME_EMAIL, [user_id])
                 .first();
         },
         readPersonAccessAssignments(user_id: string | number, companyId: string) {
