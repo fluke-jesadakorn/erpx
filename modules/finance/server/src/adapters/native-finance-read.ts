@@ -266,6 +266,7 @@ export const FINANCE_RD_WITHHOLDING_MONTHLY_ROWS = 'finance_rd_withholding_month
 export const FINANCE_RD_CUSTOMER_RECEIPT_BY_PAYMENT_COMPANY = 'finance_rd_customer_receipt_by_payment_company';
 export const FINANCE_RD_WORKSPACE_WORKBENCH_COUNTERS = 'finance_rd_workspace_workbench_counters';
 export const FINANCE_RD_SALES_GOODS_SETTINGS_IMAGE = 'finance_rd_sales_goods_settings_image';
+export const FINANCE_RD_SALES_GOODS_POSTING_HISTORY = 'finance_rd_sales_goods_posting_history';
 export const FINANCE_RD_CUSTOMER_RECEIPT_BY_PAYMENT = 'finance_rd_customer_receipt_by_payment';
 export const FINANCE_RD_SALES_DOCUMENT_NUMBER_RC = 'finance_rd_sales_document_number_rc';
 export const FINANCE_RD_DUE_SOURCE_RECOGNITION = 'finance_rd_due_source_recognition';
