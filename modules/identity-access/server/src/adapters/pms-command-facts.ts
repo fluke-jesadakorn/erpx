@@ -1,6 +1,6 @@
 import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
 import {pmsRecipientProjectionSql} from './pms-recipient-projection-family-r26';
-import {assignmentUserScopeProbeSql} from './read-tail-family-r29';
+import { planIdentityStatement, PC_PMS_ASSIGNEE_SCOPE } from './native-control-read-plan';
 const peoplepayrollSources=peoplepayrollSnapshotSources();
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -25,6 +25,6 @@ export function pmsIdentityAccessFacts(db: SqlDatabase) {
             fact2: number;
             fact3: number;
             branchId: string;
-        }) => db.prepare(assignmentUserScopeProbeSql("revoked_at IS NULL AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?))")).bind(facts.assigneeId, facts.companyId, facts.fact2, facts.fact3, facts.branchId).first()
+        }) => planIdentityStatement(db, PC_PMS_ASSIGNEE_SCOPE, [facts.assigneeId, facts.companyId, facts.fact2, facts.fact3, facts.branchId]).first()
     };
 }

@@ -101,6 +101,9 @@ pub const PC_EXEC_PENDING_EVIDENCE_BRANCH: &str = "pc_exec_pending_branch";
 pub const PC_EXEC_PENDING_EVIDENCE_DEPARTMENT: &str = "pc_exec_pending_department";
 pub const PC_PAYROLL_CANCELLATION_GRANT: &str = "pc_payroll_cancellation_grant";
 pub const PC_PAYROLL_RECOVERY_GRANT: &str = "pc_payroll_recovery_grant";
+pub const PC_PMS_ASSIGNEE_SCOPE: &str = "pc_pms_assignee_scope";
+pub const PC_MESSAGING_PEOPLE: &str = "pc_messaging_people";
+pub const PC_MESSAGING_PEOPLE_TEAM: &str = "pc_messaging_people_team";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -685,6 +688,9 @@ pub const SQL_PAYROLL_CANCELLATION_GRANT: &str = r#"SELECT 1 WHERE EXISTS(SELECT
   AND iam_role_allows(a.role,a.company_id,'payroll.prepare')
   AND EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) c WHERE c.id=a.company_id AND c.status='active'))"#;
 pub const SQL_PAYROLL_RECOVERY_GRANT: &str = r#"SELECT 1 WHERE EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.company_id=? AND a.user_id=? AND a.role=? AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,?))"#;
+pub const SQL_PMS_ASSIGNEE_SCOPE: &str = r#"SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?))"#;
+pub const SQL_MESSAGING_PEOPLE: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? "#;
+pub const SQL_MESSAGING_PEOPLE_TEAM: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND EXISTS(SELECT 1 FROM messaging_team_members tm WHERE tm.team_id=? AND tm.user_id=a.user_id)"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1442,6 +1448,12 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_EXEC_PENDING_EVIDENCE_DEPARTMENT => (SQL_PENDING_DEPARTMENT, &[Bind::Text, Bind::TextOrNull, Bind::TextOrNull, Bind::Text]),
         PC_PAYROLL_CANCELLATION_GRANT => (SQL_PAYROLL_CANCELLATION_GRANT, &[Bind::Text, Bind::Text, Bind::Text, Bind::Text]),
         PC_PAYROLL_RECOVERY_GRANT => (SQL_PAYROLL_RECOVERY_GRANT, &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Text]),
+        PC_PMS_ASSIGNEE_SCOPE => (
+            SQL_PMS_ASSIGNEE_SCOPE,
+            &[Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::TextOrNull],
+        ),
+        PC_MESSAGING_PEOPLE => (SQL_MESSAGING_PEOPLE, &[Bind::Text, Bind::Int, Bind::Int]),
+        PC_MESSAGING_PEOPLE_TEAM => (SQL_MESSAGING_PEOPLE_TEAM, &[Bind::Text, Bind::Int, Bind::Int, Bind::Text]),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -3512,7 +3524,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 103] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 106] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3612,6 +3624,9 @@ mod tests {
             (PC_EXEC_PENDING_EVIDENCE_DEPARTMENT, SQL_PENDING_DEPARTMENT, "f88487ddd5446798c902efa50b87874860f7e8d21a9b53a94a9166a495412f9b", 1531, vec![Value::from("c1"), Value::from("b1"), Value::from("d1"), Value::from("i1")]),
             (PC_PAYROLL_CANCELLATION_GRANT, SQL_PAYROLL_CANCELLATION_GRANT, "bdc2c5a6172091809a704874c5097282a63994e5d76743aa7c29fb5a4eaebbc1", 620, vec![Value::from("a1"), Value::from("c1"), Value::from("u1"), Value::from("staff")]),
             (PC_PAYROLL_RECOVERY_GRANT, SQL_PAYROLL_RECOVERY_GRANT, "8d8c3c2695deb1794f7a92e1f99f2d90e06c958c327e680ccd8ba35e067fccfe", 351, vec![Value::from("a1"), Value::from("c1"), Value::from("u1"), Value::from("staff"), Value::from("payroll.prepare")]),
+            (PC_PMS_ASSIGNEE_SCOPE, SQL_PMS_ASSIGNEE_SCOPE, "e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806", 189, vec![Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1")]),
+            (PC_MESSAGING_PEOPLE, SQL_MESSAGING_PEOPLE, "4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562", 131, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_MESSAGING_PEOPLE_TEAM, SQL_MESSAGING_PEOPLE_TEAM, "4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb", 226, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("t1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

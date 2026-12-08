@@ -102,6 +102,9 @@ export const PC_EXEC_PENDING_EVIDENCE_BRANCH = 'pc_exec_pending_branch';
 export const PC_EXEC_PENDING_EVIDENCE_DEPARTMENT = 'pc_exec_pending_department';
 export const PC_PAYROLL_CANCELLATION_GRANT = 'pc_payroll_cancellation_grant';
 export const PC_PAYROLL_RECOVERY_GRANT = 'pc_payroll_recovery_grant';
+export const PC_PMS_ASSIGNEE_SCOPE = 'pc_pms_assignee_scope';
+export const PC_MESSAGING_PEOPLE = 'pc_messaging_people';
+export const PC_MESSAGING_PEOPLE_TEAM = 'pc_messaging_people_team';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -607,6 +610,9 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_EXEC_PENDING_EVIDENCE_DEPARTMENT]: ['text', 'text-or-null', 'text-or-null', 'text'],
   [PC_PAYROLL_CANCELLATION_GRANT]: ['text', 'text', 'text', 'text'],
   [PC_PAYROLL_RECOVERY_GRANT]: ['text', 'text', 'text', 'text', 'text'],
+  [PC_PMS_ASSIGNEE_SCOPE]: ['text', 'text', 'int', 'int', 'text-or-null'],
+  [PC_MESSAGING_PEOPLE]: ['text', 'int', 'int'],
+  [PC_MESSAGING_PEOPLE_TEAM]: ['text', 'int', 'int', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -878,6 +884,9 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_EXEC_PENDING_EVIDENCE_DEPARTMENT]: 'f88487ddd5446798c902efa50b87874860f7e8d21a9b53a94a9166a495412f9b',
   [PC_PAYROLL_CANCELLATION_GRANT]: 'bdc2c5a6172091809a704874c5097282a63994e5d76743aa7c29fb5a4eaebbc1',
   [PC_PAYROLL_RECOVERY_GRANT]: '8d8c3c2695deb1794f7a92e1f99f2d90e06c958c327e680ccd8ba35e067fccfe',
+  [PC_PMS_ASSIGNEE_SCOPE]: 'e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806',
+  [PC_MESSAGING_PEOPLE]: '4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562',
+  [PC_MESSAGING_PEOPLE_TEAM]: '4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
