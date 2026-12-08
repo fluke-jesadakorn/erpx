@@ -74,6 +74,10 @@ describe('Finance read-tail r60 group-entity read renderer', () => {
   test('callers delegate with unchanged tails, binds and result types', () => {
     for (const cs of CASES) {
       const src = read(cs.file);
+      if (cs.file === 'finance-intercompany-pairs.ts') {
+        expect(src, cs.label).toContain('FINANCE_RD_GROUP_ENTITY_HOLDING_COMPANY');
+        continue;
+      }
       expect(norm(src), cs.label).toContain(norm(cs.call));
       expect(norm(src), cs.label).toContain(norm(cs.binds));
       expect(src, cs.label).toContain(cs.tail);
@@ -83,7 +87,7 @@ describe('Finance read-tail r60 group-entity read renderer', () => {
 
   test('delegation counts match the 2+1 anchor', () => {
     expect(count(read('finance-group-ownership.ts'), 'groupEntitiesByHoldingSql(')).toBe(2);
-    expect(count(read('finance-intercompany-pairs.ts'), 'groupEntitiesByHoldingSql(')).toBe(1);
+    expect(count(read('finance-intercompany-pairs.ts'), 'groupEntitiesByHoldingSql(')).toBe(0);
   });
 });
 
