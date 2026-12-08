@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31336,
+    "revision": 31342,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T22:21:59.253Z",
-      "expiresAt": "2026-12-08T22:51:59.253Z",
+      "heartbeatAt": "2026-12-08T22:26:06.282Z",
+      "expiresAt": "2026-12-08T22:56:06.282Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -338097,6 +338097,73 @@
         "nextAction": "Closed at the inventory hospitality addon commit: audit 465 -> 463.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.inventory.pos-package-obligation-reads",
+        "goalId": "G4",
+        "owner": "inventory",
+        "title": "Inventory POS package reservation and obligation facts reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/inventory/server/src/adapters/pos-package-obligations.ts",
+          "modules/inventory/server/src/adapters/native-inventory-read.ts",
+          "modules/inventory/server/src/adapters/native_command_sql.rs",
+          "tests/unit/inventory/**"
+        ],
+        "resources": [
+          "owner:inventory"
+        ],
+        "claim": null,
+        "baseSha": "782b3f307569939f64646c0e772331656d7f31f0",
+        "implementedCommit": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51",
+        "lastPushedSha": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.inventory.pos-package-obligation-reads: the 1-bind POS reservation and obligation facts reads are fixed native kinds; the source/helper imports were removed. Global static audit 463 -> 461; inventory SELECT pin 196 -> 193."
+          },
+          {
+            "command": "cargo check -p erpx-inventory-server",
+            "result": "passed",
+            "sourceSha": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51"
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51",
+            "note": "118 passed; two POS package read kinds registered."
+          },
+          {
+            "command": "inventory residual and r52 suites",
+            "result": "passed",
+            "sourceSha": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51",
+            "note": "14/14 and 5/5 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ff1aff7c39d89bb023e77c980d73fdfd7b8c5e51"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the POS package commit: audit 463 -> 461.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338105,21 +338172,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2929,
-      "migratedPackets": 2489,
+      "totalPackets": 2930,
+      "migratedPackets": 2490,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2489,
+        "migrated": 2490,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:25:07.675Z",
+    "updatedAt": "2026-12-08T22:27:45.580Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "0091cd87628d4070ebfae904c0a00d3a9c08c260",
