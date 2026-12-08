@@ -1,5 +1,4 @@
-import {FINANCE_RD_BOOK_ADJUSTMENT_ROW,FINANCE_RD_BOOK_ADJ_ACCOUNT_OPTIONS,FINANCE_RD_BOOK_ADJ_CHART_LIST,FINANCE_RD_BOOK_ADJ_JOURNAL_ROW,FINANCE_RD_BOOK_ADJ_OPEN_PERIODS,FINANCE_RD_BOOK_ADJ_POSTED_JOURNALS,FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
-import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
+import {FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT,FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED,FINANCE_RD_BOOK_ADJUSTMENT_ACCOUNTS,FINANCE_RD_BOOK_ADJUSTMENT_ROW,FINANCE_RD_BOOK_ADJ_ACCOUNT_OPTIONS,FINANCE_RD_BOOK_ADJ_CHART_LIST,FINANCE_RD_BOOK_ADJ_JOURNAL_ROW,FINANCE_RD_BOOK_ADJ_OPEN_PERIODS,FINANCE_RD_BOOK_ADJ_POSTED_JOURNALS,FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import type { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -37,12 +36,7 @@ async function nativeBookAdjustmentConsole(write:SqlDatabase,actor:WorkContext){
     periods: periods.results,
   };}
 function nativeAdjustmentRepository(db:SqlDatabase):BookAdjustmentRepository{const journals=new Map<string,Awaited<ReturnType<typeof prepareJournal>>>(),reversals=new Map<string,Awaited<ReturnType<typeof prepareOwnedJournalReversal>>>();return {replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),source:async(actor,primaryJournalId,chartId)=>nativeFinanceReadFirst<Row>(FINANCE_RD_BOOK_ADJ_JOURNAL_ROW,[primaryJournalId,actor.companyId,chartId],db),
-accounts:async(actor,chartId,ids)=>(await db
-        .prepare(
-          `SELECT id,version,category,currency FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND is_control=0 AND control_kind='none' AND id IN (${ids.map(() => "?").join(",")}) ORDER BY id`,
-        )
-        .bind(actor.companyId, chartId, ...ids)
-        .all<Row>()).results,
+accounts:async(actor,chartId,ids)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_BOOK_ADJUSTMENT_ACCOUNTS,[actor.companyId,chartId,ids.join(',')],db)).results,
 validateJournal:async(actor,input,id,currency,key)=>{    await prepareJournal(
       db,
       actor,
@@ -95,13 +89,7 @@ decisionCommit:async(facts)=>{const {actor,id,input,key,op,status,version,journa
       version,
       { id, status, version, journalId: journal?.result.id ?? null },
       [
-        assertion(
-          db,
-          key,
-          "adjustment-version",
-          idCompanyStatusVersionGuard("finance_book_adjustments", "draft"),
-          [id, actor.companyId, input.expectedVersion],
-        ),
+        nativeFinanceGuard(FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT, key, "adjustment-version", [id, actor.companyId, input.expectedVersion]),
         ...(journal?.steps ?? []),
         await financeBookAdjustments(db, actor.companyId).decide({ status, version, reviewedBy: actor.userId, journalId: journal?.result.id ?? null, updatedAt, id }),
         nativeWorkflowWrite('wf_native_finance_book_adjustment_effects_4', [evidenceId, key, id, op, actor.userId, actor.assignmentId, input.expectedVersion, inputHash, evidenceAt]),
@@ -132,13 +120,7 @@ reverseCommit:async(facts)=>{const {actor,id,input,key,op,reversalId,updatedAt}=
         reversalJournalId: reversal.id,
       },
       [
-        assertion(
-          db,
-          key,
-          "adjustment-version",
-          idCompanyStatusVersionGuard("finance_book_adjustments", "posted"),
-          [id, actor.companyId, input.expectedVersion],
-        ),
+        nativeFinanceGuard(FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED, key, "adjustment-version", [id, actor.companyId, input.expectedVersion]),
         ...reversal.steps,
         await financeBookAdjustments(db, actor.companyId).reverse({ reversalId: reversal.id, reason: input.reason, updatedAt, id }),
       ],

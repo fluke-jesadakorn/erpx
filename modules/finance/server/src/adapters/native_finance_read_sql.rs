@@ -4111,6 +4111,10 @@ const READ_BOOK_ADJ_JOURNAL_ROW: NativeReadStatement = NativeReadStatement { kin
 pub const FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST: &str = "finance_rd_book_adj_workspace_list";
 const SQL_FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST: &str = r#"SELECT * FROM finance_book_adjustments WHERE company_id=? ORDER BY created_at DESC LIMIT 200"#;
 const READ_BOOK_ADJ_WORKSPACE_LIST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST, sql: SQL_FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST, bind_count: 1, scope: "holding" };
+/// Native successor of the book-adjustment account id-array read.
+pub const FINANCE_RD_BOOK_ADJUSTMENT_ACCOUNTS: &str = "finance_rd_book_adjustment_accounts";
+const SQL_FINANCE_RD_BOOK_ADJUSTMENT_ACCOUNTS: &str = "SELECT id,version,category,currency FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND is_control=0 AND control_kind='none' AND id = ANY(string_to_array(?::text,',')) ORDER BY id";
+const READ_BOOK_ADJUSTMENT_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_BOOK_ADJUSTMENT_ACCOUNTS, sql: SQL_FINANCE_RD_BOOK_ADJUSTMENT_ACCOUNTS, bind_count: 3, scope: "holding" };
 /// Native successor of the r10 fixed read `FINANCE_RD_BILLING_CORRECTION_INVOICE_ROW`.
 pub const FINANCE_RD_BILLING_CORRECTION_INVOICE_ROW: &str = "finance_rd_billing_correction_invoice_row";
 const SQL_FINANCE_RD_BILLING_CORRECTION_INVOICE_ROW: &str = r#"SELECT i.*,j.chart_id,j.entry_date posted_date,j.status journal_status,j.version journal_version FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id AND j.company_id=i.company_id WHERE i.id=? AND i.company_id=?"#;
@@ -5354,6 +5358,7 @@ const READS: &[NativeReadStatement] = &[
     READ_BOOK_ADJ_OPEN_PERIODS,
     READ_BOOK_ADJ_JOURNAL_ROW,
     READ_BOOK_ADJ_WORKSPACE_LIST,
+    READ_BOOK_ADJUSTMENT_ACCOUNTS,
     READ_BILLING_CORRECTION_INVOICE_ROW,
     READ_BILLING_CORRECTION_RECOGNITION_RUNS,
     READ_BILLING_CORRECTION_JOURNAL_LINES,
@@ -6197,6 +6202,13 @@ const GUARD_FINANCE_GUARD_SUPPLIER_BATCH_OWNER: NativeFinanceGuard = NativeFinan
 pub const FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: &str = "finance_guard_tax_identity_status_version";
 const GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION, condition: "EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
 
+/// Native successor of the book-adjustment draft status/version guard.
+pub const FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT: &str = "finance_guard_book_adjustment_draft";
+const GUARD_FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT, condition: "EXISTS(SELECT 1 FROM finance_book_adjustments WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+/// Native successor of the book-adjustment posted status/version guard.
+pub const FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED: &str = "finance_guard_book_adjustment_posted";
+const GUARD_FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED, condition: "EXISTS(SELECT 1 FROM finance_book_adjustments WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -6394,6 +6406,8 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT,
     GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL,
     GUARD_FINANCE_GUARD_TAX_IDENTITY_STATUS_VERSION,
+    GUARD_FINANCE_GUARD_BOOK_ADJUSTMENT_DRAFT,
+    GUARD_FINANCE_GUARD_BOOK_ADJUSTMENT_POSTED,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -6724,7 +6738,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 639);
+        assert_eq!(READS.len(), 640);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
