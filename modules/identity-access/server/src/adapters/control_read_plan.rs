@@ -110,6 +110,10 @@ pub const PC_USER_IDS_NAME_EMAIL_JSON: &str = "pc_user_ids_name_email_json";
 pub const PC_PMS_COMMAND_RECIPIENTS: &str = "pc_pms_command_recipients";
 pub const PC_WORKER_STARTUP_SUBJECTS: &str = "pc_worker_startup_subjects";
 pub const PC_ATTACHMENT_READ_LOCKS: &str = "pc_attachment_read_locks";
+pub const PC_LEGAL_AI_ASSIGNMENT: &str = "pc_legal_ai_assignment";
+pub const PC_LEGAL_AI_CONTEXT: &str = "pc_legal_ai_context";
+pub const PC_LEGAL_AI_LEASE: &str = "pc_legal_ai_lease";
+pub const PC_LEGAL_AI_AFTER_GENERATION: &str = "pc_legal_ai_after_generation";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -703,6 +707,16 @@ pub const SQL_USER_IDS_NAME_EMAIL_JSON: &str = r#"SELECT id,name,email FROM "use
 pub const SQL_PMS_COMMAND_RECIPIENTS: &str = r#"SELECT DISTINCT a.user_id id,COALESCE(h.legal_name,a.user_id) name FROM assignments a LEFT JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) h ON h.user_id=a.user_id AND h.company_id=a.company_id AND h.merged_into_id IS NULL WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?)) ORDER BY name"#;
 pub const SQL_WORKER_STARTUP_SUBJECTS: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) ORDER BY a.user_id"#;
 pub const SQL_ATTACHMENT_READ_LOCKS: &str = "LOCK TABLE iam_reviews,iam_migrations,iam_connections,iam_connection_previews,iam_mappings,iam_audit IN SHARE ROW EXCLUSIVE MODE";
+pub const SQL_LEGAL_AI_ASSIGNMENT: &str = r#"SELECT 1 FROM assignments WHERE id=? AND user_id=? AND company_id=? AND role=?
+    AND (?::bigint IS NULL OR version=?)
+    AND (scope_kind='holding' OR scope_kind='branch' AND scope_node_id=? OR scope_kind='department' AND scope_node_id=?)
+    AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?)
+    AND iam_role_allows(role,company_id,'legal.ai')"#;
+pub const SQL_LEGAL_AI_CONTEXT: &str = r#"SELECT 1 FROM active_work_contexts WHERE session_id=? AND company_id=? AND user_id=?
+    AND assignment_id=? AND revision=? AND assignment_version=? AND expires_at>?
+    AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)"#;
+pub const SQL_LEGAL_AI_LEASE: &str = "SELECT 1 FROM assignments WHERE id=? AND user_id=? AND revoked_at IS NULL AND valid_until>? AND valid_from<=?";
+pub const SQL_LEGAL_AI_AFTER_GENERATION: &str = "SELECT 1 FROM assignments WHERE id=? AND user_id=? AND company_id=? AND role=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>?";
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -1475,6 +1489,19 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_WORKER_STARTUP_SUBJECTS => (SQL_WORKER_STARTUP_SUBJECTS, &[Bind::Text]),
         PC_ATTACHMENT_READ_LOCKS => (SQL_ATTACHMENT_READ_LOCKS, &[]),
+        PC_LEGAL_AI_ASSIGNMENT => (
+            SQL_LEGAL_AI_ASSIGNMENT,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::IntOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::Int, Bind::Int],
+        ),
+        PC_LEGAL_AI_CONTEXT => (
+            SQL_LEGAL_AI_CONTEXT,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::Int, Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_LEGAL_AI_LEASE => (SQL_LEGAL_AI_LEASE, &[Bind::Text, Bind::Text, Bind::Int, Bind::Int]),
+        PC_LEGAL_AI_AFTER_GENERATION => (
+            SQL_LEGAL_AI_AFTER_GENERATION,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int],
+        ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -3545,7 +3572,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 112] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 116] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3654,6 +3681,10 @@ mod tests {
             (PC_PMS_COMMAND_RECIPIENTS, SQL_PMS_COMMAND_RECIPIENTS, "8298570d0d599a20f63dbf6ca2cfd5f257ec16ce58291e636f24c39af5ec0aac", 586, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1")]),
             (PC_WORKER_STARTUP_SUBJECTS, SQL_WORKER_STARTUP_SUBJECTS, "584edeb24c9bfd9808d6948221277c418dc7dde92879329cabbfd6563717b152", 281, vec![Value::from("c1")]),
             (PC_ATTACHMENT_READ_LOCKS, SQL_ATTACHMENT_READ_LOCKS, "55ab577e24162ca37c0a21865a008c1a04a822cc29f8f56cb6ee88d01103f4ee", 128, vec![]),
+            (PC_LEGAL_AI_ASSIGNMENT, SQL_LEGAL_AI_ASSIGNMENT, "b3c16915d690c870058985300a2abcda831681d997e0eff84f12b231ecd19a1e", 375, vec![Value::from("a1"), Value::from("u1"), Value::from("c1"), Value::from("staff"), Value::from(7_i64), Value::from(7_i64), Value::from("b1"), Value::from("d1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_LEGAL_AI_CONTEXT, SQL_LEGAL_AI_CONTEXT, "93d84313c0d66406fb95786c9d37ffe4c2f31399cd2c7fedf70837d05437b423", 270, vec![Value::from("s1"), Value::from("c1"), Value::from("u1"), Value::from("a1"), Value::from(5_i64), Value::from(7_i64), Value::from(1_700_000_000_000_i64), Value::from("s1"), Value::from("c1"), Value::from("u1")]),
+            (PC_LEGAL_AI_LEASE, SQL_LEGAL_AI_LEASE, "950baff101022d2ca4286a29f84aa14a9ae360d0c1ec8dcb6029db61d78244f5", 109, vec![Value::from("a1"), Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_LEGAL_AI_AFTER_GENERATION, SQL_LEGAL_AI_AFTER_GENERATION, "d0f83adc6ff04b366f4686baa70df60d8ef04cb60654ce1963a61ed936eb2827", 137, vec![Value::from("a1"), Value::from("u1"), Value::from("c1"), Value::from("staff"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

@@ -111,6 +111,10 @@ export const PC_USER_IDS_NAME_EMAIL_JSON = 'pc_user_ids_name_email_json';
 export const PC_PMS_COMMAND_RECIPIENTS = 'pc_pms_command_recipients';
 export const PC_WORKER_STARTUP_SUBJECTS = 'pc_worker_startup_subjects';
 export const PC_ATTACHMENT_READ_LOCKS = 'pc_attachment_read_locks';
+export const PC_LEGAL_AI_ASSIGNMENT = 'pc_legal_ai_assignment';
+export const PC_LEGAL_AI_CONTEXT = 'pc_legal_ai_context';
+export const PC_LEGAL_AI_LEASE = 'pc_legal_ai_lease';
+export const PC_LEGAL_AI_AFTER_GENERATION = 'pc_legal_ai_after_generation';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -625,6 +629,10 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_PMS_COMMAND_RECIPIENTS]: ['text', 'int', 'int', 'text-or-null'],
   [PC_WORKER_STARTUP_SUBJECTS]: ['text'],
   [PC_ATTACHMENT_READ_LOCKS]: [],
+  [PC_LEGAL_AI_ASSIGNMENT]: ['text', 'text', 'text', 'text', 'int-or-null', 'int-or-null', 'text-or-null', 'text-or-null', 'int', 'int'],
+  [PC_LEGAL_AI_CONTEXT]: ['text', 'text', 'text', 'text', 'int', 'int', 'int', 'text', 'text', 'text'],
+  [PC_LEGAL_AI_LEASE]: ['text', 'text', 'int', 'int'],
+  [PC_LEGAL_AI_AFTER_GENERATION]: ['text', 'text', 'text', 'text', 'int', 'int'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -905,6 +913,10 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_PMS_COMMAND_RECIPIENTS]: '8298570d0d599a20f63dbf6ca2cfd5f257ec16ce58291e636f24c39af5ec0aac',
   [PC_WORKER_STARTUP_SUBJECTS]: '584edeb24c9bfd9808d6948221277c418dc7dde92879329cabbfd6563717b152',
   [PC_ATTACHMENT_READ_LOCKS]: '55ab577e24162ca37c0a21865a008c1a04a822cc29f8f56cb6ee88d01103f4ee',
+  [PC_LEGAL_AI_ASSIGNMENT]: 'b3c16915d690c870058985300a2abcda831681d997e0eff84f12b231ecd19a1e',
+  [PC_LEGAL_AI_CONTEXT]: '93d84313c0d66406fb95786c9d37ffe4c2f31399cd2c7fedf70837d05437b423',
+  [PC_LEGAL_AI_LEASE]: '950baff101022d2ca4286a29f84aa14a9ae360d0c1ec8dcb6029db61d78244f5',
+  [PC_LEGAL_AI_AFTER_GENERATION]: 'd0f83adc6ff04b366f4686baa70df60d8ef04cb60654ce1963a61ed936eb2827',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
