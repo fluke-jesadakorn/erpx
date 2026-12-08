@@ -41,6 +41,8 @@ export const PC_CAPTURE_JOB_ASSIGNMENT_VERSION = 'pc_capture_job_assignment_vers
 export const PC_PRINCIPAL_SEARCH_PEOPLE = 'pc_principal_search_people';
 export const PC_RETIREMENT_DIRECTORY_EVIDENCE = 'pc_retirement_directory_evidence';
 export const PC_RETIREMENT_CLEARANCE_OWNERS = 'pc_retirement_clearance_owners';
+export const PC_PMS_SOURCE_RECIPIENTS = 'pc_pms_source_recipients';
+export const PC_LEGAL_PEOPLE_SOURCE = 'pc_legal_people_source';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -485,6 +487,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_PRINCIPAL_SEARCH_PEOPLE]: ['text'],
   [PC_RETIREMENT_DIRECTORY_EVIDENCE]: ['text', 'text', 'text'],
   [PC_RETIREMENT_CLEARANCE_OWNERS]: ['text', 'int'],
+  [PC_PMS_SOURCE_RECIPIENTS]: ['text', 'text', 'int', 'int', 'int', 'int', 'text-or-null', 'text-or-null'],
+  [PC_LEGAL_PEOPLE_SOURCE]: ['text', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text', 'text', 'text-or-null', 'text', 'text-or-null'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -695,6 +699,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_PRINCIPAL_SEARCH_PEOPLE]: 'ddf43117a5ca530bb975e7c7815a6373151f7de246842996e97014d8689e056e',
   [PC_RETIREMENT_DIRECTORY_EVIDENCE]: 'f1ecd65f7d6cf3f6826b09425b0868d8b0c9ae3ac9987185ca515fdff40d0d2f',
   [PC_RETIREMENT_CLEARANCE_OWNERS]: '30e2fe8e046e683671be14cec3a6f82522731d141774e206d7d2fe3c1228bebb',
+  [PC_PMS_SOURCE_RECIPIENTS]: '0d047841514e7e177590f958985f0e1ecb12c6b24bbc5624521a13ca0b571a60',
+  [PC_LEGAL_PEOPLE_SOURCE]: '64dc9a93389a9deacad72ea3bf361f79eb47944592031b5ff784f8b39d5fb43a',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

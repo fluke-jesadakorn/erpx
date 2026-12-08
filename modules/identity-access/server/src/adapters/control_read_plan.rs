@@ -40,6 +40,8 @@ pub const PC_CAPTURE_JOB_ASSIGNMENT_VERSION: &str = "pc_capture_job_assignment_v
 pub const PC_PRINCIPAL_SEARCH_PEOPLE: &str = "pc_principal_search_people";
 pub const PC_RETIREMENT_DIRECTORY_EVIDENCE: &str = "pc_retirement_directory_evidence";
 pub const PC_RETIREMENT_CLEARANCE_OWNERS: &str = "pc_retirement_clearance_owners";
+pub const PC_PMS_SOURCE_RECIPIENTS: &str = "pc_pms_source_recipients";
+pub const PC_LEGAL_PEOPLE_SOURCE: &str = "pc_legal_people_source";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -275,6 +277,22 @@ pub const SQL_CAPTURE_JOB_ASSIGNMENT_VERSION: &str = "SELECT version FROM assign
 pub const SQL_PRINCIPAL_SEARCH_PEOPLE: &str = "SELECT user_id,display_name FROM principals WHERE status='active' AND lower(display_name) LIKE ? ORDER BY display_name LIMIT 8";
 pub const SQL_RETIREMENT_DIRECTORY_EVIDENCE: &str = r#"SELECT count(*) total,count(*) FILTER(WHERE EXISTS(SELECT 1 FROM people_directory_operations o WHERE o.company_id=m.company_id AND o.connection_id=i.connection_id AND o.status='completed' AND o.result->>'verified'='true' AND o.definition->'action'->>'caseId'=? AND o.definition->'action'->>'objectId'=i.external_id AND o.definition->'action'->>'kind'='account.disable')) verified FROM iam_members m JOIN iam_identities i ON i.id=m.identity_id AND i.company_id=m.company_id JOIN (SELECT "id", "company_id", "person_id", "engagement_id", "kind", "status", "version", "effective_at", "package_id", "package_revision", "attempts", "next_attempt_at", "last_error", "definition", "review_snapshot", "authorizing_assignment_id", "created_by", "updated_at", "departure_reason", "workflow" FROM people_lifecycle_cases) c ON c.company_id=m.company_id AND c.person_id=m.person_id WHERE c.id=? AND c.company_id=? AND m.status='active'"#;
 pub const SQL_RETIREMENT_CLEARANCE_OWNERS: &str = r#"SELECT DISTINCT a.user_id id,coalesce(p.legal_name,a.user_id) name,k.kind FROM assignments a LEFT JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id AND p.merged_into_id IS NULL CROSS JOIN (VALUES ('hr','people.manage'),('handover',NULL),('equipment',NULL),('directory','iam.directory.manage'),('payroll','payroll.prepare'),('finance','finance.write')) k(kind,permission) WHERE a.company_id=? AND iam_assignment_active(a.id,?) AND (k.permission IS NULL OR iam_role_allows(a.role,a.company_id,k.permission)) AND (k.kind NOT IN ('payroll','finance','directory') OR a.scope_kind='holding') ORDER BY name"#;
+pub const SQL_PMS_SOURCE_RECIPIENTS: &str = r#"SELECT DISTINCT a.user_id id,COALESCE(h.legal_name,a.user_id) name FROM assignments a LEFT JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) h ON h.user_id=a.user_id AND h.company_id=a.company_id
+    AND h.status='active' AND h.merged_into_id IS NULL
+    WHERE a.company_id=? AND a.user_id<>? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>?
+    AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?)
+    AND a.scope_kind IN ('holding','branch') AND (?::text IS NULL OR a.scope_kind='holding' OR a.scope_node_id=?)
+    AND iam_role_allows(a.role,a.company_id,'pms.read') ORDER BY name,a.user_id LIMIT 100"#;
+pub const SQL_LEGAL_PEOPLE_SOURCE: &str = r#"SELECT DISTINCT a.user_id id,coalesce(p.legal_name,a.user_id) name,a.role
+    FROM assignments a LEFT JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id AND p.merged_into_id IS NULL
+    WHERE a.company_id=? AND legal_person_eligible(a.company_id,a.user_id,?,?,?)
+    AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=? OR a.scope_kind='department' AND a.scope_node_id=?)
+    AND (?::text IS NULL OR iam_role_allows(a.role,a.company_id,?))
+    AND (?::text IS NULL OR a.role=?)
+    AND (?='' OR strpos(lower(coalesce(p.legal_name,a.user_id)),lower(?))>0)
+    AND (?::text IS NULL OR ?!='reviewer' OR EXISTS(SELECT 1 FROM (SELECT "item_id", "user_id", "access" FROM legal_members) m WHERE m.item_id=? AND m.user_id=a.user_id))
+    ORDER BY name,id,a.role LIMIT 100"#;
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -860,6 +878,14 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             &[Bind::Text, Bind::Text, Bind::Text],
         ),
         PC_RETIREMENT_CLEARANCE_OWNERS => (SQL_RETIREMENT_CLEARANCE_OWNERS, &[Bind::Text, Bind::Int]),
+        PC_PMS_SOURCE_RECIPIENTS => (
+            SQL_PMS_SOURCE_RECIPIENTS,
+            &[Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::Int, Bind::Int, Bind::TextOrNull, Bind::TextOrNull],
+        ),
+        PC_LEGAL_PEOPLE_SOURCE => (
+            SQL_LEGAL_PEOPLE_SOURCE,
+            &[Bind::Text, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::Text, Bind::TextOrNull],
+        ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -2930,7 +2956,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 42] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 44] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -2969,6 +2995,8 @@ mod tests {
             (PC_PRINCIPAL_SEARCH_PEOPLE, SQL_PRINCIPAL_SEARCH_PEOPLE, "ddf43117a5ca530bb975e7c7815a6373151f7de246842996e97014d8689e056e", 126, vec![Value::from("%ann%")]),
             (PC_RETIREMENT_DIRECTORY_EVIDENCE, SQL_RETIREMENT_DIRECTORY_EVIDENCE, "f1ecd65f7d6cf3f6826b09425b0868d8b0c9ae3ac9987185ca515fdff40d0d2f", 922, vec![Value::from("case-1"), Value::from("c1"), Value::from("co1")]),
             (PC_RETIREMENT_CLEARANCE_OWNERS, SQL_RETIREMENT_CLEARANCE_OWNERS, "30e2fe8e046e683671be14cec3a6f82522731d141774e206d7d2fe3c1228bebb", 838, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_PMS_SOURCE_RECIPIENTS, SQL_PMS_SOURCE_RECIPIENTS, "0d047841514e7e177590f958985f0e1ecb12c6b24bbc5624521a13ca0b571a60", 834, vec![Value::from("c1"), Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1"), Value::from("b1")]),
+            (PC_LEGAL_PEOPLE_SOURCE, SQL_LEGAL_PEOPLE_SOURCE, "64dc9a93389a9deacad72ea3bf361f79eb47944592031b5ff784f8b39d5fb43a", 1117, vec![Value::from("c1"), Value::from("b1"), Value::from("d1"), Value::from("records.read"), Value::from("b1"), Value::from("d1"), Value::from("records.read"), Value::from("records.read"), Value::from("reviewer"), Value::from("reviewer"), Value::from("%ann%"), Value::from("%ann%"), Value::from("i1"), Value::from("reviewer"), Value::from("i1")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),
