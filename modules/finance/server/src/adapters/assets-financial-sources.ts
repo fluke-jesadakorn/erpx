@@ -1,8 +1,5 @@
-import { jsonbArrayTextSql } from './finance-read-tail-r44-sql';
-import {BOOKS_AGGREGATE_IMAGE_SQL} from './finance-read-tail-r43-sql';
-import { aggByCompany } from './finance-read-tail-r20-sql';
 import 'server-only';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_ASSET_JOURNAL_IDS,FINANCE_RD_ASSET_FINANCIAL_INVALID,FINANCE_RD_ASSETS_FINANCIAL_REFERENCE_IMAGE} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_ASSET_FINANCIAL_OWNER_IMAGE,FINANCE_RD_ASSET_FINANCIAL_RETAINED_IMAGE,FINANCE_RD_ASSET_JOURNAL_IDS,FINANCE_RD_ASSET_FINANCIAL_INVALID,FINANCE_RD_ASSETS_FINANCIAL_REFERENCE_IMAGE} from './native-finance-read';
 import {nativeFinanceLock,FINANCE_LOCK_ASSETS_FINANCE_SRE,FINANCE_LOCK_ASSETS_FINANCE_SHARE,FINANCE_LOCK_CHARTS_DIMENSIONS_SHARE,FINANCE_LOCK_JOURNALS_MONEY_SRE,FINANCE_LOCK_JOURNALS_MONEY_SHARE} from './native-finance-lock';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -22,16 +19,13 @@ export async function assetsFinancialReferences(database:SqlDatabase,actor:WorkC
 /** Owner rows and direct original money evidence are complete before the
  * deferred book/capture projection. They must remain exact through that flush. */
 export async function assetsFinancialOwnerImage(database:SqlDatabase,actor:WorkContext,assetId:string){
- return database.prepare(`WITH source AS MATERIALIZED(SELECT a.* FROM finance_assets a WHERE a.id=? AND a.company_id=?),disposals AS MATERIALIZED(SELECT d.* FROM finance_asset_disposals d JOIN source a ON a.id=d.asset_id)
- SELECT jsonb_build_object('asset',(SELECT to_jsonb(a) FROM source a),'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM finance_asset_events e JOIN source a ON a.id=e.asset_id),'depreciations',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM finance_asset_depreciations d JOIN source a ON a.id=d.asset_id),'disposals',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM disposals d),'policies',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM finance_asset_policy_editions p JOIN source a ON a.id=p.asset_id),'runs',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM finance_asset_policy_runs p JOIN source a ON a.id=p.asset_id),'money',${aggByCompany('m','money_transaction_snapshots','source_type,source_id,amount_kind',` AND ((m.source_type='finance_asset' AND m.source_id=?) OR (m.source_type IN('finance_asset_revision','asset_depreciation') AND left(m.source_id,length(?)+1)=?||':') OR (m.source_type='asset_disposal' AND m.source_id IN(SELECT id FROM disposals)))`)})::text image`).bind(assetId,actor.companyId,actor.companyId,assetId,assetId,assetId).first<string>('image');
+ return nativeFinanceReadScalarFirst<string>(FINANCE_RD_ASSET_FINANCIAL_OWNER_IMAGE,[assetId,actor.companyId,actor.companyId,assetId,assetId,assetId],database,'image');
 }
 /** Preserve known old journals, secondary books and immutable captures exactly;
  * the command may add only its own new original Finance posting graph. */
 export async function assetsFinancialJournalIds(database:SqlDatabase,actor:WorkContext,assetId:string){return (await nativeFinanceReadAll<{id:string}>(FINANCE_RD_ASSET_JOURNAL_IDS,[assetId,actor.companyId,assetId,actor.companyId,assetId,actor.companyId,assetId,actor.companyId,assetId,actor.companyId],database)).results.map(row=>row.id);}
 export async function assetsFinancialRetainedJournalImage(database:SqlDatabase,actor:WorkContext,ids:string[]){
- const value=await database.prepare(`WITH primary_ids AS MATERIALIZED(${jsonbArrayTextSql(' id')}),books AS MATERIALIZED(SELECT b.* FROM finance_book_postings b JOIN primary_ids p ON p.id=b.primary_journal_id),adjustments AS MATERIALIZED(SELECT a.* FROM finance_book_adjustments a JOIN primary_ids p ON p.id=a.primary_journal_id),all_ids AS MATERIALIZED(SELECT id FROM primary_ids UNION SELECT secondary_journal_id FROM books UNION SELECT journal_id FROM adjustments WHERE journal_id IS NOT NULL UNION SELECT reversal_journal_id FROM adjustments WHERE reversal_journal_id IS NOT NULL)
- SELECT jsonb_build_object('journals',(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id) FROM finance_journals j JOIN all_ids p ON p.id=j.id),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM finance_journal_lines l JOIN all_ids p ON p.id=l.journal_id),'captures',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM finance_financial_events e JOIN all_ids p ON p.id=e.journal_id),'books',(${BOOKS_AGGREGATE_IMAGE_SQL}),'adjustments',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM adjustments a))::text image,
- EXISTS(SELECT 1 FROM all_ids p LEFT JOIN finance_journals j ON j.id=p.id AND j.company_id=? WHERE j.id IS NULL) OR EXISTS(SELECT 1 FROM books b WHERE b.company_id<>?) OR EXISTS(SELECT 1 FROM adjustments a WHERE a.company_id<>?) OR EXISTS(SELECT 1 FROM finance_financial_events e JOIN all_ids p ON p.id=e.journal_id WHERE e.company_id<>?) invalid`).bind(JSON.stringify(ids),actor.companyId,actor.companyId,actor.companyId,actor.companyId).first<{image:string;invalid:boolean}>();
+ const value=await nativeFinanceReadFirst<{image:string;invalid:boolean}>(FINANCE_RD_ASSET_FINANCIAL_RETAINED_IMAGE,[JSON.stringify(ids),actor.companyId,actor.companyId,actor.companyId,actor.companyId],database);
  if(!value)throw new ApiError(503,'ASSETS_FINANCIAL_SOURCE_UNAVAILABLE','The original Asset financial history is unavailable.');return value;
 }
 export async function assetsFinancialOriginalSource(database:SqlDatabase,actor:WorkContext,assetId:string){

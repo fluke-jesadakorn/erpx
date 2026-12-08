@@ -5095,6 +5095,29 @@ pub const RD_DUE_WORKSPACE_OPEN: &str = "finance_rd_due_workspace_open";
 const SQL_READ_DUE_WORKSPACE_OPEN: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND TRUE ORDER BY run_on DESC,created_at DESC LIMIT 500"#;
 const READ_DUE_WORKSPACE_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_DUE_WORKSPACE_OPEN, sql: SQL_READ_DUE_WORKSPACE_OPEN, bind_count: 1, scope: "holding" };
 
+/// Native successor of the asset financial owner image read.
+pub const RD_ASSET_FINANCIAL_OWNER_IMAGE: &str = "finance_rd_asset_financial_owner_image";
+const SQL_RD_ASSET_FINANCIAL_OWNER_IMAGE: &str = r#"WITH source AS MATERIALIZED(SELECT a.* FROM finance_assets a WHERE a.id=? AND a.company_id=?),disposals AS MATERIALIZED(SELECT d.* FROM finance_asset_disposals d JOIN source a ON a.id=d.asset_id)
+ SELECT jsonb_build_object('asset',(SELECT to_jsonb(a) FROM source a),'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM finance_asset_events e JOIN source a ON a.id=e.asset_id),'depreciations',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM finance_asset_depreciations d JOIN source a ON a.id=d.asset_id),'disposals',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM disposals d),'policies',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM finance_asset_policy_editions p JOIN source a ON a.id=p.asset_id),'runs',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM finance_asset_policy_runs p JOIN source a ON a.id=p.asset_id),'money',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.source_type,m.source_id,m.amount_kind) FROM money_transaction_snapshots m WHERE m.company_id=? AND ((m.source_type='finance_asset' AND m.source_id=?) OR (m.source_type IN('finance_asset_revision','asset_depreciation') AND left(m.source_id,length(?)+1)=?||':') OR (m.source_type='asset_disposal' AND m.source_id IN(SELECT id FROM disposals)))))::text image"#;
+const READ_ASSET_FINANCIAL_OWNER_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_FINANCIAL_OWNER_IMAGE,
+    sql: SQL_RD_ASSET_FINANCIAL_OWNER_IMAGE,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the asset financial retained journal image read.
+pub const RD_ASSET_FINANCIAL_RETAINED_IMAGE: &str = "finance_rd_asset_financial_retained_image";
+const SQL_RD_ASSET_FINANCIAL_RETAINED_IMAGE: &str = r#"WITH primary_ids AS MATERIALIZED(SELECT jsonb_array_elements_text(?::jsonb) id),books AS MATERIALIZED(SELECT b.* FROM finance_book_postings b JOIN primary_ids p ON p.id=b.primary_journal_id),adjustments AS MATERIALIZED(SELECT a.* FROM finance_book_adjustments a JOIN primary_ids p ON p.id=a.primary_journal_id),all_ids AS MATERIALIZED(SELECT id FROM primary_ids UNION SELECT secondary_journal_id FROM books UNION SELECT journal_id FROM adjustments WHERE journal_id IS NOT NULL UNION SELECT reversal_journal_id FROM adjustments WHERE reversal_journal_id IS NOT NULL)
+ SELECT jsonb_build_object('journals',(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id) FROM finance_journals j JOIN all_ids p ON p.id=j.id),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM finance_journal_lines l JOIN all_ids p ON p.id=l.journal_id),'captures',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM finance_financial_events e JOIN all_ids p ON p.id=e.journal_id),'books',(SELECT jsonb_agg(to_jsonb(b) ORDER BY b.primary_journal_id,b.secondary_journal_id) FROM books b),'adjustments',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM adjustments a))::text image,
+ EXISTS(SELECT 1 FROM all_ids p LEFT JOIN finance_journals j ON j.id=p.id AND j.company_id=? WHERE j.id IS NULL) OR EXISTS(SELECT 1 FROM books b WHERE b.company_id<>?) OR EXISTS(SELECT 1 FROM adjustments a WHERE a.company_id<>?) OR EXISTS(SELECT 1 FROM finance_financial_events e JOIN all_ids p ON p.id=e.journal_id WHERE e.company_id<>?) invalid"#;
+const READ_ASSET_FINANCIAL_RETAINED_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_FINANCIAL_RETAINED_IMAGE,
+    sql: SQL_RD_ASSET_FINANCIAL_RETAINED_IMAGE,
+    bind_count: 5,
+    scope: "holding",
+};
+
 /// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
 pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
 const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
@@ -6547,6 +6570,8 @@ const READS: &[NativeReadStatement] = &[
     READ_COMMERCE_GOODS_JOURNAL_LINES,
     READ_INVENTORY_CONSUMPTION_POSTING_CONFIG,
     READ_DUE_WORKSPACE_OPEN,
+    READ_ASSET_FINANCIAL_OWNER_IMAGE,
+    READ_ASSET_FINANCIAL_RETAINED_IMAGE,
     READ_DUE_WORKSPACE_SCOPED,
     READ_DUE_CANDIDATES_OPEN,
     READ_DUE_CANDIDATES_SCOPED,
@@ -8097,7 +8122,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 747);
+        assert_eq!(READS.len(), 749);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
