@@ -130,6 +130,13 @@ pub const BILLING_RD_TARGET_PAYMENT_CONSENT: &str = "billing_rd_target_payment_c
 pub const BILLING_RD_TARGET_PROVIDER_COSTS: &str = "billing_rd_target_provider_costs";
 pub const BILLING_RD_TARGET_APPROVED_EXTRAS: &str = "billing_rd_target_approved_extras";
 pub const BILLING_RD_INVOICE_BY_ID: &str = "billing_rd_invoice_by_id";
+pub const BILLING_RD_USAGE_SNAPSHOT_IDENTITY: &str = "billing_rd_usage_snapshot_identity";
+pub const BILLING_RD_USAGE_SNAPSHOT_SEATS: &str = "billing_rd_usage_snapshot_seats";
+pub const BILLING_RD_USAGE_MEASURED_METERS: &str = "billing_rd_usage_measured_meters";
+pub const BILLING_RD_USAGE_MEASURED_SEAT_INTERVALS: &str = "billing_rd_usage_measured_seat_intervals";
+pub const BILLING_RD_USAGE_RATING_SNAPSHOT: &str = "billing_rd_usage_rating_snapshot";
+pub const BILLING_RD_USAGE_RATING_METERS: &str = "billing_rd_usage_rating_meters";
+pub const BILLING_RD_USAGE_RATING_SEAT_INTERVALS: &str = "billing_rd_usage_rating_seat_intervals";
 pub const BILLING_RD_ACCOUNT: &str = "billing_rd_account";
 pub const BILLING_RD_ACCOUNT_CUSTOMER: &str = "billing_rd_account_customer";
 pub const BILLING_RD_PENDING_JOBS: &str = "billing_rd_pending_jobs";
@@ -303,6 +310,13 @@ pub const OWNER_WRITE_KINDS: &[&str] = &[
     BILLING_RD_EVIDENCE_SOURCE_LEDGER,
     BILLING_RD_EVIDENCE_STORED_TOTALS,
     BILLING_RD_EVIDENCE_PENDING_SCANS,
+    BILLING_RD_USAGE_SNAPSHOT_IDENTITY,
+    BILLING_RD_USAGE_SNAPSHOT_SEATS,
+    BILLING_RD_USAGE_MEASURED_METERS,
+    BILLING_RD_USAGE_MEASURED_SEAT_INTERVALS,
+    BILLING_RD_USAGE_RATING_SNAPSHOT,
+    BILLING_RD_USAGE_RATING_METERS,
+    BILLING_RD_USAGE_RATING_SEAT_INTERVALS,
 ];
 
 fn invalid() -> BusinessError {
