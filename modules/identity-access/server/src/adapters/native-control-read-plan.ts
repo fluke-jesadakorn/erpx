@@ -52,6 +52,9 @@ export const PC_PUSH_SESSION_GUARD = 'pc_push_session_guard';
 export const PC_ACCOUNT_DIRECTORY_GATE = 'pc_account_directory_gate';
 export const PC_PUSH_SESSION_EXISTS = 'pc_push_session_exists';
 export const PC_FINANCE_DELEGATED_ASSIGNMENT = 'pc_finance_delegated_assignment';
+export const PC_FINANCE_ATTACHMENT_REVIEW_VERSION = 'pc_finance_attachment_review_version';
+export const PC_FINANCE_ATTACHMENT_MIGRATION_VERSION = 'pc_finance_attachment_migration_version';
+export const PC_OPERATIONS_WORKSPACE_CANDIDATES = 'pc_operations_workspace_candidates';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -507,6 +510,9 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_ACCOUNT_DIRECTORY_GATE]: ['text', 'text', 'text', 'text', 'text', 'int'],
   [PC_PUSH_SESSION_EXISTS]: ['text', 'text', 'text'],
   [PC_FINANCE_DELEGATED_ASSIGNMENT]: ['text', 'text', 'text', 'text', 'int', 'int'],
+  [PC_FINANCE_ATTACHMENT_REVIEW_VERSION]: ['text', 'text'],
+  [PC_FINANCE_ATTACHMENT_MIGRATION_VERSION]: ['text', 'text'],
+  [PC_OPERATIONS_WORKSPACE_CANDIDATES]: ['text', 'int', 'int'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -728,6 +734,9 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_ACCOUNT_DIRECTORY_GATE]: '4d7414ed15c1ba34632ea60a611e59f697737c9361cd4502723ca30223e715ac',
   [PC_PUSH_SESSION_EXISTS]: '5606aeeb75f5e13b46a4a9d79dfb143d63bee0fd1a5547b4bede0814b4d27637',
   [PC_FINANCE_DELEGATED_ASSIGNMENT]: '1c913e1af805a949b846532f6f0f6cbec3c930d221f25839b392ff17d877b47b',
+  [PC_FINANCE_ATTACHMENT_REVIEW_VERSION]: 'cac170c0d675702236498073d8347f0cb186539ec64f8e03a42d966977b30ed1',
+  [PC_FINANCE_ATTACHMENT_MIGRATION_VERSION]: '33b64d49823da237d7c07b7ad181d7a7443640e62dfa1dcf80b1cfe74d6a72b8',
+  [PC_OPERATIONS_WORKSPACE_CANDIDATES]: '300daa443f83d70cc30323f1a3deefff407bb29592699ce1e15ab09cced73999',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

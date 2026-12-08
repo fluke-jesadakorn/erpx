@@ -1,6 +1,8 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import { executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_FINANCE_ATTACHMENT_MIGRATION_VERSION, PC_FINANCE_ATTACHMENT_REVIEW_VERSION, planIdentityControlRead } from "./native-control-read-plan";
 import type {Row} from "@erpx/files-server/public/contracts/attachments-finance";
 const versionDescriptors:Record<string,{table:string;column?:string;extra?:string}>={"iam_review": {"table": "iam_reviews"}, "iam_migration": {"table": "iam_migrations"}};
 const allowedTargets=new Set(["iam_review", "iam_migration"]);
@@ -35,5 +37,5 @@ if(!allowedTargets.has(targetType))return null;
     .bind(...(hasUpdatedAt ? [now, targetId, expectedVersion] : [targetId, expectedVersion]));
 }
 export function FinanceAttachmentIdentityAccessFacts(db:SqlDatabase){return {
-readOwner9:(facts:{companyId:string;targetId:string;targetType:string;purposeKey:string;})=>{const table=({"iam_review": "iam_reviews", "iam_migration": "iam_migrations"} as Record<string,string>)[facts.targetType];return db.prepare(`SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM ${table} WHERE id=? AND company_id=?`).bind(facts.targetId,facts.companyId).first<Row>();},versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>financeOperationsAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>financeOperationsAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
+readOwner9:async(facts:{companyId:string;targetId:string;targetType:string;purposeKey:string;})=>{const kind=facts.targetType==="iam_review"?PC_FINANCE_ATTACHMENT_REVIEW_VERSION:facts.targetType==="iam_migration"?PC_FINANCE_ATTACHMENT_MIGRATION_VERSION:null;if(!kind)throw new Error("UNSUPPORTED_IDENTITY_ACCESS_ATTACHMENT_TARGET");return executeNativeFirst<Row>(db, await planIdentityControlRead(kind,[facts.targetId,facts.companyId]));},versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>financeOperationsAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>financeOperationsAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
 };}
