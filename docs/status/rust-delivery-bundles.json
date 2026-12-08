@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30946,
+    "revision": 30953,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T16:30:05.102Z",
-      "expiresAt": "2026-12-08T17:00:05.102Z",
+      "heartbeatAt": "2026-12-08T16:34:00.111Z",
+      "expiresAt": "2026-12-08T17:04:00.111Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333848,6 +333848,85 @@
         "nextAction": "Closed at the group edition workspace commit: audit 625 -> 618.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.consolidation-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance consolidation run, elimination, account and intercompany reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-consolidation.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "363c4e3c7edbfca2fab216df02cde73db16f7ab0",
+        "implementedCommit": "edc2551b69f6f3b32129d68a0c835b4951827799",
+        "lastPushedSha": "edc2551b69f6f3b32129d68a0c835b4951827799",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "edc2551b69f6f3b32129d68a0c835b4951827799",
+            "before": 10,
+            "after": 0,
+            "note": "Scoped to retire.finance.consolidation-reads: the consolidation run list (1 bind), run by id (2), elimination by holding (1) and by run (1), group accounts by chart (1) and id array (2, ANY(string_to_array())), plus intercompany list (1) and row (2) reads are native Finance kinds in plain and history-enforced variants. Global static audit 618 -> 608; read registry 675 -> 691; finance SELECT pin 910 -> 906; finance-consolidation.ts imports no group-source SQL helper."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "edc2551b69f6f3b32129d68a0c835b4951827799"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "edc2551b69f6f3b32129d68a0c835b4951827799",
+            "note": "229 passed; read registry 691."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "edc2551b69f6f3b32129d68a0c835b4951827799",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r42-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "edc2551b69f6f3b32129d68a0c835b4951827799",
+            "note": "6 passed; 2 pre-existing AI/elimination oracle failures unchanged at HEAD."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r49-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "edc2551b69f6f3b32129d68a0c835b4951827799",
+            "note": "5 passed; the same 4 stale Rank1/Rank2/protected/retirement-pin failures occur at HEAD before this slice."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "edc2551b69f6f3b32129d68a0c835b4951827799",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "edc2551b69f6f3b32129d68a0c835b4951827799"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the consolidation commit: audit 618 -> 608.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -333856,21 +333935,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2867,
-      "migratedPackets": 2427,
+      "totalPackets": 2868,
+      "migratedPackets": 2428,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2427,
+        "migrated": 2428,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T16:32:57.691Z",
+    "updatedAt": "2026-12-08T16:38:39.463Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "9cd8912a8810ff0b24fa33ede41b7d0bab2f30d0",
