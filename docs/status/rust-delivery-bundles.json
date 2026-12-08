@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31174,
+    "revision": 31180,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r1",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T18:36:09.822Z",
-      "heartbeatAt": "2026-12-08T18:57:08.440Z",
-      "expiresAt": "2026-12-08T19:27:08.440Z",
+      "heartbeatAt": "2026-12-08T19:08:17.454Z",
+      "expiresAt": "2026-12-08T19:38:17.454Z",
       "generation": 333,
       "tokenHash": "ac144c7d40842136a51c2c7edad9b15e9f4df57b4e261a0a588cc0ee2445980f"
     },
@@ -336285,6 +336285,73 @@
           "nextAction": "Register the expense authority snapshot read (7 binds), its equality guard (8) and the route claim read (2); switch the port; run payroll lib/suites/audit/typecheck; then hand off."
         },
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.package-obligation-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll package obligation facts, accrual due and ledger reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/package-obligations.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "b36d9fc0c5aaa80c1a9bc7c71c14e87c00ea0885",
+        "implementedCommit": "962f63da6a8ae4aa193ae882110a479beebfe059",
+        "lastPushedSha": "962f63da6a8ae4aa193ae882110a479beebfe059",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "962f63da6a8ae4aa193ae882110a479beebfe059",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.package-obligation-reads: the 25KB package obligation facts union (3 binds), the leave accrual due read (6) and the leave balance ledger read (1) are fixed native kinds. Global static audit 521 -> 518; read registry 483 -> 486; payroll SELECT pin 586 -> 522. Stale r21 oracles for addon/payslips/expense-ai were corrected as part of the same test scope."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "962f63da6a8ae4aa193ae882110a479beebfe059"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "962f63da6a8ae4aa193ae882110a479beebfe059",
+            "note": "287 passed; read registry 486."
+          },
+          {
+            "command": "people_payroll native and accounting suites (r21/r26/r29/r32/r53/r65/r66/r68/r70/r71/accounting)",
+            "result": "passed",
+            "sourceSha": "962f63da6a8ae4aa193ae882110a479beebfe059",
+            "note": "4/4/5/6/5/5/20/4/7/6/103 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "962f63da6a8ae4aa193ae882110a479beebfe059",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "962f63da6a8ae4aa193ae882110a479beebfe059"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the package obligation commit: audit 521 -> 518.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -336293,21 +336360,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2902,
-      "migratedPackets": 2462,
+      "totalPackets": 2903,
+      "migratedPackets": 2463,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2462,
+        "migrated": 2463,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 333,
-    "updatedAt": "2026-12-08T19:06:33.862Z",
+    "updatedAt": "2026-12-08T19:13:27.281Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "342a591e7b548381146d8ae9f9d8819f3d694821",
