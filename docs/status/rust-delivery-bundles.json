@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30590,
+    "revision": 30597,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T11:22:53.278Z",
-      "expiresAt": "2026-12-08T11:52:53.278Z",
+      "heartbeatAt": "2026-12-08T11:26:51.750Z",
+      "expiresAt": "2026-12-08T11:56:51.750Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -329513,6 +329513,98 @@
         "nextAction": "Closed at 08c10d704: claim links/supplier guards are native; audit 833 -> 827.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.expense-attachment-receipt-variants",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll expense attachment-list and claim-receipt variants",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expenses.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "430d80f23a0bc928caac80f992a70b78a59444d9",
+        "implementedCommit": "c508d2ac0e9fe206d28b3ff700f773eb963744f8",
+        "lastPushedSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8",
+            "before": 6,
+            "after": 0,
+            "note": "Scoped to retire.payroll.expense-attachment-receipt-variants: claim/payment attachment-list V2/V1 reads, claim-receipt V2/V1 guards and the journal-posted guard are native, with the claim-invoice kind reused. Global static audit 827 -> 821; reads 367, guards 164."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8",
+            "note": "287 passed, 0 failed; read registry 367 kinds and guard registry 164 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c508d2ac0e9fe206d28b3ff700f773eb963744f8"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at c508d2ac0: attachment/receipt variants are native; audit 827 -> 821.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -329521,21 +329613,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2816,
-      "migratedPackets": 2376,
+      "totalPackets": 2817,
+      "migratedPackets": 2377,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2376,
+        "migrated": 2377,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T11:25:58.758Z",
+    "updatedAt": "2026-12-08T11:30:33.877Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "08c10d704a029079aecb109b7ebd2f36bafd2fc7",
