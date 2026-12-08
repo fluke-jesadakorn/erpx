@@ -68,10 +68,10 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
       expect(src(name), name).not.toContain('EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (${expensePaymentTreasurySql');
       expect(uses(name, 'ppRd29FinanceExpenseTreasurySql\\('), name).toBe(1);
     }
-    for (const name of ['expense-drafts.ts', 'expenses.ts']) {
-      expect(src(name), name).not.toContain("finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?");
-      expect(uses(name, 'ppRd29FinancePartySupplierSql\\('), name).toBe(1);
-    }
+    expect(src('expense-drafts.ts')).not.toContain("finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?");
+    expect(uses('expense-drafts.ts', 'ppRd29FinancePartySupplierSql\\('), 'expense-drafts.ts').toBe(1);
+    expect(src('expenses.ts')).not.toContain("finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?");
+    expect(uses('expenses.ts', 'ppRd29FinancePartySupplierSql\\('), 'expenses.ts').toBe(0);
   });
 
   test('the shared module declares each fragment exactly once', () => {

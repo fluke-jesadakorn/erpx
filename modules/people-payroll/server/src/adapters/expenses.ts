@@ -2,7 +2,7 @@ import {ppRd44AuthorityProbe} from './pp-read-tail-r44-sources';
 import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { expenseDecisions, expensePeopleOptions } from './pp-read-tail-r66-native';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
-import { ppRd29OpenFinancePeriodSql, ppRd29FinanceExpenseTreasurySql, ppRd29FinancePartySupplierSql } from './pp-read-tail-r29-sources';
+import { ppRd29OpenFinancePeriodSql, ppRd29FinanceExpenseTreasurySql } from './pp-read-tail-r29-sources';
 import { ppRd48ExpenseClaimInvoice } from './pp-read-tail-r48-sources';
 import { ppRd49ExpenseClaimReceiptV2, ppRd49ExpenseClaimReceiptV1, ppRd49AttachmentLinkPoint, ppRd49DraftLinkGuard } from './pp-read-tail-r49-sources';
 import { ppRd50SlipOwnerGuard } from './pp-read-tail-r50-sources';
@@ -19,7 +19,7 @@ import { workflowDecisionEffects } from "@erpx/workflow-server/public/decision-e
 import { hospitalityOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS,PEOPLE_PAYROLL_RD_EXPENSE_HISTORY,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENTS,PEOPLE_PAYROLL_RD_EXPENSE_ACCOUNTS,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFTS,PEOPLE_PAYROLL_RD_EXPENSE_POSTING_MAPPING,PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_JOURNAL} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS,PEOPLE_PAYROLL_RD_EXPENSE_HISTORY,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENTS,PEOPLE_PAYROLL_RD_EXPENSE_ACCOUNTS,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFTS,PEOPLE_PAYROLL_RD_EXPENSE_POSTING_MAPPING,PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_JOURNAL,PEOPLE_PAYROLL_RD_EXPENSE_BY_ID,PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_LINK,PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_LINK_DRAFT} from './native-people-payroll-read';
 import { hospitalityOwnerProjectionSources as workflowProjectionSources } from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
 import {expenseNativeEffects as filesExpenseEffects} from '@erpx/collaboration-server/public/native/native-expense-effects';
 import { expenseNativeEffects as financeExpenseEffects } from "@erpx/finance-server/public/expense-native-effects";
@@ -144,7 +144,7 @@ function versionGuard(
 function originalNativeExpenseLifecycle(write: SqlDatabase) {
   return createTransitionExpense({
     ...expenseCommandPort(write),
-    expense: (actor, id, override) => override ? write.prepare(ppRd25ByIdCompany('finance_expenses')).bind(id, actor.companyId).first<ExpenseRow>() : expenseFromDatabase(write, actor, id),
+    expense: async (actor, id, override) => override ? (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_BY_ID,[id,actor.companyId],write)).results[0] : expenseFromDatabase(write, actor, id),
     current: (actor, row, action, input, key) => nativeExpenseTransitions(write)(actor, row, action, input, key),
     async canOverride(actor, id) { return (await approvalView(write, "expense", id, actor)).canOverride; },
     async decision(actor, id, action, input, key) {
@@ -265,33 +265,19 @@ function originalNativeExpenseReceiptRemoval(write: SqlDatabase) {
     readOnly: attachmentsV2ReadOnly,
     expense: (actor, id) => expenseFromDatabase(write, actor, id),
     link: (actor, id, attachmentId) => attachmentsV2Readable()
-      ? write.prepare(ppRd49AttachmentLinkPoint('expense_claim'))
-        .bind(attachmentId, actor.companyId, id).first<{ id: string; state: string; set_id: string }>()
+      ? nativePeoplePayrollReadAll<{ id: string; state: string; set_id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_LINK,[attachmentId,actor.companyId,id],write).then(result=>result.results[0])
       : Promise.resolve(undefined),
     draftLink: (actor, id, attachmentId) => attachmentsV2Readable()
-      ? write.prepare(ppRd49AttachmentLinkPoint('expense_claim', true))
-        .bind(attachmentId, actor.companyId, id).first<{ id: string; set_id: string }>()
+      ? nativePeoplePayrollReadAll<{ id: string; set_id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_LINK_DRAFT,[attachmentId,actor.companyId,id],write).then(result=>result.results[0])
       : Promise.resolve(null),
     async prepareRemoval(actor, key, id, attachmentId, expectedVersion, expense, canonical) {
       const now = Date.now();
       return expenseMutation({ id, status: expense.status, version: expectedVersion + 1 }, [
       versionGuard(key, id, actor, expectedVersion, PP_GUARD_EXPENSE_DRAFT_REJECTED),
-      assertion(
-        write,
-        key,
-        "receipt",
-        ppRd50SlipOwnerGuard('expense_claim'),
-        [attachmentId, id],
-      ),
+      nativePpGuard("pp_guard_expense_claim_slip_owner", key, "receipt", [attachmentId, id]),
       ...(canonical
         ? [
-            assertion(
-              write,
-              key,
-              "canonical-receipt-draft",
-              ppRd49DraftLinkGuard(),
-              [canonical.id],
-            ),
+            nativePpGuard("pp_guard_expense_claim_draft_link", key, "canonical-receipt-draft", [canonical.id]),
             await filesExpenseEffects(write).withdrawLink({at:now,actorId:actor.userId,reason:"Removed from expense preparation",linkId:canonical.id,companyId:actor.companyId}),
             await filesExpenseEffects(write).withdrawEvent({id:`attachment-event-${crypto.randomUUID()}`,companyId:actor.companyId,attachmentId:attachmentId,linkId:canonical.id,setId:canonical.set_id,actorId:actor.userId,details:JSON.stringify({ reason: "Removed from expense preparation" }),at:now}),
           ]
@@ -353,7 +339,7 @@ export function nativeExpensePostingPreparation(write: SqlDatabase) {
               : ppRd49ExpenseClaimReceiptV1(),
         [id],
       ),
-      ...(claim.request_kind==="payment"&&claim.payee_party_id ? [assertion(write,key,"payee",ppRd29FinancePartySupplierSql(financeProjectionSources.finance_parties),[payee,actor.companyId,claim.currency])] : [
+      ...(claim.request_kind==="payment"&&claim.payee_party_id ? [nativePpGuard("pp_guard_expense_party_supplier",key,"payee",[payee,actor.companyId,claim.currency])] : [
       await financeExpenseEffects(write).retainEmployeeParty({id:payee,companyId:actor.companyId,code:`EMP-${claim.employee_id}`,name:claim.legal_name,currency:claim.currency,personId:claim.employee_id,createdAt:now,updatedAt:now}),
       nativePpGuard("pp_guard_expense_employee_payee", key, "payee", [payee, actor.companyId, claim.employee_id, claim.currency]),
       ]),

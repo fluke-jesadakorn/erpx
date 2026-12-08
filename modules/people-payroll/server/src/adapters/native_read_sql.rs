@@ -90,6 +90,15 @@ const READ_RD_EXPENSE_LEGACY_IDS: NativeReadStatement = NativeReadStatement { ki
 pub const RD_EXPENSE_LEGACY_VERSION_ROW: &str = "people_payroll_rd_expense_legacy_version_row";
 const SQL_RD_EXPENSE_LEGACY_VERSION_ROW: &str = "SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1";
 const READ_RD_EXPENSE_LEGACY_VERSION_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_VERSION_ROW, sql: SQL_RD_EXPENSE_LEGACY_VERSION_ROW, bind_count: 2 };
+pub const RD_EXPENSE_BY_ID: &str = "people_payroll_rd_expense_by_id";
+const SQL_RD_EXPENSE_BY_ID: &str = "SELECT * FROM finance_expenses WHERE id=? AND company_id=?";
+const READ_RD_EXPENSE_BY_ID: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_BY_ID, sql: SQL_RD_EXPENSE_BY_ID, bind_count: 2 };
+pub const RD_EXPENSE_CLAIM_LINK: &str = "people_payroll_rd_expense_claim_link";
+const SQL_RD_EXPENSE_CLAIM_LINK: &str = "SELECT l.id,l.state,l.set_id FROM (SELECT \"id\",\"set_id\",\"attachment_id\",\"upload_intent_id\",\"caption\",\"state\",\"supersedes_link_id\",\"created_by\",\"created_at\",\"expires_at\",\"bound_at\",\"binding_type\",\"binding_id\",\"withdrawn_at\",\"withdrawn_by\",\"withdrawal_reason\" FROM attachment_links) l JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"target_type\",\"target_id\",\"component_kind\",\"component_ref\",\"purpose_key\",\"expected_target_version\",\"policy_version\",\"classification\",\"audience_json\",\"retention_policy_key\",\"retention_policy_version\",\"retain_until\",\"destruction_mode\",\"required_count\",\"max_files\",\"state\",\"created_by\",\"created_at\",\"updated_at\",\"bound_at\",\"bound_command_id\" FROM attachment_sets) s ON s.id=l.set_id WHERE l.attachment_id=? AND s.company_id=? AND s.target_type='expense_claim' AND s.target_id=?";
+const READ_RD_EXPENSE_CLAIM_LINK: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_CLAIM_LINK, sql: SQL_RD_EXPENSE_CLAIM_LINK, bind_count: 3 };
+pub const RD_EXPENSE_CLAIM_LINK_DRAFT: &str = "people_payroll_rd_expense_claim_link_draft";
+const SQL_RD_EXPENSE_CLAIM_LINK_DRAFT: &str = "SELECT l.id,l.set_id FROM (SELECT \"id\",\"set_id\",\"attachment_id\",\"upload_intent_id\",\"caption\",\"state\",\"supersedes_link_id\",\"created_by\",\"created_at\",\"expires_at\",\"bound_at\",\"binding_type\",\"binding_id\",\"withdrawn_at\",\"withdrawn_by\",\"withdrawal_reason\" FROM attachment_links) l JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"target_type\",\"target_id\",\"component_kind\",\"component_ref\",\"purpose_key\",\"expected_target_version\",\"policy_version\",\"classification\",\"audience_json\",\"retention_policy_key\",\"retention_policy_version\",\"retain_until\",\"destruction_mode\",\"required_count\",\"max_files\",\"state\",\"created_by\",\"created_at\",\"updated_at\",\"bound_at\",\"bound_command_id\" FROM attachment_sets) s ON s.id=l.set_id WHERE l.attachment_id=? AND s.company_id=? AND s.target_type='expense_claim' AND s.target_id=? AND l.state='draft'";
+const READ_RD_EXPENSE_CLAIM_LINK_DRAFT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_CLAIM_LINK_DRAFT, sql: SQL_RD_EXPENSE_CLAIM_LINK_DRAFT, bind_count: 3 };
 pub const RD_EXPENSE_PAYMENT_SLIP_PRESENCE: &str = "people_payroll_rd_expense_payment_slip_exists_v2";
 const SQL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE: &str = "EXISTS(SELECT 1 FROM (SELECT \"id\",\"upload_id\",\"owner_type\",\"owner_id\",\"purpose\",\"object_key\",\"revision\",\"original_name\",\"media_type\",\"bytes\",\"checksum_sha256\",\"created_by\",\"legal_hold\",\"created_at\",\"revoked_at\",\"company_id\",\"detected_media_type\",\"source_state\",\"scanned_at\",\"scanner_definition_at\",\"preview_object_key\",\"preview_media_type\",\"preview_checksum_sha256\",\"preview_bytes\",\"destroyed_at\",\"legacy_sanitized_only\" FROM attachments) a JOIN (SELECT \"id\",\"set_id\",\"attachment_id\",\"upload_intent_id\",\"caption\",\"state\",\"supersedes_link_id\",\"created_by\",\"created_at\",\"expires_at\",\"bound_at\",\"binding_type\",\"binding_id\",\"withdrawn_at\",\"withdrawn_by\",\"withdrawal_reason\" FROM attachment_links) l ON l.attachment_id=a.id JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"target_type\",\"target_id\",\"component_kind\",\"component_ref\",\"purpose_key\",\"expected_target_version\",\"policy_version\",\"classification\",\"audience_json\",\"retention_policy_key\",\"retention_policy_version\",\"retain_until\",\"destruction_mode\",\"required_count\",\"max_files\",\"state\",\"created_by\",\"created_at\",\"updated_at\",\"bound_at\",\"bound_command_id\" FROM attachment_sets) s ON s.id=l.set_id\n        WHERE a.owner_type='expense_payment' AND a.owner_id=?\n          AND a.media_type IN ('image/jpeg','image/png','image/webp','application/pdf')\n          AND a.revoked_at IS NULL AND a.source_state='available' AND l.state='bound'\n          AND s.target_type='expense_payment' AND s.target_id=a.owner_id)";
 const READ_RD_EXPENSE_PAYMENT_SLIP_PRESENCE: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PAYMENT_SLIP_PRESENCE, sql: SQL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE, bind_count: 1 };
@@ -2351,6 +2360,9 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_PAYMENT_CANCEL_IMAGE_TERMINAL,
     READ_RD_EXPENSE_PAYMENT_LINK,
     READ_RD_EXPENSE_PAYMENT_SLIP_PRESENCE,
+    READ_RD_EXPENSE_BY_ID,
+    READ_RD_EXPENSE_CLAIM_LINK,
+    READ_RD_EXPENSE_CLAIM_LINK_DRAFT,
     READ_RD_EXPENSE_PAYMENT_SLIP_PRESENCE_LEGACY,
     READ_RD_EXPENSE_PAYMENT_CLAIM_INVOICE,
     READ_RD_EXPENSE_PAYMENT_CANCEL_IMAGE_CURRENT,
@@ -3038,7 +3050,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 357);
+        assert_eq!(READS.len(), 360);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3063,7 +3075,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 357);
+        assert_eq!(READS.len(), 360);
     }
 
     #[test]

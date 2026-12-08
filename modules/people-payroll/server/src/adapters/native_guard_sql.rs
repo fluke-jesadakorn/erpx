@@ -143,6 +143,9 @@ pub const PP_GUARD_EXPENSE_PAYMENT_SLIP_EXISTS_V1: &str = "pp_guard_expense_paym
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V2_BOUND: &str = "pp_guard_expense_payment_unique_v2_bound";
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V2_DRAFT: &str = "pp_guard_expense_payment_unique_v2_draft";
 pub const PP_GUARD_EXPENSE_PAYMENT_UNIQUE_V1: &str = "pp_guard_expense_payment_unique_v1";
+pub const PP_GUARD_EXPENSE_CLAIM_SLIP_OWNER: &str = "pp_guard_expense_claim_slip_owner";
+pub const PP_GUARD_EXPENSE_CLAIM_DRAFT_LINK: &str = "pp_guard_expense_claim_draft_link";
+pub const PP_GUARD_EXPENSE_PARTY_SUPPLIER: &str = "pp_guard_expense_party_supplier";
 pub const PP_GUARD_EXPENSE_PAYMENT_SLIP_OWNER: &str = "pp_guard_expense_payment_slip_owner";
 pub const PP_GUARD_EXPENSE_PAYMENT_DRAFT_LINK: &str = "pp_guard_expense_payment_draft_link";
 pub const PP_GUARD_PAYROLL_FILE_ASSIGNMENT: &str = "pp_guard_payroll_file_assignment";
@@ -863,6 +866,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_CLAIM_SLIP_OWNER,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) attachments WHERE id=? AND owner_id=? AND owner_type='expense_claim' AND revoked_at IS NULL)"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_CLAIM_DRAFT_LINK,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) attachment_links WHERE id=? AND state='draft')"#,
+        bind_count: 1,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_PARTY_SUPPLIER,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?)"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_PAYMENT_SLIP_OWNER,
         condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) attachments WHERE id=? AND owner_type='expense_payment' AND owner_id=? AND revoked_at IS NULL)"#,
         bind_count: 2,
@@ -1022,7 +1040,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 158);
+        assert_eq!(GUARDS.len(), 161);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
