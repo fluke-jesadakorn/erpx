@@ -188,9 +188,11 @@ pub const LEGAL_RD_DESTRUCTION_DRAIN: &str = "legal_rd_destruction_drain";
 pub const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK: &str = "legal_rd_evidence_attachment_link";
 pub const LEGAL_RD_PORTAL_ACCESS_AUDIT: &str = "legal_rd_portal_access_audit";
 pub const LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS: &str = "legal_rd_attachment_file_preservations";
+pub const LEGAL_RD_BACKFILL_ATTACHMENT_DOCUMENTS: &str = "legal_rd_backfill_attachment_documents";
+pub const LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL: &str = "legal_rd_backfill_attachment_external";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 138] = [
+pub const LEGAL_RD_KINDS: [&str; 140] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -329,6 +331,8 @@ pub const LEGAL_RD_KINDS: [&str; 138] = [
     LEGAL_RD_FEATURE_ROW_INTAKE_QUESTIONS,
     LEGAL_RD_FEATURE_OWNER_INTAKE_QUESTIONS,
     LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS,
+    LEGAL_RD_BACKFILL_ATTACHMENT_DOCUMENTS,
+    LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -596,7 +600,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "e96266c96ae7ecec45149d0205bd3f965f4a8703ddfd97134b3008e360e693dd"
+            "83636931bc77e115ced2cb2a71523028ee1c7593d29a8768ad0031e0f40b3d70"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -605,7 +609,7 @@ mod tests {
             assert!(sql.starts_with("SELECT "), "{kind}");
             assert!(!sql.ends_with(';'), "{kind}");
             let binds = legal_read_plan_bind_count(kind).unwrap();
-            if kind == LEGAL_RD_DESTRUCTION_DRAIN {
+            if [LEGAL_RD_DESTRUCTION_DRAIN, LEGAL_RD_BACKFILL_ATTACHMENT_DOCUMENTS, LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL].contains(&kind) {
                 assert_eq!(binds, 0, "{kind}");
             } else if [
                 LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN,

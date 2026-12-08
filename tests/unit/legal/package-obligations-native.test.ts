@@ -501,6 +501,8 @@ const fixedKinds = [
   'legal_rd_feature_row_intake_questions',
   'legal_rd_feature_owner_intake_questions',
   'legal_rd_attachment_file_preservations',
+  'legal_rd_backfill_attachment_documents',
+  'legal_rd_backfill_attachment_external',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -513,7 +515,7 @@ describe('native Legal fixed read cutover', () => {
         /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK TABLE|FOR\s+(?:UPDATE|SHARE)|pg_advisory/i,
       );
       const binds = (sql.match(/\?/g) ?? []).length;
-      if (kind === LEGAL_RD_DESTRUCTION_DRAIN) expect(binds).toBe(0);
+      if (kind === LEGAL_RD_DESTRUCTION_DRAIN || kind === 'legal_rd_backfill_attachment_documents' || kind === 'legal_rd_backfill_attachment_external') expect(binds).toBe(0);
       else expect(binds).toBeGreaterThanOrEqual(1);
       if (
         kind === LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN ||
@@ -957,7 +959,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 138]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 140]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

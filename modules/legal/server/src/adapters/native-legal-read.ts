@@ -16,6 +16,8 @@ import guards from './legal-guard-plan-sources.json' with { type: 'json' };
  * transaction and locks; there is no TypeScript fallback.
  */
 export const LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS = 'legal_rd_attachment_file_preservations';
+export const LEGAL_RD_BACKFILL_ATTACHMENT_DOCUMENTS = 'legal_rd_backfill_attachment_documents';
+export const LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL = 'legal_rd_backfill_attachment_external';
 export const LEGAL_RD_PORTAL_DOCUMENT_SUMMARY = 'legal_rd_portal_document_summary';
 export const LEGAL_RD_PORTAL_COMMENTS = 'legal_rd_portal_comments';
 export const LEGAL_RD_PORTAL_ENVELOPES = 'legal_rd_portal_envelopes';
