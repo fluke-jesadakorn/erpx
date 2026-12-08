@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30471,
+    "revision": 30478,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261208-g5-lead-r87",
+      "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T07:27:02.143Z",
-      "expiresAt": "2026-12-08T07:57:02.143Z",
-      "generation": 331,
-      "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
+      "startedAt": "2026-12-08T10:30:38.514Z",
+      "heartbeatAt": "2026-12-08T10:30:38.514Z",
+      "expiresAt": "2026-12-08T11:00:38.515Z",
+      "generation": 332,
+      "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-07T17:00:00Z",
@@ -327984,6 +327984,97 @@
         "nextAction": "Closed at 3ee595c5b: payroll expense history/payments/accounts are native; audit 918 -> 915.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.expense-ai-policy-quota-reads",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll expense AI policy, expense options and quota reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expense-ai.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "f90eb59067c43cb75378c4f25cba295d14e224fc",
+        "implementedCommit": "22e15bc9df889b7427fb7854ee48e94c30e105ad",
+        "lastPushedSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad",
+            "before": 5,
+            "after": 0,
+            "note": "Scoped to retire.payroll.expense-ai-policy-quota-reads: the versioned/current Finance AI policy reads, expense account/period options and the six-source monthly AI quota read are native payroll reads. Global static audit 915 -> 910; payroll SELECT pin 825 -> 811."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad",
+            "note": "287 passed, 0 failed; read registry pin raised from 319 to 324 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r29-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "22e15bc9df889b7427fb7854ee48e94c30e105ad"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 22e15bc9d: payroll expense AI policy/quota reads are native; audit 915 -> 910.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -327992,21 +328083,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2799,
-      "migratedPackets": 2359,
+      "totalPackets": 2800,
+      "migratedPackets": 2360,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2359,
+        "migrated": 2360,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T07:30:04.890Z",
+    "lastCoordinatorGeneration": 332,
+    "updatedAt": "2026-12-08T10:32:00.443Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "3ee595c5b4eae4055fb9909de01b28ab019bf402",
@@ -328030,10 +328121,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261208-g5-lead-r86",
-      "runId": "run-20261208-g5-lead-r87",
-      "at": "2026-12-08T04:46:11.991Z",
-      "reason": "Lease expired while the lead session was idle; reviewed WIP and no active claims remained; resume bounded finance slices under a new run ID.",
+      "previousRunId": "run-20261208-g5-lead-r87",
+      "runId": "run-20261208-g5-lead-r88",
+      "at": "2026-12-08T10:30:38.515Z",
+      "reason": "Previous lead lease run-20261208-g5-lead-r87 expired with no active claims; WIP reviewed (only unrelated procurement/inventory/globals changes), previous run stopped; continuing bounded slices.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
