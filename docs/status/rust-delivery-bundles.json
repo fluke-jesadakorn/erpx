@@ -332539,9 +332539,9 @@
     "updatedAt": "2026-12-08T14:47:31.565Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "9ce074289cefbb78cb27ff0832f119ef9cce057c",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 9ce074289cefbb78cb27ff0832f119ef9cce057c before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed 9ce074289 (People Payroll learning worker SHARE lock, choices, placement and witness reads; reads 427 -> 430, locks 77 -> 78; 4 sites). The strict audit fell 688 -> 684 with executeCommand 0. Payroll lib 287/287; r22/r32/r53/r65/r66/r68/r70/r71 pass; runtime executive-connections 8/8; typecheck passes. Migrated 2475, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 684 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "fcfdeb4b16e992db545a8b673c664afa25f080ee",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched fcfdeb4b16e992db545a8b673c664afa25f080ee before the final docs/ledger commit.",
+      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r88; this round landed fcfdeb4b1 (People Payroll hire handoff consumption receipt, pay groups, exact-email people and offer application reads; read registry 430 -> 434; 4 sites). The strict audit fell 684 -> 680 with executeCommand 0. Payroll lib 287/287; r32/r53/r65/r66/r70/r71 pass; runtime executive-connections 8/8; typecheck passes. Migrated 2476, blocked 452, open retire.* 339. Older r41/r60 payroll dedupe suites retain pre-existing stale 834 pins/caller oracles that fail at HEAD independent of this slice. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 680 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -332551,10 +332551,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:684 at 9ce074289 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 9ce074289.",
-        "typecheck": "bun run typecheck exit 0 at 9ce074289.",
-        "people_payroll": "cargo test -p erpx-people-payroll-server --lib: 287/287; read registry 430; lock registry 78; SELECT pin 698; r22/r32/r53/r65/r66/r68/r70/r71 pass.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:680 at fcfdeb4b1 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at fcfdeb4b1.",
+        "typecheck": "bun run typecheck exit 0 at fcfdeb4b1.",
+        "people_payroll": "cargo test -p erpx-people-payroll-server --lib: 287/287; read registry 434; SELECT pin 697; r32/r53/r65/r66/r70/r71 pass. Pre-existing stale r41/r60 assertions remain documented.",
         "inventory": "Earlier checks remain: cargo test -p erpx-inventory-server --lib 118/118; executive-read suite 5/5; r28/r36 pass; module SELECT pin 202.",
         "organization": "Earlier checks remain: cargo test -p erpx-organization-server --lib 119/119; all organization unit suites pass; module SELECT pin 112.",
         "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 137; package-obligations 15/15.",
@@ -332572,7 +332572,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "9ce074289cefbb78cb27ff0832f119ef9cce057c",
+    "lastPushedSha": "fcfdeb4b16e992db545a8b673c664afa25f080ee",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -332641,5 +332641,5 @@
       }
     ]
   },
-  "lastPushedSha": "9ce074289cefbb78cb27ff0832f119ef9cce057c"
+  "lastPushedSha": "fcfdeb4b16e992db545a8b673c664afa25f080ee"
 }
