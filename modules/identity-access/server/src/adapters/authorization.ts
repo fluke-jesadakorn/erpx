@@ -6,12 +6,10 @@ import {nativeProviderContextRead} from '@erpx/identity-access-server/adapters/p
 import {productHostForHost,ssoAudienceForHost} from '@erpx/platform-runtime-ui/lib/product-hosts';
 import { accountAuthoritySnapshot } from '@erpx/identity-access-server/adapters/account-authority-snapshot';
 import { memoizeInRequest } from "@erpx/platform-runtime-server/public/runtime/request-memo";
-import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
-const organizationSources=organizationSnapshotSources();
 import { measureReadPhase } from "@erpx/platform-runtime-server/public/runtime/read-metrics";
 import { loadIamAuthority, iamRoles } from "@erpx/identity-access-server/public/iam-store";
 import { executeNativeAll } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_PLATFORM_CONTEXT_ASSIGNMENTS, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_MANAGE_ERPX_GRANTS, PC_PLATFORM_CONTEXT_ASSIGNMENTS, planIdentityControlRead } from "./native-control-read-plan";
 import { revokedSessionProbeSql } from "./iam-probe-sql";
 import { cookieValue } from '@erpx/identity-access-server/domain/authorization';
 import { readWorkspacePreference } from "@erpx/work-projection-server/public/workspace-preferences";
@@ -104,15 +102,10 @@ export async function requirePlatformContext(): Promise<PlatformContext> {
 }
 export async function canEnterManageErpx() {
     let write: SqlDatabase;
-    return createCanEnterManageErpx({ session: currentSession, platform: requirePlatformContext, ready: async () => { write = (await holdingResources('h003')).write; }, now: Date.now, grants: async (userId, now) => (await write.prepare(`SELECT a.role,a.company_id FROM assignments a
-    ${organizationSources.authorization_organization_nodes_c_join} ON c.id=a.company_id AND c.kind='company' AND c.status='active'
-    WHERE a.user_id=? AND a.scope_kind='holding' AND a.revoked_at IS NULL
-      AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?)
-      AND a.valid_from<=? AND a.valid_until>?`)
-            .bind(userId, now, now, now, now).all<{
+    return createCanEnterManageErpx({ session: currentSession, platform: requirePlatformContext, ready: async () => { write = (await holdingResources('h003')).write; }, now: Date.now, grants: async (userId, now) => (await executeNativeAll<{
             role: string;
             company_id: string;
-        }>()).results, roles: (companyId, ids) => iamRoles(write, companyId, ids) })();
+        }>(write, await planIdentityControlRead(PC_MANAGE_ERPX_GRANTS, [userId, now, now, now, now]))).results, roles: (companyId, ids) => iamRoles(write, companyId, ids) })();
 }
 export async function requireManageErpxContext() { return createManageErpxContext({ headers, work: () => requireWorkContext('erpx'), account: () => requireAccountAccess('erpx'), platform: requirePlatformContext, error: identityError, isApiError: (error): error is ApiError => error instanceof ApiError })(); }
 export async function firstAuthorizedWorkspace(holdingSlug:string):Promise<HoldingWorkspaceScope|null>{
