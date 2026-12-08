@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30357,
+    "revision": 30363,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:26:21.505Z",
-      "expiresAt": "2026-12-08T06:56:21.505Z",
+      "heartbeatAt": "2026-12-08T06:29:50.811Z",
+      "expiresAt": "2026-12-08T06:59:50.811Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -326659,6 +326659,73 @@
         "nextAction": "Closed at d0adbaeef: reporting/closing guards are native; audit 968 -> 963.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.business-contract-guards",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance business contract guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-business-contracts.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "45b32aab6e3f4d944f064544707d7c4f2793edd8",
+        "implementedCommit": "ae9d1c8806de5dd288696c6eaeddee390d5d4b8c",
+        "lastPushedSha": "ae9d1c8806de5dd288696c6eaeddee390d5d4b8c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ae9d1c8806de5dd288696c6eaeddee390d5d4b8c",
+            "before": 6,
+            "after": 0,
+            "note": "Scoped to retire.finance.business-contract-guards: contract active/retained variants, parent-invoice draft/voided and recognition draft/posted checks are native guards. Global static audit 963 -> 958."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "ae9d1c8806de5dd288696c6eaeddee390d5d4b8c"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "ae9d1c8806de5dd288696c6eaeddee390d5d4b8c",
+            "note": "229 passed, 0 failed; the guard registry gained five entries."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "ae9d1c8806de5dd288696c6eaeddee390d5d4b8c",
+            "note": "187 passed, 0 failed; guard-count and SELECT pins follow 1021 -> 1020."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "ae9d1c8806de5dd288696c6eaeddee390d5d4b8c",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ae9d1c8806de5dd288696c6eaeddee390d5d4b8c"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at ae9d1c880: business contract guards are native; audit 963 -> 958.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -326667,21 +326734,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2780,
-      "migratedPackets": 2340,
+      "totalPackets": 2781,
+      "migratedPackets": 2341,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2340,
+        "migrated": 2341,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T06:29:26.752Z",
+    "updatedAt": "2026-12-08T06:32:39.428Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "d0adbaeefd59c1e5ac471f7113577fa75d991d26",
