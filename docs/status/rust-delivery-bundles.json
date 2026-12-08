@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30716,
+    "revision": 30723,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:35:31.436Z",
-      "expiresAt": "2026-12-08T13:05:31.436Z",
+      "heartbeatAt": "2026-12-08T12:39:04.756Z",
+      "expiresAt": "2026-12-08T13:09:04.756Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -331057,6 +331057,72 @@
         "nextAction": "Closed at 031368951: destruction source reads are native; audit 755 -> 751.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.billing.target-usage-reads",
+        "goalId": "G4",
+        "owner": "billing",
+        "title": "Billing target usage snapshot, meter and seat reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/billing/server/src/domain/billing_owner_write.rs",
+          "modules/billing/server/src/adapters/billing_owner_write.rs",
+          "modules/billing/server/src/adapters/billing-target.ts",
+          "tests/unit/billing/**"
+        ],
+        "resources": [
+          "owner:billing"
+        ],
+        "claim": null,
+        "baseSha": "31754d039930a2767bfdb5e5d5e63aeb69d9f50d",
+        "implementedCommit": "fa2ca86397506843f55ae9871c1644c3a2e42f03",
+        "lastPushedSha": "fa2ca86397506843f55ae9871c1644c3a2e42f03",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "fa2ca86397506843f55ae9871c1644c3a2e42f03",
+            "before": 7,
+            "after": 0,
+            "note": "Scoped to retire.billing.target-usage-reads: seven Billing read kinds embed the fixed commercial usage SQL (snapshot identity/seats/rating, meter measured/rating, seat measured/rating). Global static audit 751 -> 744."
+          },
+          {
+            "command": "cargo check -p erpx-billing-server",
+            "result": "passed",
+            "sourceSha": "fa2ca86397506843f55ae9871c1644c3a2e42f03"
+          },
+          {
+            "command": "ERPX_BUN_BIN=$HOME/.bun/bin/bun cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "fa2ca86397506843f55ae9871c1644c3a2e42f03",
+            "note": "71 passed, 0 failed with the pinned Bun oracle binary. Without ERPX_BUN_BIN three pre-existing TypeScript-oracle tests panic on the missing env var."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=billing.billing-native-view-cutover.unit",
+            "result": "passed",
+            "sourceSha": "fa2ca86397506843f55ae9871c1644c3a2e42f03"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "fa2ca86397506843f55ae9871c1644c3a2e42f03",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "fa2ca86397506843f55ae9871c1644c3a2e42f03"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at fa2ca8639: billing usage reads are native; audit 751 -> 744.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -331065,21 +331131,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2834,
-      "migratedPackets": 2394,
+      "totalPackets": 2835,
+      "migratedPackets": 2395,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2394,
+        "migrated": 2395,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:38:08.300Z",
+    "updatedAt": "2026-12-08T12:42:13.058Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "0313689516c78bd638037e2a9a2cb3fa3b4ca1dc",
