@@ -2437,6 +2437,37 @@ const READ_WORKFLOW_REFERENCE_INVOICE: NativeReadStatement = NativeReadStatement
 pub const FINANCE_RD_WORKFLOW_REFERENCE_JOURNAL: &str = "finance_rd_workflow_reference_journal";
 const SQL_READ_WORKFLOW_REFERENCE_JOURNAL: &str = r#"SELECT * FROM finance_journals WHERE company_id=? AND NOT erpx_finance_field_journal_owned(id,company_id) ORDER BY created_at DESC"#;
 const READ_WORKFLOW_REFERENCE_JOURNAL: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_WORKFLOW_REFERENCE_JOURNAL, sql: SQL_READ_WORKFLOW_REFERENCE_JOURNAL, bind_count: 1, scope: "holding" };
+/// Native successor of the tax signature read `finance_rd_tax_signature_identity_image`.
+pub const FINANCE_RD_TAX_SIGNATURE_IDENTITY_IMAGE: &str = "finance_rd_tax_signature_identity_image";
+const SQL_READ_TAX_SIGNATURE_IDENTITY_IMAGE: &str = r#"SELECT (to_jsonb(identity))::text image FROM finance_tax_identities identity WHERE identity.id=? AND identity.company_id=?"#;
+const READ_TAX_SIGNATURE_IDENTITY_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_TAX_SIGNATURE_IDENTITY_IMAGE, sql: SQL_READ_TAX_SIGNATURE_IDENTITY_IMAGE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the tax signature read `finance_rd_tax_signature_approval_image`.
+pub const FINANCE_RD_TAX_SIGNATURE_APPROVAL_IMAGE: &str = "finance_rd_tax_signature_approval_image";
+const SQL_READ_TAX_SIGNATURE_APPROVAL_IMAGE: &str = r#"SELECT (to_jsonb(identity)-ARRAY['status','reviewed_by','review_reason','reviewed_at','signature_link_id','signature_sha256','signature_media_type','signature_data_uri','version','updated_at']::text[])::text image FROM finance_tax_identities identity WHERE identity.id=? AND identity.company_id=?"#;
+const READ_TAX_SIGNATURE_APPROVAL_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_TAX_SIGNATURE_APPROVAL_IMAGE, sql: SQL_READ_TAX_SIGNATURE_APPROVAL_IMAGE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the tax signature read `finance_rd_tax_signature_identity_version`.
+pub const FINANCE_RD_TAX_SIGNATURE_IDENTITY_VERSION: &str = "finance_rd_tax_signature_identity_version";
+const SQL_READ_TAX_SIGNATURE_IDENTITY_VERSION: &str = r#"SELECT version FROM finance_tax_identities WHERE id=? AND company_id=?"#;
+const READ_TAX_SIGNATURE_IDENTITY_VERSION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_TAX_SIGNATURE_IDENTITY_VERSION, sql: SQL_READ_TAX_SIGNATURE_IDENTITY_VERSION, bind_count: 2, scope: "holding" };
+
+/// Native successor of the tax signature read `finance_rd_tax_signature_actor_scope`.
+pub const FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE: &str = "finance_rd_tax_signature_actor_scope";
+const SQL_READ_TAX_SIGNATURE_ACTOR_SCOPE: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const READ_TAX_SIGNATURE_ACTOR_SCOPE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE, sql: SQL_READ_TAX_SIGNATURE_ACTOR_SCOPE, bind_count: 19, scope: "holding" };
+
+/// Native successor of the tax signature read `finance_rd_tax_signature_actor_scope_context`.
+pub const FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT: &str = "finance_rd_tax_signature_actor_scope_context";
+const SQL_READ_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const READ_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT, sql: SQL_READ_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT, bind_count: 25, scope: "holding" };
+
 
 
 
@@ -6757,6 +6788,11 @@ const READS: &[NativeReadStatement] = &[
     READ_WORKFLOW_PAGE_JOURNAL,
     READ_WORKFLOW_REFERENCE_INVOICE,
     READ_WORKFLOW_REFERENCE_JOURNAL,
+    READ_TAX_SIGNATURE_IDENTITY_IMAGE,
+    READ_TAX_SIGNATURE_APPROVAL_IMAGE,
+    READ_TAX_SIGNATURE_IDENTITY_VERSION,
+    READ_TAX_SIGNATURE_ACTOR_SCOPE,
+    READ_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -7919,7 +7955,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 726);
+        assert_eq!(READS.len(), 731);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

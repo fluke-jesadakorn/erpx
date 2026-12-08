@@ -1,5 +1,5 @@
 import 'server-only';
-import {FINANCE_RD_TAX_SIGNATURE_APPROVAL,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_TAX_SIGNATURE_APPROVAL,FINANCE_RD_TAX_SIGNATURE_IDENTITY_IMAGE,FINANCE_RD_TAX_SIGNATURE_APPROVAL_IMAGE,FINANCE_RD_TAX_SIGNATURE_IDENTITY_VERSION,FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE,FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {privateFileDenialAuthorityWitness} from '@erpx/identity-access-server/public/private-file-denial-authority';
@@ -10,12 +10,9 @@ import {attachmentReadSource,assertAttachmentReadRoute,attachmentReadChanged,buf
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {inFinanceSignatureParent,financeSignatureParent,deferFinanceSignatureRead} from '@erpx/finance-server/adapters/tax-signature-read-parent';
-import {WORKFORCE_ACTOR_SCOPE_SQL} from './finance-read-tail-r35-sql';
-import { columnByIdSql } from './finance-read-tail-r53-sql';
 
-const approvalFields="ARRAY['status','reviewed_by','review_reason','reviewed_at','signature_link_id','signature_sha256','signature_media_type','signature_data_uri','version','updated_at']::text[]";
 async function identityImage(database:SqlDatabase,actor:WorkContext,id:string,approval:boolean){
- return database.prepare(`SELECT (to_jsonb(identity)${approval?`-${approvalFields}`:''})::text image FROM finance_tax_identities identity WHERE identity.id=? AND identity.company_id=?`).bind(id,actor.companyId).first<string>('image');
+ return nativeFinanceReadScalarFirst<string>(approval?FINANCE_RD_TAX_SIGNATURE_APPROVAL_IMAGE:FINANCE_RD_TAX_SIGNATURE_IDENTITY_IMAGE,[id,actor.companyId],database,'image');
 }
 /** A registered parent lends its exact already-preleased SQL unit. The child
  * buffers bytes and queues final checks after the complete normal command;
@@ -29,8 +26,8 @@ export async function withFinanceTaxSignatureAttachmentContentRead<Result extend
   const approval=command.operation==='finance.tax-identity.approve';if(approval&&command.signatureRecordId!==selectedRoute.targetId)throw attachmentReadChanged();
   const before=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selectedRoute,before);if(!before)throw attachmentReadChanged();
   const image=await identityImage(database,actor,before.targetId,approval);if(!image)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original Company Tax identity is unavailable.');
-  const version=await database.prepare(columnByIdSql('version', 'finance_tax_identities')).bind(before.targetId,actor.companyId).first<number>('version');
-  const current=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=standalone&&!!await database.prepare(`${WORKFORCE_ACTOR_SCOPE_SQL}${current.where}`).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args).first();
+  const version=await nativeFinanceReadScalarFirst<number>(FINANCE_RD_TAX_SIGNATURE_IDENTITY_VERSION,[before.targetId,actor.companyId],database,'version');
+  const current=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=standalone&&!!await nativeFinanceReadFirst<Record<string,unknown>>(actor.authority?FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT:FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE,[actor.companyId,actor.branchId,actor.departmentId,...current.args],database);
   const invalidAuthority=standalone&&!initiallyCurrent?await privateFileDenialAuthorityWitness(database,actor):null;
   const checkpoint=standalone?new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id)):null;let result:Result;
   try{result=await read(database);}catch(error){
