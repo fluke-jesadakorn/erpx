@@ -325542,9 +325542,9 @@
     "updatedAt": "2026-12-08T05:27:01.855Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "1ee5a37b0151086ad4675900b732e14ae4d51735",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 1ee5a37b0151086ad4675900b732e14ae4d51735 before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r87; this round landed 1ee5a37b0 (Finance assets financial reference and sales-service reference images expanded verbatim into Rust; registry 561 -> 563 kinds, 2 sites) with the r20/r21 oracles refreshed. The strict audit fell 1039 -> 1037 with executeCommand 0. Finance lib 229/229; finance plan suite 187/187; runtime executive-connections 8/8; typecheck passes. Migrated 2387, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 1037 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "e38d36348eb3749e249e4e27eb446d2c39301c22",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched e38d36348eb3749e249e4e27eb446d2c39301c22 before the final docs/ledger commit.",
+      "summary": "Bounded owner slices continue under run-20261208-g5-lead-r87; this round landed e38d36348 (Finance manufacturing/POS/sales/supply posting prerequisites reuse registered posting and receipt kinds; 16 sites, registry unchanged at 563 kinds). The strict audit fell 1037 -> 1021 with executeCommand 0. Finance lib 229/229; finance plan suite 187/187; runtime executive-connections 8/8; typecheck passes. Migrated 2388, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 1021 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -325554,10 +325554,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1037 at 1ee5a37b0 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 1ee5a37b0.",
-        "typecheck": "bun run typecheck exit 0 at 1ee5a37b0.",
-        "finance": "cargo check/test -p erpx-finance-server: 229/229; read registry 563 kinds; finance plan suite 187/187.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1021 at e38d36348 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at e38d36348.",
+        "typecheck": "bun run typecheck exit 0 at e38d36348.",
+        "finance": "cargo check/test -p erpx-finance-server: 229/229; read registry 563 kinds (unchanged); finance plan suite 187/187.",
         "identity_access": "Earlier checks remain: cargo lib 197/197 plus one filtered env-dependent PostgreSQL test; registry 120 kinds.",
         "people_payroll": "Earlier checks remain: lib 287/287, read registry 314 kinds, TS SELECT total 831, r70 7/7 and r53/r65/r66/r71 pass."
       }
@@ -325570,7 +325570,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "1ee5a37b0151086ad4675900b732e14ae4d51735",
+    "lastPushedSha": "e38d36348eb3749e249e4e27eb446d2c39301c22",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -325639,5 +325639,5 @@
       }
     ]
   },
-  "lastPushedSha": "1ee5a37b0151086ad4675900b732e14ae4d51735"
+  "lastPushedSha": "e38d36348eb3749e249e4e27eb446d2c39301c22"
 }
