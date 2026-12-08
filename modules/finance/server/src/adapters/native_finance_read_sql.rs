@@ -5372,6 +5372,26 @@ const READ_COLLECTION_EXPOSURES: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the PMS record detail control rows read.
+pub const RD_PMS_RECORD_CONTROL_ROWS: &str = "finance_rd_pms_record_control_rows";
+const SQL_RD_PMS_RECORD_CONTROL_ROWS: &str = r#"SELECT l.*,j.id journal_id,j.journal_number,j.entry_date,j.status,j.currency FROM finance_journal_lines l JOIN (SELECT property_id,journal_id FROM (SELECT "id","property_id","source_key","record_id","journal_id","business_date" FROM pms_postings) pms_postings UNION SELECT property_id,opening_journal_id journal_id FROM (SELECT "id","company_id","property_id","cutover_date","property_version","definition_json","report_json","state","created_by","approved_by","opening_journal_id","version","created_at","updated_at" FROM pms_import_batches) pms_import_batches WHERE state='applied' AND opening_journal_id IS NOT NULL) p ON p.journal_id=l.journal_id JOIN finance_journals j ON j.id=l.journal_id WHERE p.property_id=? AND j.status='posted' AND l.account_id=? ORDER BY j.entry_date,j.id,l.ordinal LIMIT 31 OFFSET ?"#;
+const READ_PMS_RECORD_CONTROL_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PMS_RECORD_CONTROL_ROWS,
+    sql: SQL_RD_PMS_RECORD_CONTROL_ROWS,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the PMS record detail control balance read.
+pub const RD_PMS_RECORD_CONTROL_BALANCE: &str = "finance_rd_pms_record_control_balance";
+const SQL_RD_PMS_RECORD_CONTROL_BALANCE: &str = r#"SELECT COALESCE(SUM(l.debit_minor-l.credit_minor),0) balance FROM finance_journal_lines l JOIN (SELECT property_id,journal_id FROM (SELECT "id","property_id","source_key","record_id","journal_id","business_date" FROM pms_postings) pms_postings UNION SELECT property_id,opening_journal_id journal_id FROM (SELECT "id","company_id","property_id","cutover_date","property_version","definition_json","report_json","state","created_by","approved_by","opening_journal_id","version","created_at","updated_at" FROM pms_import_batches) pms_import_batches WHERE state='applied' AND opening_journal_id IS NOT NULL) p ON p.journal_id=l.journal_id JOIN finance_journals j ON j.id=l.journal_id WHERE p.property_id=? AND j.status='posted' AND l.account_id=?"#;
+const READ_PMS_RECORD_CONTROL_BALANCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PMS_RECORD_CONTROL_BALANCE,
+    sql: SQL_RD_PMS_RECORD_CONTROL_BALANCE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 /// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
 pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
 const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
@@ -6834,6 +6854,8 @@ const READS: &[NativeReadStatement] = &[
     READ_EXPANSION_WORK_DUE_OPEN,
     READ_COLLECTION_BOOK_SOURCE,
     READ_COLLECTION_EXPOSURES,
+    READ_PMS_RECORD_CONTROL_ROWS,
+    READ_PMS_RECORD_CONTROL_BALANCE,
     READ_DUE_WORKSPACE_SCOPED,
     READ_DUE_CANDIDATES_OPEN,
     READ_DUE_CANDIDATES_SCOPED,
@@ -8384,7 +8406,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 757);
+        assert_eq!(READS.len(), 759);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
