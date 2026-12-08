@@ -37,6 +37,8 @@ export const PC_INBOX_AUDIENCE_RECIPIENTS = 'pc_inbox_audience_recipients';
 export const PC_INBOX_ACTIVE_FANOUT = 'pc_inbox_active_fanout';
 export const PC_COLLAB_TEXT_MENTION_ACCOUNTS = 'pc_collab_text_mention_accounts';
 export const PC_MEMBER_DIRECTORY_MEMBER_IDS = 'pc_member_directory_member_ids';
+export const PC_CAPTURE_JOB_ASSIGNMENT_VERSION = 'pc_capture_job_assignment_version';
+export const PC_PRINCIPAL_SEARCH_PEOPLE = 'pc_principal_search_people';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -477,6 +479,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_INBOX_ACTIVE_FANOUT]: ['text', 'text', 'int', 'int'],
   [PC_COLLAB_TEXT_MENTION_ACCOUNTS]: ['text', 'int', 'int'],
   [PC_MEMBER_DIRECTORY_MEMBER_IDS]: ['text', 'int', 'int', 'int', 'text-or-null', 'text-or-null'],
+  [PC_CAPTURE_JOB_ASSIGNMENT_VERSION]: ['text', 'text', 'text', 'int'],
+  [PC_PRINCIPAL_SEARCH_PEOPLE]: ['text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -683,6 +687,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_INBOX_ACTIVE_FANOUT]: 'c902c006ed6f594e4d36e9932f43990582335b13be200f4f752d02e5f0cab24f',
   [PC_COLLAB_TEXT_MENTION_ACCOUNTS]: 'a26d70c72e39ab35221112b801da9f15703d100322a475a37162704776726a54',
   [PC_MEMBER_DIRECTORY_MEMBER_IDS]: '069e181e9d8189de4a363a4041d65caec994cce8b1709a8acdc01ae9e9c368ec',
+  [PC_CAPTURE_JOB_ASSIGNMENT_VERSION]: 'f465737f38974be91f9d0884e3fea0a5df190aa076c5e11d651a7afd87c11460',
+  [PC_PRINCIPAL_SEARCH_PEOPLE]: 'ddf43117a5ca530bb975e7c7815a6373151f7de246842996e97014d8689e056e',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

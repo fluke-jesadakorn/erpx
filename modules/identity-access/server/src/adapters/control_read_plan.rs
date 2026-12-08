@@ -36,6 +36,8 @@ pub const PC_INBOX_AUDIENCE_RECIPIENTS: &str = "pc_inbox_audience_recipients";
 pub const PC_INBOX_ACTIVE_FANOUT: &str = "pc_inbox_active_fanout";
 pub const PC_COLLAB_TEXT_MENTION_ACCOUNTS: &str = "pc_collab_text_mention_accounts";
 pub const PC_MEMBER_DIRECTORY_MEMBER_IDS: &str = "pc_member_directory_member_ids";
+pub const PC_CAPTURE_JOB_ASSIGNMENT_VERSION: &str = "pc_capture_job_assignment_version";
+pub const PC_PRINCIPAL_SEARCH_PEOPLE: &str = "pc_principal_search_people";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -267,6 +269,8 @@ pub const SQL_INBOX_ACTIVE_FANOUT: &str = r#"SELECT 1 FROM assignments WHERE com
       AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?) LIMIT 1"#;
 pub const SQL_COLLAB_TEXT_MENTION_ACCOUNTS: &str = "SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>?";
 pub const SQL_MEMBER_DIRECTORY_MEMBER_IDS: &str = r#"SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND user_id IS NOT NULL AND ((revoked_at IS NULL AND valid_from<=? AND valid_until>?) OR ?=1) AND (?::text IS NULL OR scope_kind='holding' OR COALESCE(branch_id,(SELECT branch_id FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=scope_node_id))=?) ORDER BY user_id"#;
+pub const SQL_CAPTURE_JOB_ASSIGNMENT_VERSION: &str = "SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=? AND iam_assignment_active(id,?)";
+pub const SQL_PRINCIPAL_SEARCH_PEOPLE: &str = "SELECT user_id,display_name FROM principals WHERE status='active' AND lower(display_name) LIKE ? ORDER BY display_name LIMIT 8";
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -842,6 +846,11 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             SQL_MEMBER_DIRECTORY_MEMBER_IDS,
             &[Bind::Text, Bind::Int, Bind::Int, Bind::Int, Bind::TextOrNull, Bind::TextOrNull],
         ),
+        PC_CAPTURE_JOB_ASSIGNMENT_VERSION => (
+            SQL_CAPTURE_JOB_ASSIGNMENT_VERSION,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_PRINCIPAL_SEARCH_PEOPLE => (SQL_PRINCIPAL_SEARCH_PEOPLE, &[Bind::Text]),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
         PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
@@ -2912,7 +2921,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 38] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 40] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -2947,6 +2956,8 @@ mod tests {
             (PC_INBOX_ACTIVE_FANOUT, SQL_INBOX_ACTIVE_FANOUT, "c902c006ed6f594e4d36e9932f43990582335b13be200f4f752d02e5f0cab24f", 174, vec![Value::from("c1"), Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_COLLAB_TEXT_MENTION_ACCOUNTS, SQL_COLLAB_TEXT_MENTION_ACCOUNTS, "a26d70c72e39ab35221112b801da9f15703d100322a475a37162704776726a54", 118, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_MEMBER_DIRECTORY_MEMBER_IDS, SQL_MEMBER_DIRECTORY_MEMBER_IDS, "069e181e9d8189de4a363a4041d65caec994cce8b1709a8acdc01ae9e9c368ec", 449, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_i64), Value::from("b1"), Value::from("b1")]),
+            (PC_CAPTURE_JOB_ASSIGNMENT_VERSION, SQL_CAPTURE_JOB_ASSIGNMENT_VERSION, "f465737f38974be91f9d0884e3fea0a5df190aa076c5e11d651a7afd87c11460", 105, vec![Value::from("a1"), Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_PRINCIPAL_SEARCH_PEOPLE, SQL_PRINCIPAL_SEARCH_PEOPLE, "ddf43117a5ca530bb975e7c7815a6373151f7de246842996e97014d8689e056e", 126, vec![Value::from("%ann%")]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),
