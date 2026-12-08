@@ -4962,6 +4962,22 @@ pub const FINANCE_RD_COMMAND_RECEIPT_EXISTS: &str = "finance_rd_command_receipt_
 const SQL_FINANCE_RD_COMMAND_RECEIPT_EXISTS: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
 const READ_FINANCE_RD_COMMAND_RECEIPT_EXISTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMMAND_RECEIPT_EXISTS, sql: SQL_FINANCE_RD_COMMAND_RECEIPT_EXISTS, bind_count: 4, scope: "holding" };
 
+pub const FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_SEARCH: &str = "finance_rd_executive_invoice_evidence_search";
+const SQL_FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_SEARCH: &str = "SELECT id,invoice_number,kind,invoice_date,due_date,currency,total_minor::text total_minor,\n      outstanding_minor::text outstanding_minor,status,version\n    FROM finance_invoices WHERE company_id=? AND kind=? AND currency=? AND invoice_date BETWEEN ? AND ? AND status = ANY(string_to_array(?::text,',')) AND (?::text IS NULL OR position(lower(?) in lower(invoice_number))>0) AND (?::text IS NULL OR (invoice_date,id)<(?::text,?::text))\n    ORDER BY invoice_date DESC,id DESC LIMIT ?";
+const READ_FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_SEARCH: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_SEARCH, sql: SQL_FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_SEARCH, bind_count: 12, scope: "holding" };
+
+pub const FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_POINT: &str = "finance_rd_executive_invoice_evidence_point";
+const SQL_FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_POINT: &str = "SELECT i.id,i.invoice_number,i.kind,i.invoice_date,i.due_date,i.currency,i.subtotal_minor::text subtotal_minor,\n      i.tax_minor::text tax_minor,i.total_minor::text total_minor,i.outstanding_minor::text outstanding_minor,i.status,i.version,i.posted_at,p.name party_name\n    FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id\n    WHERE i.id=? AND i.company_id=? AND i.kind=? AND i.currency=? AND i.invoice_date BETWEEN ? AND ?\n      AND i.status = ANY(string_to_array(?::text,','))";
+const READ_FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_POINT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_POINT, sql: SQL_FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_POINT, bind_count: 7, scope: "holding" };
+
+pub const FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_SEARCH: &str = "finance_rd_executive_close_blocker_search";
+const SQL_FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_SEARCH: &str = "WITH current_checks AS (\n      SELECT DISTINCT ON (c.period_id,c.check_key) c.id,c.period_id,c.check_key,c.source_version,c.status,c.count_value,c.checked_at,c.resolved_at,\n        p.name period_name,p.end_date,p.state period_state\n      FROM finance_close_checks c JOIN finance_periods p ON p.id=c.period_id AND p.company_id=c.company_id\n      WHERE c.company_id=? AND p.company_id=? AND p.end_date BETWEEN ? AND ? AND p.state IN ('open','closing')\n      ORDER BY c.period_id,c.check_key,c.checked_at DESC,c.id DESC\n    ) SELECT latest.id,latest.period_id,latest.period_name,latest.end_date,latest.period_state,latest.check_key,latest.source_version,\n      latest.status,latest.count_value,latest.checked_at,latest.resolved_at FROM current_checks latest WHERE latest.status='block' AND latest.resolved_at IS NULL AND (?::text IS NULL OR position(lower(?) in lower(concat_ws(' ',latest.id,latest.period_name,latest.end_date,latest.check_key,latest.status)))>0) AND (?::text IS NULL OR (latest.end_date<? OR (latest.end_date=? AND (latest.check_key>? OR (latest.check_key=? AND latest.id>?))))) ORDER BY latest.end_date DESC,latest.check_key ASC,latest.id ASC LIMIT ?";
+const READ_FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_SEARCH: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_SEARCH, sql: SQL_FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_SEARCH, bind_count: 13, scope: "holding" };
+
+pub const FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_POINT: &str = "finance_rd_executive_close_blocker_point";
+const SQL_FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_POINT: &str = "WITH current_checks AS (\n      SELECT DISTINCT ON (c.period_id,c.check_key) c.id,c.period_id,c.check_key,c.source_version,c.status,c.count_value,c.checked_at,c.resolved_at,\n        p.name period_name,p.end_date,p.state period_state\n      FROM finance_close_checks c JOIN finance_periods p ON p.id=c.period_id AND p.company_id=c.company_id\n      WHERE c.company_id=? AND p.company_id=? AND p.end_date BETWEEN ? AND ? AND p.state IN ('open','closing')\n      ORDER BY c.period_id,c.check_key,c.checked_at DESC,c.id DESC\n    ) SELECT latest.id,latest.period_id,latest.period_name,latest.end_date,latest.period_state,latest.check_key,latest.source_version,\n      latest.status,latest.count_value,latest.checked_at,latest.resolved_at FROM current_checks latest\n    WHERE latest.id=? AND latest.status='block' AND latest.resolved_at IS NULL LIMIT 1";
+const READ_FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_POINT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_POINT, sql: SQL_FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_POINT, bind_count: 5, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -5488,6 +5504,10 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_WORKFLOW_JOURNAL_POSTED_BY,
     READ_FINANCE_RD_SOURCE_ACCESS_SCOPE,
     READ_FINANCE_RD_COMMAND_RECEIPT_EXISTS,
+    READ_FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_SEARCH,
+    READ_FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_POINT,
+    READ_FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_SEARCH,
+    READ_FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_POINT,
     READ_INVOICE_CHART_EXISTS,
     READ_INVOICE_PERIOD_EXISTS,
     READ_INVOICE_PERIOD_DATES,
@@ -6669,7 +6689,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 628);
+        assert_eq!(READS.len(), 632);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
