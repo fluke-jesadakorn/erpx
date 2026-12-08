@@ -1622,6 +1622,10 @@ const READ_EXECUTIVE_STOCKED_LOCATION_POINT: NativeStatement = NativeStatement {
 };
 
 pub const RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT: &str = "inventory_rd_executive_inventory_movement_point";
+pub const RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH: &str = "inventory_rd_executive_available_stock_search";
+pub const RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH: &str = "inventory_rd_executive_inventory_shortage_search";
+pub const RD_EXECUTIVE_STOCKED_LOCATION_SEARCH: &str = "inventory_rd_executive_stocked_location_search";
+pub const RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH: &str = "inventory_rd_executive_inventory_movement_search";
 const READ_EXECUTIVE_INVENTORY_MOVEMENT_POINT: NativeStatement = NativeStatement {
     kind: RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT,
     sql: r#"SELECT l.id,l.source_type,l.source_id,l.source_number,l.movement_date,l.quantity_milli::text quantity_milli,p.unit,p.sku,p.name product_name,w.id warehouse_id,w.name warehouse_name
@@ -2386,6 +2390,71 @@ pub fn is_read(kind: &str) -> bool {
     )
 }
 
+const READ_RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH: NativeStatement = NativeStatement {
+    kind: RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH,
+    sql: r#"SELECT * FROM (WITH reservations AS (
+    SELECT warehouse_id,product_id,sum(quantity_milli::numeric) quantity_milli
+    FROM inventory_active_reservations GROUP BY warehouse_id,product_id
+  )
+  SELECT w.id warehouse_id,p.id product_id,p.sku,p.name product_name,p.unit,w.name warehouse_name,
+    s.quantity_milli::text on_hand_milli,COALESCE(r.quantity_milli,0)::text reserved_milli,
+    inventory_quarantined_quantity(w.id,p.id)::text quarantined_milli,
+    GREATEST(s.quantity_milli::numeric-GREATEST(COALESCE(r.quantity_milli,0),inventory_quarantined_quantity(w.id,p.id)::numeric),0)::text available_milli,
+    s.version stock_version
+  FROM commerce_stock s JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=s.warehouse_id AND w.company_id=$1 AND w.status='active'
+  JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=s.product_id AND p.company_id=w.company_id AND p.status='active'
+  LEFT JOIN reservations r ON r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id
+  WHERE ($2::text IS NULL OR w.branch_id=$3)) stock WHERE available_milli::numeric>0 AND ($4::text IS NULL OR position(lower($5) in lower(sku))>0 OR position(lower($6) in lower(product_name))>0 OR position(lower($7) in lower(warehouse_name))>0) AND ($8::text IS NULL OR (warehouse_id,product_id)>($9::text,$10::text)) ORDER BY warehouse_id,product_id LIMIT $11"#,
+    bind_count: 11,
+    scope: "holding",
+};
+const READ_RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH: NativeStatement = NativeStatement {
+    kind: RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH,
+    sql: r#"SELECT * FROM (WITH reservations AS (
+  SELECT warehouse_id,product_id,sum(quantity_milli::numeric) quantity_milli
+  FROM inventory_active_reservations GROUP BY warehouse_id,product_id
+  )
+  SELECT w.id warehouse_id,p.id product_id,p.sku,p.name product_name,p.unit,w.name warehouse_name,
+    COALESCE(s.quantity_milli,0)::text on_hand_milli,COALESCE(r.quantity_milli,0)::text reserved_milli,
+    inventory_quarantined_quantity(w.id,p.id)::text quarantined_milli,
+    GREATEST(COALESCE(s.quantity_milli,0)::numeric-GREATEST(COALESCE(r.quantity_milli,0),inventory_quarantined_quantity(w.id,p.id)::numeric),0)::text available_milli,
+    policy.current_reorder_point_milli::text approved_reorder_point_milli,policy.version policy_version,COALESCE(s.version,0) stock_version
+  FROM inventory_reorder_policies policy
+  JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=policy.warehouse_id AND w.company_id=policy.company_id AND w.status='active'
+  JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=policy.product_id AND p.company_id=policy.company_id AND p.status='active'
+  LEFT JOIN commerce_stock s ON s.warehouse_id=w.id AND s.product_id=p.id
+  LEFT JOIN reservations r ON r.warehouse_id=w.id AND r.product_id=p.id
+  WHERE policy.company_id=$1 AND policy.current_reorder_point_milli IS NOT NULL AND policy.retired_at IS NULL
+    AND ($2::text IS NULL OR w.branch_id=$3)) shortages WHERE available_milli::numeric<approved_reorder_point_milli::numeric AND ($4::text IS NULL OR position(lower($5) in lower(sku))>0 OR position(lower($6) in lower(product_name))>0 OR position(lower($7) in lower(warehouse_name))>0) AND ($8::text IS NULL OR (warehouse_id,product_id)>($9::text,$10::text)) ORDER BY warehouse_id,product_id LIMIT $11"#,
+    bind_count: 11,
+    scope: "holding",
+};
+const READ_RD_EXECUTIVE_STOCKED_LOCATION_SEARCH: NativeStatement = NativeStatement {
+    kind: RD_EXECUTIVE_STOCKED_LOCATION_SEARCH,
+    sql: r#"SELECT * FROM (WITH reservations AS (
+    SELECT warehouse_id,product_id,sum(quantity_milli::numeric) quantity_milli
+    FROM inventory_active_reservations GROUP BY warehouse_id,product_id
+  )
+  SELECT w.id warehouse_id,p.id product_id,p.sku,p.name product_name,p.unit,w.name warehouse_name,
+    s.quantity_milli::text on_hand_milli,COALESCE(r.quantity_milli,0)::text reserved_milli,
+    inventory_quarantined_quantity(w.id,p.id)::text quarantined_milli,
+    GREATEST(s.quantity_milli::numeric-GREATEST(COALESCE(r.quantity_milli,0),inventory_quarantined_quantity(w.id,p.id)::numeric),0)::text available_milli,
+    s.version stock_version
+  FROM commerce_stock s JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=s.warehouse_id AND w.company_id=$1
+  JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=s.product_id AND p.company_id=w.company_id
+  LEFT JOIN reservations r ON r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id
+  WHERE s.quantity_milli>0) stock WHERE on_hand_milli::numeric>0 AND ($2::text IS NULL OR position(lower($3) in lower(sku))>0 OR position(lower($4) in lower(product_name))>0 OR position(lower($5) in lower(warehouse_name))>0) AND ($6::text IS NULL OR (warehouse_id,product_id)>($7::text,$8::text)) ORDER BY warehouse_id,product_id LIMIT $9"#,
+    bind_count: 9,
+    scope: "holding",
+};
+const READ_RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH: NativeStatement = NativeStatement {
+    kind: RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH,
+    sql: r#"SELECT l.id,l.source_type,l.source_id,l.source_number,l.movement_date,l.quantity_milli::text quantity_milli,p.unit,p.sku,p.name product_name,w.id warehouse_id,w.name warehouse_name
+    FROM inventory_ledger l JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=l.warehouse_id JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=l.product_id AND p.company_id=w.company_id
+    WHERE w.company_id=$1 AND ($2::text IS NULL OR w.branch_id=$3) AND l.movement_date BETWEEN $4 AND $5 AND l.quantity_milli<>0 AND ($6::text IS NULL OR position(lower($7) in lower(p.sku))>0 OR position(lower($8) in lower(p.name))>0 OR position(lower($9) in lower(w.name))>0 OR position(lower($10) in lower(l.source_number))>0 OR position(lower($11) in lower(l.source_type))>0) AND ($12::text IS NULL OR (l.movement_date,l.id)<($13::text,$14::text)) ORDER BY l.movement_date DESC,l.id DESC LIMIT $15"#,
+    bind_count: 15,
+    scope: "holding",
+};
 pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
     match kind {
         RD_POS_STARTUP_INVENTORY_STATE => Some(&READ_POS_STARTUP_INVENTORY_STATE),
@@ -2490,6 +2559,10 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT => Some(&READ_EXECUTIVE_INVENTORY_SHORTAGE_POINT),
         RD_EXECUTIVE_STOCKED_LOCATION_POINT => Some(&READ_EXECUTIVE_STOCKED_LOCATION_POINT),
         RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT => Some(&READ_EXECUTIVE_INVENTORY_MOVEMENT_POINT),
+        RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH => Some(&READ_RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH),
+        RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH => Some(&READ_RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH),
+        RD_EXECUTIVE_STOCKED_LOCATION_SEARCH => Some(&READ_RD_EXECUTIVE_STOCKED_LOCATION_SEARCH),
+        RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH => Some(&READ_RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH),
         RD_COMMERCE_RETURN_ALLOCATIONS_RETURNED => Some(&READ_COMMERCE_RETURN_ALLOCATIONS_RETURNED),
         RD_COMMERCE_RETURN_ALLOCATIONS_ORDER => Some(&READ_COMMERCE_RETURN_ALLOCATIONS_ORDER),
         RD_COMMERCE_RETURN_ALLOCATIONS_LINE => Some(&READ_COMMERCE_RETURN_ALLOCATIONS_LINE),

@@ -120,11 +120,12 @@ describe('Inventory read-tail r36 dedupe', () => {
     expect(em).not.toContain('`SELECT * FROM (${stockedLocationPositions})');
     expect(em).not.toContain('`SELECT l.id,l.source_type,l.source_id,l.source_number');
     expect(em).toContain('stockPositionSourcesSql(commerceProjectionSources.commerce_warehouses,');
-    expect(em).toContain('inventoryMovementEvidenceRowsSql(commerceProjectionSources.commerce_warehouses, commerceProjectionSources.commerce_products,');
+    expect(em).toContain('INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH');
+    expect(em).not.toContain('inventoryMovementEvidenceRowsSql(commerceProjectionSources.commerce_warehouses');
     expect(em).toContain('INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT');
     expect(em).toContain('INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT');
     expect(em).toContain('INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT');
-    expect(em).toContain('ORDER BY l.movement_date DESC,l.id DESC LIMIT ?');
+    expect(readFileSync(resolve(srcRoot, 'adapters', 'native_command_sql.rs'), 'utf8')).toContain('ORDER BY l.movement_date DESC,l.id DESC LIMIT $15');
     expect(em).not.toContain('l.quantity_milli<>0 AND l.id=?');
 
     const ms = src('maintenance-settlement-sources.ts');

@@ -43,12 +43,12 @@ describe('Inventory read-tail r28 parameterized position-page wrapper dedupe', (
   test('former inline literals are gone and every call site composes the helper with unchanged binds', () => {
     const text = src('executive-main-evidence-sources.ts');
     for (const c of cases) expect(text).not.toContain(preDedupe(c));
-    expect(text).toContain(`evidencePositionRowsSql(availableStockPositions, 'stock', conditions.join(" AND "))`);
-    expect(text).toContain(`evidencePositionRowsSql(inventoryShortagePositions, 'shortages', conditions.join(" AND "))`);
-    expect(text).toContain(`evidencePositionRowsSql(stockedLocationPositions, 'stock', conditions.join(" AND "))`);
-    expect(text.match(/evidencePositionRowsSql\(/g) ?? []).toHaveLength(3); // three calls
+    expect(text).toContain('INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH');
+    expect(text).toContain('INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH');
+    expect(text).toContain('INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_SEARCH');
+    expect(text.match(/evidencePositionRowsSql\(/g) ?? []).toHaveLength(0); // native kinds own the searches
     // bind order for each former site is unchanged
-    expect((text.match(/\.bind\(\.\.\.values, input\.limit \+ 1\)/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    expect((text.match(/nativeInventoryReadAll</g) ?? []).length).toBeGreaterThanOrEqual(3);
     expect(text).not.toMatch(lockRe);
   });
 

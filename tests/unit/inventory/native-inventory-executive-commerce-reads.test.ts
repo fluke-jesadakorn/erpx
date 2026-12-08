@@ -7,6 +7,8 @@ import {commerceInventoryJoinedFacts} from '../../../modules/inventory/server/sr
 import {
   INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT,INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT,
   INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT,INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT,
+  INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH,INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH,
+  INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_SEARCH,INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH,
   INVENTORY_RD_COMMERCE_RETURN_ALLOCATIONS_RETURNED,INVENTORY_RD_COMMERCE_RETURN_ALLOCATIONS_ORDER,
   INVENTORY_RD_COMMERCE_RETURN_ALLOCATIONS_LINE,INVENTORY_GUARD_COMMERCE_ORDER_LINE_AVAILABLE,
 } from '../../../modules/inventory/server/src/adapters/native-inventory-read';
@@ -82,6 +84,26 @@ describe('native Inventory executive and commerce return-allocation reads',()=>{
     await expect(executiveMainEvidenceSources(db as never).factsReadAvailableStockEvidence(actor,{warehouseId:'w1',productId:'p1'})).rejects.toMatchObject({status:503});
   });
 
+  it('plans the four executive searches with null query/cursor sentinels',async()=>{
+    const bodies=stub('SELECT 1'),{db}=fakeDb(),facts=executiveMainEvidenceSources(db as never);
+    await facts.factsSearchAvailableStockEvidence({filters:{from:'',to:'',currency:''},query:'',limit:10,metric:'available-stock'},actor,null);
+    await facts.factsSearchInventoryShortageEvidence({filters:{from:'',to:'',currency:''},query:'',limit:10,metric:'inventory-shortages'},actor,null);
+    await facts.factsSearchStockedLocationEvidence({filters:{from:'',to:'',currency:''},query:'',limit:10,metric:'inventory'},actor,null);
+    await facts.factsSearchInventoryMovementEvidence({filters:{from:'2026-01-01',to:'2026-12-31',currency:'THB'},query:'',limit:10,metric:'inventory-movements'},actor,null);
+    expect(bodies.map(x=>x.kind)).toEqual([
+      INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH,INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH,
+      INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_SEARCH,INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH,
+    ]);
+    expect(bodies.map(x=>x.values)).toEqual([
+      ['company','branch','branch',null,null,null,null,null,null,null,11],
+      ['company','branch','branch',null,null,null,null,null,null,null,11],
+      ['company',null,null,null,null,null,null,null,11],
+      ['company','branch','branch','2026-01-01','2026-12-31',null,null,null,null,null,null,null,null,null,11],
+    ]);
+    await facts.factsSearchAvailableStockEvidence({filters:{from:'',to:'',currency:''},query:'abc',limit:5,metric:'available-stock'},actor,{warehouseId:'w1',productId:'p1'});
+    expect(bodies.at(-1)?.values).toEqual(['company','branch','branch','abc','abc','abc','abc','cursor','w1','p1',6]);
+  });
+
   it('deleted the retired SQL and referenced the owner plans',()=>{
     const em=readFileSync(`${root}/modules/inventory/server/src/adapters/executive-main-evidence-sources.ts`,'utf8');
     expect(em).not.toContain('executivePositionPointSql');
@@ -89,7 +111,10 @@ describe('native Inventory executive and commerce return-allocation reads',()=>{
     for(const kind of [
       'INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT','INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT',
       'INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT','INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT',
+      'INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH','INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH',
+      'INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_SEARCH','INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH',
     ]) expect(em).toContain(kind);
+    expect(em).toContain('nativeInventoryReadAll<');
     const joined=readFileSync(`${root}/modules/inventory/server/src/adapters/commerce-joined-facts.ts`,'utf8');
     expect(joined).not.toContain('database.prepare');
     expect(joined).not.toContain('assertion');

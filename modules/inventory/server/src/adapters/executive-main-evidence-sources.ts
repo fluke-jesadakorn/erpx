@@ -4,7 +4,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { AvailableStockEvidenceRow, InventoryShortageEvidenceRow, InventoryMovementEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
 import { evidencePositionRowsSql, reservationsCteHeadSql, stockPositionSourcesSql, inventoryMovementEvidenceRowsSql } from './read-tail-sql';
-import {INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT,INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT,INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT,INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT,nativeInventoryReadFirst} from './native-inventory-read';
+import {INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT,INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT,INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT,INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT,INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH,INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH,INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_SEARCH,INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH,nativeInventoryReadFirst,nativeInventoryReadAll} from './native-inventory-read';
 const availableStockPositions = stockPositionSourcesSql(commerceProjectionSources.commerce_warehouses, ` AND w.status='active'
   JOIN (${commerceProjectionSources.commerce_products}) p ON p.id=s.product_id AND p.company_id=w.company_id AND p.status='active'
   LEFT JOIN reservations r ON r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id
@@ -43,18 +43,13 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         } | null): Promise<{
             rows: AvailableStockEvidenceRow[];
         }> {
-            const conditions = ["available_milli::numeric>0"];
-            const values: unknown[] = [actor.companyId, actor.branchId, actor.branchId];
-            if (input.query) {
-                conditions.push("(position(lower(?) in lower(sku))>0 OR position(lower(?) in lower(product_name))>0 OR position(lower(?) in lower(warehouse_name))>0)");
-                values.push(input.query, input.query, input.query);
-            }
-            if (cursor) {
-                conditions.push("(warehouse_id,product_id)>(?,?)");
-                values.push(cursor.warehouseId, cursor.productId);
-            }
-            const rows = (await db.prepare(evidencePositionRowsSql(availableStockPositions, 'stock', conditions.join(" AND ")))
-                .bind(...values, input.limit + 1).all<AvailableStockEvidenceRow>()).results;
+            const query = input.query || null;
+            const rows = (await nativeInventoryReadAll<AvailableStockEvidenceRow>(INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH,[
+                actor.companyId, actor.branchId, actor.branchId,
+                query, query, query, query,
+                cursor ? 'cursor' : null, cursor?.warehouseId ?? null, cursor?.productId ?? null,
+                input.limit + 1,
+            ],db)).results;
             return { rows };
         }, async factsReadAvailableStockEvidence(actor: WorkContext, ids: {
             warehouseId: string;
@@ -80,18 +75,13 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         } | null): Promise<{
             rows: InventoryShortageEvidenceRow[];
         }> {
-            const conditions = ["available_milli::numeric<approved_reorder_point_milli::numeric"];
-            const values: unknown[] = [actor.companyId, actor.branchId, actor.branchId];
-            if (input.query) {
-                conditions.push("(position(lower(?) in lower(sku))>0 OR position(lower(?) in lower(product_name))>0 OR position(lower(?) in lower(warehouse_name))>0)");
-                values.push(input.query, input.query, input.query);
-            }
-            if (cursor) {
-                conditions.push("(warehouse_id,product_id)>(?,?)");
-                values.push(cursor.warehouseId, cursor.productId);
-            }
-            const rows = (await db.prepare(evidencePositionRowsSql(inventoryShortagePositions, 'shortages', conditions.join(" AND ")))
-                .bind(...values, input.limit + 1).all<InventoryShortageEvidenceRow>()).results;
+            const query = input.query || null;
+            const rows = (await nativeInventoryReadAll<InventoryShortageEvidenceRow>(INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH,[
+                actor.companyId, actor.branchId, actor.branchId,
+                query, query, query, query,
+                cursor ? 'cursor' : null, cursor?.warehouseId ?? null, cursor?.productId ?? null,
+                input.limit + 1,
+            ],db)).results;
             return { rows };
         }, async factsReadInventoryShortageEvidence(actor: WorkContext, ids: {
             warehouseId: string;
@@ -117,18 +107,13 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         } | null): Promise<{
             rows: AvailableStockEvidenceRow[];
         }> {
-            const conditions = ["on_hand_milli::numeric>0"];
-            const values: unknown[] = [actor.companyId];
-            if (input.query) {
-                conditions.push("(position(lower(?) in lower(sku))>0 OR position(lower(?) in lower(product_name))>0 OR position(lower(?) in lower(warehouse_name))>0)");
-                values.push(input.query, input.query, input.query);
-            }
-            if (cursor) {
-                conditions.push("(warehouse_id,product_id)>(?,?)");
-                values.push(cursor.warehouseId, cursor.productId);
-            }
-            const rows = (await db.prepare(evidencePositionRowsSql(stockedLocationPositions, 'stock', conditions.join(" AND ")))
-                .bind(...values, input.limit + 1).all<AvailableStockEvidenceRow>()).results;
+            const query = input.query || null;
+            const rows = (await nativeInventoryReadAll<AvailableStockEvidenceRow>(INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_SEARCH,[
+                actor.companyId,
+                query, query, query, query,
+                cursor ? 'cursor' : null, cursor?.warehouseId ?? null, cursor?.productId ?? null,
+                input.limit + 1,
+            ],db)).results;
             return { rows };
         }, async factsReadStockedLocationEvidence(actor: WorkContext, ids: {
             warehouseId: string;
@@ -154,18 +139,15 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         } | null): Promise<{
             rows: InventoryMovementEvidenceRow[];
         }> {
-            const conditions = ["w.company_id=?", "(?::text IS NULL OR w.branch_id=?)", "l.movement_date BETWEEN ? AND ?", "l.quantity_milli<>0"];
-            const values: unknown[] = [actor.companyId, actor.branchId, actor.branchId, input.filters.from, input.filters.to];
-            if (input.query) {
-                conditions.push("(position(lower(?) in lower(p.sku))>0 OR position(lower(?) in lower(p.name))>0 OR position(lower(?) in lower(w.name))>0 OR position(lower(?) in lower(l.source_number))>0 OR position(lower(?) in lower(l.source_type))>0)");
-                values.push(input.query, input.query, input.query, input.query, input.query);
-            }
-            if (cursor) {
-                conditions.push("(l.movement_date,l.id)<(?,?)");
-                values.push(cursor.movementDate, cursor.id);
-            }
-            const rows = (await db.prepare(inventoryMovementEvidenceRowsSql(commerceProjectionSources.commerce_warehouses, commerceProjectionSources.commerce_products, `
-    WHERE ${conditions.join(" AND ")} ORDER BY l.movement_date DESC,l.id DESC LIMIT ?`)).bind(...values, input.limit + 1).all<InventoryMovementEvidenceRow>()).results;
+            const query = input.query || null;
+            const rows = (await nativeInventoryReadAll<InventoryMovementEvidenceRow>(INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH,[
+                actor.companyId,
+                actor.branchId, actor.branchId,
+                input.filters.from, input.filters.to,
+                query, query, query, query, query, query,
+                cursor ? 'cursor' : null, cursor?.movementDate ?? null, cursor?.id ?? null,
+                input.limit + 1,
+            ],db)).results;
             return { rows };
         }, async factsReadInventoryMovementEvidence(actor: WorkContext, filters: {
             from: string;
