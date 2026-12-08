@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30862,
+    "revision": 30869,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T15:05:27.847Z",
-      "expiresAt": "2026-12-08T15:35:27.847Z",
+      "heartbeatAt": "2026-12-08T15:13:47.314Z",
+      "expiresAt": "2026-12-08T15:43:47.314Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -332927,6 +332927,108 @@
         "nextAction": "Closed at f871e935a: worker startup reads are native; audit 668 -> 664.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.project-worker-unit-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll project worker unit source proof, schema probe and writer locks",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/project-worker-startup-unit.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/pp-lock-tail-r68-native.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "4c5861e3f11527dcefe681c6913d3fbe37b1c27c",
+        "implementedCommit": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
+        "lastPushedSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.project-worker-unit-reads: the project/learn owned-directory source proofs (8 binds each), the to_regclass schema probe (2) and the four writer-mode LOCK TABLE statements (0 binds) are native kinds. Global static audit 664 -> 660; read registry 449 -> 452; lock registry 81 -> 85; payroll SELECT pin 677 -> 675."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
+            "note": "287 passed, 0 failed; reads 452, locks 85."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r32-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
+            "note": "20 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
+            "note": "4 passed; project-worker lock assertions now pin the native kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
+            "note": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
+            "note": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "3155c5d63a4e06168e59d67f9cfea6a3648f781a"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 3155c5d63: project worker unit reads/locks are native; audit 664 -> 660.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -332935,21 +333037,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2855,
-      "migratedPackets": 2415,
+      "totalPackets": 2856,
+      "migratedPackets": 2416,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2415,
+        "migrated": 2416,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T15:12:38.053Z",
+    "updatedAt": "2026-12-08T15:16:32.946Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "f871e935acab87aa639c5e4c71fae4bf7f440b8b",
