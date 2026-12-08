@@ -1,11 +1,10 @@
-import { documentNumberSql } from './finance-read-tail-r39-sql';
 import { versionStatusGuard } from './finance-read-tail-r45-sql';
 import{ensureCustomerReceipt}from '@erpx/finance-server/adapters/customer-receipt-issue';
 export{ensureCustomerReceipt};
 
 import "server-only";
 import {nativeFinanceLockEffect,FINANCE_LOCK_SALES_DEFAULTS_ROWU,FINANCE_LOCK_SALES_DEFAULTS_ROWS} from './native-finance-lock';
-import {nativeFinanceGuard,FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadScalarFirst,FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,FINANCE_RD_SALES_DOCUMENT_NUMBER_INV} from './native-finance-read';
 
 import { z } from "zod";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
@@ -112,7 +111,7 @@ export async function createSalesInvoiceDraft(actor: WorkContext, raw: z.input<t
     if (!defaults) throw new ApiError(409, "SALES_DEFAULTS_REQUIRED", "Ask Finance to approve sales defaults for this currency.");
     await validateDefaults(tx, actor, { chartId: defaults.chart_id, currency: defaults.currency, receivableAccountId: defaults.receivable_account_id, revenueAccountId: defaults.revenue_account_id, taxAccountId: defaults.tax_account_id ?? undefined, reason: defaults.reason });
     const lines = input.lines.map(line => ({ ...line, accountId: defaults.revenue_account_id, taxAccountId: line.taxBps ? defaults.tax_account_id ?? undefined : undefined })), totals = calculateInvoiceLines(lines);
-    const number = await tx.prepare(documentNumberSql('INV')).bind(actor.companyId, input.invoiceDate).first<string>("number");
+    const number = await nativeFinanceReadScalarFirst<string>(FINANCE_RD_SALES_DOCUMENT_NUMBER_INV,[actor.companyId, input.invoiceDate],tx,"number");
     const result = await createInvoice(actor, { kind: "receivable", partyId: input.partyId, invoiceNumber: number!, invoiceDate: input.invoiceDate, dueDate: input.dueDate, currency: input.currency, debitAccountId: defaults.receivable_account_id, creditAccountId: defaults.revenue_account_id, taxAccountId: defaults.tax_account_id ?? undefined, subtotal: totals.subtotal, tax: totals.tax, lines }, `${key}-invoice`, undefined, tx);
     // createInvoice owns its native command receipt in the caller transaction.
     return { ...result, number, total: minorToDecimal(totals.totalMinor), completionEvidence: { note: input.completionNote, confirmedBy: actor.userId, confirmedAt: Date.now(), invoiceRevision: 1 } };

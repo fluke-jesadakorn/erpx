@@ -1231,6 +1231,16 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_THAI_DOCUMENT_EVENTS: &str = "finance_rd_thai_document_events";
+const SQL_RD_THAI_DOCUMENT_EVENTS: &str = "SELECT * FROM finance_thai_document_events WHERE document_id=? AND company_id=? ORDER BY created_at,id";
+const READ_THAI_DOCUMENT_EVENTS: NativeReadStatement = NativeReadStatement { kind: RD_THAI_DOCUMENT_EVENTS, sql: SQL_RD_THAI_DOCUMENT_EVENTS, bind_count: 2, scope: "holding" };
+pub const RD_THAI_DOCUMENT_CHANGES: &str = "finance_rd_thai_document_changes";
+const SQL_RD_THAI_DOCUMENT_CHANGES: &str = "SELECT * FROM finance_thai_document_changes WHERE document_id=? AND company_id=? ORDER BY created_at,id";
+const READ_THAI_DOCUMENT_CHANGES: NativeReadStatement = NativeReadStatement { kind: RD_THAI_DOCUMENT_CHANGES, sql: SQL_RD_THAI_DOCUMENT_CHANGES, bind_count: 2, scope: "holding" };
+pub const RD_SALES_DOCUMENT_NUMBER_INV: &str = "finance_rd_sales_document_number_inv";
+const SQL_RD_SALES_DOCUMENT_NUMBER_INV: &str = "SELECT erpx_sales_document_number(?,'INV',?) number";
+const READ_SALES_DOCUMENT_NUMBER_INV: NativeReadStatement = NativeReadStatement { kind: RD_SALES_DOCUMENT_NUMBER_INV, sql: SQL_RD_SALES_DOCUMENT_NUMBER_INV, bind_count: 2, scope: "holding" };
+
 pub const RD_MONEY_INVOICE_SNAPSHOT_EXISTS: &str = "finance_rd_money_invoice_snapshot_exists";
 const SQL_RD_MONEY_INVOICE_SNAPSHOT_EXISTS: &str = "SELECT 1 FROM money_transaction_snapshots WHERE company_id=? AND source_type='finance_invoice' AND source_id=? AND amount_kind=?";
 const READ_MONEY_INVOICE_SNAPSHOT_EXISTS: NativeReadStatement = NativeReadStatement { kind: RD_MONEY_INVOICE_SNAPSHOT_EXISTS, sql: SQL_RD_MONEY_INVOICE_SNAPSHOT_EXISTS, bind_count: 3, scope: "holding" };
@@ -5416,6 +5426,9 @@ const READS: &[NativeReadStatement] = &[
     READ_MONEY_INVOICE_SNAPSHOT_EXISTS,
     READ_MONEY_PAYMENT_SNAPSHOT_EXISTS,
     READ_ADJUSTMENT_ACCOUNTS,
+    READ_THAI_DOCUMENT_EVENTS,
+    READ_THAI_DOCUMENT_CHANGES,
+    READ_SALES_DOCUMENT_NUMBER_INV,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6426,7 +6439,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 588);
+        assert_eq!(READS.len(), 591);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
