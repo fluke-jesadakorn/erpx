@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30834,
+    "revision": 30841,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T14:41:11.131Z",
-      "expiresAt": "2026-12-08T15:11:11.131Z",
+      "heartbeatAt": "2026-12-08T14:48:55.753Z",
+      "expiresAt": "2026-12-08T15:18:55.753Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -332514,6 +332514,111 @@
         "nextAction": "Closed at fcfdeb4b1: hire handoff reads are native; audit 684 -> 680.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.payroll-deduction-consumption-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll deduction consumption items, source locks and guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/payroll-deductions.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/pp-lock-tail-r68-native.ts",
+          "modules/people-payroll/server/src/adapters/pp-read-tail-r69-native.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "b2e8b52c08c38cbf7be93f1f33a62d726061a4d6",
+        "implementedCommit": "146b43bc65b403aef134ec53d3aed3e1a76b5a05",
+        "lastPushedSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.payroll-deduction-consumption-reads: the payroll-run items read (1 bind), the two source FOR UPDATE locks with comma-joined ids (1 bind each) and the deduction source guard (6 binds) are native kinds. Global static audit 680 -> 676; read registry 434 -> 435; lock registry 78 -> 80; guard registry 185 -> 186; payroll SELECT pin 697 -> 692."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05",
+            "note": "287 passed, 0 failed; reads 435, locks 80, guards 186."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r35-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05",
+            "note": "4 passed + 1 pre-existing stale 834 SELECT pin (documented at HEAD)."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05",
+            "note": "20 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05",
+            "note": "4 passed; lock registry 80."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05",
+            "note": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05",
+            "note": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "146b43bc65b403aef134ec53d3aed3e1a76b5a05"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 146b43bc6: deduction consumption sources are native; audit 680 -> 676.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -332522,21 +332627,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2851,
-      "migratedPackets": 2411,
+      "totalPackets": 2852,
+      "migratedPackets": 2412,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2411,
+        "migrated": 2412,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T14:47:31.565Z",
+    "updatedAt": "2026-12-08T14:52:50.517Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "fcfdeb4b16e992db545a8b673c664afa25f080ee",
