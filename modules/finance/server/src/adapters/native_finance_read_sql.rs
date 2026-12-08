@@ -4292,6 +4292,18 @@ const READ_ASSET_CARRYING_OPENING_RULE: NativeReadStatement = NativeReadStatemen
 pub const FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING: &str = "finance_rd_asset_carrying_mapped_opening";
 const SQL_FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING: &str = r#"SELECT l.account_id,l.dimension_json,l.base_debit_minor-l.base_credit_minor minor,m.primary_account_id FROM finance_journal_lines l JOIN finance_book_account_mappings m ON m.rule_id=? AND m.secondary_account_id=l.account_id JOIN finance_journals j ON j.id=l.journal_id WHERE j.id=? AND j.company_id=? AND j.status='posted' AND j.source_type='book_opening' ORDER BY m.primary_account_id,l.dimension_json"#;
 const READ_ASSET_CARRYING_MAPPED_OPENING: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING, sql: SQL_FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING, bind_count: 3, scope: "holding" };
+pub const FINANCE_RD_ASSET_CARRYING_JOURNAL_LINES: &str = "finance_rd_asset_carrying_journal_lines";
+const SQL_FINANCE_RD_ASSET_CARRYING_JOURNAL_LINES: &str = "SELECT j.id journal_id,j.chart_id,j.company_id,j.entry_date,j.status,j.source_type,j.source_id,j.currency,j.fx_rate_micros,l.account_id,l.ordinal,l.dimension_json,l.base_debit_minor,l.base_credit_minor FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id WHERE j.id = ANY(string_to_array(?::text,',')) ORDER BY j.id,l.ordinal";
+const READ_ASSET_CARRYING_JOURNAL_LINES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_CARRYING_JOURNAL_LINES, sql: SQL_FINANCE_RD_ASSET_CARRYING_JOURNAL_LINES, bind_count: 1, scope: "holding" };
+
+pub const FINANCE_RD_ASSET_CARRYING_POSTINGS: &str = "finance_rd_asset_carrying_postings";
+const SQL_FINANCE_RD_ASSET_CARRYING_POSTINGS: &str = "SELECT p.primary_journal_id,p.secondary_journal_id FROM finance_book_postings p JOIN finance_journals j ON j.id=p.secondary_journal_id WHERE p.primary_journal_id = ANY(string_to_array(?::text,',')) AND j.chart_id=? ORDER BY p.primary_journal_id";
+const READ_ASSET_CARRYING_POSTINGS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_CARRYING_POSTINGS, sql: SQL_FINANCE_RD_ASSET_CARRYING_POSTINGS, bind_count: 2, scope: "holding" };
+
+pub const FINANCE_RD_ASSET_CARRYING_ADJUSTMENTS: &str = "finance_rd_asset_carrying_adjustments";
+const SQL_FINANCE_RD_ASSET_CARRYING_ADJUSTMENTS: &str = "SELECT id,status,journal_id,reversal_journal_id FROM finance_book_adjustments WHERE company_id=? AND chart_id=? AND primary_journal_id = ANY(string_to_array(?::text,',')) AND status IN ('posted','reversed') ORDER BY id";
+const READ_ASSET_CARRYING_ADJUSTMENTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_CARRYING_ADJUSTMENTS, sql: SQL_FINANCE_RD_ASSET_CARRYING_ADJUSTMENTS, bind_count: 3, scope: "holding" };
+
 /// Native successor of the r11 fixed read `FINANCE_RD_INVOICE_WORK_ROWS`.
 pub const FINANCE_RD_INVOICE_WORK_ROWS: &str = "finance_rd_invoice_work_rows";
 const SQL_FINANCE_RD_INVOICE_WORK_ROWS: &str = r#"SELECT i.* FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id WHERE i.company_id=? AND NOT erpx_finance_field_invoice_owned(i.id,i.company_id) ORDER BY i.updated_at DESC"#;
@@ -5387,6 +5399,9 @@ const READS: &[NativeReadStatement] = &[
     READ_ASSET_CARRYING_RUNS,
     READ_ASSET_CARRYING_OPENING_RULE,
     READ_ASSET_CARRYING_MAPPED_OPENING,
+    READ_ASSET_CARRYING_JOURNAL_LINES,
+    READ_ASSET_CARRYING_POSTINGS,
+    READ_ASSET_CARRYING_ADJUSTMENTS,
     READ_INVOICE_WORK_ROWS,
     READ_INVOICE_PAYMENT_POINT,
     READ_INVOICE_RELEASED_PAYMENTS,
@@ -6709,7 +6724,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 636);
+        assert_eq!(READS.len(), 639);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
