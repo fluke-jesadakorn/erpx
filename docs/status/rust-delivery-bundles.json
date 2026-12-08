@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30091,
+    "revision": 30097,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r86",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T00:51:28.674Z",
-      "heartbeatAt": "2026-12-08T02:55:44.612Z",
-      "expiresAt": "2026-12-08T03:25:44.612Z",
+      "heartbeatAt": "2026-12-08T02:58:35.682Z",
+      "expiresAt": "2026-12-08T03:28:35.682Z",
       "generation": 330,
       "tokenHash": "221561dc88d3f88b650c9bae9a565b21eca2fe6192af240653be01b27d5251c8"
     },
@@ -323804,6 +323804,67 @@
         "nextAction": "Closed at a2785a362: all four Legal AI probes are owner-planned; audit 1124 -> 1120.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.calendar-command-probes",
+        "goalId": "G4",
+        "owner": "identity-access",
+        "title": "Identity Access calendar command authority and same-person probes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/calendar-commands-facts.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity-access"
+        ],
+        "claim": null,
+        "baseSha": "d926dc7d942afc387be60d50a4eb773a41e9be46",
+        "implementedCommit": "e85886dad72ea4b1cdc8c9a1a1aa1671ecd725ac",
+        "lastPushedSha": "e85886dad72ea4b1cdc8c9a1a1aa1671ecd725ac",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e85886dad72ea4b1cdc8c9a1a1aa1671ecd725ac",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.calendar-command-probes: the calendar command authority probe and same-person probe are owner-planned. Global static audit 1120 -> 1118."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "e85886dad72ea4b1cdc8c9a1a1aa1671ecd725ac"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "e85886dad72ea4b1cdc8c9a1a1aa1671ecd725ac",
+            "note": "197 passed, 1 filtered env-dependent PostgreSQL test; new registry cases pin 183/37 bytes and SHA-256."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "e85886dad72ea4b1cdc8c9a1a1aa1671ecd725ac",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e85886dad72ea4b1cdc8c9a1a1aa1671ecd725ac"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at e85886dad: both calendar probes are owner-planned; audit 1120 -> 1118.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -323812,21 +323873,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2736,
-      "migratedPackets": 2296,
+      "totalPackets": 2737,
+      "migratedPackets": 2297,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2296,
+        "migrated": 2297,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 330,
-    "updatedAt": "2026-12-08T02:58:07.906Z",
+    "updatedAt": "2026-12-08T03:00:32.222Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a2785a362b9fcd96435fa2e55145a539824db180",
