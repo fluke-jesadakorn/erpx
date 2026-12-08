@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31361,
+    "revision": 31366,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -338365,6 +338365,74 @@
         "nextAction": "Closed at the staff-default leave commit: audit 457 -> 455. Pre-existing organization integration failure recorded in the plan.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.lifecycle-worker-reads",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization lifecycle worker rehire engagement and leave policy reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/people-lifecycle-worker-effects.ts",
+          "modules/organization/server/src/adapters/organization_owner_write.rs",
+          "modules/organization/server/src/adapters/organization-read-tail-sources-r55.ts",
+          "modules/organization/server/src/adapters/organization-column-alias-families-r37.ts",
+          "tests/unit/organization/**"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": "ae3afdfad7607aede86a517442dad6333f7a07a2",
+        "implementedCommit": "d9a8c25f3205106bb8c8b5821972a93b51566809",
+        "lastPushedSha": "d9a8c25f3205106bb8c8b5821972a93b51566809",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d9a8c25f3205106bb8c8b5821972a93b51566809",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.organization.lifecycle-worker-reads: the 3-bind rehire engagement read (binds level, manager, Company in textual order) and 2-bind lifecycle leave-default read are native Organization kinds. Global static audit 455 -> 453; organization SELECT pin held at 111."
+          },
+          {
+            "command": "cargo check -p erpx-organization-server",
+            "result": "passed",
+            "sourceSha": "d9a8c25f3205106bb8c8b5821972a93b51566809"
+          },
+          {
+            "command": "cargo test -p erpx-organization-server --lib",
+            "result": "passed",
+            "sourceSha": "d9a8c25f3205106bb8c8b5821972a93b51566809",
+            "note": "119 passed; both lifecycle kinds are SELECT-only allow-listed with pinned bind counts."
+          },
+          {
+            "command": "organization.native-read-tail.unit",
+            "result": "passed",
+            "sourceSha": "d9a8c25f3205106bb8c8b5821972a93b51566809",
+            "note": "55/55 passed with the SELECT pin at 111."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "d9a8c25f3205106bb8c8b5821972a93b51566809",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d9a8c25f3205106bb8c8b5821972a93b51566809"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the lifecycle worker commit: audit 455 -> 453.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -338373,21 +338441,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2933,
-      "migratedPackets": 2493,
+      "totalPackets": 2934,
+      "migratedPackets": 2494,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2493,
+        "migrated": 2494,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:40:18.093Z",
+    "updatedAt": "2026-12-08T22:44:36.930Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "305950cf75f490f65646f8d55d02f42c3c0e98cb",
