@@ -1519,6 +1519,46 @@ const READ_GUARD_FULFILLMENT_ORDER_VERSION: NativeCommerceReadStatement =
         bind_count: 3,
     };
 
+/// Native successor of the attachment owner version guard. The caller binds
+/// `[record_id, company_id, version]`.
+pub const RD_GUARD_ATTACHMENT_PURCHASE_ORDER_VERSION: &str = "commerce_rd_guard_attachment_purchase_order_version";
+const SQL_READ_GUARD_ATTACHMENT_PURCHASE_ORDER_VERSION: &str = "EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND version=? AND kind='purchase')";
+const READ_GUARD_ATTACHMENT_PURCHASE_ORDER_VERSION: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_ATTACHMENT_PURCHASE_ORDER_VERSION,
+    sql: SQL_READ_GUARD_ATTACHMENT_PURCHASE_ORDER_VERSION,
+    bind_count: 3,
+};
+
+/// Native successor of the attachment owner version guard. The caller binds
+/// `[record_id, company_id, version]`.
+pub const RD_GUARD_ATTACHMENT_PRODUCT_VERSION: &str = "commerce_rd_guard_attachment_product_version";
+const SQL_READ_GUARD_ATTACHMENT_PRODUCT_VERSION: &str = "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND version=?)";
+const READ_GUARD_ATTACHMENT_PRODUCT_VERSION: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_ATTACHMENT_PRODUCT_VERSION,
+    sql: SQL_READ_GUARD_ATTACHMENT_PRODUCT_VERSION,
+    bind_count: 3,
+};
+
+/// Native successor of the attachment owner version guard. The caller binds
+/// `[record_id, company_id, version]`.
+pub const RD_GUARD_ATTACHMENT_ORDER_VERSION: &str = "commerce_rd_guard_attachment_order_version";
+const SQL_READ_GUARD_ATTACHMENT_ORDER_VERSION: &str = "EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND version=?)";
+const READ_GUARD_ATTACHMENT_ORDER_VERSION: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_ATTACHMENT_ORDER_VERSION,
+    sql: SQL_READ_GUARD_ATTACHMENT_ORDER_VERSION,
+    bind_count: 3,
+};
+
+/// Native successor of the attachment owner version guard. The caller binds
+/// `[record_id, company_id, version]`.
+pub const RD_GUARD_ATTACHMENT_RETURN_VERSION: &str = "commerce_rd_guard_attachment_return_version";
+const SQL_READ_GUARD_ATTACHMENT_RETURN_VERSION: &str = "EXISTS(SELECT 1 FROM commerce_returns WHERE id=? AND company_id=? AND version=?)";
+const READ_GUARD_ATTACHMENT_RETURN_VERSION: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_ATTACHMENT_RETURN_VERSION,
+    sql: SQL_READ_GUARD_ATTACHMENT_RETURN_VERSION,
+    bind_count: 3,
+};
+
 /// Native successor of the r32 planning confirmed-order version guard. The
 /// caller binds `[order_id, company_id, version]`.
 pub const RD_GUARD_ORDER_CONFIRMED_VERSION: &str = "commerce_rd_guard_order_confirmed_version";
@@ -2506,6 +2546,10 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_PURCHASE_SOURCE_INVOICE,
     READ_PURCHASE_SCOPE_ALLOWED,
     READ_PURCHASE_STOCK_LINES,
+    READ_GUARD_ATTACHMENT_PURCHASE_ORDER_VERSION,
+    READ_GUARD_ATTACHMENT_PRODUCT_VERSION,
+    READ_GUARD_ATTACHMENT_ORDER_VERSION,
+    READ_GUARD_ATTACHMENT_RETURN_VERSION,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -2943,7 +2987,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 193);
+        assert_eq!(STATEMENTS.len(), 197);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep
