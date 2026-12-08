@@ -1222,6 +1222,33 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_LEDGER_JOURNAL: &str = "finance_rd_ledger_journal";
+const SQL_RD_LEDGER_JOURNAL: &str = "SELECT j.*,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=j.created_by AND p.company_id=j.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked account') created_by_name,COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=j.posted_by AND p.company_id=j.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked account') posted_by_name FROM finance_journals j WHERE j.id=? AND j.company_id=?";
+const READ_LEDGER_JOURNAL: NativeReadStatement = NativeReadStatement {
+    kind: RD_LEDGER_JOURNAL,
+    sql: SQL_RD_LEDGER_JOURNAL,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_LEDGER_JOURNAL_LINES: &str = "finance_rd_ledger_journal_lines";
+const SQL_RD_LEDGER_JOURNAL_LINES: &str = "SELECT l.*,a.code,a.name FROM finance_journal_lines l JOIN finance_accounts a ON a.id=l.account_id WHERE l.journal_id=? ORDER BY l.ordinal";
+const READ_LEDGER_JOURNAL_LINES: NativeReadStatement = NativeReadStatement {
+    kind: RD_LEDGER_JOURNAL_LINES,
+    sql: SQL_RD_LEDGER_JOURNAL_LINES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_LEDGER_DRAFT_HISTORY: &str = "finance_rd_ledger_draft_history";
+const SQL_RD_LEDGER_DRAFT_HISTORY: &str = "SELECT * FROM finance_manual_draft_editions WHERE journal_id=? AND company_id=? ORDER BY journal_version";
+const READ_LEDGER_DRAFT_HISTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_LEDGER_DRAFT_HISTORY,
+    sql: SQL_RD_LEDGER_DRAFT_HISTORY,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_ACTIVE_CHART_BASE_CURRENCY: &str = "finance_rd_active_chart_base_currency";
 const SQL_RD_ACTIVE_CHART_BASE_CURRENCY: &str = "SELECT id,base_currency FROM finance_charts WHERE id=? AND company_id=? AND status='active'";
 const READ_ACTIVE_CHART_BASE_CURRENCY: NativeReadStatement = NativeReadStatement {
@@ -5114,6 +5141,9 @@ const READS: &[NativeReadStatement] = &[
     READ_CHART_IMAGE,
     READ_ACTIVE_CHART_BASE_CURRENCY,
     READ_ASSIGNMENT_VERSION,
+    READ_LEDGER_JOURNAL,
+    READ_LEDGER_JOURNAL_LINES,
+    READ_LEDGER_DRAFT_HISTORY,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6059,7 +6089,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 551);
+        assert_eq!(READS.len(), 554);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
