@@ -21,6 +21,13 @@ pub struct NativeReadStatement {
 /// posted-payroll-run supplement rows read. The owner plans this literal; the
 /// caller executes it on its open unit with the same
 /// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_EXPENSE_PAYEES: &str = "people_payroll_rd_expense_payees";
+const SQL_RD_EXPENSE_PAYEES: &str = "SELECT id,name,currency FROM (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"credit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) finance_parties WHERE company_id=? AND kind='supplier' AND status='active' ORDER BY name";
+const READ_RD_EXPENSE_PAYEES: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PAYEES, sql: SQL_RD_EXPENSE_PAYEES, bind_count: 1 };
+pub const RD_EXPENSE_OPEN_PERIODS: &str = "people_payroll_rd_expense_open_periods";
+const SQL_RD_EXPENSE_OPEN_PERIODS: &str = "SELECT id,name,start_date,end_date FROM (SELECT \"id\",\"company_id\",\"name\",\"start_date\",\"end_date\",\"state\",\"close_version\",\"closed_by\",\"closed_at\",\"created_at\",\"close_started_by\",\"reconciliation_hash\" FROM finance_periods) finance_periods WHERE company_id=? AND state='open' AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'finance.period.select') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?) ORDER BY start_date DESC";
+const READ_RD_EXPENSE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_OPEN_PERIODS, sql: SQL_RD_EXPENSE_OPEN_PERIODS, bind_count: 5 };
+
 pub const RD_RECORD_SUPPLEMENT_ROWS: &str = "people_payroll_rd_record_supplement_rows";
 const SQL_RECORD_SUPPLEMENT_ROWS: &str = "SELECT r.id,r.period_start,r.period_end,r.pay_date,r.currency,r.status,COUNT(i.id) headcount,SUM(i.gross_minor) gross_minor,SUM(i.deductions_minor) deductions_minor,SUM(i.net_minor) net_minor FROM hr_payroll_runs r JOIN hr_payroll_items i ON i.run_id=r.id WHERE r.company_id=? AND r.status='posted' AND substring(r.pay_date FROM 1 FOR 7)=? AND r.currency=? GROUP BY r.id ORDER BY r.pay_date DESC,r.id LIMIT 31 OFFSET ?";
 const READ_RECORD_SUPPLEMENT_ROWS: NativeReadStatement = NativeReadStatement {
@@ -2213,6 +2220,8 @@ const READ_PEOPLE_ACCESS_PEOPLE: NativeReadStatement = NativeReadStatement {
 
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
+    READ_RD_EXPENSE_PAYEES,
+    READ_RD_EXPENSE_OPEN_PERIODS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
     READ_ORG_MONTHLY_PAY_GROUPS,
     READ_WORK_REPORT_PEOPLE,
@@ -2865,7 +2874,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 314);
+        assert_eq!(READS.len(), 316);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2890,7 +2899,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 314);
+        assert_eq!(READS.len(), 316);
     }
 
     #[test]

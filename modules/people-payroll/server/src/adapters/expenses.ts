@@ -19,6 +19,7 @@ import { workflowDecisionEffects } from "@erpx/workflow-server/public/decision-e
 import { hospitalityOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS} from './native-people-payroll-read';
 import { hospitalityOwnerProjectionSources as workflowProjectionSources } from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
 import {expenseNativeEffects as filesExpenseEffects} from '@erpx/collaboration-server/public/native/native-expense-effects';
 import { expenseNativeEffects as financeExpenseEffects } from "@erpx/finance-server/public/expense-native-effects";
@@ -133,19 +134,8 @@ function originalNativeExpenseOptions(write: SqlDatabase) {
       )
       .bind(actor.companyId)
       .all<ExpenseRow>()).results; },
-    async periods(actor) { return (await write
-      .prepare(
-        `SELECT id,name,start_date,end_date FROM (${financeProjectionSources.finance_periods}) finance_periods WHERE company_id=? AND state='open' AND EXISTS(SELECT 1 FROM (${identity_accessProjectionSources.assignments}) assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'finance.period.select') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?) ORDER BY start_date DESC`,
-      )
-      .bind(
-        actor.companyId,
-        actor.companyId,
-        actor.assignmentId,
-        Date.now(),
-        Date.now(),
-      )
-      .all<ExpenseRow>()).results; },
-    async payees(actor) { return (await write.prepare(`SELECT id,name,currency FROM (${financeProjectionSources.finance_parties}) finance_parties WHERE company_id=? AND kind='supplier' AND status='active' ORDER BY name`).bind(actor.companyId).all<ExpenseRow>()).results; },
+    async periods(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS,[actor.companyId,actor.companyId,actor.assignmentId,Date.now(),Date.now()],write)).results; },
+    async payees(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,[actor.companyId],write)).results; },
   });
 }
 export async function expenseOptions(actor: WorkContext) {
