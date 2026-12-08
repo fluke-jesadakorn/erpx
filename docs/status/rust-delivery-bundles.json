@@ -339266,9 +339266,9 @@
     "updatedAt": "2026-12-08T23:27:45.198Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "0b0e05b85d95b02d6509af39dbecf4393af79ea3",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 0b0e05b85d95b02d6509af39dbecf4393af79ea3 (code) with 1706331fc (ledger) before the final docs commit.",
-      "summary": "Under run-20261209-g5-lead-r2, 0b0e05b85 retired the Legal portal share record and share list reads into open/enforced native kinds selected from ERPX_LEGAL_PACKAGE_ENFORCEMENT. Strict audit 433 -> 431 with executeCommand 0; legal read kinds 152; Legal SELECT pin 23. Legal lib 176/176; package-obligations-native 15/15; legal application 73/73; runtime executive-connections 8/8; typecheck passes. Migrated 2570, blocked 452, open retire.* 339. G5/integration.final remains open because 431 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "0298ffc68fd443d4b3b297487ee0850b6212828b",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 0298ffc68fd443d4b3b297487ee0850b6212828b (code) with 211f4fab3 (ledger) before the final docs commit.",
+      "summary": "Under run-20261209-g5-lead-r2, 0298ffc68 retired the People Payroll expense active-level and attachment presence reads into native kinds. Strict audit 431 -> 429 with executeCommand 0; People Payroll SELECT pin 495; read registry 521. People Payroll lib 287/287; read-plan 30/30; r21 dedupe 4/4; runtime executive-connections 8/8; typecheck passes. Migrated 2571, blocked 452, open retire.* 339. G5/integration.final remains open because 429 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -339278,11 +339278,11 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:431 at 0b0e05b85 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 0b0e05b85.",
-        "typecheck": "bun run typecheck exit 0 at 0b0e05b85.",
-        "legal": "cargo test -p erpx-legal-server --lib 176/176; read kinds 152; guard kinds 29; package-obligations-native 15/15; legal application 73/73; SELECT pin 23.",
-        "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; SELECT pin 496; read registry 518; guard registry 201; read-plan 30/30; r21 dedupe 4/4 at e8bf70346; accounting 103/103; rust-payroll-accounting passed.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:429 at 0298ffc68 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 0298ffc68.",
+        "typecheck": "bun run typecheck exit 0 at 0298ffc68.",
+        "people_payroll": "cargo test -p erpx-people-payroll-server --lib 287/287; SELECT pin 495; read registry 521; guard registry 201; read-plan 30/30; r21 dedupe 4/4; accounting 103/103; rust-payroll-accounting passed.",
+        "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 152; guard kinds 29; package-obligations-native 15/15; legal application 73/73; SELECT pin 23.",
         "support": "Earlier checks remain: cargo test -p erpx-support-server --lib 135/135; read registry 64; SELECT pins 10/11; support unit module 150 files passed; three pre-existing shared failures documented.",
         "organization": "Earlier checks remain: cargo test -p erpx-organization-server --lib 119/119; SELECT pin 108; native-read-tail 55/55; staff-defaults integration pre-existing native People Payroll failure reproduced at base.",
         "inventory": "Earlier checks remain: cargo test -p erpx-inventory-server --lib 118/118; SELECT pin 191; guard registry 25; residual 14/14; r52 5/5.",
@@ -339303,7 +339303,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "0b0e05b85d95b02d6509af39dbecf4393af79ea3",
+    "lastPushedSha": "0298ffc68fd443d4b3b297487ee0850b6212828b",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -339372,5 +339372,5 @@
       }
     ]
   },
-  "lastPushedSha": "0b0e05b85d95b02d6509af39dbecf4393af79ea3"
+  "lastPushedSha": "0298ffc68fd443d4b3b297487ee0850b6212828b"
 }
