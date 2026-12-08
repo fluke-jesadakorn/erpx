@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31030,
+    "revision": 31037,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T17:14:10.076Z",
-      "expiresAt": "2026-12-08T17:44:10.076Z",
+      "heartbeatAt": "2026-12-08T17:17:21.694Z",
+      "expiresAt": "2026-12-08T17:47:21.694Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -334693,6 +334693,73 @@
         "nextAction": "Closed at the supplier correction commit: audit 578 -> 575.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.ledger-reference-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance ledger account and period reference lists",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/ledger.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "f35b0bfeaadcdb56b81ee8e3567ed05c4e9f6ea0",
+        "implementedCommit": "4c1e5c3dc7dee585ed40d8af443984bc40a2317a",
+        "lastPushedSha": "4c1e5c3dc7dee585ed40d8af443984bc40a2317a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4c1e5c3dc7dee585ed40d8af443984bc40a2317a",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.ledger-reference-reads: the ledger account (2 binds) and period (1) reference lists are native Finance reads. Global static audit 575 -> 573; read registry 716 -> 718; finance SELECT pin 875 unchanged (helper-generated SQL). The ledger journal aggregate site remains for a follow-up native-plan accessor slice."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "4c1e5c3dc7dee585ed40d8af443984bc40a2317a"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "4c1e5c3dc7dee585ed40d8af443984bc40a2317a",
+            "note": "229 passed; read registry 718."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "4c1e5c3dc7dee585ed40d8af443984bc40a2317a",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "4c1e5c3dc7dee585ed40d8af443984bc40a2317a",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4c1e5c3dc7dee585ed40d8af443984bc40a2317a"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the ledger reference commit: audit 575 -> 573.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -334701,21 +334768,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2879,
-      "migratedPackets": 2439,
+      "totalPackets": 2880,
+      "migratedPackets": 2440,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2439,
+        "migrated": 2440,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T17:16:15.725Z",
+    "updatedAt": "2026-12-08T17:19:23.271Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "1470a34220be01c5d165196a41fdfcdffb0bb897",
