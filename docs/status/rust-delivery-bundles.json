@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31318,
+    "revision": 31324,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-08T22:11:13.850Z",
-      "expiresAt": "2026-12-08T22:41:13.850Z",
+      "heartbeatAt": "2026-12-08T22:15:01.358Z",
+      "expiresAt": "2026-12-08T22:45:01.358Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -337895,6 +337895,73 @@
         "nextAction": "Closed at the service payment commit: audit 471 -> 469.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.supplier-payment-purchase-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance supplier payment source and owned invoice reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/supplier-payment-purchases.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "31c2d4e5a81744469123c5902c6bf4a6bbecb377",
+        "implementedCommit": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d",
+        "lastPushedSha": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.supplier-payment-purchase-reads: the batch/instruction supplier source reads (2 binds) and owned invoice probe (2) are fixed native kinds; the r53 column helper import was removed. Global static audit 469 -> 467; finance read registry 776 -> 779; finance SELECT pin 700 -> 698."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d",
+            "note": "229 passed; read registry 779."
+          },
+          {
+            "command": "finance native read-plan and r46 suites",
+            "result": "passed",
+            "sourceSha": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d",
+            "note": "190/190 and 8/8 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the supplier payment commit: audit 469 -> 467.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -337903,21 +337970,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2926,
-      "migratedPackets": 2486,
+      "totalPackets": 2927,
+      "migratedPackets": 2487,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2486,
+        "migrated": 2487,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-08T22:14:05.148Z",
+    "updatedAt": "2026-12-08T22:16:31.186Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d",
