@@ -460,6 +460,46 @@ const fixedKinds = [
   LEGAL_RD_PORTAL_SHARE_SOURCE,
   LEGAL_RD_PORTAL_RECEIPT_OWNER,
   LEGAL_RD_PORTAL_RELEASE_PROBE,
+  'legal_rd_feature_count_case_events',
+  'legal_rd_feature_list_case_events',
+  'legal_rd_feature_row_case_events',
+  'legal_rd_feature_owner_case_events',
+  'legal_rd_feature_count_compliance_actions',
+  'legal_rd_feature_list_compliance_actions',
+  'legal_rd_feature_row_compliance_actions',
+  'legal_rd_feature_owner_compliance_actions',
+  'legal_rd_feature_count_privacy_cases',
+  'legal_rd_feature_list_privacy_cases',
+  'legal_rd_feature_row_privacy_cases',
+  'legal_rd_feature_owner_privacy_cases',
+  'legal_rd_feature_count_corporate_actions',
+  'legal_rd_feature_list_corporate_actions',
+  'legal_rd_feature_row_corporate_actions',
+  'legal_rd_feature_owner_corporate_actions',
+  'legal_rd_feature_count_ip_actions',
+  'legal_rd_feature_list_ip_actions',
+  'legal_rd_feature_row_ip_actions',
+  'legal_rd_feature_owner_ip_actions',
+  'legal_rd_feature_count_counsel_entries',
+  'legal_rd_feature_list_counsel_entries',
+  'legal_rd_feature_row_counsel_entries',
+  'legal_rd_feature_owner_counsel_entries',
+  'legal_rd_feature_count_obligation_schedule',
+  'legal_rd_feature_list_obligation_schedule',
+  'legal_rd_feature_row_obligation_schedule',
+  'legal_rd_feature_owner_obligation_schedule',
+  'legal_rd_feature_count_custody_events',
+  'legal_rd_feature_list_custody_events',
+  'legal_rd_feature_row_custody_events',
+  'legal_rd_feature_owner_custody_events',
+  'legal_rd_feature_count_policy_acknowledgements',
+  'legal_rd_feature_list_policy_acknowledgements',
+  'legal_rd_feature_row_policy_acknowledgements',
+  'legal_rd_feature_owner_policy_acknowledgements',
+  'legal_rd_feature_count_intake_questions',
+  'legal_rd_feature_list_intake_questions',
+  'legal_rd_feature_row_intake_questions',
+  'legal_rd_feature_owner_intake_questions',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -916,7 +956,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 97]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 137]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

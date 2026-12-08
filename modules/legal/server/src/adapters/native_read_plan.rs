@@ -93,6 +93,46 @@ pub const LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED: &str = "legal_rd_portal_snaps
 pub const LEGAL_RD_PORTAL_SHARE_SOURCE: &str = "legal_rd_portal_share_source";
 pub const LEGAL_RD_PORTAL_RECEIPT_OWNER: &str = "legal_rd_portal_receipt_owner";
 pub const LEGAL_RD_PORTAL_RELEASE_PROBE: &str = "legal_rd_portal_release_probe";
+pub const LEGAL_RD_FEATURE_COUNT_CASE_EVENTS: &str = "legal_rd_feature_count_case_events";
+pub const LEGAL_RD_FEATURE_LIST_CASE_EVENTS: &str = "legal_rd_feature_list_case_events";
+pub const LEGAL_RD_FEATURE_ROW_CASE_EVENTS: &str = "legal_rd_feature_row_case_events";
+pub const LEGAL_RD_FEATURE_OWNER_CASE_EVENTS: &str = "legal_rd_feature_owner_case_events";
+pub const LEGAL_RD_FEATURE_COUNT_COMPLIANCE_ACTIONS: &str = "legal_rd_feature_count_compliance_actions";
+pub const LEGAL_RD_FEATURE_LIST_COMPLIANCE_ACTIONS: &str = "legal_rd_feature_list_compliance_actions";
+pub const LEGAL_RD_FEATURE_ROW_COMPLIANCE_ACTIONS: &str = "legal_rd_feature_row_compliance_actions";
+pub const LEGAL_RD_FEATURE_OWNER_COMPLIANCE_ACTIONS: &str = "legal_rd_feature_owner_compliance_actions";
+pub const LEGAL_RD_FEATURE_COUNT_PRIVACY_CASES: &str = "legal_rd_feature_count_privacy_cases";
+pub const LEGAL_RD_FEATURE_LIST_PRIVACY_CASES: &str = "legal_rd_feature_list_privacy_cases";
+pub const LEGAL_RD_FEATURE_ROW_PRIVACY_CASES: &str = "legal_rd_feature_row_privacy_cases";
+pub const LEGAL_RD_FEATURE_OWNER_PRIVACY_CASES: &str = "legal_rd_feature_owner_privacy_cases";
+pub const LEGAL_RD_FEATURE_COUNT_CORPORATE_ACTIONS: &str = "legal_rd_feature_count_corporate_actions";
+pub const LEGAL_RD_FEATURE_LIST_CORPORATE_ACTIONS: &str = "legal_rd_feature_list_corporate_actions";
+pub const LEGAL_RD_FEATURE_ROW_CORPORATE_ACTIONS: &str = "legal_rd_feature_row_corporate_actions";
+pub const LEGAL_RD_FEATURE_OWNER_CORPORATE_ACTIONS: &str = "legal_rd_feature_owner_corporate_actions";
+pub const LEGAL_RD_FEATURE_COUNT_IP_ACTIONS: &str = "legal_rd_feature_count_ip_actions";
+pub const LEGAL_RD_FEATURE_LIST_IP_ACTIONS: &str = "legal_rd_feature_list_ip_actions";
+pub const LEGAL_RD_FEATURE_ROW_IP_ACTIONS: &str = "legal_rd_feature_row_ip_actions";
+pub const LEGAL_RD_FEATURE_OWNER_IP_ACTIONS: &str = "legal_rd_feature_owner_ip_actions";
+pub const LEGAL_RD_FEATURE_COUNT_COUNSEL_ENTRIES: &str = "legal_rd_feature_count_counsel_entries";
+pub const LEGAL_RD_FEATURE_LIST_COUNSEL_ENTRIES: &str = "legal_rd_feature_list_counsel_entries";
+pub const LEGAL_RD_FEATURE_ROW_COUNSEL_ENTRIES: &str = "legal_rd_feature_row_counsel_entries";
+pub const LEGAL_RD_FEATURE_OWNER_COUNSEL_ENTRIES: &str = "legal_rd_feature_owner_counsel_entries";
+pub const LEGAL_RD_FEATURE_COUNT_OBLIGATION_SCHEDULE: &str = "legal_rd_feature_count_obligation_schedule";
+pub const LEGAL_RD_FEATURE_LIST_OBLIGATION_SCHEDULE: &str = "legal_rd_feature_list_obligation_schedule";
+pub const LEGAL_RD_FEATURE_ROW_OBLIGATION_SCHEDULE: &str = "legal_rd_feature_row_obligation_schedule";
+pub const LEGAL_RD_FEATURE_OWNER_OBLIGATION_SCHEDULE: &str = "legal_rd_feature_owner_obligation_schedule";
+pub const LEGAL_RD_FEATURE_COUNT_CUSTODY_EVENTS: &str = "legal_rd_feature_count_custody_events";
+pub const LEGAL_RD_FEATURE_LIST_CUSTODY_EVENTS: &str = "legal_rd_feature_list_custody_events";
+pub const LEGAL_RD_FEATURE_ROW_CUSTODY_EVENTS: &str = "legal_rd_feature_row_custody_events";
+pub const LEGAL_RD_FEATURE_OWNER_CUSTODY_EVENTS: &str = "legal_rd_feature_owner_custody_events";
+pub const LEGAL_RD_FEATURE_COUNT_POLICY_ACKNOWLEDGEMENTS: &str = "legal_rd_feature_count_policy_acknowledgements";
+pub const LEGAL_RD_FEATURE_LIST_POLICY_ACKNOWLEDGEMENTS: &str = "legal_rd_feature_list_policy_acknowledgements";
+pub const LEGAL_RD_FEATURE_ROW_POLICY_ACKNOWLEDGEMENTS: &str = "legal_rd_feature_row_policy_acknowledgements";
+pub const LEGAL_RD_FEATURE_OWNER_POLICY_ACKNOWLEDGEMENTS: &str = "legal_rd_feature_owner_policy_acknowledgements";
+pub const LEGAL_RD_FEATURE_COUNT_INTAKE_QUESTIONS: &str = "legal_rd_feature_count_intake_questions";
+pub const LEGAL_RD_FEATURE_LIST_INTAKE_QUESTIONS: &str = "legal_rd_feature_list_intake_questions";
+pub const LEGAL_RD_FEATURE_ROW_INTAKE_QUESTIONS: &str = "legal_rd_feature_row_intake_questions";
+pub const LEGAL_RD_FEATURE_OWNER_INTAKE_QUESTIONS: &str = "legal_rd_feature_owner_intake_questions";
 pub const LEGAL_RD_RETENTION_SAME_PERSON: &str = "legal_rd_retention_same_person";
 pub const LEGAL_RD_RETENTION_AUTHORIZATION: &str = "legal_rd_retention_authorization";
 pub const LEGAL_RD_RETENTION_HOLD_ACTIVE: &str = "legal_rd_retention_hold_active";
@@ -149,7 +189,7 @@ pub const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK: &str = "legal_rd_evidence_attachmen
 pub const LEGAL_RD_PORTAL_ACCESS_AUDIT: &str = "legal_rd_portal_access_audit";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 97] = [
+pub const LEGAL_RD_KINDS: [&str; 137] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -246,7 +286,48 @@ pub const LEGAL_RD_KINDS: [&str; 97] = [
     LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED,
     LEGAL_RD_PORTAL_SHARE_SOURCE,
     LEGAL_RD_PORTAL_RECEIPT_OWNER,
-    LEGAL_RD_PORTAL_RELEASE_PROBE];
+    LEGAL_RD_PORTAL_RELEASE_PROBE,
+    LEGAL_RD_FEATURE_COUNT_CASE_EVENTS,
+    LEGAL_RD_FEATURE_LIST_CASE_EVENTS,
+    LEGAL_RD_FEATURE_ROW_CASE_EVENTS,
+    LEGAL_RD_FEATURE_OWNER_CASE_EVENTS,
+    LEGAL_RD_FEATURE_COUNT_COMPLIANCE_ACTIONS,
+    LEGAL_RD_FEATURE_LIST_COMPLIANCE_ACTIONS,
+    LEGAL_RD_FEATURE_ROW_COMPLIANCE_ACTIONS,
+    LEGAL_RD_FEATURE_OWNER_COMPLIANCE_ACTIONS,
+    LEGAL_RD_FEATURE_COUNT_PRIVACY_CASES,
+    LEGAL_RD_FEATURE_LIST_PRIVACY_CASES,
+    LEGAL_RD_FEATURE_ROW_PRIVACY_CASES,
+    LEGAL_RD_FEATURE_OWNER_PRIVACY_CASES,
+    LEGAL_RD_FEATURE_COUNT_CORPORATE_ACTIONS,
+    LEGAL_RD_FEATURE_LIST_CORPORATE_ACTIONS,
+    LEGAL_RD_FEATURE_ROW_CORPORATE_ACTIONS,
+    LEGAL_RD_FEATURE_OWNER_CORPORATE_ACTIONS,
+    LEGAL_RD_FEATURE_COUNT_IP_ACTIONS,
+    LEGAL_RD_FEATURE_LIST_IP_ACTIONS,
+    LEGAL_RD_FEATURE_ROW_IP_ACTIONS,
+    LEGAL_RD_FEATURE_OWNER_IP_ACTIONS,
+    LEGAL_RD_FEATURE_COUNT_COUNSEL_ENTRIES,
+    LEGAL_RD_FEATURE_LIST_COUNSEL_ENTRIES,
+    LEGAL_RD_FEATURE_ROW_COUNSEL_ENTRIES,
+    LEGAL_RD_FEATURE_OWNER_COUNSEL_ENTRIES,
+    LEGAL_RD_FEATURE_COUNT_OBLIGATION_SCHEDULE,
+    LEGAL_RD_FEATURE_LIST_OBLIGATION_SCHEDULE,
+    LEGAL_RD_FEATURE_ROW_OBLIGATION_SCHEDULE,
+    LEGAL_RD_FEATURE_OWNER_OBLIGATION_SCHEDULE,
+    LEGAL_RD_FEATURE_COUNT_CUSTODY_EVENTS,
+    LEGAL_RD_FEATURE_LIST_CUSTODY_EVENTS,
+    LEGAL_RD_FEATURE_ROW_CUSTODY_EVENTS,
+    LEGAL_RD_FEATURE_OWNER_CUSTODY_EVENTS,
+    LEGAL_RD_FEATURE_COUNT_POLICY_ACKNOWLEDGEMENTS,
+    LEGAL_RD_FEATURE_LIST_POLICY_ACKNOWLEDGEMENTS,
+    LEGAL_RD_FEATURE_ROW_POLICY_ACKNOWLEDGEMENTS,
+    LEGAL_RD_FEATURE_OWNER_POLICY_ACKNOWLEDGEMENTS,
+    LEGAL_RD_FEATURE_COUNT_INTAKE_QUESTIONS,
+    LEGAL_RD_FEATURE_LIST_INTAKE_QUESTIONS,
+    LEGAL_RD_FEATURE_ROW_INTAKE_QUESTIONS,
+    LEGAL_RD_FEATURE_OWNER_INTAKE_QUESTIONS,
+];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 
@@ -511,7 +592,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "5a57bf51eb3abb9b5eb42bc80537d16b0dbfaf41e6ba526eefcacca7fdf6c889"
+            "d1e893e4669c06adeec1e04e0b5270f23175c9bfd731cf9c90559eb2d2ddc81e"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
