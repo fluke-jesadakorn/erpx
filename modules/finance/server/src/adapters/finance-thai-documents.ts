@@ -1,11 +1,10 @@
-import { tableByIdSql } from './finance-read-tail-r49-sql';
 import { THAI_DOC_ACTIVE_GUARD_SQL } from './finance-read-tail-r50-sql';
 import { sourcePartyIdSql, sourcePartyStatusSql, thaiDocumentRowsSql } from './finance-read-tail-r40-sql';
 import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceThaiDocuments } from '@erpx/collaboration-server/public/native/native-finance-thai-documents';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_THAI_DOCUMENT_SEQUENCE, FINANCE_RD_THAI_INVOICE_SOURCE, FINANCE_RD_THAI_INVOICE_DOCUMENT_EXISTS, FINANCE_RD_THAI_DOCUMENT_IDENTITIES, FINANCE_RD_THAI_DOCUMENT_EXPORT, FINANCE_GUARD_THAI_DOCUMENT_NUMBER, FINANCE_GUARD_THAI_INVOICE_SOURCE, FINANCE_GUARD_THAI_SINGLE_DOCUMENT,FINANCE_RD_THAI_DOCUMENT_POINT,nativeFinanceLockEffect } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_THAI_DOCUMENT_SEQUENCE, FINANCE_RD_THAI_INVOICE_SOURCE, FINANCE_RD_THAI_INVOICE_DOCUMENT_EXISTS, FINANCE_RD_THAI_DOCUMENT_IDENTITIES, FINANCE_RD_THAI_DOCUMENT_EXPORT, FINANCE_GUARD_THAI_DOCUMENT_NUMBER, FINANCE_GUARD_THAI_INVOICE_SOURCE, FINANCE_GUARD_THAI_SINGLE_DOCUMENT,FINANCE_RD_THAI_DOCUMENT_POINT,FINANCE_RD_THAI_DOCUMENT_CHANGE_ROW,nativeFinanceLockEffect } from './native-finance-read';
 import { FINANCE_LOCK_ADVISORY_XACT_HASHED } from './native-finance-lock';
 import { salesInvoiceLines } from "@erpx/finance-server/adapters/sales-lines";
 import type { IssueSummary } from '@erpx/finance-server/domain/thai-documents';
@@ -89,7 +88,7 @@ function documentService(provided?: SqlDatabase) {
                 ...taxIdentityGuards(write, actor, commandId, [payer, payee]),
                 assertion(write, commandId, "current-document", THAI_DOC_ACTIVE_GUARD_SQL, [documentId]),
             ]);
-        }, pendingChange: async (facts) => { const { id, actor } = facts; const write = await db(actor); return write.prepare(tableByIdSql('finance_thai_document_changes')).bind(id, actor.companyId).first<Record<string, string | number | null>>(); }, originalForDecision: async (facts) => { const { change, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<IssuedDocument>(FINANCE_RD_THAI_DOCUMENT_POINT,[change.document_id, actor.companyId],write); }, financialSourceForDecision: async (facts) => {
+        }, pendingChange: async (facts) => { const { id, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<Record<string, string | number | null>>(FINANCE_RD_THAI_DOCUMENT_CHANGE_ROW,[id, actor.companyId],write); }, originalForDecision: async (facts) => { const { change, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<IssuedDocument>(FINANCE_RD_THAI_DOCUMENT_POINT,[change.document_id, actor.companyId],write); }, financialSourceForDecision: async (facts) => {
             const { original, actor } = facts;
             const write = await db(actor);
             return write.prepare(original.payment_id ? sourcePartyStatusSql('finance_payments') : sourcePartyStatusSql('finance_invoices')).bind(original.payment_id ?? original.invoice_id, actor.companyId).first<{

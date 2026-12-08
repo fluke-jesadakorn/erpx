@@ -1,11 +1,10 @@
-import { tableByIdSql } from './finance-read-tail-r49-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { acquisitionReadSql, acquisitionVersionGuardSql } from './finance-read-tail-r48-sql';
 import { groupEntitiesByHoldingSql } from './finance-read-tail-r60-sql';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
 import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
-import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP,FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP,FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION,FINANCE_RD_GROUP_CALC_RUN_PREPARED} from './native-finance-read';
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -69,9 +68,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return await nativeFinanceOwnerWriteSystem(database, companyId, 'acquisition_insert', [id, holdingId, companyId, ownershipId, investee_entity_id, acquisitionDate, currency, value, value2, nciMeasurement, value3, value4, value5, value6, value7, cguReference, calcId, userId, now, now2, hash, value8, reason, value9, value10]);
         },
         readDecideAcquisitionEditionCalc(calculation_run_id: string | number | null, companyId: string, holdingId: string) {
-            return database.prepare(tableByIdSql('finance_calculation_runs') + " AND holding_id=? AND status='prepared'")
-                .bind(calculation_run_id, companyId, holdingId)
-                .first<Row>();
+            return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_CALC_RUN_PREPARED,[calculation_run_id, companyId, holdingId],database);
         },
         guard13(key: string, value: "acquisition-parent", id: string | number | null, companyId: string, holdingId: string, value2: number) {
             return assertion(database, key, value, acquisitionVersionGuardSql('approved'), [

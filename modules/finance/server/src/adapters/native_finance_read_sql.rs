@@ -1231,6 +1231,33 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_THAI_DOCUMENT_CHANGE_ROW: &str = "finance_rd_thai_document_change_row";
+const SQL_RD_THAI_DOCUMENT_CHANGE_ROW: &str = "SELECT * FROM finance_thai_document_changes WHERE id=? AND company_id=?";
+const READ_THAI_DOCUMENT_CHANGE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_DOCUMENT_CHANGE_ROW,
+    sql: SQL_RD_THAI_DOCUMENT_CHANGE_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_GROUP_CALC_RUN_PREPARED: &str = "finance_rd_group_calc_run_prepared";
+const SQL_RD_GROUP_CALC_RUN_PREPARED: &str = "SELECT * FROM finance_calculation_runs WHERE id=? AND company_id=? AND holding_id=? AND status='prepared'";
+const READ_GROUP_CALC_RUN_PREPARED: NativeReadStatement = NativeReadStatement {
+    kind: RD_GROUP_CALC_RUN_PREPARED,
+    sql: SQL_RD_GROUP_CALC_RUN_PREPARED,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_INTERCOMPANY_JOURNAL_POSTED: &str = "finance_rd_intercompany_journal_posted";
+const SQL_RD_INTERCOMPANY_JOURNAL_POSTED: &str = "SELECT * FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND currency=?";
+const READ_INTERCOMPANY_JOURNAL_POSTED: NativeReadStatement = NativeReadStatement {
+    kind: RD_INTERCOMPANY_JOURNAL_POSTED,
+    sql: SQL_RD_INTERCOMPANY_JOURNAL_POSTED,
+    bind_count: 3,
+    scope: "holding",
+};
+
 pub const RD_BOOK_ADJUSTMENT_ROW: &str = "finance_rd_book_adjustment_row";
 const SQL_RD_BOOK_ADJUSTMENT_ROW: &str = "SELECT * FROM finance_book_adjustments WHERE id=? AND company_id=?";
 const READ_BOOK_ADJUSTMENT_ROW: NativeReadStatement = NativeReadStatement {
@@ -5184,6 +5211,9 @@ const READS: &[NativeReadStatement] = &[
     READ_MONEY_TXN_SNAPSHOT_SOURCE,
     READ_BOOK_ADJUSTMENT_ROW,
     READ_SUPPLIER_BATCH_IMAGE,
+    READ_THAI_DOCUMENT_CHANGE_ROW,
+    READ_GROUP_CALC_RUN_PREPARED,
+    READ_INTERCOMPANY_JOURNAL_POSTED,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6134,7 +6164,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 558);
+        assert_eq!(READS.len(), 561);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

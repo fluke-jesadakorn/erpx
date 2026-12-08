@@ -1,10 +1,9 @@
-import { tableByIdSql } from './finance-read-tail-r49-sql';
 import { intercompanyPairPointSql } from './finance-read-tail-r42-sql';
 import { groupEntitiesByHoldingSql } from './finance-read-tail-r60-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { groupCompanyPurchases, groupRecordPurchases, requireGroupCompanyHistory, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
-import {nativeFinanceGuard,nativeFinanceReadAll,FINANCE_RD_INTERCOMPANY_PAIR_LINES,FINANCE_GUARD_INTERCOMPANY_PAIR_VERSION} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INTERCOMPANY_PAIR_LINES,FINANCE_GUARD_INTERCOMPANY_PAIR_VERSION,FINANCE_RD_INTERCOMPANY_JOURNAL_POSTED} from './native-finance-read';
 import type { z } from "zod";
 import { decimalToUnits } from "@erpx/finance-ui/lib/finance-money";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
@@ -29,12 +28,7 @@ function nativePairRepository(db:SqlDatabase,historySql:(company:string)=>string
         )
         .bind(holdingId, companyId)
         .first<Row>(),
-journal:async(journalId,companyId,currency)=>db
-        .prepare(
-          tableByIdSql('finance_journals') + " AND status='posted' AND currency=?",
-        )
-        .bind(journalId, companyId, currency)
-        .first<Row>(),
+journal:async(journalId,companyId,currency)=>nativeFinanceReadFirst<Row>(FINANCE_RD_INTERCOMPANY_JOURNAL_POSTED,[journalId, companyId, currency],db),
 lines:async(journalId,accountId,companyId)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_INTERCOMPANY_PAIR_LINES,[journalId,accountId,companyId],db)).results,
 prepareCommit:async(facts)=>{const {actor,key,op,input,id,e,now}=facts;return nativeFinanceCommit(db, actor, key, op, input, id, 1, { id, status: "draft", version: 1 }, 'collab_intercompany_pair_create', [
       id, actor.holdingId, actor.companyId, input.reference, input.source.companyId, input.source.journalId, input.source.accountId,
