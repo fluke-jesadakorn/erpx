@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30151,
+    "revision": 30157,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r86",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T00:51:28.674Z",
-      "heartbeatAt": "2026-12-08T03:27:53.828Z",
-      "expiresAt": "2026-12-08T03:57:53.828Z",
+      "heartbeatAt": "2026-12-08T03:31:37.493Z",
+      "expiresAt": "2026-12-08T04:01:37.493Z",
       "generation": 330,
       "tokenHash": "221561dc88d3f88b650c9bae9a565b21eca2fe6192af240653be01b27d5251c8"
     },
@@ -324418,6 +324418,65 @@
         "nextAction": "Closed at 8687d53a8: receipt image read is owner-planned; audit 1095 -> 1093.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.payroll-posting-prerequisite-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance payroll posting prerequisite reference and receipt reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/payroll-posting-prerequisites.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "c3658ac34227816db83594f10624ad5bb49f571b",
+        "implementedCommit": "372958c6714d477903db0cc99b834d76dd76e490",
+        "lastPushedSha": "372958c6714d477903db0cc99b834d76dd76e490",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "372958c6714d477903db0cc99b834d76dd76e490",
+            "before": 7,
+            "after": 0,
+            "note": "Scoped to retire.finance.payroll-posting-prerequisite-reads: the payroll posting prerequisites reuse the already-registered period/FX/money and receipt-image kinds. Global static audit 1093 -> 1086."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "372958c6714d477903db0cc99b834d76dd76e490"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "372958c6714d477903db0cc99b834d76dd76e490",
+            "note": "229 passed, 0 failed; no registry change required."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "372958c6714d477903db0cc99b834d76dd76e490",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "372958c6714d477903db0cc99b834d76dd76e490"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 372958c67: payroll posting prerequisites reuse native reads; audit 1093 -> 1086.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -324426,21 +324485,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2746,
-      "migratedPackets": 2306,
+      "totalPackets": 2747,
+      "migratedPackets": 2307,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2306,
+        "migrated": 2307,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 330,
-    "updatedAt": "2026-12-08T03:31:04.493Z",
+    "updatedAt": "2026-12-08T03:34:19.500Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "8687d53a82ad2c0b3507d86c43143ecaa2e154a6",
