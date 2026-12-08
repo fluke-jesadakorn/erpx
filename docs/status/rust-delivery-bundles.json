@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30213,
+    "revision": 30219,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T05:04:49.911Z",
-      "expiresAt": "2026-12-08T05:34:49.911Z",
+      "heartbeatAt": "2026-12-08T05:07:02.161Z",
+      "expiresAt": "2026-12-08T05:37:02.161Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -325041,6 +325041,75 @@
         "nextAction": "Closed at fe6227971: billing correction point reads reuse registered contract kinds; audit 1059 -> 1055.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.product-money-source-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance product money settings and snapshot source reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/manufacturing-initial-physical-stock-master-sources.ts",
+          "modules/finance/server/src/adapters/pos-startup-master-sources.ts",
+          "modules/finance/server/src/adapters/sales-service-product-sources.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "402692d3ce97d8ef13fc5d33098df7bf47c62830",
+        "implementedCommit": "5798f631d6650419b08385c7a121582c063efeb1",
+        "lastPushedSha": "5798f631d6650419b08385c7a121582c063efeb1",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5798f631d6650419b08385c7a121582c063efeb1",
+            "before": 5,
+            "after": 0,
+            "note": "Scoped to retire.finance.product-money-source-reads: the money-settings image (7 binds) and commerce_product_revision snapshot source (2 binds) are owner-planned and used by manufacturing, POS and sales-service product sources. Global static audit 1055 -> 1050."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "5798f631d6650419b08385c7a121582c063efeb1"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "5798f631d6650419b08385c7a121582c063efeb1",
+            "note": "229 passed, 0 failed; read registry pin raised from 554 to 556 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "5798f631d6650419b08385c7a121582c063efeb1",
+            "note": "187 passed, 0 failed; the family-site oracle accepts the native delegation."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "5798f631d6650419b08385c7a121582c063efeb1",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "5798f631d6650419b08385c7a121582c063efeb1"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 5798f631d: product money source reads are owner-planned; audit 1055 -> 1050.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -325049,21 +325118,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2756,
-      "migratedPackets": 2316,
+      "totalPackets": 2757,
+      "migratedPackets": 2317,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2316,
+        "migrated": 2317,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T05:06:38.561Z",
+    "updatedAt": "2026-12-08T05:08:53.220Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "fe62279716646cbd5882c8c3a0243096c99e0a71",
