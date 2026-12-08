@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30183,
+    "revision": 30189,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T04:47:45.469Z",
-      "expiresAt": "2026-12-08T05:17:45.469Z",
+      "heartbeatAt": "2026-12-08T04:50:14.755Z",
+      "expiresAt": "2026-12-08T05:20:14.755Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -324723,6 +324723,67 @@
         "nextAction": "Closed at b7677ad1c: Thai document point read is owner-planned; audit 1076 -> 1073.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.record-presentation-reference-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance record presentation chart and account reference reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/record-presentation.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "8271e48bf50fcd8d2f0910e8fc1edbb18afa0670",
+        "implementedCommit": "66a229500880ae7b251d4c31c9533a61666baa0f",
+        "lastPushedSha": "66a229500880ae7b251d4c31c9533a61666baa0f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "66a229500880ae7b251d4c31c9533a61666baa0f",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.finance.record-presentation-reference-reads: chart image and account chart-id are registered (chart image new, account chart-id reuses an existing kind) and the ledger dimension kinds are reused for the two dimension reads. Global static audit 1073 -> 1069."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "66a229500880ae7b251d4c31c9533a61666baa0f"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "66a229500880ae7b251d4c31c9533a61666baa0f",
+            "note": "229 passed, 0 failed; read registry pin raised from 548 to 549 kinds (chart image only)."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "66a229500880ae7b251d4c31c9533a61666baa0f",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "66a229500880ae7b251d4c31c9533a61666baa0f"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 66a229500: all four reference reads are owner-planned; audit 1073 -> 1069.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -324731,21 +324792,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2751,
-      "migratedPackets": 2311,
+      "totalPackets": 2752,
+      "migratedPackets": 2312,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2311,
+        "migrated": 2312,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T04:49:51.140Z",
+    "updatedAt": "2026-12-08T04:52:38.964Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "b7677ad1c19eefae567e2be252ab8d3425a7c497",
