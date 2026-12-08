@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30555,
+    "revision": 30562,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T11:05:56.015Z",
-      "expiresAt": "2026-12-08T11:35:56.015Z",
+      "heartbeatAt": "2026-12-08T11:10:09.952Z",
+      "expiresAt": "2026-12-08T11:40:09.952Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -329044,6 +329044,98 @@
         "nextAction": "Closed at 29de6e2a9: people-access snapshot reads are native; audit 857 -> 849.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.expense-ai-budget-locks",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll expense AI policy lock, budget/quota and lease guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expense-ai.ts",
+          "modules/people-payroll/server/src/adapters/pp-lock-tail-r68-native.ts",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "1f1aca93d1a480ed04ba97bd47710741fabfc20d",
+        "implementedCommit": "da6391a25a388b1988b9ab9664028489c4e47fe3",
+        "lastPushedSha": "da6391a25a388b1988b9ab9664028489c4e47fe3",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3",
+            "before": 5,
+            "after": 0,
+            "note": "Scoped to retire.payroll.expense-ai-budget-locks: the AI policy row lock, daily budget and monthly quota assertions and the shared job-lease guard (two sites) are native payroll kinds. Global static audit 849 -> 844; payroll SELECT pin 769 -> 754; locks 66, guards 150."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3",
+            "note": "287 passed, 0 failed; lock registry 66 kinds and guard registry 150 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "da6391a25a388b1988b9ab9664028489c4e47fe3"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at da6391a25: AI budget locks/guards are native; audit 849 -> 844.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -329052,21 +329144,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2811,
-      "migratedPackets": 2371,
+      "totalPackets": 2812,
+      "migratedPackets": 2372,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2371,
+        "migrated": 2372,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T11:09:15.351Z",
+    "updatedAt": "2026-12-08T11:12:12.866Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "29de6e2a9db7acea3ff51e03bdbdfe296c60ed57",
