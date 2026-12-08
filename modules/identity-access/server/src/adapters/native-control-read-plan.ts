@@ -115,6 +115,8 @@ export const PC_LEGAL_AI_ASSIGNMENT = 'pc_legal_ai_assignment';
 export const PC_LEGAL_AI_CONTEXT = 'pc_legal_ai_context';
 export const PC_LEGAL_AI_LEASE = 'pc_legal_ai_lease';
 export const PC_LEGAL_AI_AFTER_GENERATION = 'pc_legal_ai_after_generation';
+export const PC_CALENDAR_COMMAND_AUTHORITY = 'pc_calendar_command_authority';
+export const PC_CALENDAR_SAME_PERSON = 'pc_calendar_same_person';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -633,6 +635,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_LEGAL_AI_CONTEXT]: ['text', 'text', 'text', 'text', 'int', 'int', 'int', 'text', 'text', 'text'],
   [PC_LEGAL_AI_LEASE]: ['text', 'text', 'int', 'int'],
   [PC_LEGAL_AI_AFTER_GENERATION]: ['text', 'text', 'text', 'text', 'int', 'int'],
+  [PC_CALENDAR_COMMAND_AUTHORITY]: ['text', 'text', 'int'],
+  [PC_CALENDAR_SAME_PERSON]: ['text-or-null', 'text', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -917,6 +921,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_LEGAL_AI_CONTEXT]: '93d84313c0d66406fb95786c9d37ffe4c2f31399cd2c7fedf70837d05437b423',
   [PC_LEGAL_AI_LEASE]: '950baff101022d2ca4286a29f84aa14a9ae360d0c1ec8dcb6029db61d78244f5',
   [PC_LEGAL_AI_AFTER_GENERATION]: 'd0f83adc6ff04b366f4686baa70df60d8ef04cb60654ce1963a61ed936eb2827',
+  [PC_CALENDAR_COMMAND_AUTHORITY]: '4a029421155e5b1c8624cb215879555e29dd6d7c4a7fac1bfc4b98b9448562e0',
+  [PC_CALENDAR_SAME_PERSON]: '90460b5ee1e2bb08047feeaf525a5bee3fa5f6c20629143ba6da6a3201602d77',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
