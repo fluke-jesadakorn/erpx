@@ -1231,6 +1231,10 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_PLAN_EDITION_PARENT: &str = "finance_rd_plan_edition_parent";
+const SQL_RD_PLAN_EDITION_PARENT: &str = "SELECT * FROM finance_plan_editions WHERE id=? AND company_id=? AND chart_id=? AND kind=? AND status='approved'";
+const READ_PLAN_EDITION_PARENT: NativeReadStatement = NativeReadStatement { kind: RD_PLAN_EDITION_PARENT, sql: SQL_RD_PLAN_EDITION_PARENT, bind_count: 4, scope: "holding" };
+
 pub const RD_ASSET_OPENING_BALANCE: &str = "finance_rd_asset_opening_balance";
 const SQL_RD_ASSET_OPENING_BALANCE: &str = "SELECT l.account_id AS \"accountId\",l.dimension_json AS dimensions,SUM(l.base_debit_minor-l.base_credit_minor) AS minor FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<? GROUP BY l.account_id,l.dimension_json HAVING SUM(l.base_debit_minor-l.base_credit_minor)<>0 ORDER BY l.account_id,l.dimension_json";
 const READ_ASSET_OPENING_BALANCE: NativeReadStatement = NativeReadStatement { kind: RD_ASSET_OPENING_BALANCE, sql: SQL_RD_ASSET_OPENING_BALANCE, bind_count: 3, scope: "holding" };
@@ -5447,6 +5451,7 @@ const READS: &[NativeReadStatement] = &[
     READ_AI_PROPOSAL_DRAFT,
     READ_AI_PROPOSAL_INVOICE,
     READ_ASSET_OPENING_BALANCE,
+    READ_PLAN_EDITION_PARENT,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -5896,6 +5901,12 @@ const GUARD_FINANCE_GUARD_COMMERCE_PARTY_CREDIT_LIMIT: NativeFinanceGuard = Nati
 pub const FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: &str = "finance_guard_owned_reversal_source_journal";
 const GUARD_FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted' AND version=?)", bind_count: 3 };
 
+/// Native successors of the plan edition version guards.
+pub const FINANCE_GUARD_PLAN_EDITION_APPROVED_VERSION: &str = "finance_guard_plan_edition_approved_version";
+const GUARD_FINANCE_GUARD_PLAN_EDITION_APPROVED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PLAN_EDITION_APPROVED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_plan_editions WHERE id=? AND company_id=? AND version=? AND status='approved')", bind_count: 3 };
+pub const FINANCE_GUARD_PLAN_EDITION_DRAFT_VERSION: &str = "finance_guard_plan_edition_draft_version";
+const GUARD_FINANCE_GUARD_PLAN_EDITION_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PLAN_EDITION_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_plan_editions WHERE id=? AND company_id=? AND version=? AND status='draft')", bind_count: 3 };
+
 /// Native successors of the business contract command guards.
 pub const FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION: &str = "finance_guard_business_contract_active_version";
 const GUARD_FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION, condition: "EXISTS(SELECT 1 FROM finance_business_contracts WHERE id=? AND company_id=? AND status='active' AND version=?)", bind_count: 3 };
@@ -6107,6 +6118,8 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_CONTRACT_INVOICE_DRAFT_VOIDED,
     GUARD_FINANCE_GUARD_RECOGNITION_DRAFT_VERSION,
     GUARD_FINANCE_GUARD_RECOGNITION_POSTED_VERSION,
+    GUARD_FINANCE_GUARD_PLAN_EDITION_APPROVED_VERSION,
+    GUARD_FINANCE_GUARD_PLAN_EDITION_DRAFT_VERSION,
     GUARD_FINANCE_GUARD_WITHHOLDING_UNREMITTED,
     GUARD_FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE,
     GUARD_FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR,
@@ -6504,7 +6517,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 595);
+        assert_eq!(READS.len(), 596);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
