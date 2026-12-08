@@ -61,7 +61,8 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     const tail4 = `    FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id\n    JOIN finance_group_entities e ON e.company_id=a.company_id AND e.holding_id=? AND e.status='active'\n    WHERE a.id IN (?) AND a.status='active' AND c.status='active'`;
     expect(consolidationGroupAccountsSql(tail6)).toBe(`${CONSOL_ACCOUNTS}${tail6}`);
     expect(consolidationGroupAccountsSql(tail4)).toBe(`${CONSOL_ACCOUNTS}${tail4}`);
-    expect(count(read('finance-consolidation.ts'), 'consolidationGroupAccountsSql(')).toBe(2);
+    expect(count(read('finance-consolidation.ts'), 'consolidationGroupAccountsSql(')).toBe(0);
+    expect(read('finance-consolidation.ts')).toContain('FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART');
   });
 
   test('elimination pending status variants render byte-identically', () => {

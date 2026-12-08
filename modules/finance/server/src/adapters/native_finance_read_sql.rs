@@ -1598,6 +1598,118 @@ const SQL_READ_GROUP_EDITION_JOURNALS_ENFORCED: &str = r#"WITH finance_group_pur
       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT j.company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND j.status='posted' GROUP BY j.id,e.reporting_name,a.id HAVING SUM(l.debit_minor-l.credit_minor)<>0 ORDER BY j.entry_date DESC,j.id,a.code LIMIT 1000"#;
 const READ_GROUP_EDITION_JOURNALS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_EDITION_JOURNALS_ENFORCED, sql: SQL_READ_GROUP_EDITION_JOURNALS_ENFORCED, bind_count: 1, scope: "holding" };
+/// Native successor of the consolidation read `finance_rd_consolidation_run_list`.
+pub const FINANCE_RD_CONSOLIDATION_RUN_LIST: &str = "finance_rd_consolidation_run_list";
+const SQL_READ_CONSOLIDATION_RUN_LIST: &str = r#"SELECT * FROM finance_consolidation_runs r WHERE holding_id=? ORDER BY as_of_date DESC,created_at DESC LIMIT 50"#;
+const READ_CONSOLIDATION_RUN_LIST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_RUN_LIST, sql: SQL_READ_CONSOLIDATION_RUN_LIST, bind_count: 1, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_run_list_enforced`.
+pub const FINANCE_RD_CONSOLIDATION_RUN_LIST_ENFORCED: &str = "finance_rd_consolidation_run_list_enforced";
+const SQL_READ_CONSOLIDATION_RUN_LIST_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_consolidation_runs r WHERE (jsonb_typeof(r.source_snapshot_json::jsonb->'companies')='array' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r.source_snapshot_json::jsonb->'companies') source WHERE jsonb_typeof(source->'companyId') IS DISTINCT FROM 'string' OR NOT ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT source->>'companyId' AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)))) AND holding_id=? ORDER BY as_of_date DESC,created_at DESC LIMIT 50"#;
+const READ_CONSOLIDATION_RUN_LIST_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_RUN_LIST_ENFORCED, sql: SQL_READ_CONSOLIDATION_RUN_LIST_ENFORCED, bind_count: 1, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_elim_holding`.
+pub const FINANCE_RD_CONSOLIDATION_ELIM_HOLDING: &str = "finance_rd_consolidation_elim_holding";
+const SQL_READ_CONSOLIDATION_ELIM_HOLDING: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_consolidation_eliminations WHERE (EXISTS(SELECT 1 FROM finance_consolidation_runs purchased_run WHERE purchased_run.id=finance_consolidation_eliminations.run_id AND (TRUE))) AND run_id IN (SELECT id FROM finance_consolidation_runs WHERE holding_id=?) ORDER BY created_at,id"#;
+const READ_CONSOLIDATION_ELIM_HOLDING: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_ELIM_HOLDING, sql: SQL_READ_CONSOLIDATION_ELIM_HOLDING, bind_count: 1, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_elim_holding_enforced`.
+pub const FINANCE_RD_CONSOLIDATION_ELIM_HOLDING_ENFORCED: &str = "finance_rd_consolidation_elim_holding_enforced";
+const SQL_READ_CONSOLIDATION_ELIM_HOLDING_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_consolidation_eliminations WHERE (EXISTS(SELECT 1 FROM finance_consolidation_runs purchased_run WHERE purchased_run.id=finance_consolidation_eliminations.run_id AND (jsonb_typeof(purchased_run.source_snapshot_json::jsonb->'companies')='array' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(purchased_run.source_snapshot_json::jsonb->'companies') source WHERE jsonb_typeof(source->'companyId') IS DISTINCT FROM 'string' OR NOT ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT source->>'companyId' AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)))))) AND run_id IN (SELECT id FROM finance_consolidation_runs WHERE holding_id=?) ORDER BY created_at,id"#;
+const READ_CONSOLIDATION_ELIM_HOLDING_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_ELIM_HOLDING_ENFORCED, sql: SQL_READ_CONSOLIDATION_ELIM_HOLDING_ENFORCED, bind_count: 1, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_accounts_chart`.
+pub const FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART: &str = "finance_rd_consolidation_accounts_chart";
+const SQL_READ_CONSOLIDATION_ACCOUNTS_CHART: &str = r#"SELECT a.id,a.company_id,a.chart_id,a.code,a.name,a.currency,c.base_currency
+      FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id
+      JOIN finance_group_entities e ON e.company_id=a.company_id AND e.holding_id=? AND e.status='active'
+      WHERE a.status='active' AND c.status='active' ORDER BY a.company_id,a.code"#;
+const READ_CONSOLIDATION_ACCOUNTS_CHART: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART, sql: SQL_READ_CONSOLIDATION_ACCOUNTS_CHART, bind_count: 1, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_accounts_chart_enforced`.
+pub const FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART_ENFORCED: &str = "finance_rd_consolidation_accounts_chart_enforced";
+const SQL_READ_CONSOLIDATION_ACCOUNTS_CHART_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT a.id,a.company_id,a.chart_id,a.code,a.name,a.currency,c.base_currency
+      FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id
+      JOIN finance_group_entities e ON e.company_id=a.company_id AND e.holding_id=? AND e.status='active'
+      WHERE ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT a.company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND a.status='active' AND c.status='active' ORDER BY a.company_id,a.code"#;
+const READ_CONSOLIDATION_ACCOUNTS_CHART_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART_ENFORCED, sql: SQL_READ_CONSOLIDATION_ACCOUNTS_CHART_ENFORCED, bind_count: 1, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_accounts_ids`.
+pub const FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS: &str = "finance_rd_consolidation_accounts_ids";
+const SQL_READ_CONSOLIDATION_ACCOUNTS_IDS: &str = r#"SELECT a.id,a.company_id,a.chart_id,a.code,a.name,a.currency,c.base_currency
+    FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id
+    JOIN finance_group_entities e ON e.company_id=a.company_id AND e.holding_id=? AND e.status='active'
+    WHERE a.id = ANY(string_to_array(?::text,',')) AND a.status='active' AND c.status='active'"#;
+const READ_CONSOLIDATION_ACCOUNTS_IDS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS, sql: SQL_READ_CONSOLIDATION_ACCOUNTS_IDS, bind_count: 2, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_accounts_ids_enforced`.
+pub const FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS_ENFORCED: &str = "finance_rd_consolidation_accounts_ids_enforced";
+const SQL_READ_CONSOLIDATION_ACCOUNTS_IDS_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT a.id,a.company_id,a.chart_id,a.code,a.name,a.currency,c.base_currency
+    FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id
+    JOIN finance_group_entities e ON e.company_id=a.company_id AND e.holding_id=? AND e.status='active'
+    WHERE ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT a.company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND a.id = ANY(string_to_array(?::text,',')) AND a.status='active' AND c.status='active'"#;
+const READ_CONSOLIDATION_ACCOUNTS_IDS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS_ENFORCED, sql: SQL_READ_CONSOLIDATION_ACCOUNTS_IDS_ENFORCED, bind_count: 2, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_intercompany_list`.
+pub const FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST: &str = "finance_rd_consolidation_intercompany_list";
+const SQL_READ_CONSOLIDATION_INTERCOMPANY_LIST: &str = r#"SELECT id,source_company_id,target_company_id,reference,currency,amount_minor,status,version FROM finance_intercompany_transactions WHERE holding_id=? AND status IN ('settled','eliminated') ORDER BY id"#;
+const READ_CONSOLIDATION_INTERCOMPANY_LIST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST, sql: SQL_READ_CONSOLIDATION_INTERCOMPANY_LIST, bind_count: 1, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_intercompany_list_enforced`.
+pub const FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST_ENFORCED: &str = "finance_rd_consolidation_intercompany_list_enforced";
+const SQL_READ_CONSOLIDATION_INTERCOMPANY_LIST_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT id,source_company_id,target_company_id,reference,currency,amount_minor,status,version FROM finance_intercompany_transactions WHERE (((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT finance_intercompany_transactions.source_company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT finance_intercompany_transactions.target_company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND holding_id=? AND status IN ('settled','eliminated') ORDER BY id"#;
+const READ_CONSOLIDATION_INTERCOMPANY_LIST_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST_ENFORCED, sql: SQL_READ_CONSOLIDATION_INTERCOMPANY_LIST_ENFORCED, bind_count: 1, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_run_by_id`.
+pub const FINANCE_RD_CONSOLIDATION_RUN_BY_ID: &str = "finance_rd_consolidation_run_by_id";
+const SQL_READ_CONSOLIDATION_RUN_BY_ID: &str = r#"SELECT * FROM finance_consolidation_runs r WHERE id=? AND holding_id=?"#;
+const READ_CONSOLIDATION_RUN_BY_ID: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_RUN_BY_ID, sql: SQL_READ_CONSOLIDATION_RUN_BY_ID, bind_count: 2, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_run_by_id_enforced`.
+pub const FINANCE_RD_CONSOLIDATION_RUN_BY_ID_ENFORCED: &str = "finance_rd_consolidation_run_by_id_enforced";
+const SQL_READ_CONSOLIDATION_RUN_BY_ID_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_consolidation_runs r WHERE (jsonb_typeof(r.source_snapshot_json::jsonb->'companies')='array' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r.source_snapshot_json::jsonb->'companies') source WHERE jsonb_typeof(source->'companyId') IS DISTINCT FROM 'string' OR NOT ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT source->>'companyId' AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)))) AND id=? AND holding_id=?"#;
+const READ_CONSOLIDATION_RUN_BY_ID_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_RUN_BY_ID_ENFORCED, sql: SQL_READ_CONSOLIDATION_RUN_BY_ID_ENFORCED, bind_count: 2, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_intercompany_row`.
+pub const FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW: &str = "finance_rd_consolidation_intercompany_row";
+const SQL_READ_CONSOLIDATION_INTERCOMPANY_ROW: &str = r#"SELECT id,status,currency,amount_minor,source_company_id,target_company_id FROM finance_intercompany_transactions WHERE id=? AND holding_id=? AND status IN ('settled','eliminated')"#;
+const READ_CONSOLIDATION_INTERCOMPANY_ROW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW, sql: SQL_READ_CONSOLIDATION_INTERCOMPANY_ROW, bind_count: 2, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_intercompany_row_enforced`.
+pub const FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED: &str = "finance_rd_consolidation_intercompany_row_enforced";
+const SQL_READ_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT id,status,currency,amount_minor,source_company_id,target_company_id FROM finance_intercompany_transactions WHERE (((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT finance_intercompany_transactions.source_company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)) AND ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT finance_intercompany_transactions.target_company_id AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock))) AND id=? AND holding_id=? AND status IN ('settled','eliminated')"#;
+const READ_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED, sql: SQL_READ_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED, bind_count: 2, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_elim_run`.
+pub const FINANCE_RD_CONSOLIDATION_ELIM_RUN: &str = "finance_rd_consolidation_elim_run";
+const SQL_READ_CONSOLIDATION_ELIM_RUN: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_consolidation_eliminations WHERE (EXISTS(SELECT 1 FROM finance_consolidation_runs purchased_run WHERE purchased_run.id=finance_consolidation_eliminations.run_id AND (TRUE))) AND run_id=? ORDER BY created_at,id"#;
+const READ_CONSOLIDATION_ELIM_RUN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_ELIM_RUN, sql: SQL_READ_CONSOLIDATION_ELIM_RUN, bind_count: 1, scope: "holding" };
+
+/// Native successor of the consolidation read `finance_rd_consolidation_elim_run_enforced`.
+pub const FINANCE_RD_CONSOLIDATION_ELIM_RUN_ENFORCED: &str = "finance_rd_consolidation_elim_run_enforced";
+const SQL_READ_CONSOLIDATION_ELIM_RUN_ENFORCED: &str = r#"WITH finance_group_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT * FROM finance_consolidation_eliminations WHERE (EXISTS(SELECT 1 FROM finance_consolidation_runs purchased_run WHERE purchased_run.id=finance_consolidation_eliminations.run_id AND (jsonb_typeof(purchased_run.source_snapshot_json::jsonb->'companies')='array' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(purchased_run.source_snapshot_json::jsonb->'companies') source WHERE jsonb_typeof(source->'companyId') IS DISTINCT FROM 'string' OR NOT ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=group_purchase.company_id AND starts_at<=finance_group_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=group_purchase.company_id AND retained_at<=finance_group_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) FROM (SELECT source->>'companyId' AS company_id) group_purchase CROSS JOIN finance_group_purchase_clock)))))) AND run_id=? ORDER BY created_at,id"#;
+const READ_CONSOLIDATION_ELIM_RUN_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CONSOLIDATION_ELIM_RUN_ENFORCED, sql: SQL_READ_CONSOLIDATION_ELIM_RUN_ENFORCED, bind_count: 1, scope: "holding" };
+
 
 
 
@@ -5858,6 +5970,22 @@ const READS: &[NativeReadStatement] = &[
     READ_GROUP_EDITION_ACCOUNTS_ENFORCED,
     READ_GROUP_EDITION_JOURNALS,
     READ_GROUP_EDITION_JOURNALS_ENFORCED,
+    READ_CONSOLIDATION_RUN_LIST,
+    READ_CONSOLIDATION_RUN_LIST_ENFORCED,
+    READ_CONSOLIDATION_ELIM_HOLDING,
+    READ_CONSOLIDATION_ELIM_HOLDING_ENFORCED,
+    READ_CONSOLIDATION_ACCOUNTS_CHART,
+    READ_CONSOLIDATION_ACCOUNTS_CHART_ENFORCED,
+    READ_CONSOLIDATION_ACCOUNTS_IDS,
+    READ_CONSOLIDATION_ACCOUNTS_IDS_ENFORCED,
+    READ_CONSOLIDATION_INTERCOMPANY_LIST,
+    READ_CONSOLIDATION_INTERCOMPANY_LIST_ENFORCED,
+    READ_CONSOLIDATION_RUN_BY_ID,
+    READ_CONSOLIDATION_RUN_BY_ID_ENFORCED,
+    READ_CONSOLIDATION_INTERCOMPANY_ROW,
+    READ_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED,
+    READ_CONSOLIDATION_ELIM_RUN,
+    READ_CONSOLIDATION_ELIM_RUN_ENFORCED,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -7000,7 +7128,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 675);
+        assert_eq!(READS.len(), 691);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

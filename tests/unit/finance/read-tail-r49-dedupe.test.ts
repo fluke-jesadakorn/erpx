@@ -98,11 +98,10 @@ describe('Finance read-tail r49 Rank3 consolidation purchased runs', () => {
 
   test('both consolidation sites delegate with their original history predicates', () => {
     const src = read('finance-consolidation.ts');
-    expect(count(src, 'consolidationEliminationsSql(')).toBe(2);
-    expect(count(src, 'purchasedRunGuardSql(')).toBe(2);
-    expect(src).toContain('consolidationEliminationsSql("run_id IN (SELECT id FROM finance_consolidation_runs WHERE holding_id=?)")');
-    expect(src).toContain("consolidationEliminationsSql('run_id=?')");
-    expect(count(src, 'purchasedRunGuardSql(consolidationHistorySql("purchased_run",historySql))')).toBe(2);
+    expect(count(src, 'consolidationEliminationsSql(')).toBe(0);
+    expect(count(src, 'purchasedRunGuardSql(')).toBe(0);
+    expect(src).toContain('FINANCE_RD_CONSOLIDATION_ELIM_HOLDING');
+    expect(src).toContain('FINANCE_RD_CONSOLIDATION_ELIM_RUN');
     expect(src).not.toContain('`EXISTS(SELECT 1 FROM finance_consolidation_runs purchased_run');
   });
 });

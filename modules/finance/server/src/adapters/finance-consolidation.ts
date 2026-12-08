@@ -1,10 +1,7 @@
-import { consolidationGroupAccountsSql } from './finance-read-tail-r42-sql';
-import { consolidationEliminationsSql, purchasedRunGuardSql } from './finance-read-tail-r49-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
-import { CONSOLIDATION_RUN_BY_ID_SQL } from './finance-read-tail-r31-sql';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONSOLIDATION_ENTITIES, FINANCE_RD_CONSOLIDATION_PERIOD, FINANCE_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS, FINANCE_RD_CONSOLIDATION_ELIMINATION_ROW, FINANCE_RD_CONSOLIDATION_JOURNAL_LINE_COUNT, FINANCE_RD_CONSOLIDATION_RUN_DUPLICATE, FINANCE_RD_CONSOLIDATION_ELIMINATION_DETAIL, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION, FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED, FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_VERSION ,FINANCE_RD_CONSOLIDATION_PROPOSED_PENDING,FINANCE_RD_CONSOLIDATION_UNPOSTED_PENDING} from './native-finance-read';
-import { registeredGroupPurchases, requireGroupCompanyHistory, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql, consolidationHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONSOLIDATION_RUN_LIST,FINANCE_RD_CONSOLIDATION_RUN_LIST_ENFORCED,FINANCE_RD_CONSOLIDATION_ELIM_HOLDING,FINANCE_RD_CONSOLIDATION_ELIM_HOLDING_ENFORCED,FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART,FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART_ENFORCED,FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS,FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS_ENFORCED,FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST,FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST_ENFORCED,FINANCE_RD_CONSOLIDATION_RUN_BY_ID,FINANCE_RD_CONSOLIDATION_RUN_BY_ID_ENFORCED,FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW,FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED,FINANCE_RD_CONSOLIDATION_ELIM_RUN,FINANCE_RD_CONSOLIDATION_ELIM_RUN_ENFORCED, FINANCE_RD_CONSOLIDATION_ENTITIES, FINANCE_RD_CONSOLIDATION_PERIOD, FINANCE_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS, FINANCE_RD_CONSOLIDATION_ELIMINATION_ROW, FINANCE_RD_CONSOLIDATION_JOURNAL_LINE_COUNT, FINANCE_RD_CONSOLIDATION_RUN_DUPLICATE, FINANCE_RD_CONSOLIDATION_ELIMINATION_DETAIL, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION, FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED, FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_VERSION ,FINANCE_RD_CONSOLIDATION_PROPOSED_PENDING,FINANCE_RD_CONSOLIDATION_UNPOSTED_PENDING} from './native-finance-read';
+import { registeredGroupPurchases, requireGroupCompanyHistory, groupHistoryPredicate } from "@erpx/finance-server/adapters/group-purchase-sources";
 import { financeTransaction } from '@erpx/finance-server/public/finance-transactions';
 import "server-only";
 import { z } from "zod";
@@ -26,12 +23,17 @@ export { consolidationEliminationDecisionSchema } from '@erpx/finance-server/dom
 function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (company:string)=>string): FinanceConsolidationPorts<SqlStatement> {
     let database = provided!;
     let historySql: (company:string)=>string = inheritedHistory ?? (()=>"TRUE");
-    const repository: FinanceConsolidationRepository<SqlStatement> = { readConsolidationRunWorkspaceRunseliminationsaccounts(holdingId: string) { return database.prepare(groupSourceSql("SELECT * FROM finance_consolidation_runs r WHERE holding_id=? ORDER BY as_of_date DESC,created_at DESC LIMIT 50", [consolidationHistorySql("r",historySql)])).bind(holdingId).all<ConsolidationRun>(); },
-        readConsolidationRunWorkspaceRunseliminationsaccounts2(holdingId: string) { return database.prepare(groupSourceSql(consolidationEliminationsSql("run_id IN (SELECT id FROM finance_consolidation_runs WHERE holding_id=?)"), [purchasedRunGuardSql(consolidationHistorySql("purchased_run",historySql))])).bind(holdingId).all<ConsolidationElimination>(); },
+    const repository: FinanceConsolidationRepository<SqlStatement> = { readConsolidationRunWorkspaceRunseliminationsaccounts(holdingId: string) {
+            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_RUN_LIST : FINANCE_RD_CONSOLIDATION_RUN_LIST_ENFORCED;
+            return nativeFinanceReadAll<ConsolidationRun>(kind, [holdingId], database);
+        },
+        readConsolidationRunWorkspaceRunseliminationsaccounts2(holdingId: string) {
+            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_ELIM_HOLDING : FINANCE_RD_CONSOLIDATION_ELIM_HOLDING_ENFORCED;
+            return nativeFinanceReadAll<ConsolidationElimination>(kind, [holdingId], database);
+        },
         readConsolidationRunWorkspaceRunseliminationsaccounts3(holdingId: string) {
-            return database.prepare(groupSourceSql(consolidationGroupAccountsSql(`      FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id
-      JOIN finance_group_entities e ON e.company_id=a.company_id AND e.holding_id=? AND e.status='active'
-      WHERE a.status='active' AND c.status='active' ORDER BY a.company_id,a.code`),[historySql('a.company_id')])).bind(holdingId).all<ConsolidationAccount>();
+            const kind = historySql("a.company_id") === "TRUE" ? FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART : FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART_ENFORCED;
+            return nativeFinanceReadAll<ConsolidationAccount>(kind, [holdingId], database);
         },
         readEntityPeriodsEntities(holdingId: string) {
             return nativeFinanceReadAll<{
@@ -53,22 +55,21 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             await requireGroupCompanyHistory(database,companyId);
             return nativeFinanceReadAll<Record<string, string | number | null>>(FINANCE_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS, [companyId, periodId], database);
         },
-        readSnapshotIntercompany(holdingId: string) { return database.prepare(groupSourceSql("SELECT id,source_company_id,target_company_id,reference,currency,amount_minor,status,version FROM finance_intercompany_transactions WHERE holding_id=? AND status IN ('settled','eliminated') ORDER BY id", [groupRecordHistorySql("intercompany","finance_intercompany_transactions",historySql)])).bind(holdingId).all<Record<string, string | number | null>>(); },
-        readConsolidationAccountsRows(holdingId: string, unique: string[]) {
-            return database.prepare(groupSourceSql(consolidationGroupAccountsSql(`    FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id
-    JOIN finance_group_entities e ON e.company_id=a.company_id AND e.holding_id=? AND e.status='active'
-    WHERE a.id IN (${unique.map(() => "?").join(",")}) AND a.status='active' AND c.status='active'`),[historySql('a.company_id')])).bind(holdingId, ...unique).all<ConsolidationAccount>();
+        readSnapshotIntercompany(holdingId: string) {
+            const kind = historySql("intercompany") === "TRUE" ? FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST : FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST_ENFORCED;
+            return nativeFinanceReadAll<Record<string, string | number | null>>(kind, [holdingId], database);
         },
-        readConsolidationRunRun(runId: string, holdingId: string) { return database.prepare(groupSourceSql(CONSOLIDATION_RUN_BY_ID_SQL, [consolidationHistorySql("r",historySql)])).bind(runId, holdingId).first<ConsolidationRun>(); },
+        readConsolidationAccountsRows(holdingId: string, unique: string[]) {
+            const kind = historySql("a.company_id") === "TRUE" ? FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS : FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS_ENFORCED;
+            return nativeFinanceReadAll<ConsolidationAccount>(kind, [holdingId, unique.join(',')], database);
+        },
+        readConsolidationRunRun(runId: string, holdingId: string) {
+            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_RUN_BY_ID : FINANCE_RD_CONSOLIDATION_RUN_BY_ID_ENFORCED;
+            return nativeFinanceReadFirst<ConsolidationRun>(kind, [runId, holdingId], database);
+        },
         readCreateConsolidationEliminationTransaction(sourceTransactionId: string, holdingId: string) {
-            return database.prepare(groupSourceSql("SELECT id,status,currency,amount_minor,source_company_id,target_company_id FROM finance_intercompany_transactions WHERE id=? AND holding_id=? AND status IN ('settled','eliminated')", [groupRecordHistorySql("intercompany","finance_intercompany_transactions",historySql)])).bind(sourceTransactionId, holdingId).first<{
-                id: string;
-                status: string;
-                currency: string;
-                amount_minor: number;
-                source_company_id: string;
-                target_company_id: string;
-            }>();
+            const kind = historySql("intercompany") === "TRUE" ? FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW : FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED;
+            return nativeFinanceReadFirst<{ id: string; status: string; currency: string; amount_minor: number; source_company_id: string; target_company_id: string }>(kind, [sourceTransactionId, holdingId], database);
         },
         guard11(key: string, value: "elimination-unique-source", runId: string, sourceTransactionId: string) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE, key, value, [runId, sourceTransactionId]); },
         async stageCreateConsolidationEliminationEffect(id: string, runId: string, description: string, debitAccountId: string, creditAccountId: string, amount: number, sourceTransactionId: string, userId: string, now: number, now2: number, value: string) {
@@ -109,7 +110,10 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
         guard27(key: string, value: "consolidation-unique", holdingId: string, asOfDate: string, presentationCurrency: string) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE, key, value, [holdingId, asOfDate, presentationCurrency]); },
         async stageCreateConsolidationRunEffect(id: string, holdingId: string, presentationCurrency: string, asOfDate: string, value: string, sourceHash: string, userId: string, now: number, now2: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_insert', [id, holdingId, presentationCurrency, asOfDate, value, sourceHash, userId, now, now2]); },
         async stageCreateConsolidationRunEffect2(value: string, id: string, holdingId: string, value2: "prepared", value3: null, value4: "draft", userId: string, value5: 1, value6: "Consolidation snapshot prepared from closed company periods.", value7: string, now: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_event_prepare', [value, id, holdingId, value2, value3, value4, userId, value5, value6, value7, now]); },
-        readDecideConsolidationRunRun(runId: string, holdingId: string) { return database.prepare(groupSourceSql(CONSOLIDATION_RUN_BY_ID_SQL, [consolidationHistorySql("r",historySql)])).bind(runId, holdingId).first<ConsolidationRun>(); },
+        readDecideConsolidationRunRun(runId: string, holdingId: string) {
+            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_RUN_BY_ID : FINANCE_RD_CONSOLIDATION_RUN_BY_ID_ENFORCED;
+            return nativeFinanceReadFirst<ConsolidationRun>(kind, [runId, holdingId], database);
+        },
         readDecideConsolidationRunPending(runId: string) { return nativeFinanceReadFirst(FINANCE_RD_CONSOLIDATION_PROPOSED_PENDING,[runId],database); },
         readDecideConsolidationRunPending2(runId: string) { return nativeFinanceReadFirst(FINANCE_RD_CONSOLIDATION_UNPOSTED_PENDING,[runId],database); },
         async stageDecideConsolidationRunUpdate(action: keyof typeof transition, userId: string, now: number, runId: string, holdingId: string, expectedVersion: number) {
@@ -120,8 +124,14 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
         },
         async stageDecideConsolidationRunEvent(value: string, runId: string, holdingId: string, event: "approved" | "reviewed" | "published", status: "approved" | "draft" | "review", to: "approved" | "review" | "published", userId: string, version: number, reason: string, value2: string, now: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_event_decide', [value, runId, holdingId, event, status, to, userId, version, reason, value2, now]); },
         guard35(key: string, value: "consolidation-version", runId: string, holdingId: string, from: "approved" | "draft" | "review", expectedVersion: number) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_RUN_VERSION, key, value, [runId, holdingId, from, expectedVersion]); },
-        readConsolidationDetailRow(id: string, holdingId: string) { return database.prepare(groupSourceSql(CONSOLIDATION_RUN_BY_ID_SQL, [consolidationHistorySql("r",historySql)])).bind(id, holdingId).first<ConsolidationRun>(); },
-        readConsolidationDetailEffect(id: string) { return database.prepare(groupSourceSql(consolidationEliminationsSql('run_id=?'), [purchasedRunGuardSql(consolidationHistorySql("purchased_run",historySql))])).bind(id).all<ConsolidationElimination>(); },
+        readConsolidationDetailRow(id: string, holdingId: string) {
+            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_RUN_BY_ID : FINANCE_RD_CONSOLIDATION_RUN_BY_ID_ENFORCED;
+            return nativeFinanceReadFirst<ConsolidationRun>(kind, [id, holdingId], database);
+        },
+        readConsolidationDetailEffect(id: string) {
+            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_ELIM_RUN : FINANCE_RD_CONSOLIDATION_ELIM_RUN_ENFORCED;
+            return nativeFinanceReadAll<ConsolidationElimination>(kind, [id], database);
+        },
         readConsolidationEliminationDetailElimination(id: string, holdingId: string) { return nativeFinanceReadFirst<ConsolidationElimination>(FINANCE_RD_CONSOLIDATION_ELIMINATION_DETAIL, [id, holdingId], database); } };
     return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeFinanceCommandCommit(database, ...args) }, prepare: async (holding) => {
             historySql=await groupHistoryPredicate();
