@@ -138,6 +138,11 @@ pub const PP_GUARD_ORG_PERSON_ACTIVE_LEVEL: &str = "pp_guard_org_person_active_l
 pub const PP_GUARD_EXPENSE_PAYMENT_STAGE: &str = "pp_guard_expense_payment_stage";
 pub const PP_GUARD_EXPENSE_PAYMENT_TREASURY: &str = "pp_guard_expense_payment_treasury";
 pub const PP_GUARD_EXPENSE_PAYMENT_INDEPENDENT: &str = "pp_guard_expense_payment_independent";
+pub const PP_GUARD_PEOPLE_MANAGER_OPTIONAL: &str = "pp_guard_people_manager_optional";
+pub const PP_GUARD_HR_ENGAGEMENT_VERSION: &str = "pp_guard_hr_engagement_version";
+pub const PP_GUARD_PEOPLE_EMAIL_UNIQUE: &str = "pp_guard_people_email_unique";
+pub const PP_GUARD_PEOPLE_ACTIVE_VERSION: &str = "pp_guard_people_active_version";
+pub const PP_GUARD_PEOPLE_VERSION: &str = "pp_guard_people_version";
 pub const PP_GUARD_EXPENSE_APPROVAL_CHAIN: &str = "pp_guard_expense_approval_chain";
 pub const PP_GUARD_EXPENSE_PREPARER_SEPARATION: &str = "pp_guard_expense_preparer_separation";
 pub const PP_GUARD_EXPENSE_SEPARATION: &str = "pp_guard_expense_separation";
@@ -805,6 +810,31 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 9,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_PEOPLE_MANAGER_OPTIONAL,
+        condition: r#"?::text IS NULL OR EXISTS(SELECT 1 FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL)"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_HR_ENGAGEMENT_VERSION,
+        condition: r#"EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND version=?)"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_PEOPLE_EMAIL_UNIQUE,
+        condition: r#"NOT EXISTS(SELECT 1 FROM hr_people WHERE company_id=? AND lower(email)=? AND id!=? AND merged_into_id IS NULL)"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_PEOPLE_ACTIVE_VERSION,
+        condition: r#"EXISTS(SELECT 1 FROM hr_people WHERE id=? AND version=? AND status!='archived')"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_PEOPLE_VERSION,
+        condition: r#"EXISTS(SELECT 1 FROM hr_people WHERE id=? AND version=?)"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_APPROVAL_CHAIN,
         condition: r#"EXISTS(WITH RECURSIVE chain AS (
       SELECT e.manager_person_id,l.level_number selected_level,ARRAY[e.person_id] seen,0 depth
@@ -894,7 +924,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 139);
+        assert_eq!(GUARDS.len(), 144);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

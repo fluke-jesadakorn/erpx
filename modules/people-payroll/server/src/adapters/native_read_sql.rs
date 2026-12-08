@@ -21,6 +21,9 @@ pub struct NativeReadStatement {
 /// posted-payroll-run supplement rows read. The owner plans this literal; the
 /// caller executes it on its open unit with the same
 /// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_PEOPLE_ACCESS_CUTOFF: &str = "people_payroll_rd_people_access_cutoff";
+const SQL_RD_PEOPLE_ACCESS_CUTOFF: &str = "SELECT 1 FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL";
+const READ_RD_PEOPLE_ACCESS_CUTOFF: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_ACCESS_CUTOFF, sql: SQL_RD_PEOPLE_ACCESS_CUTOFF, bind_count: 2 };
 pub const RD_LEAVE_BALANCE_EFFECT: &str = "people_payroll_rd_leave_balance_effect";
 const SQL_RD_LEAVE_BALANCE_EFFECT: &str = "SELECT\n    coalesce(sum(units),0)::float available,\n    coalesce(-sum(units) FILTER (WHERE kind IN ('reservation','reservation_release')),0)::float reserved,\n    coalesce(-sum(units) FILTER (WHERE kind IN ('usage','usage_reversal')),0)::float used,\n    coalesce(sum(units) FILTER (WHERE kind='accrual'),0)::float accrued\n    FROM leave_balance_entries WHERE company_id=? AND engagement_id=? AND leave_type_id=? AND entitlement_year=?";
 const READ_RD_LEAVE_BALANCE_EFFECT: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_BALANCE_EFFECT, sql: SQL_RD_LEAVE_BALANCE_EFFECT, bind_count: 4 };
@@ -2316,6 +2319,7 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_AI_CLAIM,
     READ_RD_EXPENSE_LEGACY_TWO_COLUMN,
     READ_RD_LEAVE_BALANCE_EFFECT,
+    READ_RD_PEOPLE_ACCESS_CUTOFF,
     READ_RD_LEAVE_PREVIEW_TYPE,
     READ_RD_LEAVE_NORMALIZE_LEGACY,
     READ_RD_LEAVE_CALENDAR_EXISTS,
@@ -2990,7 +2994,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 345);
+        assert_eq!(READS.len(), 346);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3015,7 +3019,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 345);
+        assert_eq!(READS.len(), 346);
     }
 
     #[test]

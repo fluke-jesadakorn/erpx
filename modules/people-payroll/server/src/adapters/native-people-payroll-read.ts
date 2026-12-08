@@ -30,6 +30,7 @@ export const PEOPLE_PAYROLL_RD_EXPENSE_AUDIT_ASSIGNMENT = 'people_payroll_rd_exp
 export const PEOPLE_PAYROLL_RD_EXPENSE_AI_CLAIM = 'people_payroll_rd_expense_ai_claim';
 export const PEOPLE_PAYROLL_RD_EXPENSE_LEGACY_TWO_COLUMN = 'people_payroll_rd_expense_legacy_two_column';
 export const PEOPLE_PAYROLL_RD_LEAVE_BALANCE_EFFECT = 'people_payroll_rd_leave_balance_effect';
+export const PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_CUTOFF = 'people_payroll_rd_people_access_cutoff';
 export const PEOPLE_PAYROLL_RD_LEAVE_PREVIEW_TYPE = 'people_payroll_rd_leave_preview_type';
 export const PEOPLE_PAYROLL_RD_LEAVE_NORMALIZE_LEGACY = 'people_payroll_rd_leave_normalize_legacy';
 export const PEOPLE_PAYROLL_RD_LEAVE_CALENDAR_EXISTS = 'people_payroll_rd_leave_calendar_exists';

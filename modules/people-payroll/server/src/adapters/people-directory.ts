@@ -3,6 +3,7 @@ import {ppRd57PeopleIdGuard} from './pp-read-tail-r57-sources';
 import {ppRd62PeopleEmailGuard} from './pp-read-tail-r62-sources';
 import { nativePpStatement, nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL } from './pp-read-tail-r19-sources';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_CUTOFF} from './native-people-payroll-read';
 import {projectWorkerNativeCommands,requireProjectWorkerNativeCommand,requireProjectWorkerUnit} from '@erpx/people-payroll-server/adapters/project-worker-startup-binding';
 import {withPeoplePurchasedCommand} from "@erpx/people-payroll-server/adapters/people-purchases";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
@@ -32,18 +33,18 @@ function application(provided?: SqlDatabase) {
         guard3(...args) { return peopleDirectoryOrganizationFacts(database).guard3(...args); },
         guard4(...args) { return peopleDirectoryOrganizationFacts(database).guard4(...args); },
         guard5(id: string, value: "manager", managerPersonId: string | null, managerPersonId2: string | null, companyId: string) {
-            return assertion(database, id, value, "?::text IS NULL OR EXISTS(SELECT 1 FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL)", [managerPersonId, managerPersonId2, companyId]);
+            return nativePpGuard("pp_guard_people_manager_optional", id, value, [managerPersonId, managerPersonId2, companyId]);
         },
         readSaveDirectoryPersonAccount(...args) { return peopleDirectoryIdentityFacts(database).readSaveDirectoryPersonAccount(...args); },
         guard7(...args) { return peopleDirectoryIdentityFacts(database).guard7(...args); },
         guard8(commandId: string, value: "engagement-version", engagement: string, value2: number) {
-            return assertion(database, commandId, value, PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, [engagement, value2]);
+            return nativePpGuard("pp_guard_hr_engagement_version", commandId, value, [engagement, value2]);
         },
         guard9(commandId: string, value: "email", companyId: string, email: string, id: string) {
-            return assertion(database, commandId, value, ppRd62PeopleEmailGuard(" AND lower(email)=? AND id!=? AND merged_into_id IS NULL"), [companyId, email, id]);
+            return nativePpGuard("pp_guard_people_email_unique", commandId, value, [companyId, email, id]);
         },
         guard10(commandId: string, value: "version", id: string, expectedVersion: number) {
-            return assertion(database, commandId, value, ppRd57PeopleIdGuard(" AND version=? AND status!='archived'"), [id, expectedVersion]);
+            return nativePpGuard("pp_guard_people_active_version", commandId, value, [id, expectedVersion]);
         },
         stageSaveDirectoryPersonEffect(legalName: string, value: string | null, email: string, value2: string | null, value3: string | number | null, value4: string | number | null, countryCode: string, now: number, id: string) {
             return nativePpStatement('pp_people_directory_stmt_1')
@@ -76,10 +77,10 @@ function application(provided?: SqlDatabase) {
         stageSaveDirectoryPersonEffect11(value: string, companyId: string, engagement: string, value2: string, value3: string, userId: string, reason: string, commandId: string, now: number) { return nativePpStatement('pp_people_directory_stmt_8').bind(value, companyId, engagement, value2, value3, userId, reason, commandId, now); },
         readSaveDirectoryPersonPrevious(...args) { return peopleDirectoryOrganizationFacts(database).readSaveDirectoryPersonPrevious(...args); },
         readSaveDirectoryPersonNext(...args) { return peopleDirectoryOrganizationFacts(database).readSaveDirectoryPersonNext(...args); },
-        readSetDirectoryStatusEffect(companyId: string, personId: string) { return database.prepare(ppRd36TwoPredTail("1","people_access_cutoffs","company_id","person_id"," AND cancelled_at IS NULL AND restored_at IS NULL")).bind(companyId, personId).first(); },
+        readSetDirectoryStatusEffect(companyId: string, personId: string) { return nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_CUTOFF,[companyId,personId],database).then(result=>result.results[0]); },
         guard25(commandId: string, value: "ended-engagements", companyId: string, personId: string) { return nativePpGuard("pp_guard_engagement_active_for_person", commandId, value, [companyId, personId]); },
         guard26(commandId: string, value: "version", personId: string, expectedVersion: number) {
-            return assertion(database, commandId, value, ppRd57PeopleIdGuard(" AND version=?"), [personId, expectedVersion]);
+            return nativePpGuard("pp_guard_people_version", commandId, value, [personId, expectedVersion]);
         },
         guard27(...args) { return peopleDirectoryOrganizationFacts(database).guard27(...args); },
         stageSetDirectoryStatusEffect(status: "active" | "inactive" | "archived", now: number, personId: string) {
