@@ -49,6 +49,8 @@ pub const PC_EXECUTIVE_ACTIVE_GRANT: &str = "pc_executive_active_grant";
 pub const PC_FINANCE_DUE_ASSIGNMENT: &str = "pc_finance_due_assignment";
 pub const PC_PUSH_SESSION_GUARD: &str = "pc_push_session_guard";
 pub const PC_ACCOUNT_DIRECTORY_GATE: &str = "pc_account_directory_gate";
+pub const PC_PUSH_SESSION_EXISTS: &str = "pc_push_session_exists";
+pub const PC_FINANCE_DELEGATED_ASSIGNMENT: &str = "pc_finance_delegated_assignment";
 pub const PC_PROVIDER_CONTEXT: &str = "pc_provider_context";
 pub const PC_WORKSPACE_PREFERENCE: &str = "pc_workspace_preference";
 pub const PC_CONTEXT_RECEIPT: &str = "pc_context_receipt";
@@ -331,6 +333,8 @@ pub const SQL_ACCOUNT_DIRECTORY_GATE: &str = r#"WITH revoked AS MATERIALIZED (
    WHERE NOT revoked.blocked AND m.company_id=? AND m.user_id=? AND m.status='active'
      AND m.login_policy='directory' AND c.status='active' AND i.observed_at<=? LIMIT 1) stale
  FROM revoked"#;
+pub const SQL_PUSH_SESSION_EXISTS: &str = r#"SELECT 1 FROM session WHERE id=? AND "userId"=? AND "expiresAt">?"#;
+pub const SQL_FINANCE_DELEGATED_ASSIGNMENT: &str = "SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=? AND role=? AND scope_kind='holding' AND revoked_at IS NULL AND valid_from<=? AND valid_until>?";
 pub const SQL_PROVIDER_CONTEXT: &str =
     "SELECT user_id,assignment_id,revision,updated_at FROM admin_provider_contexts WHERE session_id=?";
 pub const SQL_WORKSPACE_PREFERENCE: &str =
@@ -945,6 +949,11 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_ACCOUNT_DIRECTORY_GATE => (
             SQL_ACCOUNT_DIRECTORY_GATE,
             &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_PUSH_SESSION_EXISTS => (SQL_PUSH_SESSION_EXISTS, &[Bind::Text, Bind::Text, Bind::Text]),
+        PC_FINANCE_DELEGATED_ASSIGNMENT => (
+            SQL_FINANCE_DELEGATED_ASSIGNMENT,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int],
         ),
         PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
         PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
@@ -3016,7 +3025,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 51] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 53] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3064,6 +3073,8 @@ mod tests {
             (PC_FINANCE_DUE_ASSIGNMENT, SQL_FINANCE_DUE_ASSIGNMENT, "3d083226df23f1dfff54e79684fbf6c5be8d1b8d69fb546dc65a1fd957bcef23", 380, vec![Value::from("a1"), Value::from("u1"), Value::from("c1"), Value::from("staff"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_PUSH_SESSION_GUARD, SQL_PUSH_SESSION_GUARD, "413c7bedc8b874c6e79c2aa36fabfbacab6dea628273b3c7f33a6322bc803b8c", 526, vec![Value::from("s1"), Value::from("c1"), Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_ACCOUNT_DIRECTORY_GATE, SQL_ACCOUNT_DIRECTORY_GATE, "4d7414ed15c1ba34632ea60a611e59f697737c9361cd4502723ca30223e715ac", 494, vec![Value::from("c1"), Value::from("u1"), Value::from("s1"), Value::from("c1"), Value::from("u1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_PUSH_SESSION_EXISTS, SQL_PUSH_SESSION_EXISTS, "5606aeeb75f5e13b46a4a9d79dfb143d63bee0fd1a5547b4bede0814b4d27637", 65, vec![Value::from("s1"), Value::from("u1"), Value::from("2026-12-08T00:00:00.000Z")]),
+            (PC_FINANCE_DELEGATED_ASSIGNMENT, SQL_FINANCE_DELEGATED_ASSIGNMENT, "1c913e1af805a949b846532f6f0f6cbec3c930d221f25839b392ff17d877b47b", 168, vec![Value::from("a1"), Value::from("u1"), Value::from("c1"), Value::from("staff"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_USER_EXTENDED_NAME_EMAIL, SQL_USER_EXTENDED_NAME_EMAIL, "241f9abf2f77e4f1def61de1873f28c116a671c4bb4a7f68768d53c9b46d4d7e", 55, vec![Value::from("u1")]),
             (PC_ROLE_ALLOWS_QUERY, SQL_ROLE_ALLOWS_QUERY, "f4de70c4a3d50b089a5b0cda86402a521c0af0986c1cefbebf97577e1a7e3b55", 37, vec![Value::from("r1"), Value::from("c1"), Value::from("iam.manage")]),
             (PC_IAM_PUBLISHED_ROLE, SQL_IAM_PUBLISHED_ROLE, "aee8e70c4f14551dfe728a88768ec3ca7bbfdde9d8fe5ddb2d958955b48d5115", 250, vec![Value::from("c1"), Value::from("r1")]),

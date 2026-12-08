@@ -50,6 +50,8 @@ export const PC_EXECUTIVE_ACTIVE_GRANT = 'pc_executive_active_grant';
 export const PC_FINANCE_DUE_ASSIGNMENT = 'pc_finance_due_assignment';
 export const PC_PUSH_SESSION_GUARD = 'pc_push_session_guard';
 export const PC_ACCOUNT_DIRECTORY_GATE = 'pc_account_directory_gate';
+export const PC_PUSH_SESSION_EXISTS = 'pc_push_session_exists';
+export const PC_FINANCE_DELEGATED_ASSIGNMENT = 'pc_finance_delegated_assignment';
 export const PC_ACTIVE_HOLDING_PROFILE_MEMBER = 'pc_active_holding_profile_member';
 export const PC_FLOW_ROUTING_MEMBERS = 'pc_flow_routing_members';
 export const PC_BETA_ACCESS_POLICY = 'pc_beta_access_policy';
@@ -503,6 +505,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_FINANCE_DUE_ASSIGNMENT]: ['text', 'text', 'text', 'text', 'int', 'int'],
   [PC_PUSH_SESSION_GUARD]: ['text', 'text', 'text', 'int', 'int', 'int'],
   [PC_ACCOUNT_DIRECTORY_GATE]: ['text', 'text', 'text', 'text', 'text', 'int'],
+  [PC_PUSH_SESSION_EXISTS]: ['text', 'text', 'text'],
+  [PC_FINANCE_DELEGATED_ASSIGNMENT]: ['text', 'text', 'text', 'text', 'int', 'int'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -722,6 +726,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_FINANCE_DUE_ASSIGNMENT]: '3d083226df23f1dfff54e79684fbf6c5be8d1b8d69fb546dc65a1fd957bcef23',
   [PC_PUSH_SESSION_GUARD]: '413c7bedc8b874c6e79c2aa36fabfbacab6dea628273b3c7f33a6322bc803b8c',
   [PC_ACCOUNT_DIRECTORY_GATE]: '4d7414ed15c1ba34632ea60a611e59f697737c9361cd4502723ca30223e715ac',
+  [PC_PUSH_SESSION_EXISTS]: '5606aeeb75f5e13b46a4a9d79dfb143d63bee0fd1a5547b4bede0814b4d27637',
+  [PC_FINANCE_DELEGATED_ASSIGNMENT]: '1c913e1af805a949b846532f6f0f6cbec3c930d221f25839b392ff17d877b47b',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
