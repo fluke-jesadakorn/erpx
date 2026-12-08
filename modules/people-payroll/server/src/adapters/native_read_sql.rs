@@ -90,6 +90,18 @@ const READ_RD_EXPENSE_LEGACY_IDS: NativeReadStatement = NativeReadStatement { ki
 pub const RD_EXPENSE_LEGACY_VERSION_ROW: &str = "people_payroll_rd_expense_legacy_version_row";
 const SQL_RD_EXPENSE_LEGACY_VERSION_ROW: &str = "SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1";
 const READ_RD_EXPENSE_LEGACY_VERSION_ROW: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_VERSION_ROW, sql: SQL_RD_EXPENSE_LEGACY_VERSION_ROW, bind_count: 2 };
+pub const RD_HIRE_HANDOFF_CONSUMED: &str = "people_payroll_rd_hire_handoff_consumed";
+const SQL_RD_HIRE_HANDOFF_CONSUMED: &str = "SELECT id FROM talent_hire_consumption_receipts WHERE handoff_id=? AND company_id=?";
+const READ_RD_HIRE_HANDOFF_CONSUMED: NativeReadStatement = NativeReadStatement { kind: RD_HIRE_HANDOFF_CONSUMED, sql: SQL_RD_HIRE_HANDOFF_CONSUMED, bind_count: 2 };
+pub const RD_HIRE_PAY_GROUPS: &str = "people_payroll_rd_hire_pay_groups";
+const SQL_RD_HIRE_PAY_GROUPS: &str = "SELECT id FROM hr_pay_groups WHERE company_id=? AND currency=? AND status='active' ORDER BY id";
+const READ_RD_HIRE_PAY_GROUPS: NativeReadStatement = NativeReadStatement { kind: RD_HIRE_PAY_GROUPS, sql: SQL_RD_HIRE_PAY_GROUPS, bind_count: 2 };
+pub const RD_HIRE_COMMAND_RECEIPT: &str = "people_payroll_rd_hire_command_receipt";
+const SQL_RD_HIRE_COMMAND_RECEIPT: &str = "SELECT record_id FROM command_receipts WHERE command_id=?";
+const READ_RD_HIRE_COMMAND_RECEIPT: NativeReadStatement = NativeReadStatement { kind: RD_HIRE_COMMAND_RECEIPT, sql: SQL_RD_HIRE_COMMAND_RECEIPT, bind_count: 1 };
+pub const RD_HIRE_PAY_GROUP_IMAGE: &str = "people_payroll_rd_hire_pay_group_image";
+const SQL_RD_HIRE_PAY_GROUP_IMAGE: &str = "SELECT to_jsonb(p)::text image FROM hr_pay_groups p WHERE id=? AND company_id=?";
+const READ_RD_HIRE_PAY_GROUP_IMAGE: NativeReadStatement = NativeReadStatement { kind: RD_HIRE_PAY_GROUP_IMAGE, sql: SQL_RD_HIRE_PAY_GROUP_IMAGE, bind_count: 2 };
 pub const RD_EXPENSE_DRAFT_CLAIMANT: &str = "people_payroll_rd_expense_draft_claimant";
 const SQL_RD_EXPENSE_DRAFT_CLAIMANT: &str = "SELECT id,user_id,legal_name FROM hr_people WHERE id=? AND company_id=? AND merged_into_id IS NULL";
 const READ_RD_EXPENSE_DRAFT_CLAIMANT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_DRAFT_CLAIMANT, sql: SQL_RD_EXPENSE_DRAFT_CLAIMANT, bind_count: 2 };
@@ -2394,6 +2406,10 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT,
     READ_RD_EXPENSE_TREASURY_AUTHORITY,
     READ_RD_EXPENSE_DRAFT_CLAIMANT,
+    READ_RD_HIRE_HANDOFF_CONSUMED,
+    READ_RD_HIRE_PAY_GROUPS,
+    READ_RD_HIRE_COMMAND_RECEIPT,
+    READ_RD_HIRE_PAY_GROUP_IMAGE,
     READ_RD_EXPENSE_DRAFT_ENGAGEMENT,
     READ_RD_EXPENSE_ATTACHMENTS_CLAIM_LEGACY,
     READ_RD_EXPENSE_ATTACHMENTS_PAYMENT_DRAFT,
@@ -3090,7 +3106,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 370);
+        assert_eq!(READS.len(), 374);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3115,7 +3131,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 370);
+        assert_eq!(READS.len(), 374);
     }
 
     #[test]
