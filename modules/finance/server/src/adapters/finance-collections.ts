@@ -1,6 +1,5 @@
-import { primaryChartIdByRuleSql } from './finance-read-tail-r61-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead,requireFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import {nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_COLLECTION_INVOICE_ROW,FINANCE_RD_COLLECTION_EXISTING_STAGE,FINANCE_RD_COLLECTION_CASE_BY_ID,FINANCE_RD_COLLECTION_CASE_CHILD,FINANCE_RD_COLLECTION_CASE_DELIVERY,FINANCE_RD_COLLECTION_BANK_OPENING,FINANCE_RD_FIN5_CHART_CURRENCY,FINANCE_GUARD_COLLECTIONS_TOOL,FINANCE_GUARD_COLLECTION_INVOICE_PREPARE,FINANCE_GUARD_COLLECTION_INVOICE_REVISE,FINANCE_GUARD_COLLECTION_INVOICE_DECIDE,FINANCE_GUARD_COLLECTION_REVISE_PARENT,FINANCE_GUARD_COLLECTION_CASE_VERSION} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceReadAll,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_COLLECTION_INVOICE_ROW,FINANCE_RD_COLLECTION_EXISTING_STAGE,FINANCE_RD_COLLECTION_CASE_BY_ID,FINANCE_RD_COLLECTION_CASE_CHILD,FINANCE_RD_COLLECTION_CASE_DELIVERY,FINANCE_RD_COLLECTION_BANK_OPENING,FINANCE_RD_FIN5_CHART_CURRENCY,FINANCE_RD_COLLECTION_BOOK_SOURCE,FINANCE_RD_COLLECTION_EXPOSURES,FINANCE_GUARD_COLLECTIONS_TOOL,FINANCE_GUARD_COLLECTION_INVOICE_PREPARE,FINANCE_GUARD_COLLECTION_INVOICE_REVISE,FINANCE_GUARD_COLLECTION_INVOICE_DECIDE,FINANCE_GUARD_COLLECTION_REVISE_PARENT,FINANCE_GUARD_COLLECTION_CASE_VERSION} from './native-finance-read';
 import { nativeFinanceCollections } from '@erpx/collaboration-server/public/native/native-finance-collections';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import type { z } from "zod";
@@ -12,7 +11,6 @@ import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
-import { invoiceHistoryCte } from "@erpx/finance-server/public/finance-history";
 import type {financeReviewSchema} from "@erpx/finance-server/domain/review";
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import { readListPage } from "@erpx/work-projection-server/public/list-page";
@@ -92,29 +90,8 @@ picker:async(actor,asOf,query,search)=>{  const [invoices, cases] = await Promis
   ]);
 return {invoices,cases};},
 chart:async(actor,chartId)=>nativeFinanceReadFirst<{ base_currency: string }>(FINANCE_RD_FIN5_CHART_CURRENCY,[chartId,actor.companyId],write),
-bookSource:async(actor,chartId,asOf)=>write
-    .prepare(
-      primaryChartIdByRuleSql("company_id=? AND secondary_chart_id=? AND status='approved' AND effective_date<=? ORDER BY effective_date DESC LIMIT 1"),
-    )
-    .bind(actor.companyId, chartId, asOf)
-    .first<{ primary_chart_id: string }>(),
-exposures:async(actor,asOf,chartId)=>(await write
-      .prepare(
-        `${invoiceHistoryCte} SELECT id,kind,due_date,currency,historical_outstanding_minor,historical_base_outstanding_minor FROM historical_invoice_balances WHERE chart_id=? AND historical_base_outstanding_minor<>0 ORDER BY due_date,id`,
-      )
-      .bind(
-        actor.companyId,
-        asOf,
-        chartId,
-      )
-      .all<{
-        id: string;
-        kind: string;
-        due_date: string;
-        currency: string;
-        historical_outstanding_minor: number;
-        historical_base_outstanding_minor: number;
-      }>()).results,
+bookSource:async(actor,chartId,asOf)=>nativeFinanceReadFirst<{ primary_chart_id: string }>(FINANCE_RD_COLLECTION_BOOK_SOURCE,[actor.companyId,chartId,asOf],write),
+exposures:async(actor,asOf,chartId)=>(await nativeFinanceReadAll<{id:string;kind:string;due_date:string;currency:string;historical_outstanding_minor:number;historical_base_outstanding_minor:number}>(FINANCE_RD_COLLECTION_EXPOSURES,[actor.companyId,asOf,chartId],write)).results,
 opening:async(actor,chartId,asOf)=>nativeFinanceReadScalarFirst<string|number>(FINANCE_RD_COLLECTION_BANK_OPENING,[actor.companyId,chartId,asOf],write,'value')});}
 export const prepareCollectionCase=(actor:WorkContext,input:z.infer<typeof collectionCaseSchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.collection.prepare",purpose:"settle-existing",capability:"finance.receivables"},tx=>nativeCollections(tx).prepareCollectionCase(actor,input,key));
 export const reviseCollectionCase=(actor:WorkContext,parentId:string,input:z.infer<typeof reviseCollectionCaseSchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.collection.revise",purpose:"settle-existing",capability:"finance.receivables"},tx=>nativeCollections(tx).reviseCollectionCase(actor,parentId,input,key));
