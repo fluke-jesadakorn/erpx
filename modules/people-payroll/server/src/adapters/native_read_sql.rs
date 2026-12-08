@@ -21,6 +21,21 @@ pub struct NativeReadStatement {
 /// posted-payroll-run supplement rows read. The owner plans this literal; the
 /// caller executes it on its open unit with the same
 /// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_LEAVE_BALANCE_EFFECT: &str = "people_payroll_rd_leave_balance_effect";
+const SQL_RD_LEAVE_BALANCE_EFFECT: &str = "SELECT\n    coalesce(sum(units),0)::float available,\n    coalesce(-sum(units) FILTER (WHERE kind IN ('reservation','reservation_release')),0)::float reserved,\n    coalesce(-sum(units) FILTER (WHERE kind IN ('usage','usage_reversal')),0)::float used,\n    coalesce(sum(units) FILTER (WHERE kind='accrual'),0)::float accrued\n    FROM leave_balance_entries WHERE company_id=? AND engagement_id=? AND leave_type_id=? AND entitlement_year=?";
+const READ_RD_LEAVE_BALANCE_EFFECT: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_BALANCE_EFFECT, sql: SQL_RD_LEAVE_BALANCE_EFFECT, bind_count: 4 };
+pub const RD_LEAVE_PREVIEW_TYPE: &str = "people_payroll_rd_leave_preview_type";
+const SQL_RD_LEAVE_PREVIEW_TYPE: &str = "SELECT t.id,t.code,t.name,t.description,t.tracked,t.evidence_after_units,t.evidence_note,\n      r.evidence_min_units,r.evidence_purpose,r.evidence_min_count,r.evidence_due_stage,r.evidence_grace_days,\n      r.evidence_note rule_evidence_note,r.evidence_privacy,\n      r.grant_kind,r.grant_units,r.accrual_units,r.accrual_period,r.carryover_limit,r.employee_eligible,r.contractor_eligible\n    FROM leave_types t JOIN leave_policy_rules r ON r.leave_type_id=t.id AND r.policy_version_id=?\n    WHERE t.id=? AND t.company_id=? AND t.active=true AND t.effective_from<=? AND (t.effective_to IS NULL OR t.effective_to>=?)";
+const READ_RD_LEAVE_PREVIEW_TYPE: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_PREVIEW_TYPE, sql: SQL_RD_LEAVE_PREVIEW_TYPE, bind_count: 5 };
+pub const RD_LEAVE_NORMALIZE_LEGACY: &str = "people_payroll_rd_leave_normalize_legacy";
+const SQL_RD_LEAVE_NORMALIZE_LEGACY: &str = "SELECT leave_type_id,end_date,start_segment,end_segment FROM leave_requests WHERE id=? AND company_id=? AND created_by=?";
+const READ_RD_LEAVE_NORMALIZE_LEGACY: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_NORMALIZE_LEGACY, sql: SQL_RD_LEAVE_NORMALIZE_LEGACY, bind_count: 3 };
+pub const RD_LEAVE_CALENDAR_EXISTS: &str = "people_payroll_rd_leave_calendar_exists";
+const SQL_RD_LEAVE_CALENDAR_EXISTS: &str = "SELECT 1 FROM leave_holiday_calendars WHERE id=? AND company_id=? AND active=true";
+const READ_RD_LEAVE_CALENDAR_EXISTS: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_CALENDAR_EXISTS, sql: SQL_RD_LEAVE_CALENDAR_EXISTS, bind_count: 2 };
+pub const RD_LEAVE_POLICY_VERSION_ROW: &str = "people_payroll_rd_leave_policy_version_row";
+const SQL_RD_LEAVE_POLICY_VERSION_ROW: &str = "SELECT id FROM leave_policy_versions WHERE id=? AND company_id=?";
+const READ_RD_LEAVE_POLICY_VERSION_ROW: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_POLICY_VERSION_ROW, sql: SQL_RD_LEAVE_POLICY_VERSION_ROW, bind_count: 2 };
 pub const RD_EXPENSE_LEGACY_TWO_COLUMN: &str = "people_payroll_rd_expense_legacy_two_column";
 const SQL_RD_EXPENSE_LEGACY_TWO_COLUMN: &str = "SELECT created_by,prepared_by FROM finance_expenses WHERE id=? AND company_id=?";
 const READ_RD_EXPENSE_LEGACY_TWO_COLUMN: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_LEGACY_TWO_COLUMN, sql: SQL_RD_EXPENSE_LEGACY_TWO_COLUMN, bind_count: 2 };
@@ -2300,6 +2315,11 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_AUDIT_ASSIGNMENT,
     READ_RD_EXPENSE_AI_CLAIM,
     READ_RD_EXPENSE_LEGACY_TWO_COLUMN,
+    READ_RD_LEAVE_BALANCE_EFFECT,
+    READ_RD_LEAVE_PREVIEW_TYPE,
+    READ_RD_LEAVE_NORMALIZE_LEGACY,
+    READ_RD_LEAVE_CALENDAR_EXISTS,
+    READ_RD_LEAVE_POLICY_VERSION_ROW,
     READ_RD_EXPENSE_REROUTE_EFFECT,
     READ_RD_EXPENSE_REROUTE_CLAIM,
     READ_RD_EXPENSE_AI_DRAFT_PAYMENT,
@@ -2970,7 +2990,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 340);
+        assert_eq!(READS.len(), 345);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2995,7 +3015,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 340);
+        assert_eq!(READS.len(), 345);
     }
 
     #[test]
