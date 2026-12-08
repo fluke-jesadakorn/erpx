@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30681,
+    "revision": 30688,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:10:03.156Z",
-      "expiresAt": "2026-12-08T12:40:03.156Z",
+      "heartbeatAt": "2026-12-08T12:17:02.004Z",
+      "expiresAt": "2026-12-08T12:47:02.004Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -330668,6 +330668,86 @@
         "nextAction": "Closed at f9b138ead: legal manager read/guard are native; audit 773 -> 771.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.retention-execution-reads",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal retention execution same-person, authorization and hold reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/retention-execution.ts",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "076c6026a355040376f11b57ec9ad2823c98ed86",
+        "implementedCommit": "88e942d7477ded38e9df213a53ded0eb2f51bf43",
+        "lastPushedSha": "88e942d7477ded38e9df213a53ded0eb2f51bf43",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "88e942d7477ded38e9df213a53ded0eb2f51bf43",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.legal.retention-execution-reads: same-person (2 sites), ordered authorization and active-hold reads are native Legal JSON contracts. Global static audit 771 -> 767; legal read kinds 88; legal SELECT tail 25 -> 24."
+          },
+          {
+            "command": "cargo check -p erpx-legal-server",
+            "result": "passed",
+            "sourceSha": "88e942d7477ded38e9df213a53ded0eb2f51bf43"
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "88e942d7477ded38e9df213a53ded0eb2f51bf43",
+            "note": "176 passed, 0 failed; read kinds 88; JSON digest re-pinned."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.package-obligations-native.unit",
+            "result": "passed",
+            "sourceSha": "88e942d7477ded38e9df213a53ded0eb2f51bf43",
+            "note": "15 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.application.unit",
+            "result": "passed",
+            "sourceSha": "88e942d7477ded38e9df213a53ded0eb2f51bf43",
+            "note": "73 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=legal.read-tail-r57-native.unit",
+            "result": "passed",
+            "sourceSha": "88e942d7477ded38e9df213a53ded0eb2f51bf43",
+            "note": "5 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "88e942d7477ded38e9df213a53ded0eb2f51bf43",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "88e942d7477ded38e9df213a53ded0eb2f51bf43"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 88e942d74: retention execution reads are native; audit 771 -> 767.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -330676,21 +330756,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2829,
-      "migratedPackets": 2389,
+      "totalPackets": 2830,
+      "migratedPackets": 2390,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2389,
+        "migrated": 2390,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:15:59.538Z",
+    "updatedAt": "2026-12-08T12:20:18.348Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "f9b138ead03ee9708d6e47cd02a78aa3e9944bd4",
