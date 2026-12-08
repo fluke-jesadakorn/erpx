@@ -1231,6 +1231,15 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_PAYROLL_JOURNAL_LINE_IMAGE: &str = "finance_rd_payroll_journal_line_image";
+const SQL_RD_PAYROLL_JOURNAL_LINE_IMAGE: &str = "SELECT to_jsonb(l)::text image FROM finance_journal_lines l WHERE l.journal_id=? ORDER BY l.ordinal,l.id";
+const READ_PAYROLL_JOURNAL_LINE_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_JOURNAL_LINE_IMAGE,
+    sql: SQL_RD_PAYROLL_JOURNAL_LINE_IMAGE,
+    bind_count: 1,
+    scope: "holding",
+};
+
 pub const RD_THAI_DOCUMENT_CHANGE_ROW: &str = "finance_rd_thai_document_change_row";
 const SQL_RD_THAI_DOCUMENT_CHANGE_ROW: &str = "SELECT * FROM finance_thai_document_changes WHERE id=? AND company_id=?";
 const READ_THAI_DOCUMENT_CHANGE_ROW: NativeReadStatement = NativeReadStatement {
@@ -5234,6 +5243,7 @@ const READS: &[NativeReadStatement] = &[
     READ_INTERCOMPANY_JOURNAL_POSTED,
     READ_ASSETS_FINANCIAL_REFERENCE_IMAGE,
     READ_SALES_SERVICE_REFERENCE_IMAGE,
+    READ_PAYROLL_JOURNAL_LINE_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6184,7 +6194,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 563);
+        assert_eq!(READS.len(), 564);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

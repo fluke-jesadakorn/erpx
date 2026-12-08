@@ -1,10 +1,9 @@
 import { bookAccountMappingImageSql } from './finance-read-tail-r40-sql';
 import 'server-only';
-import {FINANCE_RD_PAYROLL_OTHER_BANK_EVIDENCE,FINANCE_RD_PAYROLL_OTHER_JOURNAL_IMAGE,nativeFinanceReadAll,nativeFinanceReadScalarFirst} from './native-finance-read';
+import {FINANCE_RD_PAYROLL_OTHER_BANK_EVIDENCE,FINANCE_RD_PAYROLL_OTHER_JOURNAL_IMAGE,nativeFinanceReadAll,nativeFinanceReadScalarFirst,FINANCE_RD_PAYROLL_JOURNAL_LINE_IMAGE} from './native-finance-read';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {payrollOtherRemittanceTables,type PayrollOtherSource} from '@erpx/people-payroll-server/public/payroll-other-remittance-read-sources';
-import {PAYROLL_LINE_IMAGE_SQL} from './finance-read-tail-r36-sql';
 import {imageByTailSql} from './finance-read-tail-r54-sql';
 export const payrollOtherBankMarker='__payrollOtherLiabilityBankEvidence';
 export type NativeRow=Record<string,unknown>;
@@ -14,7 +13,7 @@ export async function payrollOtherFinanceState(database:SqlDatabase,companyId:st
  const journal=await nativeFinanceReadScalarFirst<string>(FINANCE_RD_PAYROLL_OTHER_JOURNAL_IMAGE, [source.journalId,companyId,source.run.id,source.run.currency], database, 'image');
  if(!journal)throw new ApiError(409,'PAYROLL_POSTING_MISSING','Use the original posted Payroll accrual journal.');const header=JSON.parse(journal) as NativeRow;
  const [lines,charts,accounts,periods,money,scales,rates,rules,mappings,remittances,evidence]=await Promise.all([
-  rows(database,PAYROLL_LINE_IMAGE_SQL,[source.journalId]),
+  (await nativeFinanceReadAll<{image:string}>(FINANCE_RD_PAYROLL_JOURNAL_LINE_IMAGE,[source.journalId],database)).results.map(row=>JSON.parse(row.image) as NativeRow),
   rows(database,imageByTailSql('c','finance_charts','c.id=? AND c.company_id=?'),[String(header.chart_id),companyId]),
   rows(database,imageByTailSql('a','finance_accounts','a.chart_id=? AND a.company_id=? ORDER BY a.id'),[String(header.chart_id),companyId]),
   rows(database,imageByTailSql('p','finance_periods','p.company_id=? ORDER BY p.id'),[companyId]),
@@ -33,4 +32,4 @@ export type PayrollOtherFinanceState=Awaited<ReturnType<typeof payrollOtherFinan
 export function payrollOtherReferencesUnchanged(before:PayrollOtherFinanceState,after:PayrollOtherFinanceState,bankPromotion?:string){
  const original=structuredClone(before.references),current=structuredClone(after.references);if(bankPromotion){const left=original.accounts.find(row=>row.id===bankPromotion),right=current.accounts.find(row=>row.id===bankPromotion);if(left&&right&&left.control_kind==='none'&&right.control_kind==='bank'&&Number(right.version)===Number(left.version)+1&&Number(right.is_control)===1){for(const field of ['control_kind','is_control','version','updated_at']){delete left[field];delete right[field];}}}return JSON.stringify(original)===JSON.stringify(current);
 }
-export async function payrollOtherJournalImage(database:SqlDatabase,companyId:string,id:string){return {journal:await database.prepare(imageByTailSql('j','finance_journals','j.id=? AND j.company_id=?')).bind(id,companyId).first<string>('image'),lines:(await database.prepare(PAYROLL_LINE_IMAGE_SQL).bind(id).all<{image:string}>()).results};}
+export async function payrollOtherJournalImage(database:SqlDatabase,companyId:string,id:string){return {journal:await database.prepare(imageByTailSql('j','finance_journals','j.id=? AND j.company_id=?')).bind(id,companyId).first<string>('image'),lines:(await nativeFinanceReadAll<{image:string}>(FINANCE_RD_PAYROLL_JOURNAL_LINE_IMAGE,[id],database)).results};}
