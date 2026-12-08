@@ -1838,6 +1838,22 @@ pub const GUARD_COUNT_FILE_POS_SOURCE_PROD: &str = "inventory_guard_count_file_p
 pub const GUARD_COUNT_FILE_MANUFACTURING_SOURCE_DEV: &str = "inventory_guard_count_file_manufacturing_source_dev";
 pub const GUARD_COUNT_FILE_MANUFACTURING_SOURCE_PROD: &str = "inventory_guard_count_file_manufacturing_source_prod";
 
+pub const INVENTORY_GUARD_LANDED_ATTACHMENT_SOURCE: &str = "inventory_guard_landed_attachment_source";
+const GUARD_INVENTORY_GUARD_LANDED_ATTACHMENT_SOURCE: NativeGuardStatement = NativeGuardStatement { kind: INVENTORY_GUARD_LANDED_ATTACHMENT_SOURCE, condition: r#"EXISTS(SELECT 1 FROM (SELECT s.*,NULL::text department_id FROM (SELECT c.id,c.company_id,c.branch_id,receipt.warehouse_id,c.fulfillment_id,receipt.order_id,receipt.warehouse_active,
+ jsonb_build_object('cost',to_jsonb(c)-'version'-'updated_at'-'status'-'approved_by'-'review_reason'-'journal_id','receipt',receipt.witness,'lines',COALESCE((SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM inventory_landed_cost_lines line WHERE line.landed_cost_id=c.id),'[]'::jsonb),'lots',COALESCE((SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id) FROM inventory_landed_cost_lots lot JOIN inventory_landed_cost_lines line ON line.id=lot.landed_cost_line_id WHERE line.landed_cost_id=c.id),'[]'::jsonb)) witness
+ FROM inventory_landed_costs c JOIN (SELECT f.id,o.id order_id,o.company_id,o.branch_id,o.warehouse_id,f.journal_id,w.status='active' warehouse_active,
+ jsonb_build_object('receipt',jsonb_build_array(f.id,f.order_id,f.fulfillment_date,f.journal_id,f.created_at),'order',jsonb_build_array(o.id,o.company_id,o.branch_id,o.warehouse_id,o.kind,o.currency),'lines',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',fl.id,'orderLine',fl.order_line_id,'product',ol.product_id,'kind',ol.item_type,'quantity',fl.quantity_milli,'value',fl.value_minor,'lots',COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM inventory_fulfillment_lot_allocations a WHERE a.fulfillment_line_id=fl.id),'[]'::jsonb)) ORDER BY fl.id) FROM commerce_fulfillment_lines fl JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id WHERE fl.fulfillment_id=f.id),'[]'::jsonb)) witness
+ FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id AND o.kind='purchase' JOIN commerce_warehouses w ON w.id=o.warehouse_id AND w.company_id=o.company_id AND w.branch_id=o.branch_id
+ WHERE EXISTS(SELECT 1 FROM commerce_fulfillment_lines fl JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.item_type<>'service' WHERE fl.fulfillment_id=f.id)) receipt ON receipt.id=c.fulfillment_id AND receipt.company_id=c.company_id AND receipt.branch_id=c.branch_id) s) landed_file_scope WHERE id=? AND company_id=? AND witness::text=? AND (?::text IS NULL OR branch_id=?) AND ?::text IS NULL AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=landed_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=landed_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=landed_file_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=landed_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=landed_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=landed_file_scope.department_id)))"#, bind_count: 12 };
+
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
         kind: GUARD_COUNT_FILE_QUALITY_SOURCE,
@@ -2101,6 +2117,7 @@ const GUARDS: &[NativeGuardStatement] = &[
  AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) manufacturing_source WHERE manufacturing_source.id=? AND manufacturing_source.company_id=? AND manufacturing_source.source_proof::text=? AND FALSE AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=manufacturing_source.company_id AND f.module_id='inventory' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=manufacturing_source.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)))"#,
         bind_count: 3,
     },
+    GUARD_INVENTORY_GUARD_LANDED_ATTACHMENT_SOURCE,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -2594,6 +2611,20 @@ const SQL_READ_POS_PACKAGE_FACTS: &str = r#"WITH scope AS (SELECT ?::text compan
  AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1' AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) source JOIN inventory_counts posted ON posted.id=source.id AND posted.company_id=source.company_id AND posted.status='posted' WHERE source.company_id=scope.company_id AND source.warehouse_id=stock.warehouse_id AND source.product_id=stock.product_id)
     ORDER BY kind,id"#;
 const READ_POS_PACKAGE_FACTS: NativeStatement = NativeStatement { kind: RD_POS_PACKAGE_FACTS, sql: SQL_READ_POS_PACKAGE_FACTS, bind_count: 1, scope: "holding" };
+
+/// Native successor of the landed-cost attachment file scope read.
+pub const RD_LANDED_ATTACHMENT_FILE_SCOPE: &str = "inventory_rd_landed_attachment_file_scope";
+const SQL_RD_LANDED_ATTACHMENT_FILE_SCOPE: &str = r#"SELECT 1 FROM (SELECT s.*,NULL::text department_id FROM (SELECT c.id,c.company_id,c.branch_id,receipt.warehouse_id,c.fulfillment_id,receipt.order_id,receipt.warehouse_active,
+ jsonb_build_object('cost',to_jsonb(c)-'version'-'updated_at'-'status'-'approved_by'-'review_reason'-'journal_id','receipt',receipt.witness,'lines',COALESCE((SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM inventory_landed_cost_lines line WHERE line.landed_cost_id=c.id),'[]'::jsonb),'lots',COALESCE((SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id) FROM inventory_landed_cost_lots lot JOIN inventory_landed_cost_lines line ON line.id=lot.landed_cost_line_id WHERE line.landed_cost_id=c.id),'[]'::jsonb)) witness
+ FROM inventory_landed_costs c JOIN (SELECT f.id,o.id order_id,o.company_id,o.branch_id,o.warehouse_id,f.journal_id,w.status='active' warehouse_active,
+ jsonb_build_object('receipt',jsonb_build_array(f.id,f.order_id,f.fulfillment_date,f.journal_id,f.created_at),'order',jsonb_build_array(o.id,o.company_id,o.branch_id,o.warehouse_id,o.kind,o.currency),'lines',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',fl.id,'orderLine',fl.order_line_id,'product',ol.product_id,'kind',ol.item_type,'quantity',fl.quantity_milli,'value',fl.value_minor,'lots',COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM inventory_fulfillment_lot_allocations a WHERE a.fulfillment_line_id=fl.id),'[]'::jsonb)) ORDER BY fl.id) FROM commerce_fulfillment_lines fl JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id WHERE fl.fulfillment_id=f.id),'[]'::jsonb)) witness
+ FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id AND o.kind='purchase' JOIN commerce_warehouses w ON w.id=o.warehouse_id AND w.company_id=o.company_id AND w.branch_id=o.branch_id
+ WHERE EXISTS(SELECT 1 FROM commerce_fulfillment_lines fl JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.item_type<>'service' WHERE fl.fulfillment_id=f.id)) receipt ON receipt.id=c.fulfillment_id AND receipt.company_id=c.company_id AND receipt.branch_id=c.branch_id) s) landed_file_scope WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?) AND ?::text IS NULL AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=landed_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=landed_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=landed_file_scope.department_id))"#;
+const READ_LANDED_ATTACHMENT_FILE_SCOPE: NativeStatement = NativeStatement { kind: RD_LANDED_ATTACHMENT_FILE_SCOPE, sql: SQL_RD_LANDED_ATTACHMENT_FILE_SCOPE, bind_count: 8, scope: "holding" };
 pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
     match kind {
         RD_POS_STARTUP_INVENTORY_STATE => Some(&READ_POS_STARTUP_INVENTORY_STATE),
@@ -2612,6 +2643,7 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         RD_HOSPITALITY_ADDON_PMS_MINIBAR => Some(&READ_HOSPITALITY_ADDON_PMS_MINIBAR),
         RD_POS_PACKAGE_RESERVATIONS => Some(&READ_POS_PACKAGE_RESERVATIONS),
         RD_POS_PACKAGE_FACTS => Some(&READ_POS_PACKAGE_FACTS),
+        RD_LANDED_ATTACHMENT_FILE_SCOPE => Some(&READ_LANDED_ATTACHMENT_FILE_SCOPE),
         RD_COUNT_SOURCE_ROW => Some(&READ_COUNT_SOURCE_ROW),
         RD_SERVICE_INITIAL_COUNT_ROW => Some(&READ_SERVICE_INITIAL_COUNT_ROW),
         RD_COUNT_STATUS => Some(&READ_COUNT_STATUS),
@@ -3396,7 +3428,7 @@ mod tests {
     /// owner guard wraps the same image literal the read kind returns.
     #[test]
     fn count_attachment_guards_are_fixed_select_conditions() {
-        assert_eq!(GUARDS.len(), 24);
+        assert_eq!(GUARDS.len(), 25);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"), "{}", guard.kind);
