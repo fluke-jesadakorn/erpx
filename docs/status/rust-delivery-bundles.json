@@ -337987,9 +337987,9 @@
     "updatedAt": "2026-12-08T22:16:31.186Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched df80efba3cfabe0ff204d48f7aa320e7bfdae49d before the final ledger/docs commits.",
-      "summary": "Under run-20261209-g5-lead-r2, df80efba3 retired the Finance service payment source and legacy ownership reads into fixed native kinds. Strict audit 471 -> 469 with executeCommand 0; finance read registry 776; finance SELECT pin 700. Finance lib 229/229; native read-plan 190/190; r46 8/8; runtime executive-connections 8/8; typecheck passes. Migrated 2551, blocked 452, open retire.* 339. G5/integration.final remains open because 469 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d before the final ledger/docs commits.",
+      "summary": "Under run-20261209-g5-lead-r2, c5fdf9f92 retired the Finance supplier payment source and owned invoice reads into fixed native kinds. Strict audit 469 -> 467 with executeCommand 0; finance read registry 779; finance SELECT pin 698. Finance lib 229/229; native read-plan 190/190; r46 8/8; runtime executive-connections 8/8; typecheck passes. Migrated 2552, blocked 452, open retire.* 339. G5/integration.final remains open because 467 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -337999,10 +337999,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:469 at df80efba3 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at df80efba3.",
-        "typecheck": "bun run typecheck exit 0 at df80efba3.",
-        "finance": "cargo test -p erpx-finance-server --lib 229/229; read registry 776; native read-plan 190/190; r46 8/8; SELECT pin 700.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:467 at c5fdf9f92 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at c5fdf9f92.",
+        "typecheck": "bun run typecheck exit 0 at c5fdf9f92.",
+        "finance": "cargo test -p erpx-finance-server --lib 229/229; read registry 779; native read-plan 190/190; r46 8/8; SELECT pin 698.",
         "commerce": "Earlier checks remain: statement registry 201; native-commerce-read 55/55; native-lane-14 13/13; pre-existing r24 noop and CommercePage headers failures remain.",
         "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 140; package-obligations-native 15/15; legal application 73/73.",
         "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; read registry 504; lock registry 90; guard registry 199; SELECT pin 503; native suites pass; accounting 103/103.",
@@ -338024,7 +338024,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d",
+    "lastPushedSha": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -338093,5 +338093,5 @@
       }
     ]
   },
-  "lastPushedSha": "df80efba3cfabe0ff204d48f7aa320e7bfdae49d"
+  "lastPushedSha": "c5fdf9f922ce6eb6d80776ad8bde41d17b8a974d"
 }
