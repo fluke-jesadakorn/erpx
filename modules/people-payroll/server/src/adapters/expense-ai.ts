@@ -27,6 +27,7 @@ import type { SqlDatabase, FileStore } from "@erpx/platform-runtime-server/publi
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { assertProductionModuleEnabled, productionFeatureGuard } from "@erpx/pms-server/public/feature-availability";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import type { StaffActor } from "@erpx/operations-server/public/staff-policy";
 import type { BetaEnvironment } from "@erpx/manage-erpx-server/public/beta-config";
 import { expenseAuthoritySnapshot } from "@erpx/people-payroll-server/adapters/expense-routing";
@@ -95,7 +96,7 @@ async function receiptPolicy(db: SqlDatabase, companyId: string, version?: numbe
   return policy;
 }
 function receiptPolicyGuards(db: SqlDatabase, companyId: string, version: number | null | undefined, key: string) {
-  return version == null ? [] : [...productionFeatureGuard(db,key,companyId,"finance"),assertion(db,key,"receipt-finance-policy",`EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_ai_policies}) finance_ai_policies WHERE company_id=? AND enabled AND version=? AND jsonb_exists(kinds_json::jsonb,'receipt_extraction'))`,[companyId,version])];
+  return version == null ? [] : [...productionFeatureGuard(db,key,companyId,"finance"),nativePpGuard("pp_guard_expense_receipt_policy",key,"receipt-finance-policy",[companyId,version])];
 }
 
 /** Provider resolution and persistence remain bound to the caller's native database. */

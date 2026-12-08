@@ -1,6 +1,7 @@
 import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import {ppRd43DraftPaymentProjection} from './pp-read-tail-r43-sources';
 import { ppRd21IdVersionStatusGuard } from './pp-read-tail-r21-sources';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_AI_CLAIM,PEOPLE_PAYROLL_RD_EXPENSE_AI_DRAFT_PAYMENT,PEOPLE_PAYROLL_RD_EXPENSE_AI_PAYMENT,PEOPLE_PAYROLL_RD_EXPENSE_AI_ACTOR,PEOPLE_PAYROLL_RD_EXPENSE_AI_APPROVERS} from './native-people-payroll-read';
 import {peoplePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import { hospitalityOwnerProjectionSources as filesProjectionSources } from "@erpx/files-server/public/hospitality-owner-projection-sources";
@@ -25,7 +26,7 @@ export type { AiClaim, EvidenceDocument, EvidencePage } from "@erpx/people-payro
 export function nativeExpenseAiClaim(db: SqlDatabase) {
   return createExpenseAiClaim({
     error: violation => new ApiError(violation.status, violation.code, violation.message),
-    claim: (companyId, id) => db.prepare(ppRd36TwoPredTail("*","finance_expenses","id","company_id"," AND workflow_version=2")).bind(id, companyId).first<AiClaim>(),
+    claim: async (companyId, id) => (await nativePeoplePayrollReadAll<AiClaim>(PEOPLE_PAYROLL_RD_EXPENSE_AI_CLAIM,[id,companyId],db)).results[0],
   });
 }
 export async function aiClaim(db: SqlDatabase, companyId: string, id: string) {
@@ -37,13 +38,11 @@ export function nativeExpenseAiAllowed(db: SqlDatabase) {
     async currentActor(actor) {
       const authorizationKey = crypto.randomUUID();
       try { await db.batch([...iamMutationGuards(db, actor, authorizationKey), workflowExpenseEffects(db).clearAssertions({commandId:authorizationKey})]); } catch { return false; }
-      return Boolean(await db.prepare(`SELECT 1 FROM (${identity_accessProjectionSources.assignments}) assignments WHERE company_id=? AND id=? AND user_id=? AND role=? AND (?::bigint IS NULL OR version=?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?`)
-        .bind(actor.companyId, actor.assignmentId, actor.userId, actor.role, actor.authority?.assignmentVersion ?? null, actor.authority?.assignmentVersion ?? null, Date.now(), Date.now()).first());
+      return Boolean((await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_EXPENSE_AI_ACTOR,[actor.companyId,actor.assignmentId,actor.userId,actor.role,actor.authority?.assignmentVersion ?? null,actor.authority?.assignmentVersion ?? null,Date.now(),Date.now()],db)).results[0]);
     },
     async canDecide(actor, claim) { return (await approvalView(db, "expense", claim.id, actor)).canDecide; },
-    async draftPayment(actor, claim, paymentId) { return Boolean(await db.prepare(ppRd43DraftPaymentProjection('1')).bind(paymentId, claim.id, actor.companyId).first()); },
-    async approvedPeople(actor, claim) { return (await db.prepare(`SELECT s.approver_user_id FROM (${workflowProjectionSources.approval_steps}) s JOIN (${workflowProjectionSources.approval_instances}) i ON i.id=s.instance_id WHERE i.record_type='expense' AND i.record_id=? AND i.company_id=? AND s.state='approved' AND i.cycle=(SELECT MAX(cycle) FROM (${workflowProjectionSources.approval_instances}) approval_instances WHERE record_type='expense' AND record_id=?)`)
-      .bind(claim.id, actor.companyId, claim.id).all<{ approver_user_id: string }>()).results.map(row => row.approver_user_id); },
+    async draftPayment(actor, claim, paymentId) { return Boolean((await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_EXPENSE_AI_DRAFT_PAYMENT,[paymentId,claim.id,actor.companyId],db)).results[0]); },
+    async approvedPeople(actor, claim) { return (await nativePeoplePayrollReadAll<{ approver_user_id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_AI_APPROVERS,[claim.id,actor.companyId,claim.id],db)).results.map(row => row.approver_user_id); },
     treasury: claim => expenseRoleUsers(db, claim, "treasury"),
   });
 }
@@ -78,7 +77,7 @@ export async function expenseAiSource(
       evidenceSql = expenseEvidenceSql(); evidenceArgs = [id, paymentId, ...(attachmentsV2Readable() ? [companyId] : [])];
       return { async read() { return (await db.prepare(evidenceSql).bind(...evidenceArgs).first<{ manifest: string }>())!.manifest; } };
     },
-    payment: (companyId, id, paymentId) => db.prepare(ppRd43DraftPaymentProjection('*')).bind(paymentId, id, companyId).first<Record<string, string | number | null>>(),
+    payment: async (companyId, id, paymentId) => (await nativePeoplePayrollReadAll<Record<string, string | number | null>>(PEOPLE_PAYROLL_RD_EXPENSE_AI_PAYMENT,[paymentId,id,companyId],db)).results[0],
     digest: sha256,
   })(companyId, id, paymentId);
   const { claim, payment } = source;

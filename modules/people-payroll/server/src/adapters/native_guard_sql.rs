@@ -138,6 +138,7 @@ pub const PP_GUARD_ORG_PERSON_ACTIVE_LEVEL: &str = "pp_guard_org_person_active_l
 pub const PP_GUARD_EXPENSE_PAYMENT_STAGE: &str = "pp_guard_expense_payment_stage";
 pub const PP_GUARD_EXPENSE_PAYMENT_TREASURY: &str = "pp_guard_expense_payment_treasury";
 pub const PP_GUARD_EXPENSE_PAYMENT_INDEPENDENT: &str = "pp_guard_expense_payment_independent";
+pub const PP_GUARD_EXPENSE_RECEIPT_POLICY: &str = "pp_guard_expense_receipt_policy";
 pub const PP_GUARD_EXPENSE_ACCOUNT: &str = "pp_guard_expense_account";
 pub const PP_GUARD_EXPENSE_EMPLOYEE_PAYEE: &str = "pp_guard_expense_employee_payee";
 pub const PP_GUARD_EXPENSE_UNPAID_INVOICE: &str = "pp_guard_expense_unpaid_invoice";
@@ -801,6 +802,11 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 9,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_RECEIPT_POLICY,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "company_id","enabled","version","kinds_json","timezone","daily_limit","monthly_limit","owner_actor_json","reason","changed_by","changed_at","next_scan_at","last_error" FROM finance_ai_policies) finance_ai_policies WHERE company_id=? AND enabled AND version=? AND jsonb_exists(kinds_json::jsonb,'receipt_extraction'))"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_ACCOUNT,
         condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) finance_accounts WHERE id=? AND company_id=? AND category='expense')"#,
         bind_count: 2,
@@ -862,7 +868,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 135);
+        assert_eq!(GUARDS.len(), 136);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");

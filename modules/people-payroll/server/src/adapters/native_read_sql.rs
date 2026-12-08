@@ -21,6 +21,21 @@ pub struct NativeReadStatement {
 /// posted-payroll-run supplement rows read. The owner plans this literal; the
 /// caller executes it on its open unit with the same
 /// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_EXPENSE_AI_CLAIM: &str = "people_payroll_rd_expense_ai_claim";
+const SQL_RD_EXPENSE_AI_CLAIM: &str = "SELECT * FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=2";
+const READ_RD_EXPENSE_AI_CLAIM: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_CLAIM, sql: SQL_RD_EXPENSE_AI_CLAIM, bind_count: 2 };
+pub const RD_EXPENSE_AI_DRAFT_PAYMENT: &str = "people_payroll_rd_expense_ai_draft_payment";
+const SQL_RD_EXPENSE_AI_DRAFT_PAYMENT: &str = "SELECT 1 FROM expense_payment_drafts WHERE id=? AND expense_id=? AND company_id=? AND status='draft'";
+const READ_RD_EXPENSE_AI_DRAFT_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_DRAFT_PAYMENT, sql: SQL_RD_EXPENSE_AI_DRAFT_PAYMENT, bind_count: 3 };
+pub const RD_EXPENSE_AI_PAYMENT: &str = "people_payroll_rd_expense_ai_payment";
+const SQL_RD_EXPENSE_AI_PAYMENT: &str = "SELECT * FROM expense_payment_drafts WHERE id=? AND expense_id=? AND company_id=? AND status='draft'";
+const READ_RD_EXPENSE_AI_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_PAYMENT, sql: SQL_RD_EXPENSE_AI_PAYMENT, bind_count: 3 };
+pub const RD_EXPENSE_AI_ACTOR: &str = "people_payroll_rd_expense_ai_actor";
+const SQL_RD_EXPENSE_AI_ACTOR: &str = "SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND id=? AND user_id=? AND role=? AND (?::bigint IS NULL OR version=?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?";
+const READ_RD_EXPENSE_AI_ACTOR: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_ACTOR, sql: SQL_RD_EXPENSE_AI_ACTOR, bind_count: 8 };
+pub const RD_EXPENSE_AI_APPROVERS: &str = "people_payroll_rd_expense_ai_approvers";
+const SQL_RD_EXPENSE_AI_APPROVERS: &str = "SELECT s.approver_user_id FROM (SELECT \"id\",\"instance_id\",\"ordinal\",\"approver_user_id\",\"authority\",\"state\",\"approver_pool_json\",\"required_role\",\"stage\",\"route_snapshot_json\" FROM approval_steps) s JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"record_type\",\"record_id\",\"phase\",\"cycle\",\"requester_user_id\",\"assignee_user_id\",\"state\",\"current_step\",\"blocked_reason\",\"version\",\"created_at\",\"updated_at\",\"insertion_order\" FROM approval_instances) i ON i.id=s.instance_id WHERE i.record_type='expense' AND i.record_id=? AND i.company_id=? AND s.state='approved' AND i.cycle=(SELECT MAX(cycle) FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"record_type\",\"record_id\",\"phase\",\"cycle\",\"requester_user_id\",\"assignee_user_id\",\"state\",\"current_step\",\"blocked_reason\",\"version\",\"created_at\",\"updated_at\",\"insertion_order\" FROM approval_instances) approval_instances WHERE record_type='expense' AND record_id=?)";
+const READ_RD_EXPENSE_AI_APPROVERS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_APPROVERS, sql: SQL_RD_EXPENSE_AI_APPROVERS, bind_count: 3 };
 pub const RD_EXPENSE_AUDIT_ASSIGNMENT: &str = "people_payroll_rd_expense_audit_assignment";
 const SQL_RD_EXPENSE_AUDIT_ASSIGNMENT: &str = "SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'expense.audit.read') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?))";
 const READ_RD_EXPENSE_AUDIT_ASSIGNMENT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AUDIT_ASSIGNMENT, sql: SQL_RD_EXPENSE_AUDIT_ASSIGNMENT, bind_count: 6 };
@@ -2274,6 +2289,11 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_PAYMENT_DRAFTS,
     READ_RD_EXPENSE_PAYMENT_SLIP_SETS,
     READ_RD_EXPENSE_AUDIT_ASSIGNMENT,
+    READ_RD_EXPENSE_AI_CLAIM,
+    READ_RD_EXPENSE_AI_DRAFT_PAYMENT,
+    READ_RD_EXPENSE_AI_PAYMENT,
+    READ_RD_EXPENSE_AI_ACTOR,
+    READ_RD_EXPENSE_AI_APPROVERS,
     READ_RD_EXPENSE_PARTICIPANT,
     READ_RD_EXPENSE_LEGACY_IDS,
     READ_RD_EXPENSE_LEGACY_VERSION_ROW,
@@ -2938,7 +2958,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 332);
+        assert_eq!(READS.len(), 337);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2963,7 +2983,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 332);
+        assert_eq!(READS.len(), 337);
     }
 
     #[test]
