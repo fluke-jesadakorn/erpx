@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31186,
+    "revision": 31192,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r1",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T18:36:09.822Z",
-      "heartbeatAt": "2026-12-08T19:14:30.476Z",
-      "expiresAt": "2026-12-08T19:44:30.476Z",
+      "heartbeatAt": "2026-12-08T19:18:49.425Z",
+      "expiresAt": "2026-12-08T19:48:49.425Z",
       "generation": 333,
       "tokenHash": "ac144c7d40842136a51c2c7edad9b15e9f4df57b4e261a0a588cc0ee2445980f"
     },
@@ -336419,6 +336419,73 @@
         "nextAction": "Closed at the workflow document commit: audit 518 -> 515.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.directory-projection-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll directory archived and selected person reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/people/directory-repository.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "780e548d03079221b4f785b8aa6fd9579be5914d",
+        "implementedCommit": "1eb42ad67a9c53d5ca0a7314bd5d504911d7e143",
+        "lastPushedSha": "1eb42ad67a9c53d5ca0a7314bd5d504911d7e143",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1eb42ad67a9c53d5ca0a7314bd5d504911d7e143",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.directory-projection-reads: the archived directory list (5 binds), selected current person (1) and selected archived person (6) are fixed native kinds; the shared predicate fragment was removed with its callers. Global static audit 515 -> 512; read registry 495 -> 498; payroll SELECT pin 519 -> 512."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "1eb42ad67a9c53d5ca0a7314bd5d504911d7e143"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "1eb42ad67a9c53d5ca0a7314bd5d504911d7e143",
+            "note": "287 passed; read registry 498."
+          },
+          {
+            "command": "people_payroll native and accounting suites (r21/r26/r29/r32/r53/r65/r66/r68/r70/r71/accounting)",
+            "result": "passed",
+            "sourceSha": "1eb42ad67a9c53d5ca0a7314bd5d504911d7e143",
+            "note": "4/4/5/6/5/5/20/4/7/6/103 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "1eb42ad67a9c53d5ca0a7314bd5d504911d7e143",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1eb42ad67a9c53d5ca0a7314bd5d504911d7e143"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the directory projection commit: audit 515 -> 512.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -336427,21 +336494,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2904,
-      "migratedPackets": 2464,
+      "totalPackets": 2905,
+      "migratedPackets": 2465,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2464,
+        "migrated": 2465,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 333,
-    "updatedAt": "2026-12-08T19:17:46.653Z",
+    "updatedAt": "2026-12-08T19:21:27.070Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "4bd3c8afab0fd17c7fe49b64b795a22f599ca81d",
