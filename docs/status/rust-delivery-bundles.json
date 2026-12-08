@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30576,
+    "revision": 30583,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T11:15:57.535Z",
-      "expiresAt": "2026-12-08T11:45:57.535Z",
+      "heartbeatAt": "2026-12-08T11:18:49.362Z",
+      "expiresAt": "2026-12-08T11:48:49.362Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -329323,6 +329323,98 @@
         "nextAction": "Closed at e62328524: payment renderers are native; audit 840 -> 836.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.payroll.expense-payment-slip-variants",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "People Payroll expense payment slip presence and unique-slip variants",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expense-payments.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people-payroll"
+        ],
+        "claim": null,
+        "baseSha": "2c46e35e0221068688ddfa5dd08ffec247dca297",
+        "implementedCommit": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4",
+        "lastPushedSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.payroll.expense-payment-slip-variants: V2/V1 slip-presence reads and guards plus the three unique-slip variants are native payroll kinds selected by the existing attachment feature flags. Global static audit 836 -> 833; reads 357, guards 158."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4",
+            "note": "287 passed, 0 failed; read registry 357 kinds and guard registry 158 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r53-native.unit",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r65-payroll-settings-native.unit",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r66-native.unit",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r68-locks.unit",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r70-org-native.unit",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r71-org-native.unit",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "cce6ea4f65bbabfe6db20ce1ccb5d68c832a29e4"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at cce6ea4f6: slip variants are native; audit 836 -> 833.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -329331,21 +329423,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2814,
-      "migratedPackets": 2374,
+      "totalPackets": 2815,
+      "migratedPackets": 2375,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2374,
+        "migrated": 2375,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T11:17:56.196Z",
+    "updatedAt": "2026-12-08T11:21:58.200Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "e623285245d00ac961e62e2ec432f7efb9b68807",
