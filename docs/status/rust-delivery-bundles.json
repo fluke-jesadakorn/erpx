@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30743,
+    "revision": 30750,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:55:37.309Z",
-      "expiresAt": "2026-12-08T13:25:37.309Z",
+      "heartbeatAt": "2026-12-08T13:00:50.347Z",
+      "expiresAt": "2026-12-08T13:30:50.347Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -331347,6 +331347,73 @@
         "nextAction": "Closed at 91b3cb461: direct sales workspace prepares are native; audit 736 -> 732; list-page SQL retained under migrate.work_projection.read-ports.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.order-read-adjuncts",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce order history and notification adjunct reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/commerce-order-read.ts",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "e3b7666cfb3c4567486f934960055f0ede1ad980",
+        "implementedCommit": "9df3a6b464b7fcdd0dd4c31a5369197ec3898018",
+        "lastPushedSha": "9df3a6b464b7fcdd0dd4c31a5369197ec3898018",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "9df3a6b464b7fcdd0dd4c31a5369197ec3898018",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.commerce.order-read-adjuncts: order history, fulfillment evidence, customer notification and notification settings reads are native Commerce kinds embedding the fixed cross-owner projections. Global static audit 732 -> 728; Commerce registry 183 -> 187; commerce-order-read has no db.prepare left."
+          },
+          {
+            "command": "cargo check -p erpx-commerce-server",
+            "result": "passed",
+            "sourceSha": "9df3a6b464b7fcdd0dd4c31a5369197ec3898018"
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "9df3a6b464b7fcdd0dd4c31a5369197ec3898018",
+            "note": "122 passed, 0 failed; statement registry 187 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=commerce.native-commerce-read.unit",
+            "result": "passed",
+            "sourceSha": "9df3a6b464b7fcdd0dd4c31a5369197ec3898018",
+            "note": "55 passed, 0 failed; oracle pins the four kinds, registry count, and the absence of direct prepares/projection imports."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "9df3a6b464b7fcdd0dd4c31a5369197ec3898018",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9df3a6b464b7fcdd0dd4c31a5369197ec3898018"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 9df3a6b46: order-read adjuncts are native; audit 732 -> 728.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -331355,21 +331422,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2838,
-      "migratedPackets": 2398,
+      "totalPackets": 2839,
+      "migratedPackets": 2399,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2398,
+        "migrated": 2399,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:59:41.000Z",
+    "updatedAt": "2026-12-08T13:06:05.329Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "91b3cb4616e63e85965608803ccabe0c426034e8",
