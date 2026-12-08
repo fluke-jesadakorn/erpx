@@ -321621,9 +321621,9 @@
     "updatedAt": "2026-12-08T00:56:08.498Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "b4774a8bdce6f694ebb3758aeba0b3c87c846841",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched b4774a8bdce6f694ebb3758aeba0b3c87c846841 before the final docs/ledger commit.",
-      "summary": "Bounded owner slices continue; this round landed b4774a8bd (Identity Access collaboration inbox audience and active fanout reads). The strict audit fell 1191 -> 1189 with executeCommand 0. Identity Access lib 197/197 (one env-dependent PostgreSQL test filtered); runtime executive-connections 8/8; typecheck passes. Migrated 2324, blocked 452, open retire.* 339. The previous coordinator lease expired; a reviewed recovery started run-20261208-g5-lead-r86 with no active claims and preserved unrelated WIP. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 1189 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "d2b87c29f27864bfdbcf1f81ced698e7d42c5db9",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched d2b87c29f27864bfdbcf1f81ced698e7d42c5db9 before the final docs/ledger commit.",
+      "summary": "Bounded owner slices continue; this round landed d2b87c29f (Identity Access collaboration mention accounts and member directory id reads). The strict audit fell 1189 -> 1187 with executeCommand 0. Identity Access lib 197/197 (one env-dependent PostgreSQL test filtered); runtime executive-connections 8/8; typecheck passes. Migrated 2325, blocked 452, open retire.* 339. G4/audit.runtime stays closed at the task level; G5/integration.final remains open because 1187 static TypeScript SQL sites and 339 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -321633,10 +321633,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1189 at b4774a8bd (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at b4774a8bd.",
-        "typecheck": "bun run typecheck exit 0 at b4774a8bd.",
-        "identity_access": "cargo check/test -p erpx-identity-access-server: 197/197 plus one filtered env-dependent PostgreSQL test; new registry cases pin 603/174 bytes and SHA-256; runtime executive-connections 8/8.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:1187 at d2b87c29f (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at d2b87c29f.",
+        "typecheck": "bun run typecheck exit 0 at d2b87c29f.",
+        "identity_access": "cargo check/test -p erpx-identity-access-server: 197/197 plus one filtered env-dependent PostgreSQL test; new registry cases pin 118/449 bytes and SHA-256; runtime executive-connections 8/8.",
         "finance": "Earlier checks remain: lib 229/229, read-plan 187/187, read registry 525 kinds, lock registry 98 kinds, TS SELECT total 1062.",
         "people_payroll": "Earlier checks remain: lib 287/287, read registry 314 kinds, TS SELECT total 831, r70 7/7 and r53/r65/r66/r71 pass."
       }
@@ -321649,7 +321649,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "b4774a8bdce6f694ebb3758aeba0b3c87c846841",
+    "lastPushedSha": "d2b87c29f27864bfdbcf1f81ced698e7d42c5db9",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -321718,5 +321718,5 @@
       }
     ]
   },
-  "lastPushedSha": "b4774a8bdce6f694ebb3758aeba0b3c87c846841"
+  "lastPushedSha": "d2b87c29f27864bfdbcf1f81ced698e7d42c5db9"
 }
