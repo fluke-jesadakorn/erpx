@@ -1,11 +1,7 @@
-import {FINANCE_RD_RECORD_ACCOUNT_LIST,FINANCE_RD_RECORD_PERIOD_LIST,FINANCE_RD_RECORD_PRESENTATION_JOURNAL_POINT,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_RECORD_ACCOUNT_LIST,FINANCE_RD_RECORD_PERIOD_LIST,FINANCE_RD_RECORD_PRESENTATION_JOURNAL_POINT,FINANCE_RD_LEDGER_DIMENSIONS,FINANCE_RD_LEDGER_DIMENSION_VALUES,FINANCE_RD_CHART_IMAGE,FINANCE_RD_ACCOUNT_CHART_ID,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { finPartiesAllByCompanySql } from './finance-read-tail-r57-sql';
 import { ASSIGNMENT_VERSION_SQL } from './finance-read-tail-r40-sql';
-import { DIMENSION_VALUES_ACTIVE_SQL } from './finance-read-tail-r38-sql';
 import {posInitialStockJournalMarked} from '@erpx/finance-server/adapters/pos-initial-stock-journal-sources';
-import { DIMENSION_DEFINITIONS_SQL } from './finance-read-tail-r17-sql';
-import { ACCOUNT_CHART_ID_SQL } from './finance-read-tail-r18-sql';
-import { CHART_IMAGE_BY_COMPANY_SQL } from './finance-read-tail-r36-sql';
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import {withManufacturingInitialStockJournalRead} from '@erpx/finance-server/adapters/manufacturing-initial-stock-journal-read';
 import {manufacturingInitialStockJournalMarked} from '@erpx/finance-server/adapters/manufacturing-initial-stock-journal-sources';
@@ -28,13 +24,13 @@ import type {FinanceRow} from "@erpx/finance-server/domain/finance";
 /** A record page needs references for that book, not every financial record and
  * company-wide statements from the full register workspace. */
 async function references(db:SqlDatabase,actor:WorkContext,chartId:string){
- const chart=await db.prepare(CHART_IMAGE_BY_COMPANY_SQL).bind(chartId,actor.companyId).first<LedgerRow>();
+ const chart=await nativeFinanceReadFirst<LedgerRow>(FINANCE_RD_CHART_IMAGE,[chartId,actor.companyId],db);
  if(!chart)throw new ApiError(404,"CHART_NOT_FOUND","The record's book is unavailable.");
  const [accounts,periods,dimensions,dimensionValues]=await Promise.all([
   nativeFinanceReadAll<FinanceRow>(FINANCE_RD_RECORD_ACCOUNT_LIST,[chartId,actor.companyId],db),
   nativeFinanceReadAll<FinanceRow>(FINANCE_RD_RECORD_PERIOD_LIST,[actor.companyId],db),
-  db.prepare(DIMENSION_DEFINITIONS_SQL).bind(actor.companyId).all<LedgerRow>(),
-  db.prepare(DIMENSION_VALUES_ACTIVE_SQL).bind(actor.companyId).all<LedgerRow>(),
+  nativeFinanceReadAll<LedgerRow>(FINANCE_RD_LEDGER_DIMENSIONS,[actor.companyId],db),
+  nativeFinanceReadAll<LedgerRow>(FINANCE_RD_LEDGER_DIMENSION_VALUES,[actor.companyId],db),
  ]);
  return {chart,accounts:accounts.results,periods:periods.results,dimensions:dimensions.results,dimensionValues:dimensionValues.results};
 }
@@ -43,7 +39,7 @@ export async function journalRecordWorkspace(actor:WorkContext,id:string){
 }
 export async function invoiceRecordWorkspace(actor:WorkContext,id:string){
  const db=(await holdingResources(actor.holdingId)).write,detail=await getInvoice(actor,id,db);
- const account=await db.prepare(ACCOUNT_CHART_ID_SQL).bind(detail.invoice.debit_account_id,actor.companyId).first<{chart_id:string}>();
+ const account=await nativeFinanceReadFirst<{chart_id:string}>(FINANCE_RD_ACCOUNT_CHART_ID,[detail.invoice.debit_account_id,actor.companyId],db);
  if(!account)throw new ApiError(404,"ACCOUNT_NOT_FOUND","The invoice account is unavailable.");
  const refs=await references(db,actor,account.chart_id);
  const parties=await db.prepare(finPartiesAllByCompanySql(` AND (id=? OR (? AND status='active' AND person_id IS NULL)) ORDER BY name,id`)).bind(actor.companyId,detail.invoice.party_id,detail.invoice.status==="draft"&&detail.invoice.source_type==="standalone").all<FinanceRow>();

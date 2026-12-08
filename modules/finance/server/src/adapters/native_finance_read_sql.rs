@@ -1222,6 +1222,15 @@ const READ_INVOICE_OPEN_PERIODS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_CHART_IMAGE: &str = "finance_rd_chart_image";
+const SQL_RD_CHART_IMAGE: &str = "SELECT * FROM finance_charts WHERE id=? AND company_id=?";
+const READ_CHART_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_CHART_IMAGE,
+    sql: SQL_RD_CHART_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_THAI_DOCUMENT_POINT: &str = "finance_rd_thai_document_point";
 const SQL_RD_THAI_DOCUMENT_POINT: &str = "SELECT * FROM finance_issued_thai_documents WHERE id=? AND company_id=?";
 const READ_THAI_DOCUMENT_POINT: NativeReadStatement = NativeReadStatement {
@@ -5084,6 +5093,7 @@ const READS: &[NativeReadStatement] = &[
     READ_PLAN_EDITION_POINT,
     READ_PLAN_EDITION_APPROVED_POINT,
     READ_THAI_DOCUMENT_POINT,
+    READ_CHART_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6029,7 +6039,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 548);
+        assert_eq!(READS.len(), 549);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

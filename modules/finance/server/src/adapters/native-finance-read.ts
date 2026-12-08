@@ -225,6 +225,7 @@ export const FINANCE_RD_OPEN_PERIOD_IDS = 'finance_rd_open_period_ids';
 export const FINANCE_RD_ENGINE_PERIOD_EXISTS = 'finance_rd_engine_period_exists';
 export const FINANCE_RD_PLAN_EDITION_POINT = 'finance_rd_plan_edition_point';
 export const FINANCE_RD_THAI_DOCUMENT_POINT = 'finance_rd_thai_document_point';
+export const FINANCE_RD_CHART_IMAGE = 'finance_rd_chart_image';
 export const FINANCE_RD_PLAN_EDITION_APPROVED_POINT = 'finance_rd_plan_edition_approved_point';
 export const FINANCE_RD_ENGINE_CALCULATION_RUN = 'finance_rd_engine_calculation_run';
 export const FINANCE_RD_ENGINE_PERIOD = 'finance_rd_engine_period';
