@@ -11,19 +11,8 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {access} from '@erpx/legal-server/adapters/legal/access';
 import {legalCompanyCapabilityReady} from '@erpx/legal-server/adapters/legal/runtime-gate';
 import {legalPurchaseClockExistsSql} from './legal-read-tail-r29-sources';
-import {legalDisposedGuardSql} from './legal-read-tail-r39-sources';
-import {legalCleanDocumentGuardHead} from './legal-read-tail-r49-sources';
-import contract from './queued-purchases-sources.json' with {type:'json'};
 import {nativeLegalLock,LEGAL_LOCK_QUEUED_AI,LEGAL_LOCK_QUEUED_PROCESSING} from './native-legal-lock';
-const fill = (template: string, values: Record<string, string>) => {
-  let rendered = template;
-  for (const [name, value] of Object.entries(values)) {
-    const token = `{${name}}`;
-    if (!rendered.includes(token)) throw new Error('LEGAL_QUEUED_PURCHASES_CONTRACT_INVALID');
-    rendered = rendered.split(token).join(value);
-  }
-  return rendered;
-};
+import {nativeLegalReadFirst,LEGAL_RD_QUEUED_JOB_AI,LEGAL_RD_QUEUED_JOB_PROCESSING,LEGAL_RD_QUEUED_PROCESSING_SOURCE_GUARD} from './native-legal-read';
 /** Actual owner item alias only; no caller label can select a capability. */
 export async function legalQueuedPurchasePredicate(database:SqlDatabase,alias:string,kind:'ai'|'documents'|'invitations'|'feature'|'operations'){
  if(await legalPackageEnforcementMode()!=='enforced')return 'TRUE';
@@ -32,10 +21,10 @@ export async function legalQueuedPurchasePredicate(database:SqlDatabase,alias:st
 }
 type JobTable='legal_ai_proposals'|'legal_processing_jobs';
 type QueuedSource={item_id:string;company_id:string;actor_json:string;image:string;document_id:string|null;checksum:string|null};
-async function job(database:SqlDatabase,table:JobTable,id:string){return database.prepare(fill(contract.jobSource,{table,documentColumns:table==='legal_processing_jobs'?'p.document_id,p.checksum':'NULL::text document_id,NULL::text checksum'})).bind(id).first<QueuedSource>();}
+async function job(database:SqlDatabase,table:JobTable,id:string){const kind=table==='legal_processing_jobs'?LEGAL_RD_QUEUED_JOB_PROCESSING:LEGAL_RD_QUEUED_JOB_AI;return nativeLegalReadFirst<QueuedSource>(kind,[id],database);}
 async function processingSourceCurrent(database:SqlDatabase,source:QueuedSource){
  if(!source.document_id)return;
- if(!await database.prepare(legalCleanDocumentGuardHead('d',`${legalDisposedGuardSql('x','d.id')} AND ${contract.processingSourceGuard}`)).bind(source.document_id,source.item_id,source.checksum).first())throw new ApiError(409,'LEGAL_JOB_CHANGED','The original queued document source changed.');
+ if(!await nativeLegalReadFirst<Record<string,unknown>>(LEGAL_RD_QUEUED_PROCESSING_SOURCE_GUARD,[source.document_id,source.item_id,source.checksum],database))throw new ApiError(409,'LEGAL_JOB_CHANGED','The original queued document source changed.');
 }
 /** Provider inference stays outside this short owner transaction. Its publication
  * rechecks the queued source, current assignment, purchases and final effects. */

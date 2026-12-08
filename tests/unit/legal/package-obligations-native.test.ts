@@ -503,6 +503,9 @@ const fixedKinds = [
   'legal_rd_attachment_file_preservations',
   'legal_rd_backfill_attachment_documents',
   'legal_rd_backfill_attachment_external',
+  'legal_rd_queued_job_ai',
+  'legal_rd_queued_job_processing',
+  'legal_rd_queued_processing_source_guard',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -959,7 +962,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 140]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 143]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');
