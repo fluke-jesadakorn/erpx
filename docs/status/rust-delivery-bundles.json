@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30660,
+    "revision": 30667,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T12:01:27.381Z",
-      "expiresAt": "2026-12-08T12:31:27.381Z",
+      "heartbeatAt": "2026-12-08T12:04:31.988Z",
+      "expiresAt": "2026-12-08T12:34:31.988Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -330430,6 +330430,73 @@
         "nextAction": "Closed at 03b853679: project worker job reads are native; audit 784 -> 779.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.sales-defaults-accounts",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance sales defaults locked account reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "5c7b026bce770a14d0fa2df3d555f010f1850d69",
+        "implementedCommit": "ca941cdaac84591cc5b1f704bf2d503e786f75ed",
+        "lastPushedSha": "ca941cdaac84591cc5b1f704bf2d503e786f75ed",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ca941cdaac84591cc5b1f704bf2d503e786f75ed",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.sales-defaults-accounts: the dynamic IN-list locked account read is now two closed FOR SHARE variants. Global static audit 779 -> 778; finance read registry 622 -> 624; finance SELECT pin 940 -> 939."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "ca941cdaac84591cc5b1f704bf2d503e786f75ed"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "ca941cdaac84591cc5b1f704bf2d503e786f75ed",
+            "note": "229 passed, 0 failed; read registry 624 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "ca941cdaac84591cc5b1f704bf2d503e786f75ed",
+            "note": "187 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "ca941cdaac84591cc5b1f704bf2d503e786f75ed",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ca941cdaac84591cc5b1f704bf2d503e786f75ed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at ca941cdaa: sales default accounts are native; audit 779 -> 778.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -330438,21 +330505,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2826,
-      "migratedPackets": 2386,
+      "totalPackets": 2827,
+      "migratedPackets": 2387,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2386,
+        "migrated": 2387,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T12:03:35.840Z",
+    "updatedAt": "2026-12-08T12:06:17.752Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "03b85367938ac3eb5d0edb63e9f7edb44c5ad1db",
