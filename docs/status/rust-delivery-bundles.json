@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30369,
+    "revision": 30375,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r87",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T04:46:11.989Z",
-      "heartbeatAt": "2026-12-08T06:33:05.952Z",
-      "expiresAt": "2026-12-08T07:03:05.952Z",
+      "heartbeatAt": "2026-12-08T06:35:40.443Z",
+      "expiresAt": "2026-12-08T07:05:40.443Z",
       "generation": 331,
       "tokenHash": "b9f42a356cfddb368a7a59ca99e75df0084f93b7dad9cf52a039e60115976b3a"
     },
@@ -326793,6 +326793,73 @@
         "nextAction": "Closed at 13d52fd69: AI proposal point reads are native; audit 958 -> 955.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.asset-carrying-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance asset carrying depreciation and opening-balance reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-asset-carrying.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "7fe0cce50eeaa116624c0740c50642295f53b8bf",
+        "implementedCommit": "39c4316ebe1064db48b4f48475c1d5c799e72cf6",
+        "lastPushedSha": "39c4316ebe1064db48b4f48475c1d5c799e72cf6",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "39c4316ebe1064db48b4f48475c1d5c799e72cf6",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.asset-carrying-reads: the legacy depreciation history reuses the registered asset-depreciations kind and the primary opening balance is a new native kind. Global static audit 955 -> 953."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "39c4316ebe1064db48b4f48475c1d5c799e72cf6"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "39c4316ebe1064db48b4f48475c1d5c799e72cf6",
+            "note": "229 passed, 0 failed; read registry pin raised from 594 to 595 kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "39c4316ebe1064db48b4f48475c1d5c799e72cf6",
+            "note": "187 passed, 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "39c4316ebe1064db48b4f48475c1d5c799e72cf6",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "39c4316ebe1064db48b4f48475c1d5c799e72cf6"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at 39c4316eb: asset carrying reads are native; audit 955 -> 953.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -326801,21 +326868,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2782,
-      "migratedPackets": 2342,
+      "totalPackets": 2783,
+      "migratedPackets": 2343,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2342,
+        "migrated": 2343,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 331,
-    "updatedAt": "2026-12-08T06:35:15.741Z",
+    "updatedAt": "2026-12-08T06:37:21.770Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "13d52fd69e8ef2201004877e5d2db3a5dfdf0116",
