@@ -1810,6 +1810,51 @@ const READ_PMS_BANK_TRANSACTIONS: NativeReadStatement = NativeReadStatement { ki
 pub const FINANCE_RD_PMS_REVENUE_ACCOUNT: &str = "finance_rd_pms_revenue_account";
 const SQL_READ_PMS_REVENUE_ACCOUNT: &str = r#"SELECT id FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category='revenue' AND status='active'"#;
 const READ_PMS_REVENUE_ACCOUNT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_REVENUE_ACCOUNT, sql: SQL_READ_PMS_REVENUE_ACCOUNT, bind_count: 4, scope: "holding" };
+/// Native successor of the PMS finance overview read `finance_rd_pms_overview_ledger`.
+pub const FINANCE_RD_PMS_OVERVIEW_LEDGER: &str = "finance_rd_pms_overview_ledger";
+const SQL_READ_PMS_OVERVIEW_LEDGER: &str = r#"
+      COALESCE(sum(l.debit_minor-l.credit_minor) FILTER (WHERE l.account_id=p.config_json::jsonb->'accounts'->>'receivable'),0) receivable,
+      COALESCE(sum(l.credit_minor-l.debit_minor) FILTER (WHERE l.account_id=p.config_json::jsonb->'accounts'->>'advance'),0) advance,
+      COALESCE(sum(l.credit_minor-l.debit_minor) FILTER (WHERE l.account_id=p.config_json::jsonb->'accounts'->>'deposit'),0) deposit,
+      COALESCE(sum(l.credit_minor-l.debit_minor) FILTER (WHERE l.account_id=p.config_json::jsonb->'onlineAccounting'->>'refundPayable'),0) refund_payable,
+      COALESCE(sum(l.credit_minor-l.debit_minor) FILTER (WHERE l.account_id=p.config_json::jsonb->'onlineAccounting'->>'unallocated'),0) unallocated,
+      COALESCE(sum(l.debit_minor-l.credit_minor) FILTER (WHERE l.account_id IN (p.config_json::jsonb->'accounts'->>'bank',p.config_json::jsonb->'accounts'->>'cash')),0) received,
+      COALESCE(sum(l.debit_minor),0) debit,COALESCE(sum(l.credit_minor),0) credit
+    FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) p LEFT JOIN (SELECT property_id,journal_id FROM (SELECT "id","property_id","source_key","record_id","journal_id","business_date" FROM pms_postings) pms_postings
+      UNION SELECT property_id,opening_journal_id FROM (SELECT "id","company_id","property_id","cutover_date","property_version","definition_json","report_json","state","created_by","approved_by","opening_journal_id","version","created_at","updated_at" FROM pms_import_batches) pms_import_batches WHERE state='applied' AND opening_journal_id IS NOT NULL) pp ON pp.property_id=p.id
+    LEFT JOIN finance_journals j ON j.id=pp.journal_id AND j.company_id=p.company_id AND j.status='posted'
+    LEFT JOIN finance_journal_lines l ON l.journal_id=j.id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.id=?) GROUP BY p.id,p.config_json"#;
+const READ_PMS_OVERVIEW_LEDGER: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_OVERVIEW_LEDGER, sql: SQL_READ_PMS_OVERVIEW_LEDGER, bind_count: 5, scope: "holding" };
+
+/// Native successor of the PMS finance overview read `finance_rd_pms_overview_exceptions`.
+pub const FINANCE_RD_PMS_OVERVIEW_EXCEPTIONS: &str = "finance_rd_pms_overview_exceptions";
+const SQL_READ_PMS_OVERVIEW_EXCEPTIONS: &str = r#",r.data_json::jsonb->>'guestAccountId' guest_account_id,
+      r.data_json::jsonb->>'description' description,r.data_json::jsonb->>'kind' kind,
+      (r.data_json::jsonb->>'total')::bigint total
+    FROM (SELECT "id","property_id","kind","data_json","version","updated_at" FROM pms_records) r JOIN (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) p ON p.id=r.property_id WHERE p.company_id=?
+    AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.id=?) AND r.kind='entry'
+    AND (r.data_json::jsonb->>'total')::bigint<>0
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "batch_id","source_key","property_id","guest_account_id","entry_id","pocket","amount_minor","finance_payment_id","finance_invoice_id" FROM pms_import_balances) ib JOIN (SELECT "id","company_id","property_id","cutover_date","property_version","definition_json","report_json","state","created_by","approved_by","opening_journal_id","version","created_at","updated_at" FROM pms_import_batches) b ON b.id=ib.batch_id
+      JOIN finance_journals j ON j.id=b.opening_journal_id AND j.status='posted'
+      WHERE ib.entry_id=r.id AND ib.property_id=r.property_id AND b.state='applied')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","property_id","source_key","record_id","journal_id","business_date" FROM pms_postings) pp JOIN finance_journals j ON j.id=pp.journal_id AND j.status='posted'
+      WHERE pp.property_id=r.property_id AND pp.record_id=r.id)
+    ORDER BY r.updated_at DESC,r.id LIMIT 100"#;
+const READ_PMS_OVERVIEW_EXCEPTIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_OVERVIEW_EXCEPTIONS, sql: SQL_READ_PMS_OVERVIEW_EXCEPTIONS, bind_count: 5, scope: "holding" };
+
+/// Native successor of the PMS finance overview read `finance_rd_pms_overview_documents`.
+pub const FINANCE_RD_PMS_OVERVIEW_DOCUMENTS: &str = "finance_rd_pms_overview_documents";
+const SQL_READ_PMS_OVERVIEW_DOCUMENTS: &str = r#",d.guest_account_id,d.kind,d.finance_id,d.created_at,
+      COALESCE(i.journal_id,pay.journal_id,d.snapshot_json::jsonb->>'openingJournalId') journal_id,
+      CASE WHEN pay.id IS NOT NULL THEN 'payments' ELSE 'invoices' END finance_kind
+    FROM (SELECT "id","property_id","guest_account_id","kind","finance_id","snapshot_json","created_at" FROM pms_documents) d JOIN (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) p ON p.id=d.property_id
+    LEFT JOIN finance_invoices i ON i.id=d.finance_id AND i.company_id=p.company_id
+    LEFT JOIN finance_payments pay ON pay.id=d.finance_id AND pay.company_id=p.company_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.id=?)
+    ORDER BY d.created_at DESC,d.id LIMIT 100"#;
+const READ_PMS_OVERVIEW_DOCUMENTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_OVERVIEW_DOCUMENTS, sql: SQL_READ_PMS_OVERVIEW_DOCUMENTS, bind_count: 5, scope: "holding" };
+
 
 
 
@@ -6105,6 +6150,9 @@ const READS: &[NativeReadStatement] = &[
     READ_PMS_JOURNAL_LINES,
     READ_PMS_BANK_TRANSACTIONS,
     READ_PMS_REVENUE_ACCOUNT,
+    READ_PMS_OVERVIEW_LEDGER,
+    READ_PMS_OVERVIEW_EXCEPTIONS,
+    READ_PMS_OVERVIEW_DOCUMENTS,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -7267,7 +7315,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 707);
+        assert_eq!(READS.len(), 710);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
