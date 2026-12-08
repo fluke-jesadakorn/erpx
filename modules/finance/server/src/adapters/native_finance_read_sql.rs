@@ -1258,6 +1258,24 @@ const READ_INTERCOMPANY_JOURNAL_POSTED: NativeReadStatement = NativeReadStatemen
     scope: "holding",
 };
 
+pub const RD_ASSETS_FINANCIAL_REFERENCE_IMAGE: &str = "finance_rd_assets_financial_reference_image";
+const SQL_RD_ASSETS_FINANCIAL_REFERENCE_IMAGE: &str = "SELECT jsonb_build_object('charts',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM finance_charts c WHERE c.company_id=?),'accounts',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM finance_accounts a WHERE a.company_id=?),'periods',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM finance_periods p WHERE p.company_id=?),'dimensions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM finance_dimension_definitions d WHERE d.company_id=?),'dimensionValues',(SELECT jsonb_agg(to_jsonb(v) ORDER BY v.dimension_id,v.code) FROM finance_dimension_values v WHERE v.company_id=?),'bookRules',(SELECT jsonb_agg(to_jsonb(b) ORDER BY b.id) FROM finance_book_rules b WHERE b.company_id=?),'bookMappings',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.rule_id,m.primary_account_id) FROM finance_book_account_mappings m JOIN finance_book_rules b ON b.id=m.rule_id WHERE b.company_id=?),'moneySettings',(SELECT to_jsonb(s) FROM company_money_settings s WHERE s.company_id=?),'scales',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.currency) FROM company_currency_scales s WHERE s.company_id=?),'rates',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM company_fx_rates r WHERE r.company_id=?))::text image";
+const READ_ASSETS_FINANCIAL_REFERENCE_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSETS_FINANCIAL_REFERENCE_IMAGE,
+    sql: SQL_RD_ASSETS_FINANCIAL_REFERENCE_IMAGE,
+    bind_count: 10,
+    scope: "holding",
+};
+
+pub const RD_SALES_SERVICE_REFERENCE_IMAGE: &str = "finance_rd_sales_service_reference_image";
+const SQL_RD_SALES_SERVICE_REFERENCE_IMAGE: &str = "SELECT jsonb_build_object('charts',COALESCE((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM finance_charts c WHERE c.company_id=?),'[]'::jsonb),'accounts',COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM finance_accounts a WHERE a.company_id=?),'[]'::jsonb),'defaults',COALESCE((SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM finance_sales_defaults d WHERE d.company_id=?),'[]'::jsonb),'settings',(SELECT to_jsonb(s) FROM company_money_settings s WHERE s.company_id=?),'scales',COALESCE((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.currency) FROM company_currency_scales s WHERE s.company_id=?),'[]'::jsonb),'rates',COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM company_fx_rates r WHERE r.company_id=?),'[]'::jsonb))::text image";
+const READ_SALES_SERVICE_REFERENCE_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_SALES_SERVICE_REFERENCE_IMAGE,
+    sql: SQL_RD_SALES_SERVICE_REFERENCE_IMAGE,
+    bind_count: 6,
+    scope: "holding",
+};
+
 pub const RD_BOOK_ADJUSTMENT_ROW: &str = "finance_rd_book_adjustment_row";
 const SQL_RD_BOOK_ADJUSTMENT_ROW: &str = "SELECT * FROM finance_book_adjustments WHERE id=? AND company_id=?";
 const READ_BOOK_ADJUSTMENT_ROW: NativeReadStatement = NativeReadStatement {
@@ -5214,6 +5232,8 @@ const READS: &[NativeReadStatement] = &[
     READ_THAI_DOCUMENT_CHANGE_ROW,
     READ_GROUP_CALC_RUN_PREPARED,
     READ_INTERCOMPANY_JOURNAL_POSTED,
+    READ_ASSETS_FINANCIAL_REFERENCE_IMAGE,
+    READ_SALES_SERVICE_REFERENCE_IMAGE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6164,7 +6184,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 561);
+        assert_eq!(READS.len(), 563);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

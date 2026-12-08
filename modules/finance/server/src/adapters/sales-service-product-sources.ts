@@ -1,8 +1,7 @@
-import { aggByCompany } from './finance-read-tail-r20-sql';
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {commerceFinanceJoinedFacts} from '@erpx/finance-server/adapters/commerce-joined-facts';
-import {nativeFinanceReadAll,FINANCE_RD_MONEY_TXN_SNAPSHOT_SOURCE} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_MONEY_TXN_SNAPSHOT_SOURCE,FINANCE_RD_SALES_SERVICE_REFERENCE_IMAGE} from './native-finance-read';
 /** Private original quote fields captured by the original Commerce application.
  * This is not an input or a caller-selected source authority. */
 export type SalesServiceProductMoney={
@@ -17,7 +16,7 @@ export function salesServiceProductFinanceLeases(database:SqlDatabase,write=true
  * document currency, approved defaults and active chart. No collections escape. */
 export async function salesServiceProductFinanceSource(database:SqlDatabase,companyId:string){
  const effective=await commerceFinanceJoinedFacts(database).readCommerceSettings1({companyId});
- const reference=await database.prepare(`SELECT jsonb_build_object('charts',COALESCE(${aggByCompany('c','finance_charts','id')},'[]'::jsonb),'accounts',COALESCE(${aggByCompany('a','finance_accounts','id')},'[]'::jsonb),'defaults',COALESCE(${aggByCompany('d','finance_sales_defaults','id')},'[]'::jsonb),'settings',(SELECT to_jsonb(s) FROM company_money_settings s WHERE s.company_id=?),'scales',COALESCE(${aggByCompany('s','company_currency_scales','currency')},'[]'::jsonb),'rates',COALESCE(${aggByCompany('r','company_fx_rates','id')},'[]'::jsonb))::text image`).bind(companyId,companyId,companyId,companyId,companyId,companyId).first<string>('image');
+ const reference=await nativeFinanceReadFirst<string>(FINANCE_RD_SALES_SERVICE_REFERENCE_IMAGE,[companyId,companyId,companyId,companyId,companyId,companyId],database);
  return {effective,image:JSON.stringify([effective,reference])};
 }
 type MoneyRow={company_id:string;source_type:string;source_id:string;amount_kind:string;transaction_date:string;currency:string;currency_scale:number;amount_units:string;usd_units:string;fx_rate_id:string|null;used_latest_fallback:boolean;captured_at:number;source:string};
