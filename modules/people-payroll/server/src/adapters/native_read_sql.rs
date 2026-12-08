@@ -3487,7 +3487,17 @@ const SQL_RD_CALENDAR_LIFECYCLE_CASES: &str = r#"SELECT c.id,c.kind,c.status,c.v
  AND (?::text IS NULL OR c.person_id=?) AND (?='' OR p.legal_name ILIKE '%'||?||'%') ORDER BY c.id LIMIT ?"#;
 const READ_RD_CALENDAR_LIFECYCLE_CASES: NativeReadStatement = NativeReadStatement { kind: RD_CALENDAR_LIFECYCLE_CASES, sql: SQL_RD_CALENDAR_LIFECYCLE_CASES, bind_count: 15 };
 
+/// Native successors of the leave-policy flow settings reads.
+pub const RD_ACTIVE_LEAVE_POLICY: &str = "people_payroll_rd_active_leave_policy";
+const SQL_RD_ACTIVE_LEAVE_POLICY: &str = "SELECT name,version,status FROM leave_policy_versions WHERE company_id=? AND status='active' ORDER BY name,version DESC";
+const READ_RD_ACTIVE_LEAVE_POLICY: NativeReadStatement = NativeReadStatement { kind: RD_ACTIVE_LEAVE_POLICY, sql: SQL_RD_ACTIVE_LEAVE_POLICY, bind_count: 1 };
+pub const RD_LEAVE_POLICY_HISTORY: &str = "people_payroll_rd_leave_policy_history";
+const SQL_RD_LEAVE_POLICY_HISTORY: &str = "SELECT name title,version,created_by actor,created_at at,'Leave policy' kind FROM leave_policy_versions WHERE company_id=? ORDER BY created_at DESC";
+const READ_RD_LEAVE_POLICY_HISTORY: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_POLICY_HISTORY, sql: SQL_RD_LEAVE_POLICY_HISTORY, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_ACTIVE_LEAVE_POLICY,
+    READ_RD_LEAVE_POLICY_HISTORY,
     READ_RD_CALENDAR_LIFECYCLE_TASKS,
     READ_RD_CALENDAR_LIFECYCLE_CASES,
     READ_RD_DEPARTMENT_OVERRIDE_EXPENSE_VERSION,
@@ -4343,7 +4353,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 516);
+        assert_eq!(READS.len(), 518);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4368,7 +4378,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 516);
+        assert_eq!(READS.len(), 518);
     }
 
     #[test]
