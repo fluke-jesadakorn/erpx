@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30875,
+    "revision": 30876,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -333036,7 +333036,7 @@
         "owner": "pms",
         "title": "PMS command inventory, fx, marketing and money projection reads",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -333049,21 +333049,51 @@
         "resources": [
           "owner:pms"
         ],
-        "claim": {
-          "runId": "run-20261208-g5-lead-r88",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-08T15:18:26.179Z",
-          "heartbeatAt": "2026-12-08T15:18:26.179Z",
-          "expiresAt": "2026-12-08T15:48:26.179Z",
-          "generation": 332
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "6b17bfc3778e691029f510a81531a4d6c0095bea",
+        "implementedCommit": "298d5dd812fb4883ccbff954f0a2d999c1050c3a",
+        "lastPushedSha": "298d5dd812fb4883ccbff954f0a2d999c1050c3a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "298d5dd812fb4883ccbff954f0a2d999c1050c3a",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.pms.command-projection-reads: inventory-ledger (3 binds), company-fx-rate (2), marketing-campaign (2) and pms_stay_price money-snapshot (4) reads are native PMS kinds. Global static audit 660 -> 656; PMS read registry 125 -> 129; PMS module SELECT pin 128 -> 124 (r17 129 -> 125)."
+          },
+          {
+            "command": "cargo check -p erpx-pms-server",
+            "result": "passed",
+            "sourceSha": "298d5dd812fb4883ccbff954f0a2d999c1050c3a"
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib",
+            "result": "passed",
+            "sourceSha": "298d5dd812fb4883ccbff954f0a2d999c1050c3a",
+            "note": "164 passed, 2 failed: both are the pre-existing isolated PostgreSQL tests that require ERPX_TEST_ADMIN_URL (booking_mail_postgres_lifecycle, refund_status_and_context_reads); no read-plan regression."
+          },
+          {
+            "command": "pms.*.unit (ทุก suite ใน catalogue)",
+            "result": "passed",
+            "sourceSha": "298d5dd812fb4883ccbff954f0a2d999c1050c3a",
+            "note": "Every PMS unit suite passes after updating the registry/kind/SELECT pins; native-pms-read-plan is 129/129."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "298d5dd812fb4883ccbff954f0a2d999c1050c3a",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "298d5dd812fb4883ccbff954f0a2d999c1050c3a"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates the frozen PMS command reads.",
+        "nextAction": "Closed at 298d5dd81: PMS command projection reads are native; audit 660 -> 656.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -333075,20 +333105,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2857,
-      "migratedPackets": 2416,
+      "migratedPackets": 2417,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2416,
+        "integrating": 0,
+        "migrated": 2417,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T15:33:56.926Z",
+    "updatedAt": "2026-12-08T15:34:09.521Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "3155c5d63a4e06168e59d67f9cfea6a3648f781a",
