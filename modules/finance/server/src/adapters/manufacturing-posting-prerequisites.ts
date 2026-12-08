@@ -1,6 +1,6 @@
 import 'server-only';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_RECORD} from './native-finance-read';
 import {FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_WRITER_ACCOUNT_SRE,FINANCE_LOCK_WRITER_CHART_SRE,FINANCE_LOCK_WRITER_PERIOD_SRE,FINANCE_LOCK_WRITER_RATE_SRE,nativeFinanceLock} from './native-finance-lock';
-import { POSTING_FINANCE_PERIODS_SQL, POSTING_COMPANY_FX_RATES_SQL, POSTING_COMPANY_MONEY_IMAGE_SQL, POSTING_COMMAND_RECEIPT_RECORD_SQL } from "./posting-prerequisites-dedupe-sql";
 import {createHash,randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
@@ -34,9 +34,9 @@ type Rate=Native&{currency:string;effective_date:string;currency_per_usd:string;
 async function references(database:SqlDatabase,actor:WorkContext){
  const [finance,periods,rates,money]=await Promise.all([
   commercePostingFinanceReferences(database,actor),
-  database.prepare(POSTING_FINANCE_PERIODS_SQL).bind(actor.companyId).all<Period>(),
-  database.prepare(POSTING_COMPANY_FX_RATES_SQL).bind(actor.companyId).all<Rate>(),
-  database.prepare(POSTING_COMPANY_MONEY_IMAGE_SQL).bind(actor.companyId,actor.companyId).all<{kind:string;source:string}>(),
+  nativeFinanceReadAll<Period>(FINANCE_RD_POSTING_PREREQ_PERIODS,[actor.companyId],database),
+  nativeFinanceReadAll<Rate>(FINANCE_RD_POSTING_PREREQ_FX_RATES,[actor.companyId],database),
+  nativeFinanceReadAll<{kind:string;source:string}>(FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,[actor.companyId,actor.companyId],database),
  ]);
  return {chart:finance.charts,account:finance.accounts,period:periods.results,rate:rates.results,money:money.results};
 }
@@ -98,7 +98,7 @@ export async function withManufacturingPostingPrerequisiteCommand<Result extends
  const write=await owner(actor),operation=operations[kind],permission=kind==='rate'?'finance.approve':'finance.write';
  try{return await write.transaction(async database=>{
   await leases(database,actor.companyId,kind);const current=await authority(database,actor,permission);
-  const receipt=await database.prepare(POSTING_COMMAND_RECEIPT_RECORD_SQL).bind(key,operation,actor.userId,actor.companyId).first<{record_id:string}>();
+  const receipt=await nativeFinanceReadFirst<{record_id:string}>(FINANCE_RD_POSTING_RECEIPT_RECORD,[key,operation,actor.userId,actor.companyId],database);
   const purpose=receipt?'history' as const:'new-work' as const,guard=`manufacturing-posting-prerequisite:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
