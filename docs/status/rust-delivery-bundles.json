@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30967,
+    "revision": 30974,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T16:42:56.863Z",
-      "expiresAt": "2026-12-08T17:12:56.863Z",
+      "heartbeatAt": "2026-12-08T16:47:19.629Z",
+      "expiresAt": "2026-12-08T17:17:19.629Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -334067,6 +334067,78 @@
         "nextAction": "Closed at the hospitality tax commit: audit 605 -> 602.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.deferred-constraint-locks",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance SET CONSTRAINTS deferred book boundary statements",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-transactions.ts",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "db916631b3d5fc57fd24cbc52ba579aa363ccd70",
+        "implementedCommit": "2718b70963239e12541e72ff1a7e3493597e3ab9",
+        "lastPushedSha": "2718b70963239e12541e72ff1a7e3493597e3ab9",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2718b70963239e12541e72ff1a7e3493597e3ab9",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.deferred-constraint-locks: the three SET CONSTRAINTS book-projection statements are native Finance lock-plan kinds (0 binds) planned by the owner; financeDeferredEffectStatements no longer prepares TS SQL. Global static audit 602 -> 599; lock registry 112 -> 115."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "2718b70963239e12541e72ff1a7e3493597e3ab9"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "2718b70963239e12541e72ff1a7e3493597e3ab9",
+            "note": "229 passed; lock registry 115, including the SET CONSTRAINTS allowance in the closed-registry test."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "2718b70963239e12541e72ff1a7e3493597e3ab9",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.finance-operations-attachment-policy.unit",
+            "result": "passed",
+            "sourceSha": "2718b70963239e12541e72ff1a7e3493597e3ab9"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "2718b70963239e12541e72ff1a7e3493597e3ab9",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2718b70963239e12541e72ff1a7e3493597e3ab9"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the deferred constraint commit: audit 602 -> 599.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -334075,21 +334147,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2870,
-      "migratedPackets": 2430,
+      "totalPackets": 2871,
+      "migratedPackets": 2431,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2430,
+        "migrated": 2431,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T16:46:06.476Z",
+    "updatedAt": "2026-12-08T16:50:30.272Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "faf7c60abcbd1527381f05b2f4f75aae0e67f86b",
