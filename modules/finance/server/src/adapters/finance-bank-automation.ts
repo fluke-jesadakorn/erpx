@@ -6,7 +6,7 @@ import { bankTxnGuardSql } from './finance-read-tail-r48-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
 import { nativeFinanceBankAutomation } from '@erpx/collaboration-server/public/native/native-finance-bank-automation';
-import {FINANCE_RD_BANK_CSV_MAPPING_LIST,FINANCE_RD_BANK_IMPORTED_FILE,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_BANK_CSV_MAPPING_LIST,FINANCE_RD_BANK_IMPORTED_FILE,FINANCE_RD_BANK_CSV_COLUMNS,FINANCE_RD_ACCOUNT_CURRENCY,FINANCE_RD_FIN4_BANK_TXN_ROW,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import {financeBankPosCashAvailableSql} from '@erpx/pos-server/public/finance-bank-cash-source';
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
@@ -57,26 +57,11 @@ async function replay<Result=Record<string,unknown>>(
     : null;
 }
 function nativeBankAutomation(provided?:SqlDatabase,owned=false){let write:SqlDatabase;const transaction=async<T>(run:()=>Promise<T>,message:string):Promise<T>=>{if(owned)return run();if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED',message);return financeTransaction(write,async tx=>{const prior=write;write=tx;try{return await run()}finally{write=prior}})};return createBankAutomation({error:(...args)=>new ApiError(...args),permission:requirePermission,samePerson,ready:async actor=>{write=provided??(await holdingResources(actor.holdingId)).write},now:Date.now,id:()=>crypto.randomUUID(),hash:sha256,tool:actor=>requireFinanceTool(write,actor.companyId,'bank_automation'),replay:<Result>(actor:WorkContext,key:string,op:string,input:unknown)=>replay<Result>(write,actor,key,op,input),reviewReplay:(actor,key,op,id,input)=>replayCommand(write,actor,key,op,id,input),mappedTransaction:run=>transaction(run,'Mapped imports require PostgreSQL.'),reviewTransaction:run=>transaction(run,'Bank match approval requires PostgreSQL.'),importStatement:(actor,input,key)=>importBankStatement(actor,input,key,write),mappingCommit:async(facts)=>{const {actor,key,op,input,id}=facts;return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id }, 'collab_bank_csv_mapping_insert', [id, actor.companyId, input.name, JSON.stringify(input), actor.userId, Date.now()]);},
-mapping:async(actor,mappingId)=>write
-      .prepare(
-        columnByIdSql('columns_json', 'finance_bank_csv_mappings'),
-      )
-      .bind(mappingId, actor.companyId)
-      .first<{ columns_json: string }>(),
-account:async(actor,accountId)=>write
-        .prepare(
-          columnByIdSql('currency', 'finance_accounts'),
-        )
-        .bind(accountId, actor.companyId)
-        .first<{ currency: string }>(),
+mapping:async(actor,mappingId)=>nativeFinanceReadFirst<{ columns_json: string }>(FINANCE_RD_BANK_CSV_COLUMNS,[mappingId, actor.companyId],write),
+account:async(actor,accountId)=>nativeFinanceReadFirst<{ currency: string }>(FINANCE_RD_ACCOUNT_CURRENCY,[accountId, actor.companyId],write),
 importedFile:async(actor,accountId,fileHash)=>nativeFinanceReadFirst<{statement_number:string}>(FINANCE_RD_BANK_IMPORTED_FILE,[actor.companyId,accountId,fileHash],write),
 importCommit:async(facts)=>{const {actor,key,op,input,statement,fileHash}=facts;return nativeFinanceCommit(write, actor, key, op, input, String(statement.id), 1, { ...statement, fileHash }, 'collab_bank_import_file_insert', [crypto.randomUUID(), actor.companyId, input.bankAccountId, input.mappingId, fileHash, statement.id, Date.now()]);},
-bank:async(actor,id)=>write
-      .prepare(
-        BANK_TRANSACTION_BY_ID_SQL,
-      )
-      .bind(id, actor.companyId)
-      .first<BankRow>(),
+bank:async(actor,id)=>nativeFinanceReadFirst<BankRow>(FINANCE_RD_FIN4_BANK_TXN_ROW,[id, actor.companyId],write),
 line:async(actor,id)=>write
       .prepare(
         `SELECT l.id,l.account_id,l.debit_minor,l.credit_minor,j.id journal_id,j.currency,j.status,j.version,j.entry_date FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.id=? AND j.company_id=? AND j.status='posted' AND j.is_opening=0 AND ${availableCashSource}`,

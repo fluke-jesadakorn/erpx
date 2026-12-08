@@ -1231,6 +1231,24 @@ const READ_SUPPLIER_BATCH_IMAGE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_BANK_CSV_COLUMNS: &str = "finance_rd_bank_csv_columns";
+const SQL_RD_BANK_CSV_COLUMNS: &str = "SELECT columns_json FROM finance_bank_csv_mappings WHERE id=? AND company_id=?";
+const READ_BANK_CSV_COLUMNS: NativeReadStatement = NativeReadStatement {
+    kind: RD_BANK_CSV_COLUMNS,
+    sql: SQL_RD_BANK_CSV_COLUMNS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_ACCOUNT_CURRENCY: &str = "finance_rd_account_currency";
+const SQL_RD_ACCOUNT_CURRENCY: &str = "SELECT currency FROM finance_accounts WHERE id=? AND company_id=?";
+const READ_ACCOUNT_CURRENCY: NativeReadStatement = NativeReadStatement {
+    kind: RD_ACCOUNT_CURRENCY,
+    sql: SQL_RD_ACCOUNT_CURRENCY,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_SUPPLIER_PURCHASE_OWNED: &str = "finance_rd_supplier_purchase_owned";
 const SQL_RD_SUPPLIER_PURCHASE_OWNED: &str = "SELECT EXISTS(SELECT 1 FROM finance_supplier_instructions i WHERE i.batch_id=?) AND NOT EXISTS(SELECT 1 FROM finance_supplier_instructions i WHERE i.batch_id=? AND NOT EXISTS(SELECT 1 FROM (SELECT o.company_id,f.invoice_id id FROM commerce_orders o JOIN commerce_fulfillments f ON f.order_id=o.id JOIN finance_invoices i ON i.id=f.invoice_id AND i.company_id=o.company_id AND i.kind='payable' WHERE o.kind='purchase') p WHERE p.id=i.invoice_id AND p.company_id=?)) owned";
 const READ_SUPPLIER_PURCHASE_OWNED: NativeReadStatement = NativeReadStatement {
@@ -5334,6 +5352,8 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYMENT_REVERSALS,
     READ_SUPPLIER_PURCHASE_OWNED,
     READ_SUPPLIER_PAYMENT_NATIVE,
+    READ_BANK_CSV_COLUMNS,
+    READ_ACCOUNT_CURRENCY,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -6292,7 +6312,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 573);
+        assert_eq!(READS.len(), 575);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
