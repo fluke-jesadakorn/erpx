@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31016,
+    "revision": 31023,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T17:08:29.368Z",
-      "expiresAt": "2026-12-08T17:38:29.368Z",
+      "heartbeatAt": "2026-12-08T17:11:00.284Z",
+      "expiresAt": "2026-12-08T17:41:00.284Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -334547,6 +334547,79 @@
         "nextAction": "Closed at the PMS overview commit: audit 584 -> 581.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.sales-reversal-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance sales receipt reversal source, receipt and evidence reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales-payment-reversal.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "090355806b6a987b142a5b1e9bc4d15b80c4f561",
+        "implementedCommit": "2d9e4a6390e718d598be6ea0137edc0e722c18e9",
+        "lastPushedSha": "2d9e4a6390e718d598be6ea0137edc0e722c18e9",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2d9e4a6390e718d598be6ea0137edc0e722c18e9",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.sales-reversal-reads: the sales receipt reversal source (2 binds), command receipt (3) and reversal evidence (2) reads are native Finance kinds; the guard, receipt-probe and cross-owner source helpers stay SQL-owning. Global static audit 581 -> 578; read registry 710 -> 713; finance SELECT pin 882 -> 880."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "2d9e4a6390e718d598be6ea0137edc0e722c18e9"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "2d9e4a6390e718d598be6ea0137edc0e722c18e9",
+            "note": "229 passed; read registry 713."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "2d9e4a6390e718d598be6ea0137edc0e722c18e9",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r41-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "2d9e4a6390e718d598be6ea0137edc0e722c18e9",
+            "note": "4 passed; the same 2 pre-existing approved-secondary-chart/withholding oracle failures occur at HEAD."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "2d9e4a6390e718d598be6ea0137edc0e722c18e9",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2d9e4a6390e718d598be6ea0137edc0e722c18e9"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the sales reversal commit: audit 581 -> 578.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -334555,21 +334628,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2877,
-      "migratedPackets": 2437,
+      "totalPackets": 2878,
+      "migratedPackets": 2438,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2437,
+        "migrated": 2438,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T17:10:01.308Z",
+    "updatedAt": "2026-12-08T17:13:10.986Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "232b9b68f187e43ae514955df14b29d622449882",
