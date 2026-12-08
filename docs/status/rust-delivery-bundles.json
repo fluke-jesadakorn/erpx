@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30792,
+    "revision": 30799,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T13:48:14.878Z",
-      "expiresAt": "2026-12-08T14:18:14.878Z",
+      "heartbeatAt": "2026-12-08T13:56:03.765Z",
+      "expiresAt": "2026-12-08T14:26:03.765Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -331982,6 +331982,73 @@
         "nextAction": "Closed at b8ec1703a: attachment source reads/locks/guards are native; audit 708 -> 704.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.change-impact-reads",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization node impact, reservation and change-list reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/organization.ts",
+          "modules/organization/server/src/adapters/native-organization-owner-write.ts",
+          "modules/organization/server/src/adapters/organization_owner_write.rs",
+          "tests/unit/organization/**"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": "c687640e856abfe4fa549cc1016e0c89758eee08",
+        "implementedCommit": "f4c8679646389e553718056efcb857f5dffca48e",
+        "lastPushedSha": "f4c8679646389e553718056efcb857f5dffca48e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f4c8679646389e553718056efcb857f5dffca48e",
+            "before": 4,
+            "after": 0,
+            "note": "Scoped to retire.organization.change-impact-reads: node impact (12 binds), draft reservation (3), change total (8) and change list (11) are native organization reads. Change filters use null/state sentinels so one fixed statement serves every changeState/changeId combination. Global static audit 704 -> 700; organization module SELECT pin 116 -> 112 across its dedupe suites."
+          },
+          {
+            "command": "cargo check -p erpx-organization-server",
+            "result": "passed",
+            "sourceSha": "f4c8679646389e553718056efcb857f5dffca48e"
+          },
+          {
+            "command": "cargo test -p erpx-organization-server --lib",
+            "result": "passed",
+            "sourceSha": "f4c8679646389e553718056efcb857f5dffca48e",
+            "note": "119 passed, 0 failed."
+          },
+          {
+            "command": "organization unit suites (all organization.*.unit in the catalogue)",
+            "result": "passed",
+            "sourceSha": "f4c8679646389e553718056efcb857f5dffca48e",
+            "note": "Every organization unit suite passes after the SELECT pin update; r29 now pins zero impactCount calls, r42 zero change-row builder calls, r52 seven nativeOrgAll calls."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "f4c8679646389e553718056efcb857f5dffca48e",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f4c8679646389e553718056efcb857f5dffca48e"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at f4c867964: organization impact/change reads are native; audit 704 -> 700.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -331990,21 +332057,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2845,
-      "migratedPackets": 2405,
+      "totalPackets": 2846,
+      "migratedPackets": 2406,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2405,
+        "migrated": 2406,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T13:54:34.564Z",
+    "updatedAt": "2026-12-08T14:08:12.427Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "b8ec1703acd0b00ec32f7589a867ac8e494b41a3",
