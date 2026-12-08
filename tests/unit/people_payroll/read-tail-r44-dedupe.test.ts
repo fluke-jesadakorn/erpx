@@ -60,13 +60,6 @@ const oracles: Row[] = [
     call: `ppRd44AuthorityProbe(authority.query, 'allowed')`,
   },
   {
-    file: 'expense-record-purchases.ts',
-    sym: 'ppRd44AuthorityProbe',
-    args: ['\u00a7Q', 'unchanged'],
-    literal: 'SELECT \u00a7Q unchanged',
-    call: `ppRd44AuthorityProbe(routingAuthority.query, 'unchanged')`,
-  },
-  {
     file: 'expenses.ts',
     sym: 'ppRd44AuthorityProbe',
     args: ['\u00a7Q', 'ok'],
@@ -98,7 +91,7 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
       expect(render[o.sym](o.args), o.file + ' ' + o.sym).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(9);
+    expect(oracles.length).toBe(8);
   });
 
   test('each caller uses its builder, keeps no inline copy and keeps its binds', () => {
@@ -110,7 +103,6 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
       'finance-owned-snapshot-sources.ts': ['ppRd44NamedSourceProjection', 3],
       'workflow-final-owner-projections.ts': ['ppRd44NamedSourceProjection', 3],
       'expense-ai.ts': ['ppRd44AuthorityProbe', 1],
-      'expense-record-purchases.ts': ['ppRd44AuthorityProbe', 1],
       'expenses.ts': ['ppRd44AuthorityProbe', 1],
       'payroll-readiness.ts': ['ppRd44PurchaseClockProbe', 1],
       'workforce-purchases.ts': ['ppRd44PurchaseClockProbe', 1],
@@ -127,7 +119,7 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
     expect(src('payroll-readiness.ts')).not.toContain('now_ms) payroll_purchase_clock)`');
     expect(src('workforce-purchases.ts')).not.toContain('now_ms) workforce_history_clock)`');
     expect(src('expense-ai.ts')).toContain('.bind(...authority.args)');
-    expect(src('expense-record-purchases.ts')).toContain('.bind(...routingAuthority.args)');
+    expect(src('expense-record-purchases.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_RECORD_AUTHORITY_PROBE');
     expect(src('expenses.ts')).toContain('.bind(expense.id,actor.companyId,actor.assignmentId,actor.userId)');
     expect(src('payroll-readiness.ts')).toContain('purchasedCapabilityPredicate(company,"people.payroll",purpose,"payroll_purchase_clock.now_ms")');
     expect(src('workforce-purchases.ts')).toContain('purchasedCapabilityPredicate(companySql,"people.workforce","history","workforce_history_clock.now_ms")');
