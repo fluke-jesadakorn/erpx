@@ -181,6 +181,12 @@ pub const STAFF_DEFAULT_PAY_DEFAULT: &str = "staff_default_pay_default";
 /// Native-owned level-leave version lookup retired from the `leaveVersion`
 /// port of `adapters/staff-defaults.ts`. SELECT-only and Company keyed.
 pub const STAFF_DEFAULT_LEAVE_VERSION: &str = "staff_default_leave_version";
+/// Staff-default leave policy point read retired from the `leaveDefault`
+/// helper of `staff-defaults.ts`; two Company/level binds.
+pub const STAFF_DEFAULT_LEAVE_DEFAULT: &str = "staff_default_leave_default";
+/// Effective leave assignment lookup retired from `existingLeave`;
+/// Company/engagement/start-date binds.
+pub const STAFF_DEFAULT_EXISTING_LEAVE: &str = "staff_default_existing_leave";
 
 // -- operations-level-history-effects / people-placement-level-history -------
 pub const STAFF_LEVEL_HISTORY_INSERT: &str = "staff_level_history_insert";
@@ -661,6 +667,8 @@ pub const KINDS: &[&str] = &[
     STAFF_DEFAULT_LEVEL,
     STAFF_DEFAULT_PAY_DEFAULT,
     STAFF_DEFAULT_LEAVE_VERSION,
+    STAFF_DEFAULT_LEAVE_DEFAULT,
+    STAFF_DEFAULT_EXISTING_LEAVE,
     STAFF_LEVEL_HISTORY_INSERT,
     STAFF_LEVEL_UPDATE,
     STAFF_LEVEL_INSERT,
@@ -1202,6 +1210,12 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         STAFF_DEFAULT_LEAVE_VERSION => {
             "SELECT coalesce(max(version),0) version FROM level_leave_defaults WHERE company_id=? AND level_id=?"
+        }
+        STAFF_DEFAULT_LEAVE_DEFAULT => {
+            r#"SELECT d.policy_version_id,p.effective_from FROM level_leave_defaults d JOIN (SELECT "id","company_id","policy_key","version","name","status","effective_from","effective_to","timezone","workweek_json","allow_negative","created_by","created_at" FROM leave_policy_versions) p ON p.id=d.policy_version_id WHERE d.company_id=? AND d.level_id=? ORDER BY d.version DESC LIMIT 1"#
+        }
+        STAFF_DEFAULT_EXISTING_LEAVE => {
+            r#"SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM (SELECT "id","company_id","engagement_id","policy_version_id","holiday_calendar_id","effective_from","effective_to","created_by","created_at","version" FROM leave_policy_assignments) a JOIN (SELECT "id","company_id","policy_key","version","name","status","effective_from","effective_to","timezone","workweek_json","allow_negative","created_by","created_at" FROM leave_policy_versions) p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND (a.effective_to IS NULL OR a.effective_to>=?) ORDER BY a.effective_from DESC LIMIT 1"#
         }
         STAFF_LEVEL_HISTORY_INSERT => {
             "INSERT INTO staff_level_history(id,engagement_id,previous_level_id,level_id,actor_id,reason,command_id,created_at) VALUES(?,?,?,?,?,?,?,?)"
@@ -2266,6 +2280,8 @@ mod tests {
             (STAFF_DEFAULT_POSITION_ACTIVE, "SELECT id FROM organization_positions WHERE id=? AND company_id=? AND active=1 AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"),
             (STAFF_DEFAULT_PAY_VERSION, "SELECT coalesce(max(version),0) version FROM position_pay_defaults WHERE company_id=? AND position_id=?"),
             (STAFF_DEFAULT_LEVEL, "SELECT level_number FROM staff_levels WHERE id=? AND company_id=? AND active=1"),
+            (STAFF_DEFAULT_LEAVE_DEFAULT, r#"SELECT d.policy_version_id,p.effective_from FROM level_leave_defaults d JOIN (SELECT "id","company_id","policy_key","version","name","status","effective_from","effective_to","timezone","workweek_json","allow_negative","created_by","created_at" FROM leave_policy_versions) p ON p.id=d.policy_version_id WHERE d.company_id=? AND d.level_id=? ORDER BY d.version DESC LIMIT 1"#),
+            (STAFF_DEFAULT_EXISTING_LEAVE, r#"SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM (SELECT "id","company_id","engagement_id","policy_version_id","holiday_calendar_id","effective_from","effective_to","created_by","created_at","version" FROM leave_policy_assignments) a JOIN (SELECT "id","company_id","policy_key","version","name","status","effective_from","effective_to","timezone","workweek_json","allow_negative","created_by","created_at" FROM leave_policy_versions) p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND (a.effective_to IS NULL OR a.effective_to>=?) ORDER BY a.effective_from DESC LIMIT 1"#),
             (STAFF_DEFAULT_PAY_DEFAULT, "SELECT d.* FROM position_pay_defaults d JOIN organization_positions p ON p.id=d.position_id WHERE d.company_id=? AND d.position_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?) ORDER BY d.version DESC LIMIT 1"),
         ];
         for (kind, expected) in kinds {
