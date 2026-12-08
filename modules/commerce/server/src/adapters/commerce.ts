@@ -19,7 +19,7 @@ import { commerceFinalOwnerProjectionSources as procurementProjectionSources } f
 import { commerceFinalOwnerProjectionSources as recordsProjectionSources } from "@erpx/records-server/public/commerce-final-owner-projection-sources";
 import {commerceCommerceStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
 import { COMMERCE_LOCK_RETURN_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
-import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, RD_GUARD_ORDER_LINE_FULFILLABLE, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_PRODUCT_COMPANY_VERSION, RD_GUARD_RETURN_LINE_REMAINING, RD_GUARD_RETURN_REQUESTED_VERSION, RD_GUARD_STOCK_VERSION, RD_GUARD_STOCK_WAREHOUSE_EMPTY, RD_GUARD_ORDER_STATE, RD_GUARD_ORDER_STATES, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT,RD_COMMERCE_ORDERS_PAGE,RD_EMPLOYEE_REQUEST_ORDER, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, RD_GUARD_ORDER_LINE_FULFILLABLE, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_PRODUCT_COMPANY_VERSION, RD_GUARD_RETURN_LINE_REMAINING, RD_GUARD_RETURN_REQUESTED_VERSION, RD_GUARD_STOCK_VERSION, RD_GUARD_STOCK_WAREHOUSE_EMPTY, RD_GUARD_ORDER_STATE, RD_GUARD_ORDER_STATES, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
 
 /** r19/r20: normalized authority text for owner-planned master reads. The
  * statements execute only in the mounted native command-plan resolver. */
@@ -105,7 +105,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readCommerceOrders2: async facts => {
             const kinds=actor?await commerceOrderReadKinds(db,actor):null;
             if(kinds===null)return commerceFinanceJoinedFacts(db).readCommerceOrders2(facts);
-            return db.prepare(`SELECT o.*,p.name party_name FROM commerce_orders o ${commerceFinancePageSources.orderPartyJoin} WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND ${kinds.length?`o.kind IN (${kinds.map(()=>"?").join(",")})`:"false"} ORDER BY o.created_at DESC LIMIT 250`).bind(...facts.fact0,...kinds).all<Row>();
+            return {results: await nativeCommerceReadAll<Row>(RD_COMMERCE_ORDERS_PAGE,[...facts.fact0,kinds.join(',')],db)};
         },
         readCommerceProducts1: async (facts: {
             companyId: string;
@@ -296,9 +296,9 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             companyId: string;
             id: string;
             id2: string;
-        }) => db.prepare(`SELECT r.id FROM (${recordsProjectionSources.employee_requests}) r WHERE r.company_id=? AND (r.purchase_order_id=? OR EXISTS(SELECT 1 FROM (${procurementProjectionSources.procurement_request_orders}) l WHERE l.request_id=r.id AND l.order_id=?))`).bind(facts.companyId, facts.id, facts.id2).first<{
+        }) => nativeCommerceReadFirst<{
             id: string;
-        }>(),
+        }>(RD_EMPLOYEE_REQUEST_ORDER,[facts.companyId, facts.id, facts.id2],db),
         readCommerceWarehouses2: (facts: {
             warehouseId: string;
             companyId: string;

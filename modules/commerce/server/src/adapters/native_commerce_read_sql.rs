@@ -1572,6 +1572,17 @@ pub const RD_SALES_DELIVERY_NOTIFICATION_FACTS: &str = "commerce_rd_sales_delive
 const SQL_RD_SALES_DELIVERY_NOTIFICATION_FACTS: &str = r#"SELECT f.id fulfillment_id,f.version fulfillment_version,f.number fulfillment_number,f.fulfillment_date,o.id order_id,o.number order_number,o.branch_id,o.department_id,p.id party_id,p.name party_name,p.version party_version,p.notification_email,p.notification_consent,ns.adapter,ns.version settings_version FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=o.party_id LEFT JOIN (SELECT "company_id","adapter","version","updated_by","updated_at" FROM commerce_customer_notification_settings) ns ON ns.company_id=o.company_id WHERE f.id=? AND o.kind='sales' AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)"#;
 const READ_SALES_DELIVERY_NOTIFICATION_FACTS: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_SALES_DELIVERY_NOTIFICATION_FACTS, sql: SQL_RD_SALES_DELIVERY_NOTIFICATION_FACTS, bind_count: 6 };
 
+/// Native successor of the commerce order page read. The caller binds
+/// `[company_id, branch_id, branch_id, department_id, department_id, kinds]`.
+pub const RD_COMMERCE_ORDERS_PAGE: &str = "commerce_rd_commerce_orders_page";
+const SQL_RD_COMMERCE_ORDERS_PAGE: &str = r#"SELECT o.*,p.name party_name FROM commerce_orders o JOIN finance_parties p ON p.id=o.party_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND (o.kind = ANY(string_to_array(?::text,','))) ORDER BY o.created_at DESC LIMIT 250"#;
+const READ_COMMERCE_ORDERS_PAGE: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_COMMERCE_ORDERS_PAGE, sql: SQL_RD_COMMERCE_ORDERS_PAGE, bind_count: 6 };
+
+/// Native successor of the employee-request order link read.
+pub const RD_EMPLOYEE_REQUEST_ORDER: &str = "commerce_rd_employee_request_order";
+const SQL_RD_EMPLOYEE_REQUEST_ORDER: &str = r#"SELECT r.id FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) r WHERE r.company_id=? AND (r.purchase_order_id=? OR EXISTS(SELECT 1 FROM (SELECT "request_id","order_id","rfq_id","request_version","request_evidence_version","linked_by","created_at" FROM procurement_request_orders) l WHERE l.request_id=r.id AND l.order_id=?))"#;
+const READ_EMPLOYEE_REQUEST_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EMPLOYEE_REQUEST_ORDER, sql: SQL_RD_EMPLOYEE_REQUEST_ORDER, bind_count: 3 };
+
 /// Native successor of the r32 planning confirmed-order version guard. The
 /// caller binds `[order_id, company_id, version]`.
 pub const RD_GUARD_ORDER_CONFIRMED_VERSION: &str = "commerce_rd_guard_order_confirmed_version";
@@ -2565,6 +2576,8 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_GUARD_ATTACHMENT_RETURN_VERSION,
     READ_SALES_ORDER_WORK_ROWS,
     READ_SALES_DELIVERY_NOTIFICATION_FACTS,
+    READ_COMMERCE_ORDERS_PAGE,
+    READ_EMPLOYEE_REQUEST_ORDER,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -3002,7 +3015,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 199);
+        assert_eq!(STATEMENTS.len(), 201);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep
