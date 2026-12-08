@@ -8,7 +8,7 @@ import { effectiveWorkModules } from "@erpx/identity-access-server/domain/work-m
 import { legacyModuleCompatibility } from "@erpx/identity-access-server/domain/legacy-module-compatibility";
 import { effectiveAuthorityPermissions } from "@erpx/identity-access-server/application/authority";
 import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_LEGACY_ASSIGNMENTS_ROWS, PC_LEGACY_COMPANY_EXISTS, PC_LEGACY_DIRECTORY_STALE, PC_LEGACY_TRANSITION_DEADLINE, PC_LEGACY_WITNESS_VALID, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_LEGACY_ASSIGNMENTS_ROWS, PC_LEGACY_COMPANY_EXISTS, PC_LEGACY_DIRECTORY_STALE, PC_LEGACY_LOCK_TIMEOUT, PC_LEGACY_TABLE_LOCK, PC_LEGACY_TRANSITION_DEADLINE, PC_LEGACY_WITNESS_VALID, planIdentityControlRead, planIdentityStatement } from "./native-control-read-plan";
 import type { LegacyCompanyModuleAccess, LegacyModuleWitness, LegacyModuleAccessLease } from "@erpx/identity-access-server/domain/legacy-module-access";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { lockLegacyOrganizationAccess, nextLegacyOrganizationTransition } from "@erpx/organization-server/public/commercial-companies";
@@ -20,9 +20,8 @@ import {legacyRoutineAccess,lockLegacyRoutineAccess,nextLegacyRoutineTransition}
  * locks cover newly inserted assignments/members as well as existing witnesses.
  * This is a rare provider migration, never a normal workspace read path. */
 export async function lockLegacyModuleAccess(database: SqlDatabase) {
-  await database.prepare("SET LOCAL lock_timeout='5s'").run();
-  await database.prepare(`LOCK TABLE assignments,iam_roles,iam_role_revisions,iam_members,iam_identities,iam_connections,
-    iam_access_subjects,um_attributes,um_values,um_groups,um_memberships,um_policies,um_attachments,um_candidates IN SHARE MODE`).run();
+  await planIdentityStatement(database, PC_LEGACY_LOCK_TIMEOUT, []).run();
+  await planIdentityStatement(database, PC_LEGACY_TABLE_LOCK, []).run();
   await lockLegacyOrganizationAccess(database);
   await lockLegacyPeopleAccess(database);
   await lockLegacyBetaAccess(database);
