@@ -1,18 +1,9 @@
-import {financeOwnedSnapshotSources as pmsSnapshotSources} from "@erpx/pms-server/public/finance-owned-snapshot-sources";
-import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
 import { financePostingGuard, financeReferenceOptions, type Lane4Actor } from './native-lane-4/client';
 import { nativePmsFinanceFacts } from '@erpx/collaboration-server/public/native/native-pms-finance-facts';
 import "server-only";
 import {nativeFinanceLockEffect,FINANCE_LOCK_PERIODS_OPEN_ROWS,FINANCE_LOCK_ACCOUNTS_CATEGORY_ROWS,FINANCE_LOCK_BANK_TRANSACTIONS_B_ROWU} from './native-finance-lock';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_PMS_RECEIPT_CREDITS,FINANCE_RD_PMS_JOURNAL_LINES,FINANCE_RD_PMS_BANK_TRANSACTIONS,FINANCE_RD_PMS_REVENUE_ACCOUNT} from './native-finance-read';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-const query = async <T>(db: SqlDatabase, sql: string, ...values: unknown[]) => (await db
-    .prepare(sql)
-    .bind(...values)
-    .all<T>()).results;
-const run = async (db: SqlDatabase, sql: string, ...values: unknown[]) => db
-    .prepare(sql)
-    .bind(...values)
-    .run();
 export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
     return {
         readFinanceAccounts: (facts: {
@@ -29,52 +20,26 @@ export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
             chartId: string; currency: string; receivableAccountId: string;
             advanceAccountId: string;
             postings: Array<{entryId: string; date: string; journalId: string}>;
-        }) => query<{entryId: string; amount: string}>(db, `
-          WITH sources AS MATERIALIZED (SELECT * FROM jsonb_to_recordset(?::jsonb)
-            AS x("entryId" text,date text,"journalId" text))
-          SELECT s."entryId",SUM(l.debit_minor)::text amount FROM sources s
-          JOIN finance_journals j ON j.id=s."journalId" AND j.company_id=?
-            AND j.chart_id=? AND j.currency=? AND j.source_type='pms'
-            AND j.source_id=? AND j.memo=s."entryId"||':credit-balance'
-            AND j.entry_date=s.date AND j.status='posted' AND j.is_opening=0
-          JOIN finance_charts c ON c.id=j.chart_id AND c.company_id=j.company_id AND c.base_currency=j.currency
-          JOIN finance_journal_lines l ON l.journal_id=j.id
-          LEFT JOIN finance_accounts a ON a.id=l.account_id
-          GROUP BY s."entryId",j.id
-          HAVING COUNT(*)=2 AND SUM(l.debit_minor)=SUM(l.credit_minor)
-            AND SUM(l.debit_minor)>0 AND SUM(l.base_debit_minor)=SUM(l.debit_minor)
-            AND SUM(l.base_credit_minor)=SUM(l.credit_minor)
-            AND BOOL_AND(COALESCE(a.company_id=j.company_id AND a.chart_id=j.chart_id AND a.currency=j.currency
-              AND ((l.account_id=? AND a.category='asset' AND l.debit_minor>0 AND l.credit_minor=0)
-              OR (l.account_id=? AND a.category='liability' AND l.credit_minor>0 AND l.debit_minor=0)),false))
-            AND BOOL_AND(COALESCE(l.dimension_json::jsonb->>'propertyId'=?
-              AND l.dimension_json::jsonb->>'branchId'=?
-              AND l.dimension_json::jsonb->>'recordId'=s."entryId",false))`,
-          JSON.stringify(facts.postings),facts.companyId,facts.chartId,facts.currency,
-          facts.propertyId,facts.receivableAccountId,facts.advanceAccountId,
-          facts.propertyId,facts.branchId),
+        }) => nativeFinanceReadAll<{entryId: string; amount: string}>(FINANCE_RD_PMS_RECEIPT_CREDITS,[JSON.stringify(facts.postings),facts.companyId,facts.chartId,facts.currency,facts.propertyId,facts.receivableAccountId,facts.advanceAccountId,facts.propertyId,facts.branchId],db).then(r=>r.results),
         readFinanceJournalLines: (facts: {
             id: string;
-        }) => query<{
+        }) => nativeFinanceReadAll<{
             account_id: string;
             debit: number;
             credit: number;
-        }>(db, `SELECT l.account_id,SUM(l.debit_minor) debit,SUM(l.credit_minor) credit FROM finance_journal_lines l JOIN (SELECT property_id,journal_id ${pmsSnapshotSources().pms_command_facts_pms_postings_from} UNION SELECT property_id,opening_journal_id ${pmsSnapshotSources().pms_command_facts_pms_import_batches_from} WHERE state='applied' AND opening_journal_id IS NOT NULL) p ON p.journal_id=l.journal_id JOIN finance_journals j ON j.id=l.journal_id WHERE p.property_id=? AND j.status='posted' GROUP BY l.account_id`, facts.id),
+        }>(FINANCE_RD_PMS_JOURNAL_LINES,[facts.id],db).then(r=>r.results),
         readFinanceBankTransactions: (facts: {
             companyId: string;
             bank: string;
             currency: string;
-        }) => query<{
+        }) => nativeFinanceReadAll<{
             id: string;
             transaction_date: string;
             external_id: string;
             amount_minor: number;
             currency: string;
             version: number;
-        }>(db, `SELECT t.id,t.transaction_date,t.external_id,t.amount_minor,t.currency,t.version
-        FROM finance_bank_transactions t JOIN finance_bank_statements b ON b.id=t.statement_id
-        WHERE t.company_id=? AND b.bank_account=? AND t.currency=? AND t.amount_minor>0 AND t.match_status IN ('unmatched','proposed')
-        ORDER BY t.transaction_date DESC,t.id LIMIT 100`, facts.companyId, facts.bank, facts.currency),
+        }>(FINANCE_RD_PMS_BANK_TRANSACTIONS,[facts.companyId, facts.bank, facts.currency],db).then(r=>r.results),
         readFinanceCharts2: (facts: {
             chartId: string;
             companyId: string;
@@ -91,7 +56,7 @@ export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
             companyId: string;
             chartId: string;
             currency: string;
-        }) => db.prepare(ACCOUNT_SELECT_PREFIX + "id=? AND company_id=? AND chart_id=? AND currency=? AND category='revenue' AND status='active'").bind(facts.account, facts.companyId, facts.chartId, facts.currency).first(),
+        }) => nativeFinanceReadFirst<Record<string,unknown>>(FINANCE_RD_PMS_REVENUE_ACCOUNT,[facts.account, facts.companyId, facts.chartId, facts.currency],db),
         readFinanceAccounts4: (facts: {
             id: string;
             companyId: string;

@@ -1768,6 +1768,49 @@ const READ_GROUP_PURCHASE_PAIR_COMPANIES: NativeReadStatement = NativeReadStatem
 pub const FINANCE_RD_GROUP_PURCHASE_INTERCOMPANY_COMPANIES: &str = "finance_rd_group_purchase_intercompany_companies";
 const SQL_READ_GROUP_PURCHASE_INTERCOMPANY_COMPANIES: &str = r#"SELECT source_company_id,target_company_id FROM finance_intercompany_transactions WHERE id=? AND holding_id=?"#;
 const READ_GROUP_PURCHASE_INTERCOMPANY_COMPANIES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_PURCHASE_INTERCOMPANY_COMPANIES, sql: SQL_READ_GROUP_PURCHASE_INTERCOMPANY_COMPANIES, bind_count: 2, scope: "holding" };
+/// Native successor of the PMS command read `finance_rd_pms_receipt_credits`.
+pub const FINANCE_RD_PMS_RECEIPT_CREDITS: &str = "finance_rd_pms_receipt_credits";
+const SQL_READ_PMS_RECEIPT_CREDITS: &str = r#"
+          WITH sources AS MATERIALIZED (SELECT * FROM jsonb_to_recordset(?::jsonb)
+            AS x("entryId" text,date text,"journalId" text))
+          SELECT s."entryId",SUM(l.debit_minor)::text amount FROM sources s
+          JOIN finance_journals j ON j.id=s."journalId" AND j.company_id=?
+            AND j.chart_id=? AND j.currency=? AND j.source_type='pms'
+            AND j.source_id=? AND j.memo=s."entryId"||':credit-balance'
+            AND j.entry_date=s.date AND j.status='posted' AND j.is_opening=0
+          JOIN finance_charts c ON c.id=j.chart_id AND c.company_id=j.company_id AND c.base_currency=j.currency
+          JOIN finance_journal_lines l ON l.journal_id=j.id
+          LEFT JOIN finance_accounts a ON a.id=l.account_id
+          GROUP BY s."entryId",j.id
+          HAVING COUNT(*)=2 AND SUM(l.debit_minor)=SUM(l.credit_minor)
+            AND SUM(l.debit_minor)>0 AND SUM(l.base_debit_minor)=SUM(l.debit_minor)
+            AND SUM(l.base_credit_minor)=SUM(l.credit_minor)
+            AND BOOL_AND(COALESCE(a.company_id=j.company_id AND a.chart_id=j.chart_id AND a.currency=j.currency
+              AND ((l.account_id=? AND a.category='asset' AND l.debit_minor>0 AND l.credit_minor=0)
+              OR (l.account_id=? AND a.category='liability' AND l.credit_minor>0 AND l.debit_minor=0)),false))
+            AND BOOL_AND(COALESCE(l.dimension_json::jsonb->>'propertyId'=?
+              AND l.dimension_json::jsonb->>'branchId'=?
+              AND l.dimension_json::jsonb->>'recordId'=s."entryId",false))"#;
+const READ_PMS_RECEIPT_CREDITS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_RECEIPT_CREDITS, sql: SQL_READ_PMS_RECEIPT_CREDITS, bind_count: 9, scope: "holding" };
+
+/// Native successor of the PMS command read `finance_rd_pms_journal_lines`.
+pub const FINANCE_RD_PMS_JOURNAL_LINES: &str = "finance_rd_pms_journal_lines";
+const SQL_READ_PMS_JOURNAL_LINES: &str = r#",SUM(l.credit_minor) credit FROM finance_journal_lines l JOIN (SELECT property_id,journal_id FROM (SELECT "id","property_id","source_key","record_id","journal_id","business_date" FROM pms_postings) pms_postings UNION SELECT property_id,opening_journal_id FROM (SELECT "id","company_id","property_id","cutover_date","property_version","definition_json","report_json","state","created_by","approved_by","opening_journal_id","version","created_at","updated_at" FROM pms_import_batches) pms_import_batches WHERE state='applied' AND opening_journal_id IS NOT NULL) p ON p.journal_id=l.journal_id JOIN finance_journals j ON j.id=l.journal_id WHERE p.property_id=? AND j.status='posted' GROUP BY l.account_id"#;
+const READ_PMS_JOURNAL_LINES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_JOURNAL_LINES, sql: SQL_READ_PMS_JOURNAL_LINES, bind_count: 1, scope: "holding" };
+
+/// Native successor of the PMS command read `finance_rd_pms_bank_transactions`.
+pub const FINANCE_RD_PMS_BANK_TRANSACTIONS: &str = "finance_rd_pms_bank_transactions";
+const SQL_READ_PMS_BANK_TRANSACTIONS: &str = r#",t.external_id,t.amount_minor,t.currency,t.version
+        FROM finance_bank_transactions t JOIN finance_bank_statements b ON b.id=t.statement_id
+        WHERE t.company_id=? AND b.bank_account=? AND t.currency=? AND t.amount_minor>0 AND t.match_status IN ('unmatched','proposed')
+        ORDER BY t.transaction_date DESC,t.id LIMIT 100"#;
+const READ_PMS_BANK_TRANSACTIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_BANK_TRANSACTIONS, sql: SQL_READ_PMS_BANK_TRANSACTIONS, bind_count: 3, scope: "holding" };
+
+/// Native successor of the PMS command read `finance_rd_pms_revenue_account`.
+pub const FINANCE_RD_PMS_REVENUE_ACCOUNT: &str = "finance_rd_pms_revenue_account";
+const SQL_READ_PMS_REVENUE_ACCOUNT: &str = r#"SELECT id FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category='revenue' AND status='active'"#;
+const READ_PMS_REVENUE_ACCOUNT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_REVENUE_ACCOUNT, sql: SQL_READ_PMS_REVENUE_ACCOUNT, bind_count: 4, scope: "holding" };
+
 
 
 
@@ -6058,6 +6101,10 @@ const READS: &[NativeReadStatement] = &[
     READ_GROUP_PURCHASE_ACQUISITION_ROW,
     READ_GROUP_PURCHASE_PAIR_COMPANIES,
     READ_GROUP_PURCHASE_INTERCOMPANY_COMPANIES,
+    READ_PMS_RECEIPT_CREDITS,
+    READ_PMS_JOURNAL_LINES,
+    READ_PMS_BANK_TRANSACTIONS,
+    READ_PMS_REVENUE_ACCOUNT,
     READ_ACQUISITION_SOURCE_EFFECT,
     READ_CONSOLIDATION_PROPOSED_PENDING,
     READ_CONSOLIDATION_UNPOSTED_PENDING,
@@ -7220,7 +7267,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 703);
+        assert_eq!(READS.len(), 707);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
