@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31180,
+    "revision": 31186,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r1",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T18:36:09.822Z",
-      "heartbeatAt": "2026-12-08T19:08:17.454Z",
-      "expiresAt": "2026-12-08T19:38:17.454Z",
+      "heartbeatAt": "2026-12-08T19:14:30.476Z",
+      "expiresAt": "2026-12-08T19:44:30.476Z",
       "generation": 333,
       "tokenHash": "ac144c7d40842136a51c2c7edad9b15e9f4df57b4e261a0a588cc0ee2445980f"
     },
@@ -336352,6 +336352,73 @@
         "nextAction": "Closed at the package obligation commit: audit 521 -> 518.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.workflow-document-reads",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll workflow document and page reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/workflow-document-sources.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "566d717844bd1eb3750c1002b2b478b02a5138c2",
+        "implementedCommit": "4bd3c8afab0fd17c7fe49b64b795a22f599ca81d",
+        "lastPushedSha": "4bd3c8afab0fd17c7fe49b64b795a22f599ca81d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4bd3c8afab0fd17c7fe49b64b795a22f599ca81d",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.workflow-document-reads: expense/leave/payroll documents, their pages and the payroll reference list are nine fixed native kinds, with the expense history predicate preserving the enforced/shadow branches. Global static audit 518 -> 515; read registry 486 -> 495; payroll SELECT pin 522 -> 519."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "4bd3c8afab0fd17c7fe49b64b795a22f599ca81d"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "4bd3c8afab0fd17c7fe49b64b795a22f599ca81d",
+            "note": "287 passed; read registry 495."
+          },
+          {
+            "command": "people_payroll native and accounting suites (r21/r26/r29/r32/r53/r65/r66/r68/r70/r71/accounting)",
+            "result": "passed",
+            "sourceSha": "4bd3c8afab0fd17c7fe49b64b795a22f599ca81d",
+            "note": "4/4/5/6/5/5/20/4/7/6/103 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "4bd3c8afab0fd17c7fe49b64b795a22f599ca81d",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4bd3c8afab0fd17c7fe49b64b795a22f599ca81d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the workflow document commit: audit 518 -> 515.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -336360,21 +336427,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2903,
-      "migratedPackets": 2463,
+      "totalPackets": 2904,
+      "migratedPackets": 2464,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2463,
+        "migrated": 2464,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 333,
-    "updatedAt": "2026-12-08T19:13:27.281Z",
+    "updatedAt": "2026-12-08T19:17:46.653Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "962f63da6a8ae4aa193ae882110a479beebfe059",
