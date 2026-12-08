@@ -6104,6 +6104,21 @@ pub const RD_SERVICE_PAYMENT_LEGACY_PAYMENT: &str = "service_payment_legacy_paym
 const SQL_READ_SERVICE_PAYMENT_LEGACY_PAYMENT: &str = r#"SELECT erpx_finance_field_payment_owned(?) marker,EXISTS(SELECT 1 FROM finance_payments WHERE id=? AND company_id=?) scoped"#;
 const READ_SERVICE_PAYMENT_LEGACY_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_SERVICE_PAYMENT_LEGACY_PAYMENT, sql: SQL_READ_SERVICE_PAYMENT_LEGACY_PAYMENT, bind_count: 3, scope: "holding" };
 
+/// Native successor of the supplier payment read `supplier_payment_batch_source`.
+pub const RD_SUPPLIER_PAYMENT_BATCH_SOURCE: &str = "supplier_payment_batch_source";
+const SQL_READ_SUPPLIER_PAYMENT_BATCH_SOURCE: &str = r#"SELECT id FROM finance_supplier_batches WHERE id=? AND company_id=?"#;
+const READ_SUPPLIER_PAYMENT_BATCH_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_SUPPLIER_PAYMENT_BATCH_SOURCE, sql: SQL_READ_SUPPLIER_PAYMENT_BATCH_SOURCE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the supplier payment read `supplier_payment_instruction_source`.
+pub const RD_SUPPLIER_PAYMENT_INSTRUCTION_SOURCE: &str = "supplier_payment_instruction_source";
+const SQL_READ_SUPPLIER_PAYMENT_INSTRUCTION_SOURCE: &str = r#"SELECT b.id FROM finance_supplier_batches b JOIN finance_supplier_instructions i ON i.batch_id=b.id WHERE i.id=? AND b.company_id=?"#;
+const READ_SUPPLIER_PAYMENT_INSTRUCTION_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_SUPPLIER_PAYMENT_INSTRUCTION_SOURCE, sql: SQL_READ_SUPPLIER_PAYMENT_INSTRUCTION_SOURCE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the supplier payment read `supplier_payment_owned_invoice`.
+pub const RD_SUPPLIER_PAYMENT_OWNED_INVOICE: &str = "supplier_payment_owned_invoice";
+const SQL_READ_SUPPLIER_PAYMENT_OWNED_INVOICE: &str = r#"SELECT 1 FROM (SELECT o.company_id,f.invoice_id id FROM commerce_orders o JOIN commerce_fulfillments f ON f.order_id=o.id JOIN finance_invoices i ON i.id=f.invoice_id AND i.company_id=o.company_id AND i.kind='payable' WHERE o.kind='purchase') owned WHERE id=? AND company_id=?"#;
+const READ_SUPPLIER_PAYMENT_OWNED_INVOICE: NativeReadStatement = NativeReadStatement { kind: RD_SUPPLIER_PAYMENT_OWNED_INVOICE, sql: SQL_READ_SUPPLIER_PAYMENT_OWNED_INVOICE, bind_count: 2, scope: "holding" };
+
 /// Native successor of the finance due-draft read `finance_rd_due_workspace_scoped`.
 pub const RD_DUE_WORKSPACE_SCOPED: &str = "finance_rd_due_workspace_scoped";
 const SQL_READ_DUE_WORKSPACE_SCOPED: &str = r#"WITH finance_due_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS now_ms) SELECT d.* FROM finance_due_drafts d CROSS JOIN finance_due_purchase_clock WHERE d.company_id=? AND ((d.kind='instrument_payment' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_due_purchase_clock.now_ms AND state<>'inactive'
@@ -7585,6 +7600,9 @@ const READS: &[NativeReadStatement] = &[
     READ_SERVICE_PAYMENT_SOURCE_PAYMENT,
     READ_SERVICE_PAYMENT_LEGACY_INVOICE,
     READ_SERVICE_PAYMENT_LEGACY_PAYMENT,
+    READ_SUPPLIER_PAYMENT_BATCH_SOURCE,
+    READ_SUPPLIER_PAYMENT_INSTRUCTION_SOURCE,
+    READ_SUPPLIER_PAYMENT_OWNED_INVOICE,
     READ_DUE_WORKSPACE_SCOPED,
     READ_DUE_CANDIDATES_OPEN,
     READ_DUE_CANDIDATES_SCOPED,
@@ -9148,7 +9166,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 776);
+        assert_eq!(READS.len(), 779);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

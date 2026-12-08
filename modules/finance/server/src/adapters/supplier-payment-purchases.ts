@@ -1,6 +1,5 @@
 import "server-only";
-import {FINANCE_RD_SUPPLIER_PAYMENT_BATCH_INVOICE_IDS,nativeFinanceReadAll} from './native-finance-read';
-import { columnByIdSql } from './finance-read-tail-r53-sql';
+import {FINANCE_RD_SUPPLIER_PAYMENT_BATCH_INVOICE_IDS,FINANCE_RD_SUPPLIER_PAYMENT_BATCH_SOURCE,FINANCE_RD_SUPPLIER_PAYMENT_INSTRUCTION_SOURCE,FINANCE_RD_SUPPLIER_PAYMENT_OWNED_INVOICE,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
@@ -18,7 +17,8 @@ type BatchTarget={type:"batch"|"instruction";id:string};
 type ReadTarget=BatchTarget|{type:"invoice";id:string};
 export function supplierBatchOwnedSql(alias:string){return `EXISTS(SELECT 1 FROM finance_supplier_instructions owned_item WHERE owned_item.batch_id=${alias}.id) AND NOT EXISTS(SELECT 1 FROM finance_supplier_instructions owned_item WHERE owned_item.batch_id=${alias}.id AND NOT EXISTS(SELECT 1 FROM (${commerceFinanceRecordSources.purchase.invoice}) owned_source WHERE owned_source.id=owned_item.invoice_id AND owned_source.company_id=${alias}.company_id))`;}
 async function source(database:SqlDatabase,actor:WorkContext,target:BatchTarget){
- const batch=await database.prepare(target.type==="batch"?columnByIdSql('id', 'finance_supplier_batches'):"SELECT b.id FROM finance_supplier_batches b JOIN finance_supplier_instructions i ON i.batch_id=b.id WHERE i.id=? AND b.company_id=?").bind(target.id,actor.companyId).first<{id:string}>();
+ const kind=target.type==="batch"?FINANCE_RD_SUPPLIER_PAYMENT_BATCH_SOURCE:FINANCE_RD_SUPPLIER_PAYMENT_INSTRUCTION_SOURCE;
+ const batch=await nativeFinanceReadFirst<{id:string}>(kind,[target.id,actor.companyId],database);
  if(!batch)throw new ApiError(404,"BATCH_NOT_FOUND","Supplier batch not found in this Company.");
  const invoiceIds=(await nativeFinanceReadAll<{invoice_id:string}>(FINANCE_RD_SUPPLIER_PAYMENT_BATCH_INVOICE_IDS, [batch.id], database)).results.map(row=>row.invoice_id);if(!invoiceIds.length)throw new ApiError(409,"SUPPLIER_BATCH_SOURCE_REQUIRED","Supplier batches require their original invoice instructions.");return {id:batch.id,invoiceIds};
 }
@@ -27,7 +27,7 @@ export async function supplierPaymentSourceOptions(database:SqlDatabase,actor:Wo
  await requireFinanceCurrentAuthority(database,actor,`supplier-source-read:${crypto.randomUUID()}`);const access=await readPurchasedAccesses(database,mode,actor.companyId,["finance.banking","finance.inventory-valuation"]);
  const purchased=access["finance.inventory-valuation"];
  if(access["finance.banking"].history){
-  if(target&&purchased.history){const ids=target.type==="invoice"?[target.id]:(await source(database,actor,target)).invoiceIds;let actual=ids.length>0;for(const id of ids)if(!await database.prepare(`SELECT 1 FROM (${commerceFinanceRecordSources.purchase.invoice}) owned WHERE id=? AND company_id=?`).bind(id,actor.companyId).first()){actual=false;break;}if(actual)return supplierPaymentPresentation(true,purchased,true);}
+  if(target&&purchased.history){const ids=target.type==="invoice"?[target.id]:(await source(database,actor,target)).invoiceIds;let actual=ids.length>0;for(const id of ids)if(!await nativeFinanceReadFirst<Record<string,unknown>>(FINANCE_RD_SUPPLIER_PAYMENT_OWNED_INVOICE,[id,actor.companyId],database)){actual=false;break;}if(actual)return supplierPaymentPresentation(true,purchased,true);}
   return supplierPaymentPresentation(true,purchased,false);
  }
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:"finance.inventory-valuation",purpose:"history"});return supplierPaymentPresentation(false,purchased,!!target);
