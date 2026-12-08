@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 29862,
+    "revision": 29869,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261207-g5-lead-r34",
+      "runId": "run-20261208-g5-lead-r86",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-07T16:54:24.050Z",
-      "heartbeatAt": "2026-12-07T21:54:31.514Z",
-      "expiresAt": "2026-12-07T22:24:31.514Z",
-      "generation": 329,
-      "tokenHash": "2a651e5d5ed2b737c597208a6b1c6a7af13ef54a21e35f9f1c86a1c3ff54586b"
+      "startedAt": "2026-12-08T00:51:28.674Z",
+      "heartbeatAt": "2026-12-08T00:51:28.674Z",
+      "expiresAt": "2026-12-08T01:21:28.675Z",
+      "generation": 330,
+      "tokenHash": "221561dc88d3f88b650c9bae9a565b21eca2fe6192af240653be01b27d5251c8"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-07T17:00:00Z",
@@ -321473,6 +321473,67 @@
         "nextAction": "Closed at c46c07e5d: both probes are owner-planned; audit 1193 -> 1191.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.collaboration-inbox-reads",
+        "goalId": "G4",
+        "owner": "identity-access",
+        "title": "Identity Access collaboration inbox audience and fanout reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/collaboration-inbox-sources.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity-access"
+        ],
+        "claim": null,
+        "baseSha": "09711ab807743c8067fa56343e9846c852b2f302",
+        "implementedCommit": "b4774a8bdce6f694ebb3758aeba0b3c87c846841",
+        "lastPushedSha": "b4774a8bdce6f694ebb3758aeba0b3c87c846841",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b4774a8bdce6f694ebb3758aeba0b3c87c846841",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.collaboration-inbox-reads: the inbox audience recipients and active fanout probe are owner-planned. Global static audit 1191 -> 1189."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "b4774a8bdce6f694ebb3758aeba0b3c87c846841"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "b4774a8bdce6f694ebb3758aeba0b3c87c846841",
+            "note": "197 passed, 1 filtered env-dependent PostgreSQL test; new registry cases pin 603/174 bytes and SHA-256."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "b4774a8bdce6f694ebb3758aeba0b3c87c846841",
+            "note": "8 passed, 0 failed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b4774a8bdce6f694ebb3758aeba0b3c87c846841"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at b4774a8bd: both collaboration inbox reads are owner-planned; audit 1191 -> 1189.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -321481,21 +321542,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2698,
-      "migratedPackets": 2258,
+      "totalPackets": 2699,
+      "migratedPackets": 2259,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2258,
+        "migrated": 2259,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 329,
-    "updatedAt": "2026-12-07T21:56:27.419Z",
+    "lastCoordinatorGeneration": 330,
+    "updatedAt": "2026-12-08T00:52:51.598Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c46c07e5d089e70bbc7aae3fdd7532ffb44a869a",
@@ -321519,10 +321580,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261207-g5-lead-r33",
-      "runId": "run-20261207-g5-lead-r34",
-      "at": "2026-12-07T16:54:24.051Z",
-      "reason": "New lead session reviewed r33 expiry, current dirty WIP (procurement/inventory/opencode/css preserved) and running dev/private-api; continuing coordination with the authorized lead+worker team.",
+      "previousRunId": "run-20261207-g5-lead-r34",
+      "runId": "run-20261208-g5-lead-r86",
+      "at": "2026-12-08T00:51:28.675Z",
+      "reason": "Reviewed stale lease: no active task claims, no opencode worker processes, preserved unrelated WIP (procurement RFI files, inventory test support) and heartbeat-only ledger delta; previous run stopped.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
