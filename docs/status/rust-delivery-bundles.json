@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 30897,
+    "revision": 30904,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261208-g5-lead-r88",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T10:30:38.514Z",
-      "heartbeatAt": "2026-12-08T15:50:24.463Z",
-      "expiresAt": "2026-12-08T16:20:24.463Z",
+      "heartbeatAt": "2026-12-08T15:55:28.760Z",
+      "expiresAt": "2026-12-08T16:25:28.760Z",
       "generation": 332,
       "tokenHash": "27daea0387ada9f43c378df0de28f6ab36c289f410b8f8be6a6d9784b8be9e37"
     },
@@ -333331,6 +333331,73 @@
         "nextAction": "Closed at the asset carrying ids commit: audit 648 -> 645.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.book-adjustment-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance book adjustment account options and status/version guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-book-adjustments.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "8671e124e75aa05e0cec19cd06f288a086d2693f",
+        "implementedCommit": "359222391a3daad816cf1664ba20f9fccd3f7423",
+        "lastPushedSha": "359222391a3daad816cf1664ba20f9fccd3f7423",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "359222391a3daad816cf1664ba20f9fccd3f7423",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.book-adjustment-reads: the book-adjustment account id-array read (3 binds, = ANY(string_to_array(?::text,','))) and the draft/posted status/version guards (3 binds each) are native Finance kinds. Global static audit 645 -> 642; finance read registry 639 -> 640; finance SELECT pin 923 -> 922; remaining r20 helper calls 3 -> 1."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "359222391a3daad816cf1664ba20f9fccd3f7423"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "359222391a3daad816cf1664ba20f9fccd3f7423",
+            "note": "229 passed; read registry 640."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "359222391a3daad816cf1664ba20f9fccd3f7423",
+            "note": "190 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "359222391a3daad816cf1664ba20f9fccd3f7423",
+            "note": "8 passed. finance native-journal-detail, r41-r64 dedupe suites fail identically at HEAD before this slice (stale 922/1140 SELECT pins and earlier oracle drift), documented rather than chased."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "359222391a3daad816cf1664ba20f9fccd3f7423"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the book adjustment commit: audit 645 -> 642.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -333339,21 +333406,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2860,
-      "migratedPackets": 2420,
+      "totalPackets": 2861,
+      "migratedPackets": 2421,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2420,
+        "migrated": 2421,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 332,
-    "updatedAt": "2026-12-08T15:54:17.730Z",
+    "updatedAt": "2026-12-08T16:06:42.641Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "c3b22d3ef5b0ac07f7758478117f36c58fa8488c",
