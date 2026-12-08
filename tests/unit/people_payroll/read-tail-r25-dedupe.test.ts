@@ -19,7 +19,6 @@ describe('People Payroll read-tail r25 parameterized family dedupe', () => {
     const callers: [string, number, string][] = [
       ['expense-payment-read.ts', 1, 'expense_payment_drafts'],
       ['leave.ts', 1, 'leave_requests'],
-      ['operations-staff-settings-facts.ts', 1, 'hr_engagements'],
       ['expenses.ts', 1, 'finance_expenses'],
     ];
     for (const [name, count, calledTable] of callers) {

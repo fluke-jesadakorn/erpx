@@ -49,6 +49,7 @@ export const PP_GUARD_COMMERCE_EXPENSE_CLAIMANT = 'pp_guard_commerce_expense_cla
 export const PP_GUARD_COMMERCE_EXPENSE_VERSION = 'pp_guard_commerce_expense_version';
 export const PP_GUARD_COMMERCE_EXPENSE_UNCLAIMED = 'pp_guard_commerce_expense_unclaimed';
 export const PP_GUARD_PAYROLL_DEDUCTION_SOURCE = 'pp_guard_payroll_deduction_source';
+export const PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION = 'pp_guard_eval_engagement_company_version';
 export const PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT = 'pp_guard_expense_payment_cancel_draft';
 
 export const PP_LOCK_ROSTER_ASSIGNMENT_AUTHORITY = 'pp_lock_roster_assignment_authority';

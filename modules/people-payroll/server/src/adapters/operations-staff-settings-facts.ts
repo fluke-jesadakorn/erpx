@@ -1,28 +1,24 @@
-import { PP_RD22_ENGAGEMENT_VERSION_GUARD } from './pp-read-tail-r22-sources';
-import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import {peoplePayrollFinalOwnerProjections as organizationFinalOwnerProjections} from "@erpx/organization-server/public/people-payroll-final-owner-projections";
 import { nativePeopleBatchC } from '@erpx/collaboration-server/public/native/native-people-batch-c';
 const organizationFinalSources=organizationFinalOwnerProjections();
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_STAFF_SETTINGS_LEVELS,PEOPLE_PAYROLL_RD_STAFF_SETTINGS_SAVE_EFFECT,PEOPLE_PAYROLL_RD_STAFF_SETTINGS_ENGAGEMENT} from "./native-people-payroll-read";
+import {nativePpGuard} from "@erpx/people-payroll-server/adapters/native-people-payroll-command";
+import {PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION} from "./pp-read-tail-r69-native";
 export function StaffSettingsPeoplePayrollFacts(database: SqlDatabase) {
     return { readStaffSettingsLevelspeopledepartmentscanManage(companyId: string) {
-            return database.prepare(`SELECT n.id,n.display_name,n.branch_id,h.person_id,h.version,COALESCE(p.legal_name,'Not configured') head_name ${organizationFinalSources.operations_staff_settings_facts_organization_nodes_n_from} LEFT ${organizationFinalSources.operations_staff_settings_facts_department_heads_h_join} ON h.department_id=n.id AND h.company_id=n.company_id LEFT JOIN hr_people p ON p.id=h.person_id WHERE n.company_id=? AND n.kind='department' AND n.status='active' ORDER BY n.display_name`)
-                .bind(companyId)
-                .all<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 display_name: string;
                 branch_id: string | null;
                 person_id: string | null;
                 version: number | null;
                 head_name: string;
-            }>();
+            }>(PEOPLE_PAYROLL_RD_STAFF_SETTINGS_LEVELS,[companyId],database);
         },
-        readSaveLevelEffect(id: string, id2: string) { return database.prepare(`SELECT 1 FROM hr_engagements WHERE level_id=? AND status='active' UNION ALL SELECT 1 ${organizationFinalSources.operations_staff_settings_facts_organization_positions_from} WHERE level_id=? AND active=1 LIMIT 1`).bind(id, id2).first(); },
+        readSaveLevelEffect(id: string, id2: string) { return nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_STAFF_SETTINGS_SAVE_EFFECT,[id,id2],database).then(result=>result.results.length?result.results[0]:null); },
         readAssignLevelEngagement(id: string, companyId: string) {
-            return database.prepare(ppRd25ByIdCompany('hr_engagements'))
-                .bind(id, companyId)
-                .first<{
+            return nativePeoplePayrollReadAll<{
                 person_id: string;
                 position_id: string | null;
                 manager_person_id: string | null;
@@ -32,10 +28,10 @@ export function StaffSettingsPeoplePayrollFacts(database: SqlDatabase) {
                 currency: string;
                 branch_id: string | null;
                 department_id: string | null;
-            }>();
+            }>(PEOPLE_PAYROLL_RD_STAFF_SETTINGS_ENGAGEMENT,[id,companyId],database).then(result=>result.results.length?result.results[0]:null);
         },
         guard11(key: string, value: "engagement-version", id: string, companyId: string, expectedVersion: number) {
-            return assertion(database, key, value, PP_RD22_ENGAGEMENT_VERSION_GUARD, [id, companyId, expectedVersion]);
+            return nativePpGuard(PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION, key, value, [id, companyId, expectedVersion]);
         },
         stageAssignLevelEffect(levelId: string, now: number, id: string, companyId: string) {
             return nativePeopleBatchC(database).assignLevel({ companyId, levelId, now, id });

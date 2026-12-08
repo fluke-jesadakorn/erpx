@@ -137,6 +137,15 @@ pub const RD_HIRE_HANDOFF_OFFER: &str = "people_payroll_rd_hire_handoff_offer";
 const READ_RD_HIRE_HANDOFF_OFFER: NativeReadStatement = NativeReadStatement { kind: RD_HIRE_HANDOFF_OFFER, sql: "SELECT application_id FROM talent_offers WHERE id=? AND company_id=?", bind_count: 2 };
 pub const RD_PAYROLL_DEDUCTION_ITEMS: &str = "people_payroll_rd_payroll_deduction_items";
 const READ_RD_PAYROLL_DEDUCTION_ITEMS: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_DEDUCTION_ITEMS, sql: "SELECT id,engagement_id,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id", bind_count: 1 };
+pub const RD_STAFF_SETTINGS_LEVELS: &str = "people_payroll_rd_staff_settings_levels";
+const READ_RD_STAFF_SETTINGS_LEVELS: NativeReadStatement = NativeReadStatement { kind: RD_STAFF_SETTINGS_LEVELS, sql: "SELECT n.id,n.display_name,n.branch_id,h.person_id,h.version,COALESCE(p.legal_name,'Not configured') head_name FROM (SELECT \"id\",\"kind\",\"slug\",\"display_name\",\"parent_id\",\"company_id\",\"branch_id\",\"status\",\"hierarchy_revision\" FROM organization_nodes) n LEFT JOIN (SELECT \"department_id\",\"company_id\",\"person_id\",\"version\",\"updated_by\",\"updated_at\" FROM department_heads) h ON h.department_id=n.id AND h.company_id=n.company_id LEFT JOIN hr_people p ON p.id=h.person_id WHERE n.company_id=? AND n.kind='department' AND n.status='active' ORDER BY n.display_name", bind_count: 1 };
+
+pub const RD_STAFF_SETTINGS_SAVE_EFFECT: &str = "people_payroll_rd_staff_settings_save_effect";
+const READ_RD_STAFF_SETTINGS_SAVE_EFFECT: NativeReadStatement = NativeReadStatement { kind: RD_STAFF_SETTINGS_SAVE_EFFECT, sql: "SELECT 1 FROM hr_engagements WHERE level_id=? AND status='active' UNION ALL SELECT 1 FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"title\",\"level_id\",\"reports_to_position_id\",\"is_ceo\",\"active\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"requirements\",\"roster_required\" FROM organization_positions) organization_positions WHERE level_id=? AND active=1 LIMIT 1", bind_count: 2 };
+
+pub const RD_STAFF_SETTINGS_ENGAGEMENT: &str = "people_payroll_rd_staff_settings_engagement";
+const READ_RD_STAFF_SETTINGS_ENGAGEMENT: NativeReadStatement = NativeReadStatement { kind: RD_STAFF_SETTINGS_ENGAGEMENT, sql: "SELECT * FROM hr_engagements WHERE id=? AND company_id=?", bind_count: 2 };
+
 
 
 
@@ -2660,6 +2669,9 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_HIRE_HANDOFF_PEOPLE,
     READ_RD_HIRE_HANDOFF_OFFER,
     READ_RD_PAYROLL_DEDUCTION_ITEMS,
+    READ_RD_STAFF_SETTINGS_LEVELS,
+    READ_RD_STAFF_SETTINGS_SAVE_EFFECT,
+    READ_RD_STAFF_SETTINGS_ENGAGEMENT,
     READ_RD_LEAVE_BALANCE_EFFECT,
     READ_RD_PEOPLE_ACCESS_CUTOFF,
     READ_RD_EXEC_LIBRARY_ACCESS,
@@ -3341,7 +3353,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 435);
+        assert_eq!(READS.len(), 438);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -3366,7 +3378,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 435);
+        assert_eq!(READS.len(), 438);
     }
 
     #[test]

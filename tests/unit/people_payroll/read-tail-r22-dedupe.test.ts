@@ -45,7 +45,6 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
       ] as [string, number][] },
       { name: 'PP_RD22_ACTIVE_PERSON_VERSION_GUARD', literal: PP_RD22_ACTIVE_PERSON_VERSION_GUARD, callers: [] as [string, number][] },
       { name: 'PP_RD22_ENGAGEMENT_VERSION_GUARD', literal: PP_RD22_ENGAGEMENT_VERSION_GUARD, callers: [
-        ['operations-staff-settings-facts.ts', 1],
       ] as [string, number][] },
     ];
     for (const f of families) {
@@ -59,7 +58,7 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
     expect(src('last-audit-owner-projection-sources.ts')).toContain('leave_requests: PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL');
     expect(src('attachment-read.ts')).toContain('`${PP_RD22_WORKFORCE_SCOPE_SQL}${current.where}`');
     expect(src('self-service-product-entry.ts')).toContain('`${PP_RD22_WORKFORCE_SCOPE_SQL}(${current.where}) AND EXISTS');
-    expect(src('operations-staff-settings-facts.ts')).toContain('PP_RD22_ENGAGEMENT_VERSION_GUARD, [id, companyId, expectedVersion]');
+    expect(src('operations-staff-settings-facts.ts')).toContain('PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION');
   });
 
   test('retired r22 guards are owned by the native guard plan, not by TS callers', () => {

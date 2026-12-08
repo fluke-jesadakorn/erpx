@@ -302,7 +302,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(registry.slice(start, start + 420), c.name + ' bind count').toContain(`bind_count: ${c.values.length},`);
       expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 435);');
+    expect(registry).toContain('assert_eq!(READS.len(), 438);');
   });
 
   test('the Rust guard registry owns each retired condition and bind arity', () => {
