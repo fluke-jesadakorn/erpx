@@ -7602,6 +7602,251 @@ const READ_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS: NativeReadStatement = N
 pub const FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS: &str = "finance_rd_exec_metric_active_customers";
 const SQL_FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS: &str = "SELECT 'Active customers' label,count(*)::text value FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active' AND merged_into_id IS NULL";
 const READ_FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS, sql: SQL_FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS, bind_count: 1, scope: "holding" };
+/// Native successor of the retired `attachment-read-sources` image read for `finance_billing_correction`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BILLING_CORRECTION: &str = "finance_rd_attachment_image_finance_billing_correction";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BILLING_CORRECTION: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children','{}'::jsonb,'foundations','{}'::jsonb)::text image FROM finance_billing_corrections d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BILLING_CORRECTION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BILLING_CORRECTION, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BILLING_CORRECTION, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_business_bill`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_BILL: &str = "finance_rd_attachment_image_finance_business_bill";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_BILL: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('recognitions',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_recognition_runs child WHERE child.billing_run_id=d.id AND child.company_id=d.company_id)),'foundations','{}'::jsonb)::text image FROM finance_business_billing_runs d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_BILL: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_BILL, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_BILL, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_plan_edition`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PLAN_EDITION: &str = "finance_rd_attachment_image_finance_plan_edition";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PLAN_EDITION: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children','{}'::jsonb,'foundations','{}'::jsonb)::text image FROM finance_plan_editions d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PLAN_EDITION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PLAN_EDITION, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PLAN_EDITION, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_book_rule`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_RULE: &str = "finance_rd_attachment_image_finance_book_rule";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_RULE: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('accounts',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_book_account_mappings child WHERE child.rule_id=d.id)),'foundations','{}'::jsonb)::text image FROM finance_book_rules d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_RULE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_RULE, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_RULE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_book_adjustment`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_ADJUSTMENT: &str = "finance_rd_attachment_image_finance_book_adjustment";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_ADJUSTMENT: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children','{}'::jsonb,'foundations','{}'::jsonb)::text image FROM finance_book_adjustments d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_ADJUSTMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_ADJUSTMENT, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_ADJUSTMENT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_bank_match_group`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_MATCH_GROUP: &str = "finance_rd_attachment_image_finance_bank_match_group";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_MATCH_GROUP: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('allocations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_bank_match_allocations child WHERE child.group_id=d.id)),'foundations','{}'::jsonb)::text image FROM finance_bank_match_groups d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_MATCH_GROUP: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_MATCH_GROUP, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_MATCH_GROUP, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_collection_case`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_COLLECTION_CASE: &str = "finance_rd_attachment_image_finance_collection_case";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_COLLECTION_CASE: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('deliveries',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_collection_deliveries child WHERE child.case_id=d.id AND child.company_id=d.company_id)),'foundations','{}'::jsonb)::text image FROM finance_collection_cases d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_COLLECTION_CASE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_COLLECTION_CASE, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_COLLECTION_CASE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_business_contract`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_CONTRACT: &str = "finance_rd_attachment_image_finance_business_contract";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_CONTRACT: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('billing',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_business_billing_runs child WHERE child.contract_id=d.id AND child.company_id=d.company_id)),'foundations','{}'::jsonb)::text image FROM finance_business_contracts d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_CONTRACT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_CONTRACT, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_CONTRACT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_recognition_run`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_RECOGNITION_RUN: &str = "finance_rd_attachment_image_finance_recognition_run";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_RECOGNITION_RUN: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children','{}'::jsonb,'foundations','{}'::jsonb)::text image FROM finance_recognition_runs d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_RECOGNITION_RUN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_RECOGNITION_RUN, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_RECOGNITION_RUN, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_instrument`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT: &str = "finance_rd_attachment_image_finance_instrument";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('runs',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_instrument_runs child WHERE child.instrument_id=d.id AND child.company_id=d.company_id)),'foundations','{}'::jsonb)::text image FROM finance_instrument_editions d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_instrument_run`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT_RUN: &str = "finance_rd_attachment_image_finance_instrument_run";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT_RUN: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children','{}'::jsonb,'foundations','{}'::jsonb)::text image FROM finance_instrument_runs d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT_RUN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT_RUN, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT_RUN, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_asset_policy`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY: &str = "finance_rd_attachment_image_finance_asset_policy";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('runs',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_asset_policy_runs child WHERE child.policy_id=d.id AND child.company_id=d.company_id)),'foundations','{}'::jsonb)::text image FROM finance_asset_policy_editions d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_asset_policy_run`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY_RUN: &str = "finance_rd_attachment_image_finance_asset_policy_run";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY_RUN: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children','{}'::jsonb,'foundations','{}'::jsonb)::text image FROM finance_asset_policy_runs d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY_RUN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY_RUN, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY_RUN, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_group_report`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_GROUP_REPORT: &str = "finance_rd_attachment_image_finance_group_report";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_GROUP_REPORT: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children','{}'::jsonb,'foundations','{}'::jsonb,'entities',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_group_entities child WHERE child.holding_id=d.holding_id))::text image FROM finance_group_report_editions d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_GROUP_REPORT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_GROUP_REPORT, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_GROUP_REPORT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_ownership_interest`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_OWNERSHIP_INTEREST: &str = "finance_rd_attachment_image_finance_ownership_interest";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_OWNERSHIP_INTEREST: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children','{}'::jsonb,'foundations','{}'::jsonb,'entities',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_group_entities child WHERE child.holding_id=d.holding_id))::text image FROM finance_ownership_interests d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_OWNERSHIP_INTEREST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_OWNERSHIP_INTEREST, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_OWNERSHIP_INTEREST, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_acquisition`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACQUISITION: &str = "finance_rd_attachment_image_finance_acquisition";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACQUISITION: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('ownership',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_ownership_interests child WHERE child.id=d.ownership_id AND child.company_id=d.company_id)),'foundations','{}'::jsonb,'entities',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_group_entities child WHERE child.holding_id=d.holding_id))::text image FROM finance_acquisitions d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACQUISITION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACQUISITION, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACQUISITION, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_intercompany_pair`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INTERCOMPANY_PAIR: &str = "finance_rd_attachment_image_finance_intercompany_pair";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INTERCOMPANY_PAIR: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('claims',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_intercompany_pair_claims child WHERE child.pair_id=d.id)),'foundations','{}'::jsonb,'entities',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_group_entities child WHERE child.holding_id=d.holding_id))::text image FROM finance_intercompany_document_pairs d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INTERCOMPANY_PAIR: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INTERCOMPANY_PAIR, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INTERCOMPANY_PAIR, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_journal`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_JOURNAL: &str = "finance_rd_attachment_image_finance_journal";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_JOURNAL: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('lines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_journal_lines child WHERE child.journal_id=d.id),'books',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_book_postings child WHERE child.primary_journal_id=d.id OR child.secondary_journal_id=d.id)),'foundations',jsonb_build_object('pos',(SELECT jsonb_agg(to_jsonb(native_source) ORDER BY to_jsonb(native_source)::text) FROM (SELECT company_id,journal_id id,to_jsonb(source) source_image FROM pos_postings source UNION ALL SELECT company_id,journal_id,to_jsonb(source) FROM pos_settlements source WHERE journal_id IS NOT NULL) native_source JOIN (SELECT d.id,d.company_id UNION SELECT primary_journal_id,d.company_id FROM finance_book_postings WHERE secondary_journal_id=d.id AND company_id=d.company_id) root ON root.id=native_source.id AND root.company_id=native_source.company_id),'hotel',(SELECT jsonb_agg(to_jsonb(native_source) ORDER BY to_jsonb(native_source)::text) FROM (SELECT p.company_id,d.journal_id id,jsonb_build_object('property',to_jsonb(p),'posting',to_jsonb(d)) source_image FROM pms_postings d JOIN pms_properties p ON p.id=d.property_id WHERE d.journal_id IS NOT NULL UNION ALL SELECT company_id,opening_journal_id,to_jsonb(d) FROM pms_import_batches d WHERE state='applied' AND opening_journal_id IS NOT NULL) native_source JOIN (SELECT d.id,d.company_id UNION SELECT primary_journal_id,d.company_id FROM finance_book_postings WHERE secondary_journal_id=d.id AND company_id=d.company_id) root ON root.id=native_source.id AND root.company_id=native_source.company_id),'payroll',(SELECT jsonb_agg(to_jsonb(native_source) ORDER BY to_jsonb(native_source)::text) FROM (SELECT r.company_id,p.journal_id id,jsonb_build_object('posting',to_jsonb(p),'run',to_jsonb(r)) source_image FROM hr_payroll_postings p JOIN hr_payroll_runs r ON r.id=p.run_id WHERE r.status='posted'
+ UNION ALL SELECT s.company_id,s.journal_id,jsonb_build_object('settlement',to_jsonb(s),'batch',to_jsonb(b),'run',to_jsonb(r),'item',to_jsonb(i)) FROM hr_payroll_payment_settlements s JOIN hr_payment_batches b ON b.id=s.batch_id AND b.company_id=s.company_id AND b.source_type='payroll' JOIN hr_payroll_runs r ON r.id=b.source_id AND r.company_id=b.company_id AND r.status='posted' JOIN hr_payment_batch_items i ON i.id=s.batch_item_id AND i.batch_id=b.id AND i.status='settled'
+ UNION ALL SELECT s.company_id,s.journal_id,jsonb_build_object('remittance',to_jsonb(s),'run',to_jsonb(r)) FROM hr_payroll_statutory_remittances s JOIN hr_payroll_runs r ON r.id=s.run_id AND r.company_id=s.company_id AND r.status='posted'
+ UNION ALL SELECT s.company_id,s.journal_id,jsonb_build_object('recovery',to_jsonb(s),'run',to_jsonb(r),'item',to_jsonb(i)) FROM hr_payroll_recoveries s JOIN hr_payroll_runs r ON r.id=s.original_run_id AND r.company_id=s.company_id AND r.status='posted' JOIN hr_payroll_items i ON i.id=s.original_item_id AND i.run_id=r.id AND i.engagement_id=s.engagement_id AND i.status='posted' WHERE s.status='recognized' AND s.journal_id IS NOT NULL) native_source JOIN (SELECT d.id,d.company_id UNION SELECT primary_journal_id,d.company_id FROM finance_book_postings WHERE secondary_journal_id=d.id AND company_id=d.company_id) root ON root.id=native_source.id AND root.company_id=native_source.company_id),'manufacturingInitialStock',(SELECT jsonb_agg(to_jsonb(native_source) ORDER BY to_jsonb(native_source)::text) FROM (SELECT source.company_id,source.journal_id id,source.image FROM (SELECT c.id,c.company_id,c.journal_id,
+ jsonb_build_object('count',to_jsonb(c),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM inventory_count_lines l WHERE l.count_id=c.id),
+ 'lots',(SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id) FROM inventory_count_lot_lines lot JOIN inventory_count_lines l ON l.id=lot.count_line_id WHERE l.count_id=c.id),
+ 'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM inventory_count_decisions d WHERE d.count_id=c.id),
+ 'moves',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_adjustment_moves m WHERE m.count_id=c.id),
+ 'receipt',to_jsonb(receipt),'mappingReceipt',to_jsonb(mapping),'proof',source.source_proof)::text image
+ FROM inventory_counts c JOIN (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE operation='inventory.count.create' AND jsonb_exists(result_json::jsonb,'_manufacturingInitialPhysicalStockCount')) marker ON marker.id=c.id AND marker.company_id=c.company_id
+ LEFT JOIN (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN (SELECT r.* FROM command_receipts r WHERE
+ (r.operation='commerce.manufacturing-posting-setup.initialize' AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='configured' AND r.result_json::jsonb->>'version'='1' AND r.authority_json::jsonb->>'companyId'=r.record_id)
+ OR (r.operation='commerce.manufacturing-posting-setup.confirm-existing' AND jsonb_exists(r.result_json::jsonb,'_manufacturingExistingPostingSetup')
+ AND r.authority_json::jsonb->>'companyId'=r.record_id AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='confirmed-existing' AND r.result_json::jsonb->>'version'='1'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'kind'='manufacturing-existing-posting-setup'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'companyId'=r.record_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'confirmationCommandId'=r.command_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'company_id'=r.record_id)) goods ON goods.command_id=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupCommandId' AND goods.record_id=c.company_id AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupRequestHash'
+ AND (goods.operation='commerce.manufacturing-posting-setup.initialize' OR goods.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'chart_id'=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'chartId' AND goods.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'inventory_account_id'=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'inventoryAccountId')
+ WHERE NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount') AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'kind'='manufacturing-initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) source ON source.id=c.id AND source.company_id=c.company_id
+ LEFT JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id
+ LEFT JOIN command_receipts mapping ON mapping.command_id=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupCommandId') source WHERE source.journal_id IS NOT NULL) native_source JOIN (SELECT d.id,d.company_id UNION SELECT primary_journal_id,d.company_id FROM finance_book_postings WHERE secondary_journal_id=d.id AND company_id=d.company_id) root ON root.id=native_source.id AND root.company_id=native_source.company_id),'posInitialStock',(SELECT jsonb_agg(to_jsonb(native_source) ORDER BY to_jsonb(native_source)::text) FROM (SELECT source.company_id,source.journal_id id,source.image FROM (SELECT c.id,c.company_id,c.journal_id,jsonb_build_object('count',to_jsonb(c),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM inventory_count_lines l WHERE l.count_id=c.id),'lots',(SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id) FROM inventory_count_lot_lines lot JOIN inventory_count_lines l ON l.id=lot.count_line_id WHERE l.count_id=c.id),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM inventory_count_decisions d WHERE d.count_id=c.id),'moves',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_adjustment_moves m WHERE m.count_id=c.id),'receipt',to_jsonb(receipt),'mappingReceipt',to_jsonb(mapping),'bootstrapReceipt',to_jsonb(bootstrap),'bootstrapAudit',to_jsonb(bootstrap_audit),'approvalReceipt',to_jsonb(approval),'approvalAudit',to_jsonb(approval_audit),'proof',source.source_proof)::text image
+ FROM inventory_counts c JOIN (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE operation='inventory.count.create' AND jsonb_exists(result_json::jsonb,'_posInitialPhysicalStockCount')) marker ON marker.id=c.id
+ LEFT JOIN (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_posInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN command_receipts goods ON goods.command_id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posSetupCommandId' AND goods.record_id=c.company_id AND goods.operation='commerce.pos-posting-setup.initialize' AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'status'='configured' AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posSetupRequestHash'
+ JOIN pos_receipts bootstrap ON bootstrap.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapReceiptId' AND bootstrap.company_id=c.company_id AND bootstrap.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapRequestHash'
+ JOIN pos_audit bootstrap_audit ON bootstrap_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapAuditId' AND bootstrap_audit.company_id=c.company_id AND bootstrap_audit.record_id=c.company_id AND bootstrap_audit.operation='settings.bootstrap' AND bootstrap_audit.branch_id IS NULL AND bootstrap_audit.details_json::jsonb->'result'=bootstrap.result_json::jsonb AND bootstrap.result_json::jsonb->>'id'=c.company_id AND bootstrap.result_json::jsonb->>'warehouseId'=c.warehouse_id
+ JOIN pos_receipts approval ON approval.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalReceiptId' AND approval.company_id=c.company_id AND approval.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalRequestHash'
+ JOIN pos_audit approval_audit ON approval_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalAuditId' AND approval_audit.company_id=c.company_id AND approval_audit.record_id=c.company_id AND approval_audit.operation='accounting.approve' AND approval_audit.branch_id IS NULL AND approval_audit.actor_id<>bootstrap_audit.actor_id AND approval_audit.details_json::jsonb->'result'=approval.result_json::jsonb AND approval.result_json::jsonb->>'id'=c.company_id AND approval.result_json::jsonb->>'state'='approved'
+ WHERE to_regclass('inventory_pos_initial_physical_sources') IS NOT NULL AND jsonb_exists(receipt.result_json::jsonb,'_posInitialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount')
+ AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'kind'='pos-initial-physical-stock-count' AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'companyId'=c.company_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1' AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) source ON source.id=c.id AND source.company_id=c.company_id
+ LEFT JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id
+ LEFT JOIN command_receipts mapping ON mapping.command_id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posSetupCommandId'
+ LEFT JOIN pos_receipts bootstrap ON bootstrap.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapReceiptId'
+ LEFT JOIN pos_audit bootstrap_audit ON bootstrap_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapAuditId'
+ LEFT JOIN pos_receipts approval ON approval.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalReceiptId'
+ LEFT JOIN pos_audit approval_audit ON approval_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalAuditId') source WHERE source.journal_id IS NOT NULL) native_source JOIN (SELECT d.id,d.company_id UNION SELECT primary_journal_id,d.company_id FROM finance_book_postings WHERE secondary_journal_id=d.id AND company_id=d.company_id) root ON root.id=native_source.id AND root.company_id=native_source.company_id),'serviceInitialStock',(SELECT jsonb_agg(to_jsonb(native_source) ORDER BY to_jsonb(native_source)::text) FROM (SELECT source.company_id,source.journal_id id,source.image FROM (SELECT c.id,c.company_id,c.journal_id,
+ jsonb_build_object('count',to_jsonb(c),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM inventory_count_lines l WHERE l.count_id=c.id),
+ 'lots',(SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id) FROM inventory_count_lot_lines lot JOIN inventory_count_lines l ON l.id=lot.count_line_id WHERE l.count_id=c.id),
+ 'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM inventory_count_decisions d WHERE d.count_id=c.id),
+ 'moves',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_adjustment_moves m WHERE m.count_id=c.id),
+ 'receipt',to_jsonb(receipt),'mappingReceipt',to_jsonb(mapping),'proof',source.source_proof)::text image
+ FROM inventory_counts c JOIN (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE operation='inventory.count.create' AND jsonb_exists(result_json::jsonb,'_serviceInitialPhysicalStockCount')) marker ON marker.id=c.id
+ LEFT JOIN (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN (SELECT receipt.command_id,receipt.record_id company_id,receipt.request_hash,receipt.result_json::jsonb->'_servicePartsPostingSetup' source_proof,receipt.result_json::jsonb->'_servicePartsPostingSetup'->'mapping' mapping
+ FROM command_receipts receipt WHERE to_regclass('commerce_service_parts_posting_sources') IS NOT NULL
+ AND receipt.operation IN ('commerce.service-parts-posting-setup.initialize','commerce.service-parts-posting-setup.confirm-existing')
+ AND receipt.authority_json::jsonb->>'companyId'=receipt.record_id AND receipt.result_json::jsonb->>'id'=receipt.record_id AND receipt.result_json::jsonb->>'version'='1'
+ AND receipt.result_json::jsonb->>'status'=CASE receipt.operation WHEN 'commerce.service-parts-posting-setup.initialize' THEN 'configured' ELSE 'confirmed-existing' END
+ AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'kind'='service-parts-posting-setup' AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'companyId'=receipt.record_id AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'commandId'=receipt.command_id AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->'mapping'->>'company_id'=receipt.record_id) goods ON goods.command_id=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'serviceSetupCommandId' AND goods.company_id=c.company_id AND goods.request_hash=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'serviceSetupRequestHash'
+ AND goods.mapping->>'chart_id'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'chartId' AND goods.mapping->>'inventory_account_id'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'inventoryAccountId' AND goods.mapping->>'currency'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'currency' 
+ WHERE to_regclass('inventory_service_initial_physical_sources') IS NOT NULL AND NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_posInitialPhysicalStockCount') AND jsonb_exists(receipt.result_json::jsonb,'_serviceInitialPhysicalStockCount') AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'kind'='service-initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) source ON source.id=c.id AND source.company_id=c.company_id
+ LEFT JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id
+ LEFT JOIN command_receipts mapping ON mapping.command_id=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'serviceSetupCommandId') source WHERE source.journal_id IS NOT NULL) native_source JOIN (SELECT d.id,d.company_id UNION SELECT primary_journal_id,d.company_id FROM finance_book_postings WHERE secondary_journal_id=d.id AND company_id=d.company_id) root ON root.id=native_source.id AND root.company_id=native_source.company_id), 'assets',(SELECT jsonb_agg(to_jsonb(asset) ORDER BY asset.id) FROM finance_assets asset JOIN (SELECT d.id,d.company_id UNION SELECT primary_journal_id,d.company_id FROM finance_book_postings WHERE secondary_journal_id=d.id AND company_id=d.company_id) root ON root.id=asset.activation_journal_id AND root.company_id=asset.company_id),'assetDisposals',(SELECT jsonb_agg(to_jsonb(disposal) ORDER BY disposal.id) FROM finance_asset_disposals disposal JOIN (SELECT d.id,d.company_id UNION SELECT primary_journal_id,d.company_id FROM finance_book_postings WHERE secondary_journal_id=d.id AND company_id=d.company_id) root ON root.id=disposal.journal_id AND root.company_id=disposal.company_id)))::text image FROM finance_journals d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_JOURNAL: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_JOURNAL, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_JOURNAL, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_bank_statement`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_STATEMENT: &str = "finance_rd_attachment_image_finance_bank_statement";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_STATEMENT: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('transactions',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_bank_transactions child WHERE child.statement_id=d.id)),'foundations','{}'::jsonb)::text image FROM finance_bank_statements d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_STATEMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_STATEMENT, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_STATEMENT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_bank_transaction`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_TRANSACTION: &str = "finance_rd_attachment_image_finance_bank_transaction";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_TRANSACTION: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('matches',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_bank_match_allocations child WHERE child.bank_transaction_id=d.id)),'foundations','{}'::jsonb)::text image FROM finance_bank_transactions d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_TRANSACTION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_TRANSACTION, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_TRANSACTION, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_period`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PERIOD: &str = "finance_rd_attachment_image_finance_period";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PERIOD: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('journals',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_journals child WHERE child.period_id=d.id AND child.company_id=d.company_id),'checks',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_close_checks child WHERE child.period_id=d.id AND child.company_id=d.company_id),'reconciliations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_close_reconciliations child WHERE child.period_id=d.id AND child.company_id=d.company_id)),'foundations','{}'::jsonb)::text image FROM finance_periods d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PERIOD: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PERIOD, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PERIOD, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_accrual_schedule`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACCRUAL_SCHEDULE: &str = "finance_rd_attachment_image_finance_accrual_schedule";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACCRUAL_SCHEDULE: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('runs',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_accrual_schedule_runs child WHERE child.schedule_id=d.id AND child.company_id=d.company_id)),'foundations','{}'::jsonb)::text image FROM finance_accrual_schedules d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACCRUAL_SCHEDULE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACCRUAL_SCHEDULE, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACCRUAL_SCHEDULE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_asset`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET: &str = "finance_rd_attachment_image_finance_asset";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('depreciation',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_asset_depreciations child WHERE child.asset_id=d.id AND child.company_id=d.company_id),'disposals',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_asset_disposals child WHERE child.asset_id=d.id AND child.company_id=d.company_id)),'foundations','{}'::jsonb)::text image FROM finance_assets d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_lease`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LEASE: &str = "finance_rd_attachment_image_finance_lease";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LEASE: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children','{}'::jsonb,'foundations','{}'::jsonb)::text image FROM finance_leases d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LEASE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LEASE, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LEASE, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_loan`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LOAN: &str = "finance_rd_attachment_image_finance_loan";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LOAN: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children','{}'::jsonb,'foundations','{}'::jsonb)::text image FROM finance_loans d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LOAN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LOAN, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LOAN, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_revenue_contract`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REVENUE_CONTRACT: &str = "finance_rd_attachment_image_finance_revenue_contract";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REVENUE_CONTRACT: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('obligations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_revenue_obligations child WHERE child.contract_id=d.id)),'foundations','{}'::jsonb)::text image FROM finance_revenue_contracts d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REVENUE_CONTRACT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REVENUE_CONTRACT, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REVENUE_CONTRACT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_payment`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PAYMENT: &str = "finance_rd_attachment_image_finance_payment";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PAYMENT: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('allocations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_allocations child WHERE child.payment_id=d.id),'reversals',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_payment_reversals child WHERE child.payment_id=d.id)),'foundations',jsonb_build_object('pos',(SELECT jsonb_agg(to_jsonb(native_source) ORDER BY to_jsonb(native_source)::text) FROM (SELECT company_id,finance_payment_id id,to_jsonb(source) source_image FROM pos_payments source WHERE finance_payment_id IS NOT NULL) native_source JOIN (SELECT d.id,d.company_id) root ON root.id=native_source.id AND root.company_id=native_source.company_id),'hotel',(SELECT jsonb_agg(to_jsonb(native_source) ORDER BY to_jsonb(native_source)::text) FROM (SELECT p.company_id,d.finance_id id,jsonb_build_object('property',to_jsonb(p),'document',to_jsonb(d)) source_image FROM pms_documents d JOIN pms_properties p ON p.id=d.property_id WHERE d.kind IN ('receipt','refund') AND d.finance_id IS NOT NULL UNION ALL SELECT company_id,finance_payment_id,to_jsonb(d) FROM pms_transfer_requests d WHERE finance_payment_id IS NOT NULL UNION ALL SELECT p.company_id,b.finance_payment_id,jsonb_build_object('property',to_jsonb(p),'balance',to_jsonb(b)) FROM pms_import_balances b JOIN pms_properties p ON p.id=b.property_id WHERE b.finance_payment_id IS NOT NULL) native_source JOIN (SELECT d.id,d.company_id) root ON root.id=native_source.id AND root.company_id=native_source.company_id),'posPosting',(SELECT jsonb_agg(to_jsonb(native_source) ORDER BY to_jsonb(native_source)::text) FROM (SELECT company_id,journal_id id,to_jsonb(source) source_image FROM pos_postings source UNION ALL SELECT company_id,journal_id,to_jsonb(source) FROM pos_settlements source WHERE journal_id IS NOT NULL) native_source WHERE native_source.id=d.journal_id AND native_source.company_id=d.company_id),'hotelPosting',(SELECT jsonb_agg(to_jsonb(native_source) ORDER BY to_jsonb(native_source)::text) FROM (SELECT p.company_id,d.journal_id id,jsonb_build_object('property',to_jsonb(p),'posting',to_jsonb(d)) source_image FROM pms_postings d JOIN pms_properties p ON p.id=d.property_id WHERE d.journal_id IS NOT NULL UNION ALL SELECT company_id,opening_journal_id,to_jsonb(d) FROM pms_import_batches d WHERE state='applied' AND opening_journal_id IS NOT NULL) native_source WHERE native_source.id=d.journal_id AND native_source.company_id=d.company_id)))::text image FROM finance_payments d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PAYMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PAYMENT, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PAYMENT, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_refund_obligation`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REFUND_OBLIGATION: &str = "finance_rd_attachment_image_finance_refund_obligation";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REFUND_OBLIGATION: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('instructions',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_refund_instructions child WHERE child.obligation_id=d.id AND child.company_id=d.company_id)),'foundations','{}'::jsonb)::text image FROM finance_refund_obligations d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REFUND_OBLIGATION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REFUND_OBLIGATION, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REFUND_OBLIGATION, bind_count: 2, scope: "holding" };
+
+/// Native successor of the retired `attachment-read-sources` image read for `finance_supplier_batch`.
+/// The caller binds `[id, companyId]` on its open unit.
+pub const FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_SUPPLIER_BATCH: &str = "finance_rd_attachment_image_finance_supplier_batch";
+const SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_SUPPLIER_BATCH: &str = "SELECT jsonb_build_object('owner',to_jsonb(d),'children',jsonb_build_object('instructions',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM finance_supplier_instructions child WHERE child.batch_id=d.id)),'foundations','{}'::jsonb)::text image FROM finance_supplier_batches d WHERE d.id=? AND d.company_id=?";
+const READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_SUPPLIER_BATCH: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_SUPPLIER_BATCH, sql: SQL_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_SUPPLIER_BATCH, bind_count: 2, scope: "holding" };
+
 
 const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_OTHER_CHARTS,
@@ -8426,6 +8671,35 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH,
     READ_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS,
     READ_FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BILLING_CORRECTION,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_BILL,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PLAN_EDITION,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_RULE,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BOOK_ADJUSTMENT,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_MATCH_GROUP,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_COLLECTION_CASE,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BUSINESS_CONTRACT,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_RECOGNITION_RUN,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INSTRUMENT_RUN,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET_POLICY_RUN,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_GROUP_REPORT,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_OWNERSHIP_INTEREST,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACQUISITION,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_INTERCOMPANY_PAIR,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_JOURNAL,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_STATEMENT,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_BANK_TRANSACTION,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PERIOD,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ACCRUAL_SCHEDULE,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_ASSET,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LEASE,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_LOAN,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REVENUE_CONTRACT,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_PAYMENT,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_REFUND_OBLIGATION,
+    READ_FINANCE_RD_ATTACHMENT_IMAGE_FINANCE_SUPPLIER_BATCH,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -9569,7 +9843,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 822);
+        assert_eq!(READS.len(), 851);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
