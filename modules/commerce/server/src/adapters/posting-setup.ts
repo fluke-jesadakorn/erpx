@@ -1,5 +1,5 @@
 import 'server-only';
-import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT, RD_POSTING_SETUP_PRODUCT_ENTRY, RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT, RD_POSTING_SETUP_PRODUCT_ENTRY, RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT, RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED } from './native-commerce-read';
 import { COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLockContract } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
@@ -109,8 +109,14 @@ export async function commercePostingSetupProductEntry(database:SqlDatabase,scop
  // these checks and keep the retained fallback below.
  const rolloutForms=["FROM company_feature_rollouts f WHERE f.company_id=posting_entry_scope.company_id AND f.module_id='procurement'","FROM company_feature_rollouts f WHERE f.company_id=posting_entry_scope.company_id AND f.module_id='finance'"];
  const scheduledProd=process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled.every((fragment,index)=>fragment.startsWith('EXISTS(')&&fragment.includes(rolloutForms[index])&&fragment.includes('AND FALSE)) END))')&&!fragment.includes('company_release_acceptances')&&!fragment.includes('engineering_verification_contexts'))&&purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights'));
+ // Built form: stamped acceptance EXISTS in both segments, no engineering
+ // attestation. The planner substitutes its compiled artifact stamp and
+ // fails closed when unbuilt. Engineering-attested forms exceed the
+ // plan-route request cap and keep the retained fallback below.
+ const builtStamp=(fragment:string)=>fragment.match(/release\.software_version='([^']+)'/)?.[1];
+ const scheduledBuilt=process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled.every((fragment,index)=>fragment.startsWith('EXISTS(')&&fragment.includes(rolloutForms[index])&&fragment.includes('company_release_acceptances')&&builtStamp(fragment)?.startsWith('release-')&&!fragment.includes('engineering_verification_contexts'))&&builtStamp(scheduled[0])!==undefined&&builtStamp(scheduled[0])===builtStamp(scheduled[1])&&purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights'));
  const entryBinds=[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role];
- const current=scheduledTrue?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY,entryBinds,database):scheduledProd?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED,entryBinds,database):await database.prepare(`WITH posting_entry_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms)
+ const current=scheduledTrue?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY,entryBinds,database):scheduledProd?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED,entryBinds,database):scheduledBuilt?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT,entryBinds,database):await database.prepare(`WITH posting_entry_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms)
   SELECT a.id FROM (${identitySources.assignments}) a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) posting_entry_scope CROSS JOIN posting_entry_clock
   WHERE a.id=? AND a.user_id=? AND a.company_id=posting_entry_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding'
    AND ${assignmentReadSql('posting_entry_scope','finance.read')} AND (${assignmentReadSql('posting_entry_scope','finance.write')} OR ${assignmentReadSql('posting_entry_scope','finance.approve')})

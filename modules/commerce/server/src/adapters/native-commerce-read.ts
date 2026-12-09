@@ -280,10 +280,12 @@ export const RD_EMPLOYEE_REQUEST_ORDER = 'commerce_rd_employee_request_order';
 /** Allow-listed commerce ten-site batch kinds (run-20261209-g5-lead-r2). */
 export const RD_SERVICE_PARTS_POSTING_ENTRY = 'commerce_rd_service_parts_posting_entry';
 export const RD_SERVICE_PARTS_POSTING_ENTRY_SCHEDULED = 'commerce_rd_service_parts_posting_entry_scheduled';
+export const RD_SERVICE_PARTS_POSTING_ENTRY_BUILT = 'commerce_rd_service_parts_posting_entry_built';
 export const RD_SALES_GOODS_POSTING_DOCUMENT_STATE = 'commerce_rd_sales_goods_posting_document_state';
 export const RD_WORK_ORDER_ACCESS_ANY = 'commerce_rd_work_order_access_any';
 export const RD_POSTING_SETUP_PRODUCT_ENTRY = 'commerce_rd_posting_setup_product_entry';
 export const RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED = 'commerce_rd_posting_setup_product_entry_scheduled';
+export const RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT = 'commerce_rd_posting_setup_product_entry_built';
 export const RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT = 'commerce_rd_exec_metric_sales_fulfillment_rate_default';
 export const RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH = 'commerce_rd_exec_metric_sales_fulfillment_rate_month';
 export const RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS = 'commerce_rd_exec_metric_sales_fulfillment_rate_status';

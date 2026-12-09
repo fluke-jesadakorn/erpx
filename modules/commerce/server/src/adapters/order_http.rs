@@ -401,6 +401,20 @@ impl CommerceOrderHttpState {
             if values.len() > 64 {
                 return Err(request_invalid());
             }
+            // Dynamic built posting-entry kinds substitute the compiled
+            // artifact stamp into their templates (fail-closed when unbuilt).
+            if kind == crate::adapters::native_commerce_read_sql::RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT
+                || kind == crate::adapters::native_commerce_read_sql::RD_SERVICE_PARTS_POSTING_ENTRY_BUILT
+            {
+                return match crate::adapters::native_commerce_read_sql::plan_commerce_built(
+                    kind, values,
+                ) {
+                    Some((sql, binds)) => Ok(serde_json::json!({
+                        "statements": [{ "sql": sql, "values": binds }]
+                    })),
+                    None => Err(request_invalid()),
+                };
+            }
             // Reads resolve from the read registry; the four attachment
             // version-step write kinds resolve only from the separate writes
             // registry (Projects precedent). Discrimination is exclusive and
