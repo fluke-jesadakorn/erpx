@@ -64,7 +64,7 @@ describe('Learning read-tail r17 keyedRowRead', () => {
     expect(shared.match(/export const keyedRowRead =/g) ?? []).toHaveLength(1);
     // d638334fc retired the purchase receipt read; dc35ff691 restored the retained
     // People Payroll package-obligation composer, which is never executed here.
-    for (const [file, count] of [['metric-purchases.ts', 1], ['purchases.ts', 0], ['record-purchases.ts', 1], ['package-obligations.ts', 1]] as const) {
+    for (const [file, count] of [['metric-purchases.ts', 1], ['purchases.ts', 0], ['record-purchases.ts', 0], ['package-obligations.ts', 1]] as const) {
       expect(src(file).match(/keyedRowRead\(/g) ?? []).toHaveLength(count);
     }
     expect(src('package-obligations.ts')).toContain('They are never executed here.');

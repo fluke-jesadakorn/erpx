@@ -28,11 +28,11 @@ describe('Learning read-tail r8 byte-identical family', () => {
     readOnly(metricLabelProjection(overdueLabel, overdueFrom));
   });
 
-  test('family is defined once and composed at both callers', () => {
+  test('family is defined once and composed at no TypeScript caller', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const metricLabelProjection =/g) ?? []).toHaveLength(1);
     const projections = src('executive-metric-projections.ts');
-    expect(projections.match(/metricLabelProjection\(/g) ?? []).toHaveLength(2);
+    expect(projections.match(/metricLabelProjection\(/g) ?? []).toHaveLength(0);
     expect(projections).not.toContain('label,count(*)::text value FROM learning_assignment_events');
     expect(projections).not.toContain('label,count(*)::text value FROM (${source.sql})');
   });

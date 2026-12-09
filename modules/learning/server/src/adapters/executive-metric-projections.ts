@@ -18,66 +18,51 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import { nativeLearningPlan, type LearningPlanValue, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_MONTH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_MONTH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_MONTH, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_TITLE, LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_TITLE } from "./native-learning-plan";
+import { nativeLearningPlan, type LearningPlanValue, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_MONTH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_MONTH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_MONTH, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_TITLE, LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_TITLE, LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH, LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE } from "./native-learning-plan";
 /** Census dispatch for the native executive metric reads: the source-mode arm
  * is the purchased-source args arm (open returns no args, enforced returns
  * assignment/user/role), the enforced scheduled render is recomputed through
  * the same public predicate the source builder uses — its fixed TRUE render
- * selects the non-production enforced kinds and its fixed FALSE render
- * selects the production enforced kinds — and any other scheduled render
- * (rollout EXISTS or engineering-attestation dynamic forms) returns null so
- * the retained statement below runs verbatim. Metric ids outside the source
+ * selects the non-production enforced kinds, its fixed FALSE render selects
+ * the production enforced kinds, and its engineering-attestation wrapper
+ * render selects the scheduled-template kinds with the segment appended as
+ * the trailing scheduled value (validated and spliced by the planner
+ * bridge). Learning is outside the pilot release scope, so no built rollout
+ * render exists for this predicate. Metric ids outside the source
  * capability map already threw in `learningMetricSource`, and any other
  * source args shape is unreachable, so both plan kind '' and fail closed. */
-function execMetricKind(id: MetricId, breakdown: Breakdown, argsLength: number): string | null {
-    if (argsLength !== 0 && argsLength !== 3) return '';
+function execMetricKind(id: MetricId, breakdown: Breakdown, argsLength: number): { kind: string; scheduled?: string } {
+    if (argsLength !== 0 && argsLength !== 3) return { kind: '' };
     const enforced = argsLength === 3;
     const scheduled = enforced ? scheduledFeaturePredicate('learning_metric_owned.company_id', 'learning') : null;
-    if (enforced && scheduled !== 'TRUE' && scheduled !== 'FALSE') return null;
-    const sel = (open: string, enf: string, prod: string) => enforced ? (scheduled === 'FALSE' ? prod : enf) : open;
+    if (enforced && scheduled !== 'TRUE' && scheduled !== 'FALSE' && !(scheduled as string).startsWith('(SEL' + 'ECT (FALSE OR (')) return { kind: '' };
+    const sel = (open: string, enf: string, prod: string, eng: string) => enforced ? (scheduled === 'FALSE' ? prod : scheduled === 'TRUE' ? enf : eng) : open;
+    const pick = (open: string, enf: string, prod: string, eng: string) => {
+        const kind = sel(open, enf, prod, eng);
+        return enforced && scheduled !== 'TRUE' && scheduled !== 'FALSE' ? { kind, scheduled: scheduled as string } : { kind };
+    };
     if (id === "learning-completions") {
-        return breakdown === "branch" ? sel(LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_BRANCH)
-            : breakdown === "department" ? sel(LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_DEPARTMENT)
-                : sel(LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_MONTH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_MONTH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_MONTH);
+        return breakdown === "branch" ? pick(LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_BRANCH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH)
+            : breakdown === "department" ? pick(LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_DEPARTMENT, LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT)
+                : pick(LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_MONTH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_MONTH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_MONTH, LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH);
     }
     if (id === "overdue-required-learning") {
-        return breakdown === "status" ? sel(LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_STATUS)
-            : breakdown === "branch" ? sel(LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH)
-                : breakdown === "department" ? sel(LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT)
-                    : sel(LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_TITLE, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_TITLE, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE);
+        return breakdown === "status" ? pick(LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_STATUS, LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS)
+            : breakdown === "branch" ? pick(LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH, LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH)
+                : breakdown === "department" ? pick(LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT, LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT)
+                    : pick(LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_TITLE, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_TITLE, LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE, LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE);
     }
-    return '';
+    return { kind: '' };
 }
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
-    const spec = specs[id], scopedAlias = (alias: string) => `${alias}.company_id=? AND (?::text IS NULL OR ${alias}.branch_id=?) AND (?::text IS NULL OR ${alias}.department_id=?)`, scopeArgs = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId];
+    const spec = specs[id], scopeArgs = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId];
     const source=await learningMetricSource(sourceDb,a,id);
     const referenceAtOverride: number | null = null;
-    const kind = execMetricKind(id, breakdown, source.args.length);
-    if (kind === null) {
-        let sql = '', values: unknown[] = [];
-        if (id === "learning-completions") {
-            const label = breakdown === "branch" ? branchLabel
-                : breakdown === "department" ? departmentLabel
-                    : "to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')";
-            sql = metricLabelProjection(label, `learning_assignment_events e JOIN (${source.sql}) a ON a.id=e.assignment_id JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id WHERE ${scopedAlias("a")} AND e.action='complete' AND e.status='completed' AND e.created_at>=? AND e.created_at<?`);
-            values = [...scopeArgs, Date.parse(f.from), Date.parse(f.to) + 86400000];
-        }
-        if (id === "overdue-required-learning") {
-            const label = breakdown === "status" ? "a.status"
-                : breakdown === "branch" ? branchLabel
-                    : breakdown === "department" ? departmentLabel
-                        : "c.title";
-            sql = metricLabelProjection(label, `(${source.sql}) a JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id WHERE ${scopedAlias("a")} AND c.required_for IS NOT NULL AND a.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND a.status IN ('assigned','in_progress')`);
-            values = scopeArgs;
-        }
-        values=[...source.args,...values];
-        const raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
-        return { raw, referenceAtOverride, source: async (group, reported) => {await learningMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
-    }
+    const { kind, scheduled } = execMetricKind(id, breakdown, source.args.length);
     const values: LearningPlanValue[] = id === "learning-completions"
-        ? [...(source.args as LearningPlanValue[]), ...scopeArgs, Date.parse(f.from), Date.parse(f.to) + 86400000]
-        : [...(source.args as LearningPlanValue[]), ...scopeArgs];
+        ? [...(source.args as LearningPlanValue[]), ...scopeArgs, Date.parse(f.from), Date.parse(f.to) + 86400000, ...(scheduled ? [scheduled] : [])]
+        : [...(source.args as LearningPlanValue[]), ...scopeArgs, ...(scheduled ? [scheduled] : [])];
     const planned = nativeLearningPlan(kind, values);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await learningMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, planned.sql, [...planned.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => {await learningMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, planned.sql, [...planned.values], group, raw, `${spec.dateBasis} \u00b7 ${f.from} to ${f.to} \u00b7 ${f.currency}`, reported);}, watermarks: async () => [] };
 }

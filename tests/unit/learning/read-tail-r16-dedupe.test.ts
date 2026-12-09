@@ -65,9 +65,9 @@ describe('Learning read-tail r16 scope row', () => {
     expect(shared).toContain('EXISTS(SELECT 1 FROM${spacing}${scopeRow(columns)}${spacing}learning_actor_scope');
 
     const records = src('record-purchases.ts');
-    expect(records.match(/scopeRow\(/g) ?? []).toHaveLength(1);
+    expect(records.match(/scopeRow\(/g) ?? []).toHaveLength(0);
     expect(records).not.toContain(preRecordScope);
-    expect(records).toContain('.bind(...scope.args,id,actor.companyId)');
+    expect(records).toContain('...scope.args,id,actor.companyId');
 
     const obligations = src('package-obligations.ts');
     expect(obligations.match(/scopeRow\(/g) ?? []).toHaveLength(0);

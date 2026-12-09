@@ -111,6 +111,18 @@ export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED = 'learn
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED = 'learning_rd_people_evaluation_rows_scheduled_eng_denied';
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED = 'learning_rd_people_evaluation_rows_scheduled_built_permitted';
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED = 'learning_rd_people_evaluation_rows_scheduled_built_denied';
+/** Executive-metric and record-read scheduled-template kinds (eng forms
+ * only; learning is outside the pilot release scope so no built form
+ * exists for these families). */
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH = 'learning_rd_exec_metric_completions_scheduled_eng_branch';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT = 'learning_rd_exec_metric_completions_scheduled_eng_department';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH = 'learning_rd_exec_metric_completions_scheduled_eng_month';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS = 'learning_rd_exec_metric_overdue_scheduled_eng_status';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH = 'learning_rd_exec_metric_overdue_scheduled_eng_branch';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT = 'learning_rd_exec_metric_overdue_scheduled_eng_department';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE = 'learning_rd_exec_metric_overdue_scheduled_eng_title';
+export const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED = 'learning_rd_record_read_scheduled_eng_permitted';
+export const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED = 'learning_rd_record_read_scheduled_eng_denied';
 
 export type LearningPlanValue = string | number | null;
 const SOURCES: Readonly<Record<string, string>> = contract;
@@ -196,14 +208,14 @@ function validateRosterIdentity(identity: string): boolean {
  * so the accepted side of the wrapper is the fixed FALSE render; the
  * segment is reconstructed identity-exact (db-list XOR roster-3 identity,
  * attestation literals bound to the compiled artifact) before splice. */
-function validateEngScheduledLearning(scheduled: string): boolean {
+function validateEngScheduledLearning(scheduled: string, subject = 'a.company_id'): boolean {
   if (!scheduled || scheduled.length > 32768) return false;
   if (scheduled.split(FENCE_MARKER).length - 1 > 1) return false;
   const banChecked = scheduled.split(FENCE_MARKER).join('');
   if (banChecked.includes(';') || banChecked.includes('--') || banChecked.includes('/*') || banChecked.includes('*/')) return false;
   const prefix = `(${SEL} (FALSE OR (`;
   if (!scheduled.startsWith(prefix)) return false;
-  if (!scheduled.endsWith(`FROM (${SEL} a.company_id::text company_id) engineering_subject)`)) return false;
+  if (!scheduled.endsWith(`FROM (${SEL} ${subject}::text company_id) engineering_subject)`)) return false;
   const run = engLiteral(scheduled, "engineering.run_id='");
   const fingerprint = engLiteral(scheduled, "engineering.source_fingerprint='");
   const version = engLiteral(scheduled, "engineering.software_version='");
@@ -216,7 +228,7 @@ function validateEngScheduledLearning(scheduled: string): boolean {
   if (identity.startsWith('current_database() IN (')) {
     if (identity !== `current_database() IN ('erpx_browser_${run}_h001_db','erpx_browser_${run}_h002_db','erpx_browser_${run}_h003_db')`) return false;
   } else if (!validateRosterIdentity(identity)) return false;
-  const expected = `(${SEL} (FALSE OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='${run}' AND engineering.source_fingerprint='${fingerprint}' AND engineering.software_version='${version}' AND engineering.release_manifest_sha256='${manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (${SEL} a.company_id::text company_id) engineering_subject)`;
+  const expected = `(${SEL} (FALSE OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='${run}' AND engineering.source_fingerprint='${fingerprint}' AND engineering.software_version='${version}' AND engineering.release_manifest_sha256='${manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (${SEL} ${subject}::text company_id) engineering_subject)`;
   return expected === scheduled;
 }
 
@@ -236,6 +248,19 @@ const ENG_SCHEDULED_KINDS = new Set([
   LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED,
   LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED,
   LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED,
+  LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH,
+  LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT,
+  LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH,
+  LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS,
+  LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH,
+  LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT,
+  LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE,
+  LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED,
+  LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED,
+]);
+const ENG_SCHEDULED_SUBJECTS = new Map<string, string>([
+  ...[...ENG_SCHEDULED_KINDS].filter(kind => kind.startsWith('learning_rd_exec_metric_')).map(kind => [kind, 'learning_metric_owned.company_id'] as const),
+  ...[...ENG_SCHEDULED_KINDS].filter(kind => kind.startsWith('learning_rd_record_read_')).map(kind => [kind, 'learning_source.company_id'] as const),
 ]);
 const BUILT_SCHEDULED_KINDS = new Set([
   LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_PERMITTED,
@@ -279,7 +304,7 @@ function plannedRead(
   let segment: string;
   if (eng) {
     const scheduled = values[placeholders];
-    if (typeof scheduled !== 'string' || !validateEngScheduledLearning(scheduled)) invalid(kind);
+    if (typeof scheduled !== 'string' || !validateEngScheduledLearning(scheduled, ENG_SCHEDULED_SUBJECTS.get(kind) ?? 'a.company_id')) invalid(kind);
     segment = scheduled;
   } else {
     const built = learningBuiltScheduledSegment();

@@ -160,6 +160,19 @@ pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED: &str = "learn
 pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED: &str = "learning_rd_people_evaluation_rows_scheduled_built_permitted";
 pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED: &str = "learning_rd_people_evaluation_rows_scheduled_built_denied";
 
+// Executive-metric and record-read scheduled-template kinds: enforced
+// templates carrying a single __LEARNING_SCHEDULED__ slot (eng forms only;
+// learning is outside the pilot release scope so no built form exists).
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH: &str = "learning_rd_exec_metric_completions_scheduled_eng_branch";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT: &str = "learning_rd_exec_metric_completions_scheduled_eng_department";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH: &str = "learning_rd_exec_metric_completions_scheduled_eng_month";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS: &str = "learning_rd_exec_metric_overdue_scheduled_eng_status";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH: &str = "learning_rd_exec_metric_overdue_scheduled_eng_branch";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT: &str = "learning_rd_exec_metric_overdue_scheduled_eng_department";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE: &str = "learning_rd_exec_metric_overdue_scheduled_eng_title";
+pub const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED: &str = "learning_rd_record_read_scheduled_eng_permitted";
+pub const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED: &str = "learning_rd_record_read_scheduled_eng_denied";
+
 const KINDS: &[&str] = &[
     LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE,
     LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE,
@@ -245,6 +258,15 @@ const KINDS: &[&str] = &[
     LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED,
     LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED,
     LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE,
+    LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED,
+    LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED,
 ];
 
 /// Every allow-listed owner plan kind in registry order.
@@ -403,10 +425,10 @@ fn pe_validate_roster_identity(identity: &str) -> bool {
 }
 
 /// Validate the renderer-computed engineering scheduled segment for the
-/// `a.company_id` expression. Learning is outside the pilot release scope,
+/// given subject company expression. Learning is outside the pilot release scope,
 /// so the accepted side of the wrapper is the fixed `FALSE` render; the
 /// segment is reconstructed identity-exact before substitution.
-fn pe_validate_eng_scheduled(scheduled: &str, artifact: &str) -> bool {
+fn pe_validate_eng_scheduled(scheduled: &str, artifact: &str, subject: &str) -> bool {
     if scheduled.is_empty() || scheduled.len() > 32768 {
         return false;
     }
@@ -424,9 +446,9 @@ fn pe_validate_eng_scheduled(scheduled: &str, artifact: &str) -> bool {
     }
     const PREFIX: &str = "(SELECT (FALSE OR (";
     if !scheduled.starts_with(PREFIX)
-        || !scheduled.ends_with(
-            "FROM (SELECT a.company_id::text company_id) engineering_subject)",
-        )
+        || !scheduled.ends_with(&format!(
+            "FROM (SELECT {subject}::text company_id) engineering_subject)"
+        ))
     {
         return false;
     }
@@ -460,7 +482,7 @@ fn pe_validate_eng_scheduled(scheduled: &str, artifact: &str) -> bool {
     } else if !pe_validate_roster_identity(identity) {
         return false;
     }
-    let expected = format!("(SELECT (FALSE OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT a.company_id::text company_id) engineering_subject)");
+    let expected = format!("(SELECT (FALSE OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT {subject}::text company_id) engineering_subject)");
     expected == scheduled
 }
 
@@ -500,7 +522,7 @@ pub fn plan_people_evaluation_scheduled(
     }
     let segment = if eng {
         let scheduled = values[binds].as_str()?;
-        if !pe_validate_eng_scheduled(scheduled, artifact) {
+        if !pe_validate_eng_scheduled(scheduled, artifact, "a.company_id") {
             return None;
         }
         scheduled.to_owned()
@@ -515,6 +537,78 @@ pub fn plan_people_evaluation_scheduled(
         return None;
     }
     Some((sql, values[..binds].to_vec()))
+}
+
+
+const EXEC_METRIC_ENG_KINDS: &[&str] = &[
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE,
+];
+const RECORD_READ_ENG_KINDS: &[&str] = &[
+    LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED,
+    LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED,
+];
+
+fn pe_plan_eng_template(
+    kind: &str,
+    values: &[serde_json::Value],
+    artifact: &str,
+    subject: &str,
+) -> Option<(String, Vec<serde_json::Value>)> {
+    let template = statement(kind)?;
+    if template.matches("__LEARNING_SCHEDULED__").count() != 1 {
+        return None;
+    }
+    let binds = template.matches('?').count();
+    if values.len() != binds + 1 || !values[..binds].iter().all(pe_valid_read_value) {
+        return None;
+    }
+    let scheduled = values[binds].as_str()?;
+    if !pe_validate_eng_scheduled(scheduled, artifact, subject) {
+        return None;
+    }
+    let sql = template.replace("__LEARNING_SCHEDULED__", scheduled);
+    if sql.contains(';') || sql.contains("__LEARNING_") {
+        return None;
+    }
+    Some((sql, values[..binds].to_vec()))
+}
+
+/// Generalized scheduled planner shared by the people-evaluation, executive
+/// metric and record-read families. People-evaluation kinds (eng and built)
+/// keep their original entry point above; exec/record kinds are eng-only
+/// because learning is outside the pilot release scope, so their scheduled
+/// segment never renders the built rollout form (feature-availability
+/// returns FALSE for non-release modules in production).
+pub fn plan_learning_scheduled(
+    kind: &str,
+    values: &[serde_json::Value],
+    artifact: &str,
+) -> Option<(String, Vec<serde_json::Value>)> {
+    if PEOPLE_EVALUATION_ENG_KINDS.contains(&kind) || PEOPLE_EVALUATION_BUILT_KINDS.contains(&kind) {
+        return plan_people_evaluation_scheduled(kind, values, artifact);
+    }
+    let subject = if EXEC_METRIC_ENG_KINDS.contains(&kind) {
+        "learning_metric_owned.company_id"
+    } else if RECORD_READ_ENG_KINDS.contains(&kind) {
+        "learning_source.company_id"
+    } else {
+        return None;
+    };
+    pe_plan_eng_template(kind, values, artifact, subject)
+}
+
+/// Plan with the compiled release artifact.
+pub fn plan_learning_scheduled_compiled(
+    kind: &str,
+    values: &[serde_json::Value],
+) -> Option<(String, Vec<serde_json::Value>)> {
+    plan_learning_scheduled(kind, values, people_evaluation_artifact_version())
 }
 
 /// Plan with the compiled release artifact.
@@ -540,7 +634,7 @@ mod tests {
 
     #[test]
     fn registry_has_exactly_the_retired_owner_kinds() {
-        assert_eq!(kinds().len(), 84);
+        assert_eq!(kinds().len(), 93);
         assert_eq!(sources().statements.len(), kinds().len() + 1); // +1 built segment template entry (not a plan kind)
         for kind in kinds() {
             assert!(statement(kind).is_some(), "{kind}");
@@ -722,6 +816,15 @@ mod tests {
             (LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED, 2216usize, 18usize, "918fb81be4891dc0e6cad03a76e7763c4814a9a42760029dbdc322f41a8598d7"),
             (LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED, 2215usize, 18usize, "100b4701984581ed11a15b6641cda6768d302495d459e8e9bd1488078b2a5c84"),
             (LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED, 2216usize, 18usize, "918fb81be4891dc0e6cad03a76e7763c4814a9a42760029dbdc322f41a8598d7"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH, 2630usize, 10usize, "92241ab7d27329f650c304a6ffb3466212cb70759433c9a76a741370af0dd18b"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT, 2638usize, 10usize, "2e73dc017d0fd6274bc9c8aa8017dd3b6bbb61647e5841bbbec217b75b1562e6"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH, 2457usize, 10usize, "ef189ec641e044328e196e57c1ba460ec496bfad0ea6b0fe9192e666b212fa32"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS, 2396usize, 8usize, "b82178327facebebf0922613c0b69cda5ac8b9965ca1a749c361fb6e4a881591"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH, 2632usize, 8usize, "a7f9cf3ee9ab53d6574710a7b1e2e3fd14a762235ec9cf99383830ef6501f31f"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT, 2640usize, 8usize, "4b5c658a9644445a4a34c034f1b4631d42b161170a7127a951d220594f56c535"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE, 2395usize, 8usize, "b85a36361b216b54d2a7e5b15dd0e4aced1be56f925923bd35902881fb759568"),
+            (LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED, 5070usize, 11usize, "2ebdc44a5a8e0367a4e9841917138ee3af84cb39437df863d1323f358164c255"),
+            (LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED, 5071usize, 11usize, "76d957a0feeda1f11ae4451182ffacf820ebe26412b8ebc0809a35ee60aed7e7"),
         ] {
             let sql = statement(kind).expect("kind");
             assert_eq!(sql.len(), bytes, "{kind}");
@@ -860,6 +963,48 @@ mod tests {
     }
 
 
+
+    #[test]
+    fn exec_and_record_scheduled_assemblies_are_byte_equal_to_census() {
+        const SEG_EXEC_DB: &str = r#"(SELECT (FALSE OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT learning_metric_owned.company_id::text company_id) engineering_subject)"#;
+        const SEG_EXEC_ROSTER: &str = r#"(SELECT (FALSE OR (/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333')))) AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT learning_metric_owned.company_id::text company_id) engineering_subject)"#;
+        const SEG_RECORD_DB: &str = r#"(SELECT (FALSE OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT learning_source.company_id::text company_id) engineering_subject)"#;
+        const SEG_RECORD_ROSTER: &str = r#"(SELECT (FALSE OR (/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333')))) AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT learning_source.company_id::text company_id) engineering_subject)"#;
+        let artifact = format!("release-{}", "a".repeat(64));
+        for (kind, segment, binds, expected_sha) in [
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH, SEG_EXEC_DB, 10usize, "2e4e4d626a485c117174a2222f1d8e3d9e2b835d4df0e2f28c0ba168782e30cd"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE, SEG_EXEC_ROSTER, 8usize, "7e18fdf78ce5c2b5594308b9a7149da85e50ee5148cd9e4335226232986222b9"),
+            (LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED, SEG_RECORD_DB, 11usize, "8e917185bbc51566a7655fcb45f1a83495cd7051603f0525fdf352e658d84023"),
+            (LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED, SEG_RECORD_ROSTER, 11usize, "b72925363d6c972358593f8ec0c4f9a6dc25b985eb476138dfa5803e59530cf0"),
+        ] {
+            let mut values: Vec<serde_json::Value> = (0..binds).map(|i| serde_json::json!(format!("b{i}"))).collect();
+            values.push(serde_json::json!(segment));
+            let (sql, planned) = plan_learning_scheduled(kind, &values, &artifact).expect("scheduled plan");
+            assert_eq!(planned.len(), binds, "{kind}");
+            assert_eq!(digest(&sql), expected_sha, "{kind}");
+        }
+    }
+
+    #[test]
+    fn exec_and_record_scheduled_plans_fail_closed_on_wrong_subject_or_artifact() {
+        const SEG_EXEC_DB: &str = r#"(SELECT (FALSE OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT learning_metric_owned.company_id::text company_id) engineering_subject)"#;
+        const SEG_PEOPLE_DB: &str = r#"(SELECT (FALSE OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT a.company_id::text company_id) engineering_subject)"#;
+        let artifact = format!("release-{}", "a".repeat(64));
+        let mut values: Vec<serde_json::Value> = (0..10).map(|i| serde_json::json!(format!("b{i}"))).collect();
+        values.push(serde_json::json!(SEG_EXEC_DB));
+        let exec_kind = LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH;
+        assert!(plan_learning_scheduled(exec_kind, &values, "unbuilt").is_none());
+        let mut wrong_subject = values.clone();
+        *wrong_subject.last_mut().unwrap() = serde_json::json!(SEG_PEOPLE_DB);
+        assert!(plan_learning_scheduled(exec_kind, &wrong_subject, &artifact).is_none());
+        let mut semicolon = values.clone();
+        *semicolon.last_mut().unwrap() = serde_json::json!(format!("{SEG_EXEC_DB};"));
+        assert!(plan_learning_scheduled(exec_kind, &semicolon, &artifact).is_none());
+        for kind in EXEC_METRIC_ENG_KINDS.iter().chain(RECORD_READ_ENG_KINDS) {
+            assert_eq!(statement(kind).unwrap().matches("__LEARNING_SCHEDULED__").count(), 1, "{kind}");
+        }
+    }
+
     #[test]
     fn contract_bytes_are_pinned() {
         // Re-pinned after the three unbalanced Learning statements were repaired:
@@ -868,7 +1013,7 @@ mod tests {
         // purchase read witness carried one. Every kind now balances.
         assert_eq!(
             digest(LEARNING_PLAN_SOURCES_JSON),
-            "74eff92441906e7a3b0658f0c5fbc360f29f1899f0a59d96bdfd13df2f94da48"
+            "ba7fcfd1aacbab4493e12b375a56f64b85352675217f13f088df6f1bd4bd6d56"
         );
     }
 }
