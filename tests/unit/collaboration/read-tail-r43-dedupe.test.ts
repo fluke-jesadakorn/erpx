@@ -92,7 +92,7 @@ describe('Collaboration read-tail r43 messaging team image family', () => {
     // The image head is now an owner-planned fragment ending in 'members',
     // so the team aggregates and binds remain at this call site unchanged.
     expect(sha(line(messaging, 'async function image('))).toBe('b9418d720ef2e92798470025289b40c3dffc6ea9e3a95e148b52ea85454a0ed5');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('c410bbd3e945ed3f022620b3c3a372b8de3e26f01d713509b45c08330b2eaf72');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(attachPurchases).not.toContain("(SELECT to_jsonb(t)-'version' FROM messaging_teams t");
   });
 });

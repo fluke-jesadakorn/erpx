@@ -5,7 +5,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import type { SqlDatabase, TransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { companyPurchaseReadLocks, checkPurchasedCapability, purchaseCommandBoundary, purchaseCommandFailure,
+import { companyPurchaseReadLocks, checkPurchasedCapability, purchaseCommandBoundary, runPurchaseBoundary, purchaseCommandFailure,
   pmsPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { pmsCommandPurchases } from "@erpx/pms-server/domain/package-commands";
 import { nativePmsReadFirst, PMS_RD_COMMAND_RECEIPT } from "./native-pms-read";
@@ -25,11 +25,11 @@ export async function withPmsPurchasedCommand<Result>(owner: TransactionalSqlDat
       const scopes = pmsCommandPurchases(operation, input).map(scope => ({ companyId: actor.companyId, ...scope, ...(replay ? { purpose: "history" as const } : {}) }));
       const boundaries = scopes.map((scope, index) => purchaseCommandBoundary(transaction, mode, `${key}:pms-purchase:${index}`, scope)!);
       for (const scope of scopes) await checkPurchasedCapability(transaction, mode, scope);
-      await transaction.batch(boundaries.flatMap(boundary => boundary.before));
+      await runPurchaseBoundary(transaction, boundaries.flatMap(boundary => boundary.before));
       const result = await run(transaction);
       await flushFinanceDeferredEffects(transaction);
       const assertions = [key, ...scopes.map((_, index) => `${key}:pms-purchase:${index}`)];
-      const observed = await transaction.batch([...workContextGuards(transaction, actor, key), ...iamMutationGuards(transaction, actor, key), ...boundaries.flatMap(boundary => boundary.after),
+      const observed = await runPurchaseBoundary(transaction, [...workContextGuards(transaction, actor, key), ...iamMutationGuards(transaction, actor, key), ...boundaries.flatMap(boundary => boundary.after),
         await nativeClearCommandAssertionsMany(transaction, actor.companyId, assertions)]);
       boundaries[0]?.observe?.(observed);
       return result;

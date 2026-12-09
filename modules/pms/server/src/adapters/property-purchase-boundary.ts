@@ -4,7 +4,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { SqlDatabase, TransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { companyPurchaseReadLocks, readPurchasedAccess, readPurchasedAccesses, purchaseCommandBoundary, purchaseCommandFailure,
+import { companyPurchaseReadLocks, readPurchasedAccess, readPurchasedAccesses, purchaseCommandBoundary, runPurchaseBoundary, purchaseCommandFailure,
   pmsPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
 import type { PmsPropertyPurchase, PmsPropertyPurchaseRequest } from "@erpx/pms-server/domain/property-purchases";
@@ -71,13 +71,13 @@ export async function withPmsPropertyPurchasedTransaction<Result>(owner: Transac
       await checkScopes(transaction, mode, companyId, replay ? "history" : input.purpose);
       if (input.actor) await assertPmsProviderAuthority(transaction, input.actor, input.permission ?? "pms.read");
       const key = `pms-property:${randomUUID()}`, boundaries = input.readOnly ? [] : scopes.map((scope, index) => purchaseCommandBoundary(transaction, mode, `${key}:${index}`, scope)!);
-      if (boundaries.length) await transaction.batch(boundaries.flatMap(boundary => boundary.before));
+      if (boundaries.length) await runPurchaseBoundary(transaction, boundaries.flatMap(boundary => boundary.before));
       const result = await run(transaction);
       if (!input.readOnly) await flushFinanceDeferredEffects(transaction);
       await identity();
       if (input.actor) await assertPmsProviderAuthority(transaction, input.actor, input.permission ?? "pms.read");
       if (boundaries.length) {
-        const observed = await transaction.batch([...boundaries.flatMap(boundary => boundary.after),
+        const observed = await runPurchaseBoundary(transaction, [...boundaries.flatMap(boundary => boundary.after),
           await nativeClearCommandAssertionsMany(transaction, companyId, scopes.map((_, index) => `${key}:${index}`))]);
         boundaries[0]?.observe?.(observed);
       } else await checkScopes(transaction, mode, companyId, replay ? "history" : input.purpose);

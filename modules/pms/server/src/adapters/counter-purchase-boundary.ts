@@ -3,7 +3,7 @@ import { nativeClearCommandAssertionsMany } from '@erpx/collaboration-server/pub
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { SqlDatabase, TransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { companyPurchaseReadLocks, checkPurchasedCapability, purchaseCommandBoundary, purchaseCommandFailure,
+import { companyPurchaseReadLocks, checkPurchasedCapability, purchaseCommandBoundary, runPurchaseBoundary, purchaseCommandFailure,
   pmsPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import type { PmsCounterPurchase } from "@erpx/pms-server/application/pms-stripe";
 import { assertPmsProviderAuthority } from "@erpx/pms-server/adapters/provider-authority";
@@ -27,11 +27,11 @@ export async function withPmsCounterPurchasedTransaction<Result>(owner: Transact
       for (const scope of scopes(input)) await checkPurchasedCapability(transaction, mode, scope);
       if (input.actor) await assertPmsProviderAuthority(transaction, input.actor, input.permission);
       const key = `pms-counter:${randomUUID()}`, boundaries = scopes(input).map((scope, index) => purchaseCommandBoundary(transaction, mode, `${key}:${index}`, scope)!);
-      await transaction.batch(boundaries.flatMap(boundary => boundary.before));
+      await runPurchaseBoundary(transaction, boundaries.flatMap(boundary => boundary.before));
       const result = await run(transaction);
       await flushFinanceDeferredEffects(transaction);
       if (input.actor) await assertPmsProviderAuthority(transaction, input.actor, input.permission);
-      const observed = await transaction.batch([...boundaries.flatMap(boundary => boundary.after),
+      const observed = await runPurchaseBoundary(transaction, [...boundaries.flatMap(boundary => boundary.after),
         await nativeClearCommandAssertionsMany(transaction, input.companyId, capabilities.map((_, index) => `${key}:${index}`))]);
       boundaries[0]?.observe?.(observed);
       return result;

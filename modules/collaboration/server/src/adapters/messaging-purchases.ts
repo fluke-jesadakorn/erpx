@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {lockQueuedCommandAuthority,requireQueuedAccountAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
-import {appsPackageEnforcementMode,companyPurchaseReadLocks,checkPurchasedCapability,readPurchasedAccess,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {appsPackageEnforcementMode,companyPurchaseReadLocks,checkPurchasedCapability,readPurchasedAccess,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
@@ -39,8 +39,8 @@ export async function withMessagingPurchasedCommand<Result>(owner:SqlDatabase,ac
  async function runGuarded(database:SqlDatabase,unit:Unit){
   if(!command.companyScope)unit.targets.add(command.id);
   const replay=command.isReplay?await command.isReplay(database):!!await nativeOwnerReadFirst(database,actor.companyId,'messaging_command_receipt_replay',[command.key,command.operation,actor.userId,command.id,actor.companyId]),purpose=replay?'history' as const:typeof command.purpose==='function'?await command.purpose(database):command.purpose,scope={companyId:actor.companyId,capability:'work.messages',purpose},key=`messages-purchase:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope);
-  const bound=await requireQueuedAccountAuthority(database,actor);await requireMessagingPurchase(database,bound,purpose);if(boundary)await database.batch(boundary.before);const result=await run(database),completed=await image(database,actor.companyId,command.id,command.team,command.companyScope);
-  unit.checks.push(async()=>{if(completed!==await image(database,actor.companyId,command.id,command.team,command.companyScope))throw new ApiError(409,'MESSAGING_SOURCE_CHANGED','The completed original conversation changed during deferred effects.');await requireQueuedAccountAuthority(database,bound);await requireMessagingPurchase(database,bound,purpose);const observations=await database.batch([...(boundary?.after??[]),await nativeClearCommandAssertions(database, actor.companyId, key)]);boundary?.observe?.(observations);});return result;
+  const bound=await requireQueuedAccountAuthority(database,actor);await requireMessagingPurchase(database,bound,purpose);if(boundary)await runPurchaseBoundary(database,boundary.before);const result=await run(database),completed=await image(database,actor.companyId,command.id,command.team,command.companyScope);
+  unit.checks.push(async()=>{if(completed!==await image(database,actor.companyId,command.id,command.team,command.companyScope))throw new ApiError(409,'MESSAGING_SOURCE_CHANGED','The completed original conversation changed during deferred effects.');await requireQueuedAccountAuthority(database,bound);await requireMessagingPurchase(database,bound,purpose);const observations=await runPurchaseBoundary(database,[...(boundary?.after??[]),await nativeClearCommandAssertions(database, actor.companyId, key)]);boundary?.observe?.(observations);});return result;
  }
 }
 
