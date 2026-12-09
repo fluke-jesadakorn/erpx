@@ -16,6 +16,7 @@ import {payrollOtherFinanceLeases,payrollOtherFinanceState} from '@erpx/finance-
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {payrollOtherSource,payrollOtherSourceLeases,payrollOtherRemittanceTables,type PayrollOtherSource} from '@erpx/people-payroll-server/adapters/payroll-other-remittance-sources';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {PP_LOCK_TABLE_RECEIPTS,PP_LOCK_TABLE_RECEIPTS_READ,ppLockRows} from './pp-lock-tail-r68-native';
 export {payrollOtherSource,payrollOtherRemittanceTables};
 type Kind='read'|'remit'|'bank-import'|'bank-ignore';
 type Unit={actor:WorkContext;current:WorkContext;runId:string;kind:Kind;source:PayrollOtherSource;guards:(()=>Promise<void>)[]};
@@ -34,7 +35,7 @@ async function authority(database:SqlDatabase,actor:WorkContext,kind:Kind){
  * A read takes no Company advisory and performs no writes or lock upgrades. */
 async function leases(database:SqlDatabase,companyId:string,write:boolean){
  const purchase=companyPurchaseReadLocks(database,companyId);if(write)await lockPackageSettlementSources(database);else await database.batch([purchase[0]]);
- await database.prepare(`LOCK TABLE command_receipts IN ${write?'SHARE ROW EXCLUSIVE':'SHARE'} MODE`).run();
+ await ppLockRows(write?PP_LOCK_TABLE_RECEIPTS:PP_LOCK_TABLE_RECEIPTS_READ,[],database,companyId);
  await database.batch([...payrollOtherSourceLeases(database,write),...payrollOtherFinanceLeases(database,write)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(write)await database.batch(purchase.slice(1));
 }

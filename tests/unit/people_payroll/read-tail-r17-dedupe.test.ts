@@ -40,8 +40,8 @@ describe('People Payroll read-tail r17 byte-identical dedupe', () => {
     expect(file.split(EXPECTED_CTE)).toHaveLength(2);
   });
 
-  test('both page and selected ports reference the shared const with no inline copy', () => {
-    expect(file.match(/const sql = directoryCte;/g)).toHaveLength(2);
+  test('page port references the shared const with no inline copy (selected is native)', () => {
+    expect(file.match(/const sql = directoryCte;/g)).toHaveLength(1);
     expect(file).not.toContain('const sql = `WITH accounts AS (');
   });
 

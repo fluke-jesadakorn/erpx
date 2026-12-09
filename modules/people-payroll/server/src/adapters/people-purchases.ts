@@ -20,7 +20,7 @@ import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packa
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {runPpEffects} from "./native-people-payroll-commit";
 import {withPpCallerUnit} from "./native-people-payroll-command";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_SOURCE,PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_SOURCE_COMPLETE,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_PERSON,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_ENGAGEMENT,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_COMPENSATION,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_LIFECYCLE,PEOPLE_PAYROLL_RD_PEOPLE_REFERENCE_ROWS,PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_TASK} from "./native-people-payroll-read";
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_SOURCE,PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_SOURCE_COMPLETE,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_PERSON,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_ENGAGEMENT,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_COMPENSATION,PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_LIFECYCLE,PEOPLE_PAYROLL_RD_PEOPLE_REFERENCE_ROWS,PEOPLE_PAYROLL_RD_PEOPLE_PREPARATION_TASK,PEOPLE_PAYROLL_RD_PEOPLE_CURRENT_ALLOWED_FRAG} from "./native-people-payroll-read";
 
 type Capability="people.directory"|"people.lifecycle"|"foundation.identity";
 type Target={kind:"person"|"engagement"|"compensation"|"lifecycle"|"preparation-plan"|"preparation-complete";id:string};
@@ -35,7 +35,7 @@ async function source(database:SqlDatabase,target:Target):Promise<Source|null>{
 async function current(database:SqlDatabase,actor:WorkContext,key:string,permission?:string){
  const where=permission?assignmentReadSql("people_owner_scope",permission):`EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=people_owner_scope.company_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND ${PP_RD29_IAM_ROLE_ACTIVE_SQL} AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=people_owner_scope.branch_id OR a.scope_kind='department' AND a.scope_node_id=people_owner_scope.department_id))`;
  if(permission)requirePermission(actor,permission);
- const row=await database.prepare(`SELECT ${where} allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) people_owner_scope`).bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId).first<{allowed:boolean}>();
+ const row=(await nativePeoplePayrollReadAll<{allowed:boolean}>(PEOPLE_PAYROLL_RD_PEOPLE_CURRENT_ALLOWED_FRAG,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],database,where)).results[0]??null;
  if(!row?.allowed)throw new ApiError(403,"PEOPLE_ACCESS_CHANGED","Choose a current authorized People work role.");
  await runPpEffects(database,actor,[...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);
 }

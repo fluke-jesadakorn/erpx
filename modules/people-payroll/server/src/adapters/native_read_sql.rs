@@ -4433,6 +4433,91 @@ const SQL_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED: &str = r#"SELECT s.id,s.name,s.
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) workforce_history_clock) AND a.engagement_id=? AND w.state='published' AND a.state='assigned' AND s.state='active' AND s.ends_at>? ORDER BY s.starts_at LIMIT 1"#;
 const READ_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED, sql: SQL_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED, bind_count: 3 };
 
+pub const RD_RECORDS_REQUEST_LEGAL_NAMES_ANY: &str = "people_payroll_rd_records_request_legal_names_any";
+const SQL_RECORDS_REQUEST_LEGAL_NAMES_ANY: &str = r#"SELECT user_id,legal_name FROM hr_people WHERE company_id=? AND merged_into_id IS NULL AND user_id = ANY(string_to_array(?::text,','))"#;
+const READ_RECORDS_REQUEST_LEGAL_NAMES_ANY: NativeReadStatement = NativeReadStatement { kind: RD_RECORDS_REQUEST_LEGAL_NAMES_ANY, sql: SQL_RECORDS_REQUEST_LEGAL_NAMES_ANY, bind_count: 2 };
+
+pub const RD_PROJECT_WORKER_SELF_DIRECTORY_IMAGE: &str = "people_payroll_rd_project_worker_self_directory_image";
+const SQL_PROJECT_WORKER_SELF_DIRECTORY_IMAGE: &str = r#"SELECT jsonb_build_object('person',(SELECT to_jsonb(p) FROM hr_people p WHERE p.id=? AND p.company_id=? AND p.user_id=?),'engagement',(SELECT to_jsonb(e) FROM hr_engagements e WHERE e.id=? AND e.person_id=? AND e.company_id=?))::text image"#;
+const READ_PROJECT_WORKER_SELF_DIRECTORY_IMAGE: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_SELF_DIRECTORY_IMAGE, sql: SQL_PROJECT_WORKER_SELF_DIRECTORY_IMAGE, bind_count: 6 };
+
+pub const RD_PROFILE_WORK_MEMBER: &str = "people_payroll_rd_profile_work_member";
+const SQL_PROFILE_WORK_MEMBER: &str = r#"SELECT c.display_name AS company_name,COALESCE(op.title,e.job_title) AS job_title
+      FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id
+      JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) c ON c.id=e.company_id AND c.kind='company' AND c.status='active'
+      LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) op ON op.id=e.position_id AND op.active=1
+      WHERE (p.user_id=? OR EXISTS(SELECT 1 FROM (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) m WHERE m.person_id=p.id AND m.user_id=? AND m.company_id=p.company_id))
+        AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active'
+      ORDER BY e.start_date DESC LIMIT 3"#;
+const READ_PROFILE_WORK_MEMBER: NativeReadStatement = NativeReadStatement { kind: RD_PROFILE_WORK_MEMBER, sql: SQL_PROFILE_WORK_MEMBER, bind_count: 2 };
+
+pub const RD_PEOPLE_CURRENT_ALLOWED_FRAG: &str = "people_payroll_rd_people_current_allowed_frag";
+const SQL_PEOPLE_CURRENT_ALLOWED_FRAG: &str = r#"SELECT __ERPX_PURCHASE_FRAGMENT__ allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) people_owner_scope"#;
+const READ_PEOPLE_CURRENT_ALLOWED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_CURRENT_ALLOWED_FRAG, sql: SQL_PEOPLE_CURRENT_ALLOWED_FRAG, bind_count: 3 };
+
+pub const RD_EVALUATION_EMPLOYEES_ROWS: &str = "people_payroll_rd_evaluation_employees_rows";
+const SQL_EVALUATION_EMPLOYEES_ROWS: &str = r#"WITH RECURSIVE team AS (
+    SELECT e.person_id FROM hr_engagements e JOIN hr_people manager ON manager.id=e.manager_person_id AND manager.company_id=e.company_id WHERE e.company_id=? AND manager.user_id=? AND e.status IN ('active','suspended','ended')
+    UNION SELECT e.person_id FROM hr_engagements e JOIN team t ON t.person_id=e.manager_person_id WHERE e.company_id=? AND e.status IN ('active','suspended','ended')
+  ) SELECT e.id,e.person_id,p.legal_name,p.user_id,e.position_id,e.level_id,e.job_title,e.branch_id,e.department_id,n.display_name department,e.currency,e.start_date,e.end_date,e.version
+    FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n ON n.id=e.department_id AND n.company_id=e.company_id
+    WHERE e.company_id=? AND p.merged_into_id IS NULL AND e.worker_type='employee' AND e.status IN ('active','suspended','ended')
+    AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)
+    AND (?<>'people_manager' OR e.person_id IN (SELECT person_id FROM team)) ORDER BY p.legal_name,e.id"#;
+const READ_EVALUATION_EMPLOYEES_ROWS: NativeReadStatement = NativeReadStatement { kind: RD_EVALUATION_EMPLOYEES_ROWS, sql: SQL_EVALUATION_EMPLOYEES_ROWS, bind_count: 9 };
+
+pub const RD_DIRECTORY_PAGE_SELECTED: &str = "people_payroll_rd_directory_page_selected";
+const SQL_DIRECTORY_PAGE_SELECTED: &str = r#"WITH accounts AS (
+    SELECT * FROM jsonb_to_recordset(?::jsonb) AS a(id text,name text,email text,"personId" text)
+  ), people AS (
+    SELECT p.id,p.id AS "personId",COALESCE(p.user_id,(SELECT a.id FROM accounts a WHERE a."personId"=p.id ORDER BY a.id LIMIT 1)) AS "userId",p.legal_name AS name,
+      COALESCE(p.email,'') AS email,COALESCE(e.job_title,'') AS "jobTitle",
+      COALESCE(e.status,p.status) AS status,p.status AS profile_status,
+      e.id AS "engagementId",e.position_id AS "positionId",e.manager_person_id AS "managerPersonId",e.level_id,e.department_id,
+      COALESCE((SELECT jsonb_agg(a) FROM accounts a WHERE a."personId"=p.id OR a.id=p.user_id),'[]'::jsonb) AS accounts,
+      retirement.definition->>'lastWorkingDate' AS "retirementDate",
+      retirement.effective_at<=? AS "retired"
+    FROM hr_people p
+    LEFT JOIN LATERAL (SELECT * FROM hr_engagements x WHERE x.person_id=p.id AND x.company_id=p.company_id AND x.worker_type='employee'
+      ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) e ON true
+    LEFT JOIN LATERAL (SELECT definition,effective_at FROM people_lifecycle_cases c
+      WHERE c.company_id=p.company_id AND c.person_id=p.id AND c.engagement_id=e.id
+        AND ?=1 AND c.definition->>'departureReason'='retirement' AND c.status IN ('scheduled','completed')
+      ORDER BY c.updated_at DESC,c.id LIMIT 1) retirement ON true
+    WHERE p.company_id=? AND p.merged_into_id IS NULL AND e.worker_type='employee'
+      AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)
+  ), directory AS (
+    SELECT * FROM people
+    UNION ALL SELECT 'account-'||a.id,NULL,a.id,a.name,a.email,''::text,'Profile not linked','active',
+      NULL,NULL,NULL,NULL,NULL,jsonb_build_array(a),NULL,NULL
+      FROM accounts a WHERE false AND a."personId" IS NULL AND NOT EXISTS(SELECT 1 FROM people p WHERE p."userId"=a.id)
+  ) SELECT *,name AS page_key FROM directory WHERE
+    (?::text IS NOT NULL AND id=?) OR (?::text IS NOT NULL AND ("userId"=? OR accounts @> jsonb_build_array(jsonb_build_object('id',?::text))))
+    OR (?::text IS NOT NULL AND "personId"=(SELECT person_id FROM people_lifecycle_cases WHERE id=? AND company_id=?)) LIMIT 1"#;
+const READ_DIRECTORY_PAGE_SELECTED: NativeReadStatement = NativeReadStatement { kind: RD_DIRECTORY_PAGE_SELECTED, sql: SQL_DIRECTORY_PAGE_SELECTED, bind_count: 16 };
+
+pub const RD_ORGANIZATION_PERSON_LINKS: &str = "people_payroll_rd_organization_person_links";
+const SQL_ORGANIZATION_PERSON_LINKS: &str = r#"
+      SELECT a.id AS account_id, person.id AS person_id
+      FROM jsonb_to_recordset(?::jsonb) AS a(id text,email text)
+      LEFT JOIN LATERAL (
+        SELECT p.id FROM hr_people p
+        WHERE p.company_id=? AND p.merged_into_id IS NULL
+          AND (p.user_id=a.id OR EXISTS (
+            SELECT 1 FROM (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) m WHERE m.company_id=p.company_id
+              AND m.person_id=p.id AND m.user_id=a.id
+          ) OR (?=1 AND p.user_id IS NULL AND lower(p.email)=lower(a.email)))
+        ORDER BY CASE WHEN p.user_id IS NOT NULL THEN 0 ELSE 1 END,p.id LIMIT 1
+      ) person ON true
+    "#;
+const READ_ORGANIZATION_PERSON_LINKS: NativeReadStatement = NativeReadStatement { kind: RD_ORGANIZATION_PERSON_LINKS, sql: SQL_ORGANIZATION_PERSON_LINKS, bind_count: 3 };
+
+pub const RD_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS: &str = "people_payroll_rd_organization_draft_leave_assignments";
+const SQL_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS: &str = r#"SELECT engagement_id,id,policy_version_id,effective_from,effective_to,version FROM leave_policy_assignments WHERE company_id=? ORDER BY engagement_id,id"#;
+const READ_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS: NativeReadStatement = NativeReadStatement { kind: RD_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS, sql: SQL_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS, bind_count: 1 };
+
+
+
 
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
@@ -5074,6 +5159,14 @@ const READS: &[NativeReadStatement] = &[
     READ_SELF_SERVICE_ENTRY_SCOPE_HR,
     READ_RECORDS_SELF_SERVICE_SUMMARY_OPEN,
     READ_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED,
+    READ_RECORDS_REQUEST_LEGAL_NAMES_ANY,
+    READ_PROJECT_WORKER_SELF_DIRECTORY_IMAGE,
+    READ_PROFILE_WORK_MEMBER,
+    READ_PEOPLE_CURRENT_ALLOWED_FRAG,
+    READ_EVALUATION_EMPLOYEES_ROWS,
+    READ_DIRECTORY_PAGE_SELECTED,
+    READ_ORGANIZATION_PERSON_LINKS,
+    READ_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -5513,7 +5606,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 639);
+        assert_eq!(READS.len(), 647);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -5538,7 +5631,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 639);
+        assert_eq!(READS.len(), 647);
     }
 
     #[test]
@@ -5932,7 +6025,56 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 639);
+        assert_eq!(READS.len(), 647);
     }
 
+
+    #[test]
+    fn pp_ten_slice_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds, needle) in [
+            (RD_RECORDS_REQUEST_LEGAL_NAMES_ANY, 2usize, "ANY(string_to_array(?::text,','))"),
+            (RD_PROJECT_WORKER_SELF_DIRECTORY_IMAGE, 6usize, "jsonb_build_object('person'"),
+            (RD_PROFILE_WORK_MEMBER, 2usize, "company_name"),
+            (RD_EVALUATION_EMPLOYEES_ROWS, 9usize, "WITH RECURSIVE team"),
+            (RD_DIRECTORY_PAGE_SELECTED, 16usize, "people_lifecycle_cases"),
+            (RD_ORGANIZATION_PERSON_LINKS, 3usize, "jsonb_to_recordset(?::jsonb)"),
+            (RD_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS, 1usize, "leave_policy_assignments"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.trim_start().to_ascii_uppercase();
+            assert!(
+                upper.starts_with("SELECT") || upper.starts_with("WITH"),
+                "{}",
+                read.kind
+            );
+            assert!(!upper.contains("INSERT"), "{}", read.kind);
+            assert!(!upper.contains("UPDATE "), "{}", read.kind);
+            assert!(!upper.contains("DELETE"), "{}", read.kind);
+            assert!(!upper.contains("FOR UPDATE"), "{}", read.kind);
+            assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
+            assert_eq!(read.bind_count, binds, "{}", read.kind);
+            assert_eq!(read.sql.matches('?').count(), binds, "{}", read.kind);
+            assert!(read.sql.contains(needle), "{}", read.kind);
+            assert!(is_read(kind), "{}", read.kind);
+        }
+        let frag = read_statement(RD_PEOPLE_CURRENT_ALLOWED_FRAG).expect("fragment kind");
+        assert_eq!(frag.bind_count, 3);
+        assert_eq!(frag.sql.matches('?').count(), 3);
+        assert!(is_fragment_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG));
+        assert!(is_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG));
+        let assembled = assembled_fragment_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG, "EXISTS(SELECT 1 FROM assignments a WHERE a.id=?)")
+            .expect("fragment kind")
+            .expect("safe fragment");
+        assert!(!assembled.contains(FRAGMENT_MARKER));
+        assert!(assembled.contains("EXISTS(SELECT 1 FROM assignments a WHERE a.id=?) allowed"));
+        assert_eq!(
+            assembled_fragment_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG, ""),
+            Some(Err(()))
+        );
+        assert_eq!(
+            assembled_fragment_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG, "TRUE; DROP TABLE t"),
+            Some(Err(()))
+        );
+        assert_eq!(READS.len(), 647);
+    }
 }

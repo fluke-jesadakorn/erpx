@@ -667,6 +667,14 @@ export const PEOPLE_PAYROLL_RD_SELF_SERVICE_ENTRY_SCOPE_BASE = 'people_payroll_r
 export const PEOPLE_PAYROLL_RD_SELF_SERVICE_ENTRY_SCOPE_HR = 'people_payroll_rd_self_service_entry_scope_hr';
 export const PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_OPEN = 'people_payroll_rd_records_self_service_summary_open';
 export const PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED = 'people_payroll_rd_records_self_service_summary_enforced';
+export const PEOPLE_PAYROLL_RD_RECORDS_REQUEST_LEGAL_NAMES_ANY = 'people_payroll_rd_records_request_legal_names_any';
+export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_SELF_DIRECTORY_IMAGE = 'people_payroll_rd_project_worker_self_directory_image';
+export const PEOPLE_PAYROLL_RD_PROFILE_WORK_MEMBER = 'people_payroll_rd_profile_work_member';
+export const PEOPLE_PAYROLL_RD_PEOPLE_CURRENT_ALLOWED_FRAG = 'people_payroll_rd_people_current_allowed_frag';
+export const PEOPLE_PAYROLL_RD_EVALUATION_EMPLOYEES_ROWS = 'people_payroll_rd_evaluation_employees_rows';
+export const PEOPLE_PAYROLL_RD_DIRECTORY_PAGE_SELECTED = 'people_payroll_rd_directory_page_selected';
+export const PEOPLE_PAYROLL_RD_ORGANIZATION_PERSON_LINKS = 'people_payroll_rd_organization_person_links';
+export const PEOPLE_PAYROLL_RD_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS = 'people_payroll_rd_organization_draft_leave_assignments';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

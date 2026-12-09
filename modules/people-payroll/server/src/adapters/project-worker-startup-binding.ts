@@ -5,6 +5,7 @@ import type {SqlDatabase,SqlStatement} from '@erpx/platform-runtime-server/publi
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {nativePpLedgerCommit} from './native-people-payroll-commit';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PROJECT_WORKER_SELF_DIRECTORY_IMAGE} from './native-people-payroll-read';
 import type {RosterCommands} from '@erpx/people-payroll-server/application/people-roster';
 import {workerStartupSourcePolicy,type WorkerStartupConsumer,type ProjectWorkerStartupProof,type ProjectWorkerPlacementProof} from '@erpx/people-payroll-server/adapters/project-worker-startup-source-sql';
 const units=new WeakMap<SqlDatabase,{identity:string;consumer:WorkerStartupConsumer}>();
@@ -15,7 +16,7 @@ type OwnedSelfDirectory={key:string;operation:'people.directory.create'|'people.
 const ownedSelfDirectory=new WeakMap<SqlDatabase,OwnedSelfDirectory>();
 /** Actual post-result identity rows only. This is an expected owned effect,
  * never an acting WorkContext or a relaxation of current IAM authority. */
-export function projectWorkerSelfDirectoryImage(database:SqlDatabase,actor:WorkContext,proof:ProjectWorkerStartupProof){return database.prepare(`SELECT jsonb_build_object('person',(SELECT to_jsonb(p) FROM hr_people p WHERE p.id=? AND p.company_id=? AND p.user_id=?),'engagement',(SELECT to_jsonb(e) FROM hr_engagements e WHERE e.id=? AND e.person_id=? AND e.company_id=?))::text image`).bind(proof.personId,actor.companyId,actor.userId,proof.engagementId,proof.personId,actor.companyId).first<string>('image');}
+export function projectWorkerSelfDirectoryImage(database:SqlDatabase,actor:WorkContext,proof:ProjectWorkerStartupProof){return nativePeoplePayrollReadAll<{image:string}>(PEOPLE_PAYROLL_RD_PROJECT_WORKER_SELF_DIRECTORY_IMAGE,[proof.personId,actor.companyId,actor.userId,proof.engagementId,proof.personId,actor.companyId],database).then(result=>result.results[0]?.image ?? null);}
 export function projectWorkerOwnedSelfDirectory(database:SqlDatabase,actor:WorkContext){requireProjectWorkerUnit(database,actor);return ownedSelfDirectory.get(database);}
 /** Private owning unit only. No public API accepts a client or run callback. */
 export function registerProjectWorkerUnit(database:SqlDatabase,actor:WorkContext,consumer:WorkerStartupConsumer='projects'){const aliases=[database,iamDb(database)];if(aliases.some(alias=>units.has(alias)))throw new ApiError(503,'PROJECT_WORKER_UNIT_MISMATCH','The worker starter requires its own Holding unit.');for(const alias of aliases)units.set(alias,{identity:identity(actor),consumer});return()=>{for(const alias of aliases){commands.delete(alias);ownedSelfDirectory.delete(alias);units.delete(alias);}};}

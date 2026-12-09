@@ -1,6 +1,6 @@
 import { evaluationAssessmentRow, evaluationDefinitionRow } from './pp-read-tail-r67-native';
 import { requirePerformanceHistory, withPerformancePurchasedRead } from '@erpx/people-payroll-server/adapters/performance-purchases';
-import {peoplePayrollFinalOwnerProjections as organizationFinalOwnerProjections} from "@erpx/organization-server/public/people-payroll-final-owner-projections";
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EVALUATION_EMPLOYEES_ROWS} from './native-people-payroll-read';
 
 import "server-only";
 import { type DefinitionKind } from "@erpx/people-payroll-ui/lib/people-evaluation";
@@ -19,17 +19,8 @@ import { type Row, type AssessmentRow } from '@erpx/people-payroll-server/domain
 import { peopleEvaluationWorkflowFacts } from '@erpx/workflow-server/public/people-evaluation-facts';
 
 import{createPeopleEvaluationRead,type PeopleEvaluationReadPorts}from '@erpx/people-payroll-server/application/people-evaluation';
-const organizationFinalSources=organizationFinalOwnerProjections();
 export function nativeEvaluationReadRepository(database:SqlDatabase):PeopleEvaluationReadPorts<SqlStatement>['repository']{return{stageEvaluationAuthorityEffect(...args) { return peopleEvaluationWorkflowFacts(database).stageEvaluationAuthorityEffect(...args); },readEvaluationEmployeesRows(companyId: string, userId: string, companyId2: string, companyId3: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null, role: string) {
-            return database.prepare(`WITH RECURSIVE team AS (
-    SELECT e.person_id FROM hr_engagements e JOIN hr_people manager ON manager.id=e.manager_person_id AND manager.company_id=e.company_id WHERE e.company_id=? AND manager.user_id=? AND e.status IN ('active','suspended','ended')
-    UNION SELECT e.person_id FROM hr_engagements e JOIN team t ON t.person_id=e.manager_person_id WHERE e.company_id=? AND e.status IN ('active','suspended','ended')
-  ) SELECT e.id,e.person_id,p.legal_name,p.user_id,e.position_id,e.level_id,e.job_title,e.branch_id,e.department_id,n.display_name department,e.currency,e.start_date,e.end_date,e.version
-    FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id LEFT ${organizationFinalSources.people_evaluation_organization_nodes_n_join} ON n.id=e.department_id AND n.company_id=e.company_id
-    WHERE e.company_id=? AND p.merged_into_id IS NULL AND e.worker_type='employee' AND e.status IN ('active','suspended','ended')
-    AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)
-    AND (?<>'people_manager' OR e.person_id IN (SELECT person_id FROM team)) ORDER BY p.legal_name,e.id`)
-                .bind(companyId, userId, companyId2, companyId3, branchId, branchId2, departmentId, departmentId2, role).all<Row>();
+            return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_EVALUATION_EMPLOYEES_ROWS,[companyId, userId, companyId2, companyId3, branchId, branchId2, departmentId, departmentId2, role],database);
         },readEvaluationDefinitionRow(id: string, kind: "skill" | "benchmark" | "policy" | "role" | "band" | "cycle", companyId: string, value: number[], v: number | undefined) {
             return evaluationDefinitionRow<{
                 id: string;
