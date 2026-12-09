@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32395,
+    "revision": 32401,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:11:35.180Z",
-      "expiresAt": "2026-12-09T08:41:35.180Z",
+      "heartbeatAt": "2026-12-09T08:17:20.884Z",
+      "expiresAt": "2026-12-09T08:47:20.884Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349130,7 +349130,7 @@
         "owner": "support",
         "title": "Support PMS ticket source flag-bind redesign",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -349144,13 +349144,34 @@
           "owner:support"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "414a1b4046ab8e5f4b43992cf721539ecf920d86",
+        "implementedCommit": "5d3328e0c03a2215e9f06f41b5cc4db9df0189f2",
+        "lastPushedSha": "5d3328e0c03a2215e9f06f41b5cc4db9df0189f2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5d3328e0c03a2215e9f06f41b5cc4db9df0189f2",
+            "before": 296,
+            "after": 0,
+            "note": "296 PMS variants collapsed to 2 fixed kinds via producer flag-bind redesign (allow-flags + 0/1/2 mode binds + CASE owner-match; assignment normalized null-or-id duplicated bind). Equivalence proven over 1024 subsets x 12 kinds x 27 owner profiles (331776 evals, 0 mismatches). STATEMENTS 66 -> 68. Ticket-source file audit 0."
+          },
+          {
+            "command": "cargo test -p erpx-support-server --lib",
+            "result": "passed",
+            "sourceSha": "5d3328e0c03a2215e9f06f41b5cc4db9df0189f2",
+            "note": "137 passed (lead re-verified); PMS lib 2 Postgres env failures pre-existing."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "5d3328e0c03a2215e9f06f41b5cc4db9df0189f2",
+            "note": "worker exit 0; lead re-run no support/pms error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "PMS projection: 296 executable variants (74 permission strings x assignment x enforced). Redesign readablePmsSourceIds SQL to fixed statement(s) with permission-flag scalar binds (open/scoped modes per kind group), register 2 kinds, switch ids() PMS path, then remove TS prepare at line 144.",
+        "nextAction": "Closed by lead; predicate builder retirement tracked separately if needed.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -349251,20 +349272,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3128,
-      "migratedPackets": 2663,
+      "migratedPackets": 2664,
       "statusCounts": {
-        "pending": 35,
+        "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2663,
+        "migrated": 2664,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:11:46.548Z",
+    "updatedAt": "2026-12-09T08:17:37.465Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
