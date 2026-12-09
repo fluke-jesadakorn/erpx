@@ -183,8 +183,8 @@ describe('Identity access read-tail r38 byte oracles', () => {
     expect(sha256(att[1] ?? ''), FULL[3].name).toBe(FULL[3].sha256);
 
     const exp = expandExec(read('adapters/executive-metric-projections.ts'));
-    // active-assignments moved to native plan kinds; only the pending (i) fragments remain in TS.
-    for (const fragment of [rendered()[3], rendered()[5], rendered()[7]]) expect(exp.includes(fragment), 'executive fragment survives expansion').toBe(true);
+    // Both executive metrics moved to native plan kinds; no x/i fragments remain in TS.
+    for (const fragment of [rendered()[3], rendered()[5], rendered()[7]]) expect(exp.includes(fragment), 'executive fragment survives expansion').toBe(false);
   });
 });
 
@@ -198,8 +198,8 @@ describe('Identity access read-tail r38 wiring', () => {
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
     expect(calls('adapters/operations-staff-policy-facts.ts', 'companyAuthorityProbeSql')).toBe(3);
-    expect(calls('adapters/executive-metric-projections.ts', 'scopeLabel')).toBe(2);
-    expect(calls('adapters/executive-metric-projections.ts', 'branchScopeClauseSql')).toBe(2);
+    expect(calls('adapters/executive-metric-projections.ts', 'scopeLabel')).toBe(0);
+    expect(calls('adapters/executive-metric-projections.ts', 'branchScopeClauseSql')).toBe(0);
     expect(calls('adapters/attachment-read-sources.ts', 'auditAggSql')).toBe(3);
 
     const ops = read('adapters/operations-staff-policy-facts.ts');
@@ -211,10 +211,10 @@ describe('Identity access read-tail r38 wiring', () => {
     expect(ops.includes(HEADS[1].sql)).toBe(false);
 
     const exec = read('adapters/executive-metric-projections.ts');
-    expect(exec).toContain("scopeLabel('i', {");
-    expect(exec).toContain("branchScopeClauseSql('i', organizationSources.executive_metric_projections_organization_nodes_from)");
     expect(exec).toContain('PC_EXEC_ACTIVE_METRIC_DEFAULT_HOLDING');
+    expect(exec).toContain('PC_EXEC_PENDING_METRIC_DEFAULT_HOLDING');
     expect(exec).toContain('planIdentityControlRead(kind, values)');
+    expect(exec).toContain('executeNativeAll<RawMetricRow>(sourceDb, planned)');
     expect(exec).toContain('values = [a.companyId, now, now, now, ...(a.departmentId ? [a.branchId, a.departmentId] : a.branchId ? [a.branchId, a.branchId] : [])]');
     expect(exec).toContain('values = [a.companyId, ...(a.departmentId ? [a.branchId, a.departmentId] : a.branchId ? [a.branchId, a.branchId] : [])]');
     for (const fragment of rendered().slice(2, 8)) expect(exec.includes(fragment), 'no inlined executive fragment').toBe(false);
@@ -250,7 +250,7 @@ describe('Identity access read-tail r38 wiring', () => {
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
       ['adapters/operations-staff-policy-facts.ts', '55580e34a9cd7934c0ec93dc89b36c798530259865344de24cd9e2d77b49530f'],
-      ['adapters/executive-metric-projections.ts', 'fc4fe7a65dbcf069b79f6cd0b7ff87d32d3e9e12f6914a889e3671a864427fe0'],
+      ['adapters/executive-metric-projections.ts', '953f0be5a83fcf5c91ef56fb2a80d434c101f7c64c516a7ba8f9b60cf584f0bc'],
       ['adapters/attachment-read-sources.ts', 'e3733d8bc79ba0cc1bc5c0c3d53a037d00db3b6341f82b2f8cbb65d93e672a2b'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
