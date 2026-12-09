@@ -296,6 +296,7 @@ export const FINANCE_RD_POS_PACKAGE_OBLIGATIONS = 'finance_rd_pos_package_obliga
 export const FINANCE_RD_PMS_PACKAGE_OBLIGATIONS = 'finance_rd_pms_package_obligations';
 export const FINANCE_RD_ASSETS_PACKAGE_OBLIGATIONS = 'finance_rd_assets_package_obligations';
 export const FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY = 'finance_rd_expense_posting_prerequisites_product_entry';
+export const FINANCE_RD_ENGINE_PERIOD_LIST = 'finance_rd_engine_period_list';
 export const FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD = 'finance_rd_document_service_stock_guard';
 export const FINANCE_RD_DOCUMENT_POS_STOCK_GUARD = 'finance_rd_document_pos_stock_guard';
 export const FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD = 'finance_rd_document_manufacturing_stock_guard';

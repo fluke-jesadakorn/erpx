@@ -5,7 +5,7 @@ import {nativePeriodCloseReadiness} from '@erpx/finance-server/adapters/finance-
 import { createFinanceEngines } from '@erpx/finance-server/application/engines';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import "server-only";
-import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_ENGINE_RUN_LIST,FINANCE_RD_ENGINE_RUN_COUNTS,FINANCE_RD_ENGINE_POLICY_APPROVED,FINANCE_GUARD_ENGINE_RUN_VERSION,FINANCE_RD_ENGINE_RUN_EVENTS,FINANCE_RD_ENGINE_PERIOD_EXISTS,FINANCE_RD_ENGINE_CALCULATION_RUN,FINANCE_RD_ENGINE_PERIOD} from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_ENGINE_RUN_LIST, FINANCE_RD_ENGINE_RUN_COUNTS, FINANCE_RD_ENGINE_POLICY_APPROVED, FINANCE_GUARD_ENGINE_RUN_VERSION, FINANCE_RD_ENGINE_RUN_EVENTS, FINANCE_RD_ENGINE_PERIOD_EXISTS, FINANCE_RD_ENGINE_CALCULATION_RUN, FINANCE_RD_ENGINE_PERIOD, FINANCE_RD_ENGINE_PERIOD_LIST } from './native-finance-read';
 import { z } from "zod";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
@@ -51,7 +51,7 @@ function engineService(provided?: SqlDatabase) {
             return values.map(({ key, count }) => ({ key, count }));
         }, runs: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<Row>(FINANCE_RD_ENGINE_RUN_LIST,[actor.companyId],write)).results; },
         counts: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<Row>(FINANCE_RD_ENGINE_RUN_COUNTS,[actor.companyId],write)).results; },
-        periods: async (facts) => { const { actor } = facts; const write = await db(actor); return (await write.prepare(companyIdRowsSql('id,name,start_date,end_date,state','finance_periods',' ORDER BY start_date DESC LIMIT 24')).bind(actor.companyId).all<Row>()).results; },
+        periods: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<Row>(FINANCE_RD_ENGINE_PERIOD_LIST,[actor.companyId],write)).results; },
         periodExists: async (facts) => { const { parsed, actor } = facts; const write = await db(actor); return !!await nativeFinanceReadFirst(FINANCE_RD_ENGINE_PERIOD_EXISTS,[parsed.periodId, actor.companyId],write); },
         policyApproved: async (facts) => { const { parsed, actor } = facts; const write = await db(actor); return !!await nativeFinanceReadFirst(FINANCE_RD_ENGINE_POLICY_APPROVED,[parsed.policyId,actor.companyId,parsed.policyVersion],write); },
         commitPreparedCalculation: async (facts) => {
