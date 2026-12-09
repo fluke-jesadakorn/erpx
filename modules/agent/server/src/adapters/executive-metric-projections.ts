@@ -5,27 +5,24 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-/** Parameterized Agent executive metric count projection shared by the approved-version
- * and invocation-outcome reads. Only the label expression varies; each call site keeps
- * its own source, predicates and binds; the native metric owner remains the authority. */
-const agentMetricCountSql = (label: string) =>
-  `SELECT ${label} label,count(*)::text value FROM `;
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
+import { AGENT_RD_EXEC_METRIC_APPROVED_VERSIONS, AGENT_RD_EXEC_METRIC_INVOCATION_MONTH, AGENT_RD_EXEC_METRIC_INVOCATION_STATUS, nativeAgentReadPlan } from './native-agent-read';
+/** Census dispatch (misc12): every breakdown collapses to the approved-version
+ * projection or to invocation status/month; the owner registry holds both
+ * exact statements and values stay in the retired order. */
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const spec = specs[id];
-    let sql = '', values: unknown[] = [];
+    let kind = '', values: unknown[] = [];
     const referenceAtOverride: number | null = null;
     if (id === "approved-agent-versions") {
-        sql = agentMetricCountSql("'Approved versions'") +
-          "agent_versions v JOIN agent_catalog c ON c.id=v.agent_id WHERE c.company_id=? AND c.status='approved' AND v.status='approved'";
+        kind = AGENT_RD_EXEC_METRIC_APPROVED_VERSIONS;
         values = [a.companyId];
     }
     if (id === "agent-invocation-outcomes") {
-        const label = breakdown === "status" ? "e.outcome"
-            : "to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')";
-        sql = agentMetricCountSql(label) +
-          "ai_invocation_evidence e WHERE e.company_id=? AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1";
+        kind = breakdown === "status" ? AGENT_RD_EXEC_METRIC_INVOCATION_STATUS : AGENT_RD_EXEC_METRIC_INVOCATION_MONTH;
         values = [a.companyId, Date.parse(f.from), Date.parse(f.to) + 86400000];
     }
-    const raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    const planned = await nativeAgentReadPlan(kind, values);
+    const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
+    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, planned.sql, [...planned.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }

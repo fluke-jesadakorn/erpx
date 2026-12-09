@@ -171,6 +171,13 @@ pub const FIXED_STATEMENT_KINDS: &[&str] = &[
 ];
 
 /// Every owner write kind. Anything else is rejected before an owner unit opens.
+pub const BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_STATUS: &str = "billing_rd_exec_metric_active_subscriptions_status";
+pub const BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_PLAN: &str = "billing_rd_exec_metric_active_subscriptions_plan";
+pub const BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_DEFAULT: &str = "billing_rd_exec_metric_active_subscriptions_default";
+pub const BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_MONTH: &str = "billing_rd_exec_metric_overdue_invoices_month";
+pub const BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_STATUS: &str = "billing_rd_exec_metric_overdue_invoices_status";
+pub const BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_DEFAULT: &str = "billing_rd_exec_metric_overdue_invoices_default";
+pub const BILLING_RD_PAID_TARGET_INVOICES: &str = "billing_rd_paid_target_invoices";
 pub const OWNER_WRITE_KINDS: &[&str] = &[
     BETA_RETAIN_CUSTOMER,
     BETA_ENQUEUE_EVENT,
@@ -317,6 +324,13 @@ pub const OWNER_WRITE_KINDS: &[&str] = &[
     BILLING_RD_USAGE_RATING_SNAPSHOT,
     BILLING_RD_USAGE_RATING_METERS,
     BILLING_RD_USAGE_RATING_SEAT_INTERVALS,
+    BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_STATUS,
+    BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_PLAN,
+    BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_DEFAULT,
+    BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_MONTH,
+    BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_STATUS,
+    BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_DEFAULT,
+    BILLING_RD_PAID_TARGET_INVOICES,
 ];
 
 fn invalid() -> BusinessError {

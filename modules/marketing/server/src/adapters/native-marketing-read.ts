@@ -59,6 +59,10 @@ export const MARKETING_RD_WORK_PENDING = 'marketing-work-pending';
 export const MARKETING_RD_WORK_PENDING_PURCHASED = 'marketing-work-pending-purchased';
 export const MARKETING_RD_EVIDENCE_CANDIDATE = 'marketing-evidence-candidate';
 export const MARKETING_RD_EVIDENCE_EVENT = 'marketing-evidence-event';
+export const MARKETING_RD_WORK_FILTER_TRUE_TRUE = 'marketing-work-filter-true-true';
+export const MARKETING_RD_WORK_FILTER_TRUE_FALSE = 'marketing-work-filter-true-false';
+export const MARKETING_RD_WORK_FILTER_FALSE_TRUE = 'marketing-work-filter-false-true';
+export const MARKETING_RD_WORK_FILTER_FALSE_FALSE = 'marketing-work-filter-false-false';
 
 /** Executive-evidence searchRows0 kinds shared with the Rust registry in
  * `native_read.rs`. Open variants serve the disabled/shadow source; enforced
@@ -118,6 +122,8 @@ export type NativeMarketingReadScope = Readonly<{
   branchId?: string | null;
   /** Nullable scope node; null binds a PG `NULL`. */
   departmentId?: string | null;
+  /** Purchased-work candidate ids as a JSON text array; non-empty by caller guard. */
+  workIds?: string;
 }>;
 
 export type NativeMarketingPlan = Readonly<{
@@ -170,6 +176,10 @@ const KINDS = new Set<string>([
   MARKETING_RD_WORK_PENDING_PURCHASED,
   MARKETING_RD_EVIDENCE_CANDIDATE,
   MARKETING_RD_EVIDENCE_EVENT,
+  MARKETING_RD_WORK_FILTER_TRUE_TRUE,
+  MARKETING_RD_WORK_FILTER_TRUE_FALSE,
+  MARKETING_RD_WORK_FILTER_FALSE_TRUE,
+  MARKETING_RD_WORK_FILTER_FALSE_FALSE,
   MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT,
   MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR,
   MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY,
@@ -256,6 +266,9 @@ export async function nativeMarketingPlan(
     if (value !== undefined && (value.length === 0 || value.length > 200)) {
       throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
     }
+  }
+  if (scope.workIds !== undefined && (scope.workIds.length === 0 || scope.workIds.length > 6000)) {
+    throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
   }
   for (const value of [scope.branchId, scope.departmentId]) {
     if (value !== undefined && value !== null && (value.length === 0 || value.length > 200)) {

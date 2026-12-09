@@ -44,6 +44,7 @@ pub struct NativeReadPlanScope {
     pub role: Option<String>,
     pub branch_id: Option<String>,
     pub department_id: Option<String>,
+    pub work_ids: Option<String>,
 }
 
 impl NativeReadPlanScope {
@@ -63,6 +64,7 @@ impl NativeReadPlanScope {
             role: self.role.as_deref(),
             branch_id: self.branch_id.as_deref(),
             department_id: self.department_id.as_deref(),
+            work_ids: self.work_ids.as_deref(),
         }
     }
 }
@@ -174,6 +176,13 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
     .flatten()
     {
         if value.is_empty() || value.len() > 200 {
+            return Err(invalid());
+        }
+    }
+    // The work-filter ids channel carries a whole JSON text array inside the
+    // 8 KiB body limit, so it is bounded separately from the 200-char fields.
+    if let Some(work_ids) = scope.work_ids.as_deref() {
+        if work_ids.is_empty() || work_ids.len() > 6000 {
             return Err(invalid());
         }
     }
@@ -371,6 +380,7 @@ mod tests {
             role: Some("owner".into()),
             branch_id: None,
             department_id: Some("department-1".into()),
+            work_ids: Some("[\"candidate-1\"]".into()),
         }
     }
 

@@ -17,7 +17,6 @@ export type BillingJobEnv = BetaEnvironment & {
 };
 import {createBillingJobs,type BillingJobRepository} from '@erpx/billing-server/application/jobs';
 import {nativeBillingOwnerQuery,nativeBillingOwnerBind} from '@erpx/billing-server/adapters/native-billing-owner-write';
-import {billingProjectionSql} from './billing-read-tail-r35-sql';
 import {billingTestFinanceReady} from '@erpx/commerce-server/public/billing-test-finance-ready';
 function nativeJobRepository(c:PoolClient):BillingJobRepository{return {invoice:(v0)=>nativeBillingOwnerQuery(c,'billing_rd_invoice_by_id',[v0]),
 mirrorInvoiceState:(v0,v1,v2,v3,v4,v5,v6)=>nativeBillingOwnerQuery(c, 'mirror_invoice_state', [v0,v1,v2,v3,v4,v5,v6]),
@@ -46,11 +45,7 @@ retainSetupCard:(v0,v1)=>nativeBillingOwnerQuery(c, 'retain_setup_card', [v0,v1]
 applyEvent:(v0,v1)=>nativeBillingOwnerQuery(c, 'apply_stripe_event', [v0,v1]),
 rescheduleEvent:(v0,v1,v2)=>nativeBillingOwnerQuery(c, 'reschedule_stripe_event', [v0,v1,v2]),
 staleInvoices:(v0,v1)=>nativeBillingOwnerQuery(c,'billing_rd_stale_invoices',[v0,v1]),
-paidTargetInvoices:(v0,v1)=>c.query<{id:string}>(billingProjectionSql('i.id',`FROM billing_invoices i
-         LEFT JOIN billing_test_finance_projection f ON f.billing_invoice_id=i.id
-         WHERE i.holding_id=$1 AND i.rating_model='target' AND i.status='paid'
-           AND (f.synced_at IS NULL OR f.synced_at<$2)
-         ORDER BY i.updated_at DESC LIMIT 10`),[v0,v1]),
+paidTargetInvoices:(v0,v1)=>nativeBillingOwnerQuery(c,'billing_rd_paid_target_invoices',[v0,v1]),
 rollback:()=>nativeBillingOwnerQuery(c,'billing_rd_tx_rollback',[]),
 unlockHolding:(v0)=>nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0]),release:()=>c.release(),advance:(id,now)=>advanceBilling(c,id,now)}}
 function nativeBillingJobs(env?:BillingJobEnv,stripe:BillingStripe=env?billingStripe(env):async()=>{throw new Error('BILLING_PROVIDER_REQUIRED')}){const db=env?.CONTROL_DB as PostgresDatabase|undefined;return createBillingJobs({accountHoldings:()=>nativeBillingOwnerQuery(db!.pool,'billing_rd_account_holdings',[]),

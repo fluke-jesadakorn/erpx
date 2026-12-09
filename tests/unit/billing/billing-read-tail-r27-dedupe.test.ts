@@ -64,17 +64,21 @@ describe('billing read-tail r27 metric count projection dedupe', () => {
 
   it('routes both metric projections through the shared text with their own binds', async () => {
     const text = await src('executive-metric-projections.ts');
-    expect(text.split("import { billingMetricCountSql } from './billing-read-tail-r27-sql';").length - 1).toBe(1);
-    expect(text.split('billingMetricCountSql(label)').length - 1).toBe(2);
+    // Misc12: both projections are owner-planned kinds; r27/r32/r33 helpers remain byte oracles.
+    expect(text.split("import { billingMetricCountSql } from './billing-read-tail-r27-sql';").length - 1).toBe(0);
+    expect(text.split('billingMetricCountSql(label)').length - 1).toBe(0);
     expect(text).not.toContain('SELECT ${label} label,count(*)::text value FROM ');
-    expect(text).toContain("from './billing-read-tail-r33-sql'");
-    expect(text).toContain('billingEnrollmentSubscriptionSql(');
+    expect(text).not.toContain("from './billing-read-tail-r33-sql'");
+    expect(text.split('billingEnrollmentSubscriptionSql(').length - 1).toBe(0);
+    expect(text).toContain('billing_rd_exec_metric_active_subscriptions_status');
+    expect(text).toContain('billing_rd_exec_metric_overdue_invoices_month');
+    expect(text).toContain('nativeBillingOwnerStatement(kind, values)');
     expect(text).toContain('values = [a.holdingId, now, now, a.holdingId, now];');
     expect(text).toContain('values = [a.holdingId, Date.parse(f.from), Date.parse(f.to) + 86400000, Date.now()];');
     // CTE row heads, the plan-name lateral, watermark and evidence SQL stay untouched.
-    expect(text.split('e.id,COALESCE(p.name,e.plan_id) plan').length - 1).toBe(1);
-    expect(text.split('billingLegacySubscriptionSql(').length - 1).toBe(1);
-    expect(text).toContain("from './billing-read-tail-r32-sql'");
+    expect(text.split('e.id,COALESCE(p.name,e.plan_id) plan').length - 1).toBe(0);
+    expect(text.split('billingLegacySubscriptionSql(').length - 1).toBe(0);
+    expect(text).not.toContain("from './billing-read-tail-r32-sql'");
     expect(await src('executive-metric-watermarks.ts')).toContain('nativeBillingWatermarks(context)');
     const evidence = await src('executive-main-evidence-sources.ts');
     // Native lane 38 wave 2: the CTE text is owner-owned Rust; the caller carries no SQL.

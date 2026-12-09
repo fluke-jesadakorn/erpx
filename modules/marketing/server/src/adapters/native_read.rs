@@ -32,6 +32,8 @@ pub struct ReadScope<'a> {
     pub branch_id: Option<&'a str>,
     /// Nullable scope node; absent binds SQL `NULL`.
     pub department_id: Option<&'a str>,
+    /// Purchased-work candidate ids as a JSON text array; non-empty by caller guard.
+    pub work_ids: Option<&'a str>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -57,6 +59,7 @@ fn scope_required(field: BindField) -> BusinessError {
         BindField::AssignmentId => "The Marketing read needs the assignment id.",
         BindField::UserId => "The Marketing read needs the current user.",
         BindField::Role => "The Marketing read needs the current role.",
+        BindField::WorkIds => "The Marketing read needs the work ids.",
         BindField::BranchId | BindField::DepartmentId => unreachable!("nullable scope node"),
     };
     BusinessError::invalid("MARKETING_READ_SCOPE_REQUIRED", message)
@@ -93,6 +96,7 @@ pub fn bind(kind: &str, scope: &ReadScope<'_>) -> Result<BoundPlan, BusinessErro
             BindField::AssignmentId => Some(required(scope.assignment_id)?),
             BindField::UserId => Some(required(scope.user_id)?),
             BindField::Role => Some(required(scope.role)?),
+            BindField::WorkIds => Some(required(scope.work_ids)?),
         };
         binds.push(value);
     }
@@ -124,6 +128,7 @@ mod tests {
             role: Some("owner"),
             branch_id: None,
             department_id: Some("department-1"),
+            work_ids: Some("[\"candidate-1\"]"),
         }
     }
 

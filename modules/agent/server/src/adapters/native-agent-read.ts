@@ -54,6 +54,10 @@ export const AGENT_GUARD_EXECUTIVE_GENERATION_QUOTA = 'ag_guard_executive_genera
 export const AGENT_GUARD_GUIDED_INTAKE_QUOTA = 'ag_guard_guided_intake_quota';
 export const AGENT_GUARD_WORKSPACE_ASSISTANT_QUOTA = 'ag_guard_workspace_assistant_quota';
 export const AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA = 'ag_guard_workspace_translation_quota';
+export const AGENT_RD_EXEC_METRIC_APPROVED_VERSIONS = 'ag_rd_exec_metric_approved_versions';
+export const AGENT_RD_EXEC_METRIC_INVOCATION_STATUS = 'ag_rd_exec_metric_invocation_status';
+export const AGENT_RD_EXEC_METRIC_INVOCATION_MONTH = 'ag_rd_exec_metric_invocation_month';
+export const AGENT_RD_GATEWAY_RESERVATION_FACTS = 'ag_rd_gateway_reservation_facts';
 
 export type NativeAgentPlan = Readonly<{ sql: string; values: readonly unknown[] }>;
 

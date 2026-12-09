@@ -281,6 +281,53 @@ fn sql(kind: &str) -> Option<&'static str> {
         BILLING_RD_EVIDENCE_SOURCE_LEDGER => r####"SELECT bytes FROM billing_evidence_storage_ledger WHERE evidence_id=$1 AND holding_id=$2 AND object_key=$3 AND state='stored'"####,
         BILLING_RD_EVIDENCE_STORED_TOTALS => r####"SELECT COALESCE(sum(bytes),0)::bigint stored_bytes,(SELECT count(*)::bigint FROM (SELECT object_key FROM billing_evidence_storage_ledger WHERE state='stored' GROUP BY object_key HAVING count(*)>1) duplicate_objects) AS duplicate_objects FROM billing_evidence_storage_ledger WHERE state='stored'"####,
         BILLING_RD_EVIDENCE_PENDING_SCANS => r####"SELECT count(*) FILTER (WHERE source_state IN ('legacy_unscanned','quarantined','scanning','scan_error'))::bigint pending FROM billing_evidence"####,
+        BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_STATUS => r####"WITH subscriptions AS (
+        SELECT e.id,COALESCE(p.name,e.plan_id) plan,CASE WHEN e.pending_end THEN 'ending' ELSE 'active' END status
+        FROM billing_enrollments e
+        LEFT JOIN LATERAL (SELECT name FROM billing_plans WHERE id=e.plan_id ORDER BY revision DESC LIMIT 1) p ON TRUE
+        WHERE e.holding_id=? AND e.started_at<=? AND e.ended_at IS NULL
+          AND (e.pending_end=FALSE OR e.effective_at IS NULL OR e.effective_at>?)
+        UNION ALL
+        SELECT b.holding_id id,'Legacy subscription' plan,b.status
+        FROM beta_billing b WHERE b.holding_id=? AND b.subscription_id IS NOT NULL AND b.status IN ('active','trialing')
+          AND (b.current_period_end IS NULL OR b.current_period_end*1000>?)
+      ) SELECT status label,count(*)::text value FROM subscriptions GROUP BY 1 ORDER BY 1"####,
+        BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_PLAN => r####"WITH subscriptions AS (
+        SELECT e.id,COALESCE(p.name,e.plan_id) plan,CASE WHEN e.pending_end THEN 'ending' ELSE 'active' END status
+        FROM billing_enrollments e
+        LEFT JOIN LATERAL (SELECT name FROM billing_plans WHERE id=e.plan_id ORDER BY revision DESC LIMIT 1) p ON TRUE
+        WHERE e.holding_id=? AND e.started_at<=? AND e.ended_at IS NULL
+          AND (e.pending_end=FALSE OR e.effective_at IS NULL OR e.effective_at>?)
+        UNION ALL
+        SELECT b.holding_id id,'Legacy subscription' plan,b.status
+        FROM beta_billing b WHERE b.holding_id=? AND b.subscription_id IS NOT NULL AND b.status IN ('active','trialing')
+          AND (b.current_period_end IS NULL OR b.current_period_end*1000>?)
+      ) SELECT plan label,count(*)::text value FROM subscriptions GROUP BY 1 ORDER BY 1"####,
+        BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_DEFAULT => r####"WITH subscriptions AS (
+        SELECT e.id,COALESCE(p.name,e.plan_id) plan,CASE WHEN e.pending_end THEN 'ending' ELSE 'active' END status
+        FROM billing_enrollments e
+        LEFT JOIN LATERAL (SELECT name FROM billing_plans WHERE id=e.plan_id ORDER BY revision DESC LIMIT 1) p ON TRUE
+        WHERE e.holding_id=? AND e.started_at<=? AND e.ended_at IS NULL
+          AND (e.pending_end=FALSE OR e.effective_at IS NULL OR e.effective_at>?)
+        UNION ALL
+        SELECT b.holding_id id,'Legacy subscription' plan,b.status
+        FROM beta_billing b WHERE b.holding_id=? AND b.subscription_id IS NOT NULL AND b.status IN ('active','trialing')
+          AND (b.current_period_end IS NULL OR b.current_period_end*1000>?)
+      ) SELECT 'Active subscriptions' label,count(*)::text value FROM subscriptions GROUP BY 1 ORDER BY 1"####,
+        BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_MONTH => r####"SELECT to_char(to_timestamp(i.due_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM billing_invoices i
+      WHERE i.holding_id=? AND i.status IN ('open','uncollectible') AND i.due_at>=? AND i.due_at<? AND i.due_at<?
+      GROUP BY 1 ORDER BY 1"####,
+        BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_STATUS => r####"SELECT i.status label,count(*)::text value FROM billing_invoices i
+      WHERE i.holding_id=? AND i.status IN ('open','uncollectible') AND i.due_at>=? AND i.due_at<? AND i.due_at<?
+      GROUP BY 1 ORDER BY 1"####,
+        BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_DEFAULT => r####"SELECT 'Overdue subscription invoices' label,count(*)::text value FROM billing_invoices i
+      WHERE i.holding_id=? AND i.status IN ('open','uncollectible') AND i.due_at>=? AND i.due_at<? AND i.due_at<?
+      GROUP BY 1 ORDER BY 1"####,
+        BILLING_RD_PAID_TARGET_INVOICES => r####"SELECT i.id FROM billing_invoices i
+         LEFT JOIN billing_test_finance_projection f ON f.billing_invoice_id=i.id
+         WHERE i.holding_id=$1 AND i.rating_model='target' AND i.status='paid'
+           AND (f.synced_at IS NULL OR f.synced_at<$2)
+         ORDER BY i.updated_at DESC LIMIT 10"####,
         _ => return None,
     })
 }

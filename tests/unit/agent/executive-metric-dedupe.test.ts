@@ -12,17 +12,21 @@ const invocationOutcomesSql =
 
 describe('Agent read-tail r14 executive metric count family dedupe', () => {
   it('authors the parameterized count projection once', async () => {
+    // Misc12: the projection moved to the owner registry; TS keeps only the
+    // closed kind dispatch and carries no SELECT literal.
     const source = await src('adapters/executive-metric-projections.ts');
-    const def = source.match(/const agentMetricCountSql = \(label: string\) =>\s*`([^`]*)`;/)?.[1];
-    expect(def).toBe('SELECT ${label} label,count(*)::text value FROM ');
-    expect(source.match(/SELECT /g)).toHaveLength(1);
+    expect(source).not.toContain('agentMetricCountSql');
+    expect(source).toContain('AGENT_RD_EXEC_METRIC_APPROVED_VERSIONS');
+    expect(source).toContain('AGENT_RD_EXEC_METRIC_INVOCATION_STATUS');
+    expect(source).toContain('AGENT_RD_EXEC_METRIC_INVOCATION_MONTH');
+    expect(source.match(/SELECT /g) ?? []).toHaveLength(0);
   });
 
   it('routes both metric reads through the shared projection with their own source and binds', async () => {
     const source = await src('adapters/executive-metric-projections.ts');
-    expect(source).toContain('agentMetricCountSql("\'Approved versions\'") +');
-    expect(source).toContain('agentMetricCountSql(label) +');
-    expect(source.match(/agentMetricCountSql\(/g)).toHaveLength(2);
+    expect(source).toContain('kind = AGENT_RD_EXEC_METRIC_APPROVED_VERSIONS;');
+    expect(source).toContain('breakdown === "status" ? AGENT_RD_EXEC_METRIC_INVOCATION_STATUS : AGENT_RD_EXEC_METRIC_INVOCATION_MONTH');
+    expect(source.match(/nativeAgentReadPlan\(kind, values\)/g)).toHaveLength(1);
     expect(source).toContain('values = [a.companyId];');
     expect(source).toContain('values = [a.companyId, Date.parse(f.from), Date.parse(f.to) + 86400000];');
   });

@@ -16,12 +16,9 @@ const srcRoot = resolve(__dirname, '../../../modules/agent/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 
 describe('Agent read-tail r6 native retirement', () => {
-  it('leaves exactly the two dynamic cross-owner projections (3 -> 2)', () => {
+  it('leaves no dynamic cross-owner projections (2 -> 0, misc12)', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/agent/server/src/'));
-    expect(findings.map(finding => `${finding.path}:${finding.kind}`)).toEqual([
-      'modules/agent/server/src/adapters/ai-gateway.ts:literal',
-      'modules/agent/server/src/adapters/executive-metric-projections.ts:sql-value',
-    ]);
+    expect(findings.map(finding => `${finding.path}:${finding.kind}`)).toEqual([]);
   });
 
   it('prepares the inert no-op through the shared native statement helper byte for byte', () => {
@@ -58,12 +55,15 @@ describe('Agent read-tail r6 native retirement', () => {
     expect(source).not.toMatch(/\.prepare\(/);
   });
 
-  it('pins the residuals as composed cross-owner scope and a dynamic metric projection', () => {
+  it('pins the retired residuals as owner-planned kinds (misc12)', () => {
     const gateway = read('ai-gateway.ts');
     const metric = read('executive-metric-projections.ts');
-    expect(gateway).toContain('bootstrap.scopeFence');
-    expect(gateway).toContain('company.scopeFence');
-    expect(metric).toContain('agentMetricCountSql');
-    expect(metric).toContain('sourceDb.prepare(sql)');
+    expect(gateway).toContain('AGENT_RD_GATEWAY_RESERVATION_FACTS');
+    expect(gateway).toContain('nativeAgentReadFirst');
+    expect(gateway).not.toContain('scopeFence');
+    expect(metric).toContain('AGENT_RD_EXEC_METRIC_INVOCATION_STATUS');
+    expect(metric).toContain('nativeAgentReadPlan(kind, values)');
+    expect(metric).toContain('executeNativeAll');
+    expect(metric).not.toContain('sourceDb.prepare(sql)');
   });
 });

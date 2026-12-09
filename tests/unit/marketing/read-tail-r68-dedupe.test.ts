@@ -84,12 +84,11 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
     expect(transport).toContain('export async function nativeMarketingLock(');
   });
 
-  it('keeps the 2 residual dynamic cross-owner, filter and version-write sites', async () => {
+  it('keeps the 1 residual dynamic cross-owner site (filter retired in misc12)', async () => {
     const residual: ReadonlyArray<readonly [string, string]> = [
       ['executive-metric-projections.ts', 'sourceDb.prepare(sql)'],
-      ['record-purchases.ts', 'database.prepare(marketingSelectHeadSql('],
     ];
-    expect(residual).toHaveLength(2);
+    expect(residual).toHaveLength(1);
     for (const [name, marker] of residual) expect(await src(name), `${name}:${marker}`).toContain(marker);
 
     // The executive evidence search reader left this family: both sites plan

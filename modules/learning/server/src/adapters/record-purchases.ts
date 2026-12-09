@@ -8,8 +8,9 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {learningPackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {actorScopeExistsProbe,clockedSourceCte,keyedRowRead,nativeSourceProbe,scopeRow} from "./learning-read-sql";
-import {LEARNING_RD_NATIVE_SOURCE_IDENTITY,nativeLearningReadFirst} from "./native-learning-plan";
+import {LEARNING_RD_NATIVE_SOURCE_IDENTITY,LEARNING_RD_RECORD_READ_DEV_DENIED,LEARNING_RD_RECORD_READ_DEV_PERMITTED,LEARNING_RD_RECORD_READ_PROD_DENIED,LEARNING_RD_RECORD_READ_PROD_PERMITTED,nativeLearningReadFirst} from "./native-learning-plan";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
+import { engineeringVerificationContext } from "@erpx/platform-administration-server/public/engineering-verification";
 function visible(actor:WorkContext,id:string,company:string){
  const permitted=hasModuleAccess(actor.modules,'learning')&&hasPermission(actor,'records.read'),capabilities=['learn.courses','learn.assignments','learn.results','learn.certificates'];
  return {sql:`EXISTS(${clockedSourceCte('learning_source_clock')} ${nativeSourceProbe('learning_source')} CROSS JOIN learning_source_clock WHERE learning_source.id=${id} AND learning_source.company_id=${company} AND ${permitted?'TRUE':'FALSE'} AND (?::text IS NULL OR learning_source.capability='learn.courses' OR learning_source.branch_id=?) AND (?::text IS NULL OR learning_source.capability='learn.courses' OR learning_source.department_id=?) AND ${actorScopeExistsProbe('learning_source.company_id,?::text branch_id,?::text department_id',' ')} AND (${capabilities.map(capability=>`(learning_source.capability='${capability}' AND ${purchasedCapabilityPredicate('learning_source.company_id',capability,'history','learning_source_clock.now_ms')})`).join(' OR ')}) AND ${scheduledFeaturePredicate('learning_source.company_id','learning')})`,args:[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role]};
@@ -27,7 +28,19 @@ export async function requireLearningWorkspaceRecordRead(database:SqlDatabase,ac
  if(moduleId==='learning'){const access=await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'learn.assignments'});if(!access.history)throw new ApiError(403,'PACKAGE_REQUIRED','Learning history is unavailable.');}
  if(!await nativeLearningReadFirst<Record<string,unknown>>(LEARNING_RD_NATIVE_SOURCE_IDENTITY,[id],database))return;
  if(mode==='shadow'){await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'learn.assignments'});return;}
- const scope=visible(actor,'learning_record.id','learning_record.company_id'),allowed=await database.prepare(keyedRowRead(`${scope.sql} allowed`, ` FROM ${scopeRow('?::text id,?::text company_id')} learning_record`)).bind(...scope.args,id,actor.companyId).first('allowed');if(!allowed)throw new ApiError(403,'LEARNING_SOURCE_FORBIDDEN','This Learning source is unavailable in the current assignment.');
+ const scope=visible(actor,'learning_record.id','learning_record.company_id');
+ // Misc12 census gate: the engineering-verification scheduled-feature shape
+ // embeds deployment literals, so only the exact dev/prod-no-engineering
+ // shapes (permitted x env) are owner-planned; engineering keeps the render.
+ let allowed:boolean|null|undefined;
+ if(process.env.NODE_ENV==='production'&&engineeringVerificationContext()){
+   allowed=await database.prepare(keyedRowRead(`${scope.sql} allowed`, ` FROM ${scopeRow('?::text id,?::text company_id')} learning_record`)).bind(...scope.args,id,actor.companyId).first('allowed');
+ }else{
+   const permitted=hasModuleAccess(actor.modules,'learning')&&hasPermission(actor,'records.read'),prod=process.env.NODE_ENV==='production';
+   const kind=prod?(permitted?LEARNING_RD_RECORD_READ_PROD_PERMITTED:LEARNING_RD_RECORD_READ_PROD_DENIED):(permitted?LEARNING_RD_RECORD_READ_DEV_PERMITTED:LEARNING_RD_RECORD_READ_DEV_DENIED);
+   allowed=(await nativeLearningReadFirst<{allowed:boolean}>(kind,[...scope.args,id,actor.companyId],database))?.allowed;
+ }
+ if(!allowed)throw new ApiError(403,'LEARNING_SOURCE_FORBIDDEN','This Learning source is unavailable in the current assignment.');
 }
 export async function filterLearningWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){
  if(await learningPackageEnforcementMode()==='disabled'||!items.some(item=>item.type==='learning_assignment'))return items;

@@ -421,6 +421,46 @@ const GUARD_WORKSPACE_TRANSLATION_QUOTA: NativeReadStatement = NativeReadStateme
     scope: "holding",
 };
 
+/// Retired `approved-agent-versions` executive metric projection (census misc12: all breakdowns collapse). Binds `[companyId]`.
+pub const AG_RD_EXEC_METRIC_APPROVED_VERSIONS: &str = "ag_rd_exec_metric_approved_versions";
+const SQL_EXEC_METRIC_APPROVED_VERSIONS: &str = r#"SELECT 'Approved versions' label,count(*)::text value FROM agent_versions v JOIN agent_catalog c ON c.id=v.agent_id WHERE c.company_id=? AND c.status='approved' AND v.status='approved'"#;
+const READ_EXEC_METRIC_APPROVED_VERSIONS: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_EXEC_METRIC_APPROVED_VERSIONS,
+    sql: SQL_EXEC_METRIC_APPROVED_VERSIONS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Retired `agent-invocation-outcomes` executive metric projection, status breakdown. Binds `[companyId, fromMs, toExclusiveMs]`.
+pub const AG_RD_EXEC_METRIC_INVOCATION_STATUS: &str = "ag_rd_exec_metric_invocation_status";
+const SQL_EXEC_METRIC_INVOCATION_STATUS: &str = r#"SELECT e.outcome label,count(*)::text value FROM ai_invocation_evidence e WHERE e.company_id=? AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_INVOCATION_STATUS: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_EXEC_METRIC_INVOCATION_STATUS,
+    sql: SQL_EXEC_METRIC_INVOCATION_STATUS,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Retired `agent-invocation-outcomes` executive metric projection, month/default breakdown (all non-status breakdowns collapse here). Binds `[companyId, fromMs, toExclusiveMs]`.
+pub const AG_RD_EXEC_METRIC_INVOCATION_MONTH: &str = "ag_rd_exec_metric_invocation_month";
+const SQL_EXEC_METRIC_INVOCATION_MONTH: &str = r#"SELECT to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM ai_invocation_evidence e WHERE e.company_id=? AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_INVOCATION_MONTH: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_EXEC_METRIC_INVOCATION_MONTH,
+    sql: SQL_EXEC_METRIC_INVOCATION_MONTH,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Retired AI gateway reservation-facts probe: bootstrap/company scope fences plus already-reserved witness. Binds `[holdingId, companyId, companyId, requestId]`.
+pub const AG_RD_GATEWAY_RESERVATION_FACTS: &str = "ag_rd_gateway_reservation_facts";
+const SQL_GATEWAY_RESERVATION_FACTS: &str = r#"SELECT (EXISTS(SELECT 1 FROM beta_bootstrap h WHERE h.singleton=1 AND h.holding_id=?) OR EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=? AND n.kind='company' AND n.company_id=? AND n.status='active')) scope_valid,EXISTS(SELECT 1 FROM ai_gateway_requests r WHERE r.id=?) already_reserved"#;
+const READ_GATEWAY_RESERVATION_FACTS: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_GATEWAY_RESERVATION_FACTS,
+    sql: SQL_GATEWAY_RESERVATION_FACTS,
+    bind_count: 4,
+    scope: "holding",
+};
+
 const KINDS: &[NativeReadStatement] = &[
     READ_POLICY_CANDIDATES,
     READ_ACTIVE_PRIVATE_SESSION,
@@ -460,6 +500,10 @@ const KINDS: &[NativeReadStatement] = &[
     GUARD_GUIDED_INTAKE_QUOTA,
     GUARD_WORKSPACE_ASSISTANT_QUOTA,
     GUARD_WORKSPACE_TRANSLATION_QUOTA,
+    READ_EXEC_METRIC_APPROVED_VERSIONS,
+    READ_EXEC_METRIC_INVOCATION_STATUS,
+    READ_EXEC_METRIC_INVOCATION_MONTH,
+    READ_GATEWAY_RESERVATION_FACTS,
 ];
 
 /// Resolve one allow-listed read or guard kind to its exact statement.

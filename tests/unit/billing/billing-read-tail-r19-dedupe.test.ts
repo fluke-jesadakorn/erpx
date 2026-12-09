@@ -29,7 +29,9 @@ describe('billing read-tail r19 parameterized family dedupe', () => {
     const target = await src('billing-target.ts');
     expect(target.split('billingProviderCostsSql()').length - 1).toBe(0); // the fixed base read is now an owner-authored kind
     expect(target.split("'billing_rd_target_provider_costs'").length - 1).toBe(1);
-    expect(target.split('billingUsageSnapshotSql(').length - 1).toBe(3);
+    expect(target.split('billingUsageSnapshotSql(').length - 1).toBe(0);
+    expect(target).toContain("'billing_rd_usage_snapshot_identity'");
+    expect(target).toContain("'billing_rd_usage_snapshot_seats'");
     expect(target).not.toContain('"SELECT * FROM billing_target_provider_costs WHERE holding_id=$1 AND month=$2"');
     expect(target).not.toContain('`SELECT snapshot_id,refreshed_at,source_count');
     expect(target).not.toContain('`SELECT active_seat_count,active_seat_observed_at FROM (');

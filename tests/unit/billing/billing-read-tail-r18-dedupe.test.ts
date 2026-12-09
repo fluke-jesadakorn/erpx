@@ -25,8 +25,11 @@ describe('billing read-tail r18 cross-file LATERAL dedupe', () => {
         new URL(`../../../modules/billing/server/src/adapters/${file}`, import.meta.url),
         'utf8',
       );
-      expect(text.split("from './billing-read-tail-r33-sql'").length - 1).toBe(1);
-      expect(text.split('billingEnrollmentSubscriptionSql(').length - 1).toBe(1);
+      // Misc12: the executive reader now plans owner kinds; the r33 helper remains the byte oracle.
+      expect(text.split("from './billing-read-tail-r33-sql'").length - 1).toBe(0);
+      expect(text.split('billingEnrollmentSubscriptionSql(').length - 1).toBe(0);
+      expect(text).toContain('billing_rd_exec_metric_active_subscriptions_status');
+      expect(text).toContain('nativeBillingOwnerStatement(kind, values)');
       expect(text).not.toContain(LATERAL);
     }
     // Native lane 38 wave 2: this caller no longer carries SQL text.

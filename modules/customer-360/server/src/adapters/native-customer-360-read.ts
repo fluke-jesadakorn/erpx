@@ -16,6 +16,8 @@ export const RD_PORTAL_ACTION_BY_KEY = 'c360_rd_portal_action_by_key';
 export const RD_PORTAL_ACTION_BY_BINDING = 'c360_rd_portal_action_by_binding';
 export const RD_PORTAL_PACKAGE_OBLIGATIONS = 'c360_rd_portal_package_obligations';
 export const RD_COMPANY_SCOPE_PORTAL_RELEASE = 'c360_rd_company_scope_portal_release';
+export const RD_PORTAL_RELEASE_TRUE = 'c360_rd_portal_release_true';
+export const RD_PORTAL_RELEASE_FALSE = 'c360_rd_portal_release_false';
 export const RD_TIMELINE_ORDER_EVENT = 'c360_rd_timeline_order_event';
 export const RD_TIMELINE_DIRECTORY_1 = 'c360_rd_timeline_directory_1';
 export const RD_TIMELINE_DIRECTORY_2 = 'c360_rd_timeline_directory_2';
@@ -150,6 +152,8 @@ const KINDS = new Set<string>([
   RD_TIMELINE_EVENTS_31,
   RD_TIMELINE_EVENTS_32,
   RD_COMPANY_SCOPE_PORTAL_RELEASE,
+  RD_PORTAL_RELEASE_TRUE,
+  RD_PORTAL_RELEASE_FALSE,
   RD_PORTAL_ACTION_BY_KEY,
   RD_PORTAL_ACTION_BY_BINDING,
   RD_PORTAL_PACKAGE_OBLIGATIONS,

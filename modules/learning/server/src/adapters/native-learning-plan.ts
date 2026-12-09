@@ -55,6 +55,13 @@ export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_DENIED = 'learning_rd_
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_OPEN = 'learning_rd_people_evaluation_rows_open';
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PERMITTED = 'learning_rd_people_evaluation_rows_enforced_permitted';
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_DENIED = 'learning_rd_people_evaluation_rows_enforced_denied';
+export const LEARNING_RD_RECORD_READ_DEV_PERMITTED = 'learning_rd_record_read_dev_permitted';
+export const LEARNING_RD_RECORD_READ_DEV_DENIED = 'learning_rd_record_read_dev_denied';
+export const LEARNING_RD_RECORD_READ_PROD_PERMITTED = 'learning_rd_record_read_prod_permitted';
+export const LEARNING_RD_RECORD_READ_PROD_DENIED = 'learning_rd_record_read_prod_denied';
+export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ = 'learning_rd_current_assignment_records_read';
+export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE = 'learning_rd_current_assignment_records_write';
+export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW = 'learning_rd_current_assignment_records_review';
 
 export type LearningPlanValue = string | number | null;
 const SOURCES: Readonly<Record<string, string>> = contract;

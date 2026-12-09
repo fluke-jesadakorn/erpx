@@ -88,8 +88,8 @@ describe('billing r37 native owner-write reads', () => {
     }
     // The newer fixed read-family kinds share the prefix; counts include them,
     // plus the evidence read-tail and try-lock kinds retired after r37.
-    expect(domain.match(/BILLING_RD_/g)?.length).toBe(100);
-    expect(adapter.match(/BILLING_RD_/g)?.length).toBe(94);
+    expect(domain.match(/BILLING_RD_/g)?.length).toBe(128); // HEAD 114 (stale pin) + misc12 seven exec/jobs kinds x2 occurrences
+    expect(adapter.match(/BILLING_RD_/g)?.length).toBe(108); // HEAD 101 (stale pin) + misc12 seven SQL arms
   });
 
   it('routes the three remaining owner reads through nativeBillingOwnerQuery on the caller PoolClient', async () => {
@@ -109,7 +109,7 @@ describe('billing r37 native owner-write reads', () => {
     expect(billing.match(/nativeBillingOwnerQuery\(c,/g)?.length).toBe(51); // native retry/rollout/statement/provider-cost/operating-cost/capacity/extra cuts plus the fixed read/lock/tx family retired 19 owner-call members
     // 29 = the 28 pre-followup job reads plus the try-lock cut retired onto the
     // caller client after r37.
-    expect(jobs.match(/nativeBillingOwnerQuery\(c,/g)?.length).toBe(29);
+    expect(jobs.match(/nativeBillingOwnerQuery\(c,/g)?.length).toBe(30); // misc12 paidTargetInvoices owner kind
     expect(billing).not.toContain('nativeCommercialOwnerRead');
     expect(billing).not.toContain('COMMERCIAL_RD_USAGE');
     expect(billing).not.toContain('billing-read-tail-r25-sql');

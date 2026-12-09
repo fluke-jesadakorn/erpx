@@ -29,7 +29,8 @@ const HEADS = [
          WHERE i.holding_id=$1 AND i.rating_model='target' AND i.status='paid'
            AND (f.synced_at IS NULL OR f.synced_at<$2)
          ORDER BY i.updated_at DESC LIMIT 10`),
-    route: "billingProjectionSql('i.id',`FROM billing_invoices i",
+    // Misc12: the paid-target head is now the owner kind below; `actual` stays the byte oracle.
+    route: "nativeBillingOwnerQuery(c,'billing_rd_paid_target_invoices',[v0,v1])",
   },
   {
     name: 'subscriptionSelect', file: 'executive-main-evidence-sources.ts',
@@ -138,7 +139,8 @@ describe('billing read-tail r36 dedupe of residual read heads', () => {
       expect(rust, head.name).toContain(head.full);
       expect(attachments, head.name).toContain(head.route);
     }
-    expect(await src('billing-jobs.ts')).toContain("from './billing-read-tail-r35-sql'");
+    expect(await src('billing-jobs.ts')).not.toContain("from './billing-read-tail-r35-sql'");
+    expect(await src('billing-jobs.ts')).toContain("nativeBillingOwnerQuery(c,'billing_rd_paid_target_invoices',[v0,v1])");
     const lane38 = await readFile(new URL('adapters/native_lane_38/postgres.rs', srcRoot), 'utf8');
     expect(lane38).toContain('SELECT source_kind,record_id,plan_name,status,started_at,effective_at,record_version FROM subscriptions');
     expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(0);

@@ -49,17 +49,17 @@ describe('billing read-tail r20 parameterized family dedupe', () => {
 
   it('routes every family call site through the shared helpers with no residual inline SQL', async () => {
     const target = await src('billing-target.ts');
-    expect(target.split("from './billing-read-tail-r20-sql'").length - 1).toBe(1);
-    expect(target.split('billingUsageMeterSql(').length - 1).toBe(2);
-    expect(target.split('billingSeatUsageSql(').length - 1).toBe(2);
+    expect(target.split("from './billing-read-tail-r20-sql'").length - 1).toBe(0);
+    expect(target.split('billingUsageMeterSql(').length - 1).toBe(0);
+    expect(target.split('billingSeatUsageSql(').length - 1).toBe(0);
     for (const inline of [
       '`SELECT source_key,meter_kind,company_id,branch_id,funding_source,quantity,',
       '`SELECT intervals_json,snapshot_id FROM (',
       '`SELECT user_key,intervals_json,snapshot_id FROM (',
     ]) expect(target).not.toContain(inline);
-    expect(target).toContain('await billingUsageMeterSql(`source_key,meter_kind');
-    expect(target).toContain("await billingSeatUsageSql('intervals_json,snapshot_id'");
-    expect(target).toContain("await billingSeatUsageSql('user_key,intervals_json,snapshot_id'");
+    expect(target).toContain("nativeBillingOwnerQuery(c,'billing_rd_usage_measured_meters',[value0,value1])");
+    expect(target).toContain("nativeBillingOwnerQuery(c,'billing_rd_usage_measured_seat_intervals',[value0,value1])");
+    expect(target).toContain("nativeBillingOwnerQuery(c,'billing_rd_usage_rating_seat_intervals',[value0,value1])");
   });
 
   it('keeps the helpers read-only and leaves advisory/FOR UPDATE reads untouched', async () => {

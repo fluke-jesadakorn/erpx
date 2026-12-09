@@ -127,8 +127,9 @@ describe('billing read-tail r33 residual dedupe', () => {
   it('routes both executive readers through the shared head with unchanged binds', async () => {
     for (const oracle of HEADS.filter((item) => item.file === 'executive-metric-projections.ts')) {
       const text = await src(oracle.file);
-      expect(text).toContain("from './billing-read-tail-r33-sql'");
-      expect(text.split('billingEnrollmentSubscriptionSql(').length - 1).toBe(1);
+      expect(text).not.toContain("from './billing-read-tail-r33-sql'");
+      expect(text.split('billingEnrollmentSubscriptionSql(').length - 1).toBe(0);
+      expect(text).toContain('billing_rd_exec_metric_active_subscriptions_');
       expect(text).not.toContain('${BILLING_PLAN_NAME_LATERAL_SQL}');
       expect(text).not.toContain("from './billing-read-tail-r18-sql'");
       expect(text).not.toContain(oracle.full.slice(0, oracle.pad.length + 8));

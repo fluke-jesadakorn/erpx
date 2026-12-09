@@ -152,12 +152,21 @@ pub const RD_TIMELINE_EVENTS_31: &str = "c360_rd_timeline_events_31";
 pub const RD_TIMELINE_EVENTS_32: &str = "c360_rd_timeline_events_32";
 /// Allow-listed native Customer 360 lock kind: the portal action source lease.
 pub const LK_PORTAL_ACTIONS_SOURCE: &str = "c360_lk_portal_actions_source";
+/// Allow-listed native Customer 360 read kind: portal release probe, non-production shape (scheduled predicate TRUE).
+pub const RD_PORTAL_RELEASE_TRUE: &str = "c360_rd_portal_release_true";
+/// Allow-listed native Customer 360 read kind: portal release probe, production shape without an engineering context (scheduled predicate FALSE for this module).
+pub const RD_PORTAL_RELEASE_FALSE: &str = "c360_rd_portal_release_false";
 
 /// Exact zero-bind order event branch retired from `timeline.ts`.
 const SQL_TIMELINE_ORDER_EVENT: &str = "SELECT 'order:'||o.id id,o.id source_id,'order' source_type,o.kind||' · '||o.number title,o.state status,o.version,o.updated_at at,'/commerce/orders/'||o.id href,o.party_id customer_id,p.name customer_name FROM scoped_orders o JOIN customers p ON p.id=o.party_id";
 
 /// Exact zero-bind aliased Company scope source retired from `customer-read-sources.ts`.
 const SQL_COMPANY_SCOPE_PORTAL_RELEASE: &str = "(SELECT ?::text company_id) portal_release";
+
+/// Exact portal release probe, non-production revision (composes the retired scope source).
+const SQL_PORTAL_RELEASE_TRUE: &str = "SELECT TRUE allowed FROM (SELECT ?::text company_id) portal_release";
+/// Exact portal release probe, production no-engineering revision (composes the retired scope source).
+const SQL_PORTAL_RELEASE_FALSE: &str = "SELECT FALSE allowed FROM (SELECT ?::text company_id) portal_release";
 
 /// Exact one-bind portal package-obligation fact UNION retired from
 /// `package-obligations.ts`. The former TypeScript template composed native
@@ -372,6 +381,16 @@ pub fn plan_for(kind: &str, binds: usize) -> Result<NativeReadStatement, Busines
             kind: RD_COMPANY_SCOPE_PORTAL_RELEASE,
             sql: SQL_COMPANY_SCOPE_PORTAL_RELEASE,
             bind_count: 0,
+        },
+        RD_PORTAL_RELEASE_TRUE => NativeReadStatement {
+            kind: RD_PORTAL_RELEASE_TRUE,
+            sql: SQL_PORTAL_RELEASE_TRUE,
+            bind_count: 1,
+        },
+        RD_PORTAL_RELEASE_FALSE => NativeReadStatement {
+            kind: RD_PORTAL_RELEASE_FALSE,
+            sql: SQL_PORTAL_RELEASE_FALSE,
+            bind_count: 1,
         },
         RD_TIMELINE_ORDER_EVENT => NativeReadStatement {
             kind: RD_TIMELINE_ORDER_EVENT,

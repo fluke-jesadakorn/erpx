@@ -87,8 +87,9 @@ describe('billing read-tail r43 tail-aware fold of the r32 beta_billing head', (
 
   it('leaves both executive callers routed through the unchanged r32 helper', async () => {
     const text = await src('executive-metric-projections.ts');
-    expect(text).toContain("from './billing-read-tail-r32-sql'");
-    expect(text.split('billingLegacySubscriptionSql(').length - 1).toBe(1);
+    expect(text).not.toContain("from './billing-read-tail-r32-sql'");
+    expect(text.split('billingLegacySubscriptionSql(').length - 1).toBe(0);
+    expect(text).toContain('billing_rd_exec_metric_active_subscriptions_');
     expect(text).toContain('[a.holdingId, now, now, a.holdingId, now]');
     // Native lane 38 wave 2: the other caller carries no SQL; the byte-identical
     // beta_billing head is pinned in the owner crate instead.

@@ -96,7 +96,7 @@ describe('Agent read-tail r26 dedupe (BEFORE=47)', () => {
     expect(intake).toContain('AGENT_RD_GUIDED_INTAKE_PREVIOUS');
   });
 
-  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 47 to 11', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(11);
+  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 47 to 8', async () => {
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(8);
   });
 });

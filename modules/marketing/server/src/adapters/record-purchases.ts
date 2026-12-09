@@ -1,7 +1,6 @@
 import 'server-only';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {WorkItem} from '@erpx/work-projection-ui/lib/work-item';
@@ -13,9 +12,8 @@ import {marketingPurchaseAssetRows,marketingPurchaseCandidateRows,requireMarketi
 import {marketingModuleMemberSql} from './module-membership';
 import {marketingRecordScopeAuthoritySql} from './record-scope-authority';
 import {marketingSourceIdsSql} from './marketing-source-id-sql';
-import {MARKETING_RD_RECORD_POINT,MARKETING_RD_SOURCE_EXISTS,nativeMarketingReadFirst} from './native-marketing-read';
+import {MARKETING_RD_RECORD_POINT,MARKETING_RD_SOURCE_EXISTS,MARKETING_RD_WORK_FILTER_FALSE_FALSE,MARKETING_RD_WORK_FILTER_FALSE_TRUE,MARKETING_RD_WORK_FILTER_TRUE_FALSE,MARKETING_RD_WORK_FILTER_TRUE_TRUE,nativeMarketingReadAll,nativeMarketingReadFirst} from './native-marketing-read';
 import {marketingSourceRowGuardSql} from './attachment-owner-version-guard';
-import {marketingSelectHeadSql} from './select-head-sql';
 const nativeIds=marketingSourceIdsSql();
 const rows=marketingPurchaseUnionSql([
   ["asset.id,'asset' kind,asset.company_id,asset.branch_id,asset.department_id",`(${marketingPurchaseAssetRows}) asset`],
@@ -39,7 +37,15 @@ export async function requireMarketingWorkspaceRecordRead(database:SqlDatabase,a
 }
 export async function filterMarketingPurchasedWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){
  const selected=items.filter(item=>item.type==='marketing_candidate');if(!selected.length||await commercePackageEnforcementMode()!=='enforced')return items;
- const ids=[...new Set(selected.map(item=>item.id))],visible=scope(actor,'marketing_work.id','marketing_work.company_id'),access=await readPurchasedAccesses(database,'enforced',actor.companyId,['sales.crm','sales.marketing']);
- const rows=(await database.prepare(marketingSelectHeadSql(`marketing_work.id,${hasPermission(actor,'records.write')&&hasPermission(actor,'commerce.read')&&hasPermission(actor,'commerce.sales')?'TRUE':'FALSE'} AND ${assignmentReadSql('marketing_work','records.write')} AND ${assignmentReadSql('marketing_work','commerce.read')} AND ${assignmentReadSql('marketing_work','commerce.sales')} AND ${marketingSourceRowGuardSql('marketing_lead_candidates native',"native.id=marketing_work.id AND native.company_id=marketing_work.company_id AND native.status='pending' AND native.created_by<>?")} can_act FROM (${marketingPurchaseCandidateRows}) marketing_work WHERE marketing_work.company_id=? AND marketing_work.id IN (${ids.map(()=>'?').join(',')}) AND ${visible.where}`)).bind(actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.userId,actor.companyId,...ids,...visible.args).all<{id:string;can_act:boolean}>()).results,map=new Map(rows.map(row=>[row.id,row]));
+ const ids=[...new Set(selected.map(item=>item.id))],access=await readPurchasedAccesses(database,'enforced',actor.companyId,['sales.crm','sales.marketing']);
+ // Misc12 census: head permission (records.write+commerce.read+commerce.sales)
+ // x visible scope (records.read+marketing module) collapse to four fixed
+ // owner variants. The variable IN list rides the closed workIds channel as
+ // a JSON text array (jsonb_array_elements_text); it is provably non-empty
+ // here because the empty-selection guard above returned early and ids are
+ // deduplicated, so the ANY rewrite binds exactly the retired IN semantics.
+ const head=hasPermission(actor,'records.write')&&hasPermission(actor,'commerce.read')&&hasPermission(actor,'commerce.sales'),vis=hasPermission(actor,'records.read')&&actor.modules.includes('marketing');
+ const kind=head?(vis?MARKETING_RD_WORK_FILTER_TRUE_TRUE:MARKETING_RD_WORK_FILTER_TRUE_FALSE):(vis?MARKETING_RD_WORK_FILTER_FALSE_TRUE:MARKETING_RD_WORK_FILTER_FALSE_FALSE);
+ const rows=(await nativeMarketingReadAll<{id:string;can_act:boolean}>(kind,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,workIds:JSON.stringify(ids),branchId:actor.branchId,departmentId:actor.departmentId},database)).results,map=new Map(rows.map(row=>[row.id,row]));
  return items.flatMap(item=>{if(item.type!=='marketing_candidate')return [item];const row=map.get(item.id);if(!row)return [];if(row.can_act&&access['sales.crm'].settleExisting&&access['sales.marketing'].settleExisting)return [item];return [{...item,canAct:false,actionKind:'work' as const,queue:item.queue==='completed'?'completed' as const:'waiting' as const,nextAction:'Review retained Marketing source',flow:item.flow?{...item.flow,canAct:false,canManage:false}:undefined,relationships:(item.relationships??[]).filter(value=>!['assigned','approval'].includes(value))}];});
 }

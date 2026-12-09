@@ -16,7 +16,7 @@ import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packa
 import type {LearningCapability,LearningPurchaseControls} from "@erpx/learning-server/domain/purchase-controls";
 export type {LearningCapability,LearningPurchaseControls} from "@erpx/learning-server/domain/purchase-controls";
 import {currentAssignmentScopeHead,moduleGrantAssignmentProbe} from "./learning-read-sql";
-import {LEARNING_LOCK_PURCHASE_SOURCES,LEARNING_RD_COMMAND_RECEIPT_OPERATION,LEARNING_RD_PURCHASE_READ_WITNESS,LEARNING_RD_PURCHASE_TARGET_ASSIGNMENT,LEARNING_RD_PURCHASE_TARGET_CERTIFICATE,LEARNING_RD_PURCHASE_TARGET_COURSE,nativeLearningLock,nativeLearningReadFirst} from "./native-learning-plan";
+import {LEARNING_LOCK_PURCHASE_SOURCES,LEARNING_RD_COMMAND_RECEIPT_OPERATION,LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ,LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW,LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE,LEARNING_RD_PURCHASE_READ_WITNESS,LEARNING_RD_PURCHASE_TARGET_ASSIGNMENT,LEARNING_RD_PURCHASE_TARGET_CERTIFICATE,LEARNING_RD_PURCHASE_TARGET_COURSE,nativeLearningLock,nativeLearningReadFirst} from "./native-learning-plan";
 type Target={kind:"course"|"assignment"|"certificate";id:string};
 const commands=new WeakMap<SqlDatabase,{actorId:string;assignmentId:string;target:Target;operation:string}>();
 /** Private owner marker, never a public transaction registration port. */
@@ -24,8 +24,12 @@ export function learningOwnsAttachmentAction(database:SqlDatabase,actor:WorkCont
 const capabilities:LearningCapability[]=["learn.courses","learn.assignments","learn.results","learn.certificates","people.learner-reference"];
 async function current(database:SqlDatabase,actor:WorkContext,key:string,permission:string){
  const grant=`\n AND ${moduleGrantAssignmentProbe('learning_module',`learning_module.id=? AND learning_module.company_id=learning_scope.company_id\n AND learning_module.user_id=? AND learning_module.role=?`)}`;
- const row=await database.prepare(currentAssignmentScopeHead('learning_scope',permission,grant,'\n '))
-  .bind(actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId).first<{allowed:boolean}>();
+ const binds=[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId];
+ // Misc12 census: the closed permission set at every caller is
+ // records.read/records.write/records.review; any other permission keeps
+ // the retained render verbatim (exact gate, no shape change).
+ const kind=permission==='records.read'?LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ:permission==='records.write'?LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE:permission==='records.review'?LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW:null;
+ const row=kind?await nativeLearningReadFirst<{allowed:boolean}>(kind,binds,database):await database.prepare(currentAssignmentScopeHead('learning_scope',permission,grant,'\n ')).bind(...binds).first<{allowed:boolean}>();
  if(!row?.allowed)throw new ApiError(403,"LEARNING_ACCESS_CHANGED","Choose a current Learning assignment.");
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),await nativeClearCommandAssertions(database, actor.companyId, key)]);
 }

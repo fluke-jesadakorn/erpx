@@ -102,6 +102,13 @@ pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_DENIED: &str = "learning_
 pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_OPEN: &str = "learning_rd_people_evaluation_rows_open";
 pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PERMITTED: &str = "learning_rd_people_evaluation_rows_enforced_permitted";
 pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_DENIED: &str = "learning_rd_people_evaluation_rows_enforced_denied";
+pub const LEARNING_RD_RECORD_READ_DEV_PERMITTED: &str = "learning_rd_record_read_dev_permitted";
+pub const LEARNING_RD_RECORD_READ_DEV_DENIED: &str = "learning_rd_record_read_dev_denied";
+pub const LEARNING_RD_RECORD_READ_PROD_PERMITTED: &str = "learning_rd_record_read_prod_permitted";
+pub const LEARNING_RD_RECORD_READ_PROD_DENIED: &str = "learning_rd_record_read_prod_denied";
+pub const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ: &str = "learning_rd_current_assignment_records_read";
+pub const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE: &str = "learning_rd_current_assignment_records_write";
+pub const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW: &str = "learning_rd_current_assignment_records_review";
 
 const KINDS: &[&str] = &[
     LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE,
@@ -144,6 +151,13 @@ const KINDS: &[&str] = &[
     LEARNING_RD_PEOPLE_EVALUATION_ROWS_OPEN,
     LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PERMITTED,
     LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_DENIED,
+    LEARNING_RD_RECORD_READ_DEV_PERMITTED,
+    LEARNING_RD_RECORD_READ_DEV_DENIED,
+    LEARNING_RD_RECORD_READ_PROD_PERMITTED,
+    LEARNING_RD_RECORD_READ_PROD_DENIED,
+    LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ,
+    LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE,
+    LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW,
 ];
 
 /// Every allow-listed owner plan kind in registry order.
@@ -162,7 +176,7 @@ mod tests {
 
     #[test]
     fn registry_has_exactly_the_retired_owner_kinds() {
-        assert_eq!(kinds().len(), 40);
+        assert_eq!(kinds().len(), 47);
         assert_eq!(sources().statements.len(), kinds().len());
         for kind in kinds() {
             assert!(statement(kind).is_some(), "{kind}");
@@ -300,6 +314,13 @@ mod tests {
             (LEARNING_RD_PEOPLE_EVALUATION_ROWS_OPEN, 378usize, 8usize, "b561ceb590cded2a2ed477a317331a82f2baf74cf898335394e15faa512f3197"),
             (LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PERMITTED, 2197usize, 18usize, "db136055faa2e32a4f55cc6a6d8ff157efce7ec52888d98e2f3d5ee7f104122d"),
             (LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_DENIED, 2198usize, 18usize, "be19c2f29e3c503fb7b3837bdfc01945a75a9f622aa1f2ec4f1bedb564c3aff1"),
+            (LEARNING_RD_RECORD_READ_DEV_PERMITTED, 5052usize, 11usize, "710265900522bdf02aab4142d47c08aed71ceed51524971c23ad40a89e11aefb"),
+            (LEARNING_RD_RECORD_READ_DEV_DENIED, 5053usize, 11usize, "517aa1037cf6f4d3f67357a44bc6802772d1435d4573a4d33cc3d87cf5f671de"),
+            (LEARNING_RD_RECORD_READ_PROD_PERMITTED, 5053usize, 11usize, "f12445cdf45e3015c572edeefb3e1d62ec66eb13a700026cdae1cfb6ea5fbb6c"),
+            (LEARNING_RD_RECORD_READ_PROD_DENIED, 5054usize, 11usize, "edd691c413db18135ecfd6c63916a77dc7f495afcc0ee33d596d50abd79c7d2d"),
+            (LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ, 975usize, 9usize, "26c7e81a04515d520cc3b7886426a40f57c0a4be9f81f91f918b734292f5325f"),
+            (LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE, 976usize, 9usize, "9d4e8ce84971e3c1b1f3c6396d058a501fbf90c17716ff0c9892ac3c17dd0f8d"),
+            (LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW, 977usize, 9usize, "e64507ddf4cfa76afb4d6b0be75e340bfc3d79dc19c37639e8025fcda1f66e8f"),
         ] {
             let sql = statement(kind).expect("kind");
             assert_eq!(sql.len(), bytes, "{kind}");
@@ -340,7 +361,7 @@ mod tests {
         // purchase read witness carried one. Every kind now balances.
         assert_eq!(
             digest(LEARNING_PLAN_SOURCES_JSON),
-            "9768a1def06a460f308e69e4c0ddfa3ea12e7481dbc4f8c7c73d66b03e06242d"
+            "89c5a07119569095a1434713d1637ad30f71dfbd080d9d1818ee43b00c351e94"
         );
     }
 }

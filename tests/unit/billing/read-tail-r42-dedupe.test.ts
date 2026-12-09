@@ -98,10 +98,11 @@ describe('billing read-tail r42 tail-aware fold of the r33 enrollment head', () 
 
   it('leaves every executive caller routed through the unchanged r32/r33 helpers', async () => {
     const text = await src('executive-metric-projections.ts');
-    expect(text).toContain("from './billing-read-tail-r33-sql'");
-    expect(text).toContain("from './billing-read-tail-r32-sql'");
-    expect(text.split('billingEnrollmentSubscriptionSql(').length - 1).toBe(1);
-    expect(text.split('billingLegacySubscriptionSql(').length - 1).toBe(1);
+    expect(text).not.toContain("from './billing-read-tail-r33-sql'");
+    expect(text).not.toContain("from './billing-read-tail-r32-sql'");
+    expect(text.split('billingEnrollmentSubscriptionSql(').length - 1).toBe(0);
+    expect(text.split('billingLegacySubscriptionSql(').length - 1).toBe(0);
+    expect(text).toContain('billing_rd_exec_metric_active_subscriptions_');
     expect(text).not.toContain(LATERAL);
     expect(text).not.toContain("from './billing-read-tail-r18-sql'");
     expect(text).toContain('[a.holdingId, now, now, a.holdingId, now]');

@@ -22,7 +22,8 @@ import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAcc
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import { customerPortalActions } from '@erpx/collaboration-server/public/native/native-customer-portal-actions';
-import { RD_COMPANY_SCOPE_PORTAL_RELEASE, RD_PORTAL_ACTION_BY_BINDING, RD_PORTAL_ACTION_BY_KEY, nativeC360ReadStatement } from './native-customer-360-read';
+import { RD_COMPANY_SCOPE_PORTAL_RELEASE, RD_PORTAL_ACTION_BY_BINDING, RD_PORTAL_ACTION_BY_KEY, RD_PORTAL_RELEASE_FALSE, RD_PORTAL_RELEASE_TRUE, nativeC360ReadStatement } from './native-customer-360-read';
+import { engineeringVerificationContext } from '@erpx/platform-administration-server/public/engineering-verification';
 
 function portalRepository(db: SqlDatabase,owned=false,assertRequestAuthority?:()=>Promise<void>): PortalRepository {
   const action = (kind: string, values: string[]) => nativeC360ReadStatement(kind, values).then(statement => executeNativeFirst<PortalActionRow>(db, statement));
@@ -52,7 +53,19 @@ function portalRepository(db: SqlDatabase,owned=false,assertRequestAuthority?:()
     authorize:async(actor,binding,purpose)=>{
       const mode=await commercePackageEnforcementMode();if(mode==='disabled')return async()=>{};
       const scope={companyId:binding.company_id,capability:'sales.portal',purpose},key=`customer-portal-purchase:${crypto.randomUUID()}`,boundary=purchaseCommandBoundary(db,mode,key,scope)!;
-      const release=async()=>{const scope=await nativeC360ReadStatement(RD_COMPANY_SCOPE_PORTAL_RELEASE,[]);if(!await db.prepare(`SELECT ${scheduledFeaturePredicate('portal_release.company_id','customer_authority')} allowed FROM ${scope.sql}`).bind(binding.company_id).first<boolean>('allowed'))throw new ApiError(403,'FEATURE_COMING_SOON','Customer access is not released for this Company.');};
+      const release=async()=>{
+        // Misc12 census gate: the engineering-verification shape embeds
+        // deployment run/fingerprint/manifest literals, so only the exact
+        // non-production (TRUE) and production/no-engineering (FALSE) shapes
+        // are owner-planned; the engineering shape keeps the retained render.
+        if(process.env.NODE_ENV==='production'&&engineeringVerificationContext()){
+          const scope=await nativeC360ReadStatement(RD_COMPANY_SCOPE_PORTAL_RELEASE,[]);
+          if(!await db.prepare(`SELECT ${scheduledFeaturePredicate('portal_release.company_id','customer_authority')} allowed FROM ${scope.sql}`).bind(binding.company_id).first<boolean>('allowed'))throw new ApiError(403,'FEATURE_COMING_SOON','Customer access is not released for this Company.');
+          return;
+        }
+        const planned=await nativeC360ReadStatement(process.env.NODE_ENV==='production'?RD_PORTAL_RELEASE_FALSE:RD_PORTAL_RELEASE_TRUE,[binding.company_id]);
+        if(!await executeNativeFirst<boolean>(db,planned,'allowed'))throw new ApiError(403,'FEATURE_COMING_SOON','Customer access is not released for this Company.');
+      };
       await release();
       await checkPurchasedCapability(db,mode,scope);await executeWithNativeEffects(db,boundary.before,{db,companyId:binding.company_id,key,now:Date.now()});
       return async()=>{

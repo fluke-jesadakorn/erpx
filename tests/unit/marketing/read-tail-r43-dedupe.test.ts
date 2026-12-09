@@ -98,7 +98,9 @@ const sourceRowGuards: GuardOracle[] = [
   {
     file: 'record-purchases.ts',
     headOracle: "EXISTS(SELECT 1 FROM marketing_lead_candidates native WHERE native.id=marketing_work.id AND native.company_id=marketing_work.company_id AND native.status='pending' AND native.created_by<>?)",
-    call: "marketingSourceRowGuardSql('marketing_lead_candidates native',\"native.id=marketing_work.id AND native.company_id=marketing_work.company_id AND native.status='pending' AND native.created_by<>?\")",
+    // Misc12: this guard now lives byte-identically in the four owner-planned
+    // work-filter variants; the TS file routes through nativeMarketingReadAll.
+    call: "nativeMarketingReadAll<{id:string;can_act:boolean}>(kind,",
     values: {},
     source: 'marketing_lead_candidates native',
     tail: "native.id=marketing_work.id AND native.company_id=marketing_work.company_id AND native.status='pending' AND native.created_by<>?",

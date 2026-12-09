@@ -96,6 +96,11 @@ pub const RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT: &str = "marketing-evidence-
 pub const RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR: &str = "marketing-evidence-search-event-enforced-cursor";
 pub const RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY: &str = "marketing-evidence-search-event-enforced-query";
 pub const RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR: &str = "marketing-evidence-search-event-enforced-query-cursor";
+// Retired purchased-work filter read (misc12 census: head permission x visible scope; variable IN list rides WorkIds as a JSON text array, empty list guarded by the caller).
+pub const RD_WORK_FILTER_TRUE_TRUE: &str = "marketing-work-filter-true-true";
+pub const RD_WORK_FILTER_TRUE_FALSE: &str = "marketing-work-filter-true-false";
+pub const RD_WORK_FILTER_FALSE_TRUE: &str = "marketing-work-filter-false-true";
+pub const RD_WORK_FILTER_FALSE_FALSE: &str = "marketing-work-filter-false-false";
 
 /// Fixed caller-unit locks retired from TypeScript `LOCK TABLE`/`FOR SHARE`.
 pub const LK_ATTACHMENT_READ: &str = "marketing-lock-attachment-read";
@@ -128,6 +133,9 @@ pub enum BindField {
     BranchId,
     /// Nullable scope node; absent binds SQL `NULL`.
     DepartmentId,
+    /// Purchased-work candidate ids as a JSON text array (`workIds` channel);
+    /// the caller guarantees a non-empty deduplicated list.
+    WorkIds,
 }
 
 /// Scope facts a kind needs from its caller before its plan can be bound.
@@ -642,6 +650,18 @@ const RECORD_ONLY_SCOPE: ScopeRequirement = ScopeRequirement {
 const ASSIGNMENT_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
     company: false,
+    version: false,
+    campaign: false,
+    command: false,
+    operation: false,
+    record: false,
+    actor: false,
+    submission: false,
+    assignment: true,
+};
+const WORK_FILTER_SCOPE: ScopeRequirement = ScopeRequirement {
+    asset: false,
+    company: true,
     version: false,
     campaign: false,
     command: false,
@@ -1554,6 +1574,162 @@ pub const EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR_READ: ReadPlan = ReadPlan 
     authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets,marketing_asset_events,company_package_grants,company_package_history_rights,assignments",
 };
 
+const PLAN_WORK_FILTER_TRUE_TRUE: &str = r#"SELECT marketing_work.id,TRUE AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.sales')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM marketing_lead_candidates native WHERE native.id=marketing_work.id AND native.company_id=marketing_work.company_id AND native.status='pending' AND native.created_by<>?) can_act FROM (SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) candidate) marketing_work WHERE marketing_work.company_id=? AND marketing_work.id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND EXISTS(WITH marketing_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM (SELECT asset.id,'asset' kind,asset.company_id,asset.branch_id,asset.department_id FROM (SELECT asset.id,asset.company_id,NULL::text branch_id,NULL::text department_id,(to_jsonb(asset)-'status'-'reviewed_by'-'version'-'updated_at') witness FROM marketing_assets asset) asset UNION ALL SELECT candidate.id,'candidate',candidate.company_id,candidate.branch_id,candidate.department_id FROM (SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) candidate) candidate UNION ALL SELECT id,'campaign',company_id,NULL,NULL FROM marketing_campaigns UNION ALL SELECT cost.id,'campaign-cost',cost.company_id,NULL,NULL FROM marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id) marketing_source CROSS JOIN marketing_clock WHERE marketing_source.id=marketing_work.id AND marketing_source.company_id=marketing_work.company_id AND TRUE AND (marketing_source.branch_id IS NULL OR ?::text IS NULL OR marketing_source.branch_id=?) AND (marketing_source.department_id IS NULL OR ?::text IS NULL OR marketing_source.department_id=?) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_source.company_id AND starts_at<=marketing_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_source.company_id AND retained_at<=marketing_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_source.company_id AND starts_at<=marketing_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_source.company_id AND retained_at<=marketing_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1))))
+  AND EXISTS(SELECT 1 FROM (SELECT marketing_source.company_id,COALESCE(marketing_source.branch_id,?::text) branch_id,COALESCE(marketing_source.department_id,?::text) department_id) marketing_authority WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_authority.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_authority.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_authority.department_id))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text))))"#;
+const PLAN_WORK_FILTER_TRUE_FALSE: &str = r#"SELECT marketing_work.id,TRUE AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.sales')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM marketing_lead_candidates native WHERE native.id=marketing_work.id AND native.company_id=marketing_work.company_id AND native.status='pending' AND native.created_by<>?) can_act FROM (SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) candidate) marketing_work WHERE marketing_work.company_id=? AND marketing_work.id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND EXISTS(WITH marketing_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM (SELECT asset.id,'asset' kind,asset.company_id,asset.branch_id,asset.department_id FROM (SELECT asset.id,asset.company_id,NULL::text branch_id,NULL::text department_id,(to_jsonb(asset)-'status'-'reviewed_by'-'version'-'updated_at') witness FROM marketing_assets asset) asset UNION ALL SELECT candidate.id,'candidate',candidate.company_id,candidate.branch_id,candidate.department_id FROM (SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) candidate) candidate UNION ALL SELECT id,'campaign',company_id,NULL,NULL FROM marketing_campaigns UNION ALL SELECT cost.id,'campaign-cost',cost.company_id,NULL,NULL FROM marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id) marketing_source CROSS JOIN marketing_clock WHERE marketing_source.id=marketing_work.id AND marketing_source.company_id=marketing_work.company_id AND FALSE AND (marketing_source.branch_id IS NULL OR ?::text IS NULL OR marketing_source.branch_id=?) AND (marketing_source.department_id IS NULL OR ?::text IS NULL OR marketing_source.department_id=?) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_source.company_id AND starts_at<=marketing_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_source.company_id AND retained_at<=marketing_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_source.company_id AND starts_at<=marketing_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_source.company_id AND retained_at<=marketing_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1))))
+  AND EXISTS(SELECT 1 FROM (SELECT marketing_source.company_id,COALESCE(marketing_source.branch_id,?::text) branch_id,COALESCE(marketing_source.department_id,?::text) department_id) marketing_authority WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_authority.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_authority.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_authority.department_id))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text))))"#;
+const PLAN_WORK_FILTER_FALSE_TRUE: &str = r#"SELECT marketing_work.id,FALSE AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.sales')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM marketing_lead_candidates native WHERE native.id=marketing_work.id AND native.company_id=marketing_work.company_id AND native.status='pending' AND native.created_by<>?) can_act FROM (SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) candidate) marketing_work WHERE marketing_work.company_id=? AND marketing_work.id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND EXISTS(WITH marketing_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM (SELECT asset.id,'asset' kind,asset.company_id,asset.branch_id,asset.department_id FROM (SELECT asset.id,asset.company_id,NULL::text branch_id,NULL::text department_id,(to_jsonb(asset)-'status'-'reviewed_by'-'version'-'updated_at') witness FROM marketing_assets asset) asset UNION ALL SELECT candidate.id,'candidate',candidate.company_id,candidate.branch_id,candidate.department_id FROM (SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) candidate) candidate UNION ALL SELECT id,'campaign',company_id,NULL,NULL FROM marketing_campaigns UNION ALL SELECT cost.id,'campaign-cost',cost.company_id,NULL,NULL FROM marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id) marketing_source CROSS JOIN marketing_clock WHERE marketing_source.id=marketing_work.id AND marketing_source.company_id=marketing_work.company_id AND TRUE AND (marketing_source.branch_id IS NULL OR ?::text IS NULL OR marketing_source.branch_id=?) AND (marketing_source.department_id IS NULL OR ?::text IS NULL OR marketing_source.department_id=?) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_source.company_id AND starts_at<=marketing_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_source.company_id AND retained_at<=marketing_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_source.company_id AND starts_at<=marketing_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_source.company_id AND retained_at<=marketing_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1))))
+  AND EXISTS(SELECT 1 FROM (SELECT marketing_source.company_id,COALESCE(marketing_source.branch_id,?::text) branch_id,COALESCE(marketing_source.department_id,?::text) department_id) marketing_authority WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_authority.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_authority.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_authority.department_id))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text))))"#;
+const PLAN_WORK_FILTER_FALSE_FALSE: &str = r#"SELECT marketing_work.id,FALSE AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_work.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.sales')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_work.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_work.department_id)) AND EXISTS(SELECT 1 FROM marketing_lead_candidates native WHERE native.id=marketing_work.id AND native.company_id=marketing_work.company_id AND native.status='pending' AND native.created_by<>?) can_act FROM (SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) candidate) marketing_work WHERE marketing_work.company_id=? AND marketing_work.id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND EXISTS(WITH marketing_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM (SELECT asset.id,'asset' kind,asset.company_id,asset.branch_id,asset.department_id FROM (SELECT asset.id,asset.company_id,NULL::text branch_id,NULL::text department_id,(to_jsonb(asset)-'status'-'reviewed_by'-'version'-'updated_at') witness FROM marketing_assets asset) asset UNION ALL SELECT candidate.id,'candidate',candidate.company_id,candidate.branch_id,candidate.department_id FROM (SELECT candidate.id,candidate.company_id,candidate.branch_id,candidate.department_id,(to_jsonb(candidate)-'status'-'crm_lead_id'-'reviewed_by'-'version'-'updated_at') witness FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) candidate) candidate UNION ALL SELECT id,'campaign',company_id,NULL,NULL FROM marketing_campaigns UNION ALL SELECT cost.id,'campaign-cost',cost.company_id,NULL,NULL FROM marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id) marketing_source CROSS JOIN marketing_clock WHERE marketing_source.id=marketing_work.id AND marketing_source.company_id=marketing_work.company_id AND FALSE AND (marketing_source.branch_id IS NULL OR ?::text IS NULL OR marketing_source.branch_id=?) AND (marketing_source.department_id IS NULL OR ?::text IS NULL OR marketing_source.department_id=?) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_source.company_id AND starts_at<=marketing_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_source.company_id AND retained_at<=marketing_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_source.company_id AND starts_at<=marketing_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_source.company_id AND retained_at<=marketing_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1))))
+  AND EXISTS(SELECT 1 FROM (SELECT marketing_source.company_id,COALESCE(marketing_source.branch_id,?::text) branch_id,COALESCE(marketing_source.department_id,?::text) department_id) marketing_authority WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_authority.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_authority.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_authority.department_id))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text))))"#;
+pub const WORK_FILTER_TRUE_TRUE_READ: ReadPlan = ReadPlan {
+    kind: RD_WORK_FILTER_TRUE_TRUE,
+    caller: "marketing.workspace.work-filter",
+    sql: PLAN_WORK_FILTER_TRUE_TRUE,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::UserId, BindField::CompanyId, BindField::WorkIds, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId],
+    scope: WORK_FILTER_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,assignments,company_package_grants,company_package_history_rights",
+};
+pub const WORK_FILTER_TRUE_FALSE_READ: ReadPlan = ReadPlan {
+    kind: RD_WORK_FILTER_TRUE_FALSE,
+    caller: "marketing.workspace.work-filter",
+    sql: PLAN_WORK_FILTER_TRUE_FALSE,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::UserId, BindField::CompanyId, BindField::WorkIds, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId],
+    scope: WORK_FILTER_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,assignments,company_package_grants,company_package_history_rights",
+};
+pub const WORK_FILTER_FALSE_TRUE_READ: ReadPlan = ReadPlan {
+    kind: RD_WORK_FILTER_FALSE_TRUE,
+    caller: "marketing.workspace.work-filter",
+    sql: PLAN_WORK_FILTER_FALSE_TRUE,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::UserId, BindField::CompanyId, BindField::WorkIds, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId],
+    scope: WORK_FILTER_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,assignments,company_package_grants,company_package_history_rights",
+};
+pub const WORK_FILTER_FALSE_FALSE_READ: ReadPlan = ReadPlan {
+    kind: RD_WORK_FILTER_FALSE_FALSE,
+    caller: "marketing.workspace.work-filter",
+    sql: PLAN_WORK_FILTER_FALSE_FALSE,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::UserId, BindField::CompanyId, BindField::WorkIds, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId],
+    scope: WORK_FILTER_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,assignments,company_package_grants,company_package_history_rights",
+};
 /// Fixed caller-unit locks. Statements keep the exact bytes and bind order of
 /// the retired TypeScript lock sites; the caller still owns the transaction.
 pub const ATTACHMENT_READ_LOCK: ReadPlan = ReadPlan {
@@ -1685,6 +1861,10 @@ pub const PLANS: &[ReadPlan] = &[
     EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR_READ,
     EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_READ,
     EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR_READ,
+    WORK_FILTER_TRUE_TRUE_READ,
+    WORK_FILTER_TRUE_FALSE_READ,
+    WORK_FILTER_FALSE_TRUE_READ,
+    WORK_FILTER_FALSE_FALSE_READ,
 ];
 
 /// The closed caller-unit lock registry, in stable wire order.
@@ -1730,12 +1910,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closed_registry_of_fifty_nine_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 59);
-        assert_eq!(kinds().count(), 59);
+    fn closed_registry_of_sixty_three_caller_unit_reads() {
+        assert_eq!(PLANS.len(), 63);
+        assert_eq!(kinds().count(), 63);
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            59,
+            63,
             "read kinds must be unique"
         );
         for kind in kinds() {
@@ -1754,7 +1934,7 @@ mod tests {
         let all = kinds()
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 66, "read and lock kinds must be unique");
+        assert_eq!(all.len(), 70, "read and lock kinds must be unique");
         for kind in lock_kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_lock(kind), "{kind}");
