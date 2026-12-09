@@ -3693,7 +3693,17 @@ const SQL_RD_WORKFORCE_ATTACHMENT_TIME: &str = r#"SELECT r.company_id,e.branch_i
  WHERE r.id=? AND r.company_id=? AND (r.engagement_id IS NULL OR e.id IS NOT NULL) AND e.id IS NOT NULL AND p.id IS NOT NULL"#;
 const READ_RD_WORKFORCE_ATTACHMENT_TIME: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_ATTACHMENT_TIME, sql: SQL_RD_WORKFORCE_ATTACHMENT_TIME, bind_count: 2 };
 
+/// Native successors of the overtime list and eligibility-version reads.
+pub const RD_OVERTIME_LIST: &str = "people_payroll_rd_overtime_list";
+const SQL_RD_OVERTIME_LIST: &str = r#"SELECT o.id FROM overtime_requests o WHERE o.company_id=? AND (o.created_by=? OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='overtime' AND ai.record_id=o.id AND ai.company_id=o.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id))))) ORDER BY o.updated_at DESC LIMIT 100"#;
+const READ_RD_OVERTIME_LIST: NativeReadStatement = NativeReadStatement { kind: RD_OVERTIME_LIST, sql: SQL_RD_OVERTIME_LIST, bind_count: 4 };
+pub const RD_OVERTIME_ELIGIBILITY_VERSION: &str = "people_payroll_rd_overtime_eligibility_version";
+const SQL_RD_OVERTIME_ELIGIBILITY_VERSION: &str = r#"SELECT version FROM overtime_eligibility WHERE company_id=? AND engagement_id=?"#;
+const READ_RD_OVERTIME_ELIGIBILITY_VERSION: NativeReadStatement = NativeReadStatement { kind: RD_OVERTIME_ELIGIBILITY_VERSION, sql: SQL_RD_OVERTIME_ELIGIBILITY_VERSION, bind_count: 2 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_OVERTIME_LIST,
+    READ_RD_OVERTIME_ELIGIBILITY_VERSION,
     READ_RD_WORKFORCE_ATTACHMENT_LEAVE,
     READ_RD_WORKFORCE_ATTACHMENT_OVERTIME,
     READ_RD_WORKFORCE_ATTACHMENT_TIME,
@@ -4572,7 +4582,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 539);
+        assert_eq!(READS.len(), 541);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4597,7 +4607,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 539);
+        assert_eq!(READS.len(), 541);
     }
 
     #[test]

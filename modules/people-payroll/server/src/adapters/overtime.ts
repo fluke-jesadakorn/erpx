@@ -1,4 +1,3 @@
-import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';
 import {PP_LOCK_OVERTIME_ENGAGEMENT_ROW, PP_LOCK_OVERTIME_REQUEST_ROW, ppLockFirst} from './pp-lock-tail-r68-native';
 import {
     overtimeEligibility,
@@ -10,6 +9,7 @@ import {
     overtimeTimeConflict,
 } from './pp-read-tail-r26-native';
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_OVERTIME_LIST,PEOPLE_PAYROLL_RD_OVERTIME_ELIGIBILITY_VERSION} from './native-people-payroll-read';
 import{nativeOvertimeReadRepository}from '@erpx/people-payroll-server/adapters/overtime-read';
 import type{getOvertime}from '@erpx/people-payroll-server/public/overtime-read';
 import {workforcePurchaseControls,withWorkforcePurchasedRead,withWorkforcePurchasedCommand} from "@erpx/people-payroll-server/adapters/workforce-purchases";
@@ -21,7 +21,6 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { activeStaff, requireCompanyAuthority } from "@erpx/operations-server/public/staff-policy";
 import {peopleRequestRoute} from '@erpx/organization-server/public/department-authority-reads';
 import {approvalView,openApproval,prepareDecision,closeApprovals} from '@erpx/workflow-server/public/approval-planning';
-import {participantSql} from '@erpx/workflow-server/public/approval-participant-projection';
 import { replayCommand } from "@erpx/workflow-server/public/commands";
 import {nativePpCommit} from '@erpx/people-payroll-server/adapters/native-people-payroll-commit';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -61,9 +60,9 @@ function serviceContext(actor: WorkContext, provided?: SqlDatabase,providedOwned
         readGetOvertimeRow(...args){return nativeOvertimeReadRepository(database).readGetOvertimeRow(...args);},
         readGetOvertimeHandoff(...args){return nativeOvertimeReadRepository(database).readGetOvertimeHandoff(...args);},
         readListOvertimeRows(companyId: string, userId: string, userId2: string, assignmentId: string) {
-            return database.prepare(`SELECT o.id FROM overtime_requests o WHERE o.company_id=? AND (o.created_by=? OR ${participantSql('overtime', 'o', '?', '?')}) ORDER BY o.updated_at DESC LIMIT 100`).bind(companyId, userId, userId2, assignmentId).all<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
-            }>();
+            }>(PEOPLE_PAYROLL_RD_OVERTIME_LIST, [companyId, userId, userId2, assignmentId], database);
         },
         stageCreateOvertimeEffect(id: string, companyId: string, engagement_id: string, person_id: string, branch_id: string | null, department_id: string | null, userId: string, mode: "advance" | "retrospective", timezone: string, startLocal: string, endLocal: string, startsAt: number, endsAt: number, breakMinutes: number, minutes: number, reason: string, lateExplanation: string, rosterShiftId: string | null, now: number, now2: number) { return nativePpStatement('pp_overtime_stmt_1').bind(id, companyId, engagement_id, person_id, branch_id, department_id, userId, mode, timezone, startLocal, endLocal, startsAt, endsAt, breakMinutes, minutes, reason, lateExplanation, rosterShiftId, now, now2); },
         readCommandOvertimeEffect(id: string, companyId: string) { return ppLockFirst(PP_LOCK_OVERTIME_REQUEST_ROW, [id, companyId], database, companyId); },
@@ -77,9 +76,9 @@ function serviceContext(actor: WorkContext, provided?: SqlDatabase,providedOwned
         stageCommandOvertimeEffect5(state: string, version: number, now: number, id: string) { return nativePpStatement('pp_overtime_stmt_6').bind(state, version, now, id); },
         readSetOvertimeEligibilityEffect(engagementId: string, companyId: string) { return ppLockFirst(PP_LOCK_OVERTIME_ENGAGEMENT_ROW, [engagementId, companyId], database, companyId); },
         readSetOvertimeEligibilityCurrent(companyId: string, engagementId: string) {
-            return database.prepare(ppRd32TwoColProjection("version","overtime_eligibility","company_id","engagement_id")).bind(companyId, engagementId).first<{
+            return nativePeoplePayrollReadAll<{
                 version: number;
-            }>();
+            }>(PEOPLE_PAYROLL_RD_OVERTIME_ELIGIBILITY_VERSION, [companyId, engagementId], database).then(result => result.results[0] ?? null);
         },
         stageSetOvertimeEligibilityEffect(topLevel: boolean, engagementId: string, companyId: string) { return nativePpStatement('pp_overtime_stmt_7').bind(topLevel, engagementId, companyId); },
         stageSetOvertimeEligibilityEffect2(companyId: string, engagementId: string, eligible: boolean, reason: string, userId: string, now: number, version: number) { return nativePpStatement('pp_overtime_stmt_8').bind(companyId, engagementId, eligible, reason, userId, now, version); } };
