@@ -32873,6 +32873,2986 @@ const SQL_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_BOTH: &str = r#"SELECT
  AND (native.kind<>'allocation' OR TRUE AND iam_role_allows(project_source_viewer.role,p.company_id,'finance.read') AND (project_source_viewer.branch_id IS NULL OR p.branch_id=project_source_viewer.branch_id) AND (project_source_viewer.department_id IS NULL OR p.department_id=project_source_viewer.department_id)) END)) END) ORDER BY evaluation_task.updated_at DESC LIMIT 100"#;
 const READ_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_BOTH: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_BOTH, sql: SQL_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_BOTH, bind_count: 74, scope: "holding" };
 
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_OPEN_Q0C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 24 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0: &str = "operations_rd_exec_main_evidence_search_dept_open_q0c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND TRUE ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0, bind_count: 24, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_OPEN_Q0C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 26 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1: &str = "operations_rd_exec_main_evidence_search_dept_open_q0c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND TRUE AND (t.due_at,t.id)<(?,?) ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1, bind_count: 26, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_OPEN_Q1C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 25 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0: &str = "operations_rd_exec_main_evidence_search_dept_open_q1c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND TRUE AND position(lower(?) in lower(t.title))>0 ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0, bind_count: 25, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_OPEN_Q1C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 27 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1: &str = "operations_rd_exec_main_evidence_search_dept_open_q1c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND TRUE AND position(lower(?) in lower(t.title))>0 AND (t.due_at,t.id)<(?,?) ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1, bind_count: 27, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_RTIME_Q0C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 25 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0: &str = "operations_rd_exec_main_evidence_search_dept_rtime_q0c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      (t.updated_at-t.due_at)::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.updated_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state='completed' AND t.due_at<t.updated_at
+        AND t.updated_at>=? AND t.updated_at<? AND TRUE ORDER BY t.updated_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0, bind_count: 25, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_RTIME_Q0C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 27 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1: &str = "operations_rd_exec_main_evidence_search_dept_rtime_q0c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      (t.updated_at-t.due_at)::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.updated_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state='completed' AND t.due_at<t.updated_at
+        AND t.updated_at>=? AND t.updated_at<? AND TRUE AND (t.updated_at,t.id)<(?,?) ORDER BY t.updated_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1, bind_count: 27, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_RTIME_Q1C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 26 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0: &str = "operations_rd_exec_main_evidence_search_dept_rtime_q1c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      (t.updated_at-t.due_at)::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.updated_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state='completed' AND t.due_at<t.updated_at
+        AND t.updated_at>=? AND t.updated_at<? AND TRUE AND position(lower(?) in lower(t.title))>0 ORDER BY t.updated_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0, bind_count: 26, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_RTIME_Q1C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 28 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1: &str = "operations_rd_exec_main_evidence_search_dept_rtime_q1c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      (t.updated_at-t.due_at)::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.updated_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state='completed' AND t.due_at<t.updated_at
+        AND t.updated_at>=? AND t.updated_at<? AND TRUE AND position(lower(?) in lower(t.title))>0 AND (t.updated_at,t.id)<(?,?) ORDER BY t.updated_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1, bind_count: 28, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_ESC_Q0C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 26 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0: &str = "operations_rd_exec_main_evidence_search_dept_esc_q0c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      (SELECT min(n.created_at) FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%') alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n
+        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'
+          AND n.record_id=t.id AND n.record_version=t.version
+          AND n.id LIKE 'staff-task-alert-overdue-%') AND TRUE ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0, bind_count: 26, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_ESC_Q0C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 28 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1: &str = "operations_rd_exec_main_evidence_search_dept_esc_q0c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      (SELECT min(n.created_at) FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%') alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n
+        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'
+          AND n.record_id=t.id AND n.record_version=t.version
+          AND n.id LIKE 'staff-task-alert-overdue-%') AND TRUE AND (t.due_at,t.id)<(?,?) ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1, bind_count: 28, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_ESC_Q1C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 27 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0: &str = "operations_rd_exec_main_evidence_search_dept_esc_q1c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      (SELECT min(n.created_at) FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%') alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n
+        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'
+          AND n.record_id=t.id AND n.record_version=t.version
+          AND n.id LIKE 'staff-task-alert-overdue-%') AND TRUE AND position(lower(?) in lower(t.title))>0 ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0, bind_count: 27, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (DEPT_ESC_Q1C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 29 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1: &str = "operations_rd_exec_main_evidence_search_dept_esc_q1c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      (SELECT min(n.created_at) FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%') alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n
+        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'
+          AND n.record_id=t.id AND n.record_version=t.version
+          AND n.id LIKE 'staff-task-alert-overdue-%') AND TRUE AND position(lower(?) in lower(t.title))>0 AND (t.due_at,t.id)<(?,?) ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1, bind_count: 29, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_OPEN_Q0C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 24 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0: &str = "operations_rd_exec_main_evidence_search_branch_open_q0c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND TRUE ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0, bind_count: 24, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_OPEN_Q0C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 26 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1: &str = "operations_rd_exec_main_evidence_search_branch_open_q0c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND TRUE AND (t.due_at,t.id)<(?,?) ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1, bind_count: 26, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_OPEN_Q1C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 25 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0: &str = "operations_rd_exec_main_evidence_search_branch_open_q1c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND TRUE AND position(lower(?) in lower(t.title))>0 ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0, bind_count: 25, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_OPEN_Q1C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 27 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1: &str = "operations_rd_exec_main_evidence_search_branch_open_q1c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND TRUE AND position(lower(?) in lower(t.title))>0 AND (t.due_at,t.id)<(?,?) ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1, bind_count: 27, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_RTIME_Q0C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 25 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0: &str = "operations_rd_exec_main_evidence_search_branch_rtime_q0c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      (t.updated_at-t.due_at)::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.updated_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state='completed' AND t.due_at<t.updated_at
+        AND t.updated_at>=? AND t.updated_at<? AND TRUE ORDER BY t.updated_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0, bind_count: 25, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_RTIME_Q0C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 27 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1: &str = "operations_rd_exec_main_evidence_search_branch_rtime_q0c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      (t.updated_at-t.due_at)::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.updated_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state='completed' AND t.due_at<t.updated_at
+        AND t.updated_at>=? AND t.updated_at<? AND TRUE AND (t.updated_at,t.id)<(?,?) ORDER BY t.updated_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1, bind_count: 27, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_RTIME_Q1C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 26 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0: &str = "operations_rd_exec_main_evidence_search_branch_rtime_q1c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      (t.updated_at-t.due_at)::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.updated_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state='completed' AND t.due_at<t.updated_at
+        AND t.updated_at>=? AND t.updated_at<? AND TRUE AND position(lower(?) in lower(t.title))>0 ORDER BY t.updated_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0, bind_count: 26, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_RTIME_Q1C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 28 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1: &str = "operations_rd_exec_main_evidence_search_branch_rtime_q1c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      (t.updated_at-t.due_at)::text exception_duration_ms,
+      NULL::bigint alert_created_at,t.updated_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state='completed' AND t.due_at<t.updated_at
+        AND t.updated_at>=? AND t.updated_at<? AND TRUE AND position(lower(?) in lower(t.title))>0 AND (t.updated_at,t.id)<(?,?) ORDER BY t.updated_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1, bind_count: 28, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_ESC_Q0C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 26 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0: &str = "operations_rd_exec_main_evidence_search_branch_esc_q0c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      (SELECT min(n.created_at) FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%') alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n
+        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'
+          AND n.record_id=t.id AND n.record_version=t.version
+          AND n.id LIKE 'staff-task-alert-overdue-%') AND TRUE ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0, bind_count: 26, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_ESC_Q0C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 28 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1: &str = "operations_rd_exec_main_evidence_search_branch_esc_q0c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      (SELECT min(n.created_at) FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%') alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n
+        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'
+          AND n.record_id=t.id AND n.record_version=t.version
+          AND n.id LIKE 'staff-task-alert-overdue-%') AND TRUE AND (t.due_at,t.id)<(?,?) ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1, bind_count: 28, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_ESC_Q1C0 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 27 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0: &str = "operations_rd_exec_main_evidence_search_branch_esc_q1c0";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      (SELECT min(n.created_at) FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%') alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n
+        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'
+          AND n.record_id=t.id AND n.record_version=t.version
+          AND n.id LIKE 'staff-task-alert-overdue-%') AND TRUE AND position(lower(?) in lower(t.title))>0 ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0, bind_count: 27, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence search
+/// read (BRANCH_ESC_Q1C1 assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 29 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1: &str = "operations_rd_exec_main_evidence_search_branch_esc_q1c1";
+const SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      (SELECT min(n.created_at) FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%') alert_created_at,t.due_at sort_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n
+        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'
+          AND n.record_id=t.id AND n.record_version=t.version
+          AND n.id LIKE 'staff-task-alert-overdue-%') AND TRUE AND position(lower(?) in lower(t.title))>0 AND (t.due_at,t.id)<(?,?) ORDER BY t.due_at DESC,t.id DESC LIMIT ?"#;
+const READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1, sql: SQL_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1, bind_count: 29, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence read
+/// read (DEPT_OPEN assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 24 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN: &str = "operations_rd_exec_main_evidence_read_dept_open";
+const SQL_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      NULL::bigint alert_created_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND TRUE AND t.id=? LIMIT 1"#;
+const READ_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN, sql: SQL_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN, bind_count: 24, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence read
+/// read (DEPT_RTIME assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 25 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME: &str = "operations_rd_exec_main_evidence_read_dept_rtime";
+const SQL_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      (t.updated_at-t.due_at)::text exception_duration_ms,
+      NULL::bigint alert_created_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state='completed' AND t.due_at<t.updated_at
+        AND t.updated_at>=? AND t.updated_at<? AND TRUE AND t.id=? LIMIT 1"#;
+const READ_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME, sql: SQL_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME, bind_count: 25, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence read
+/// read (DEPT_ESC assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 26 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC: &str = "operations_rd_exec_main_evidence_read_dept_esc";
+const SQL_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      (SELECT min(n.created_at) FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%') alert_created_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.department_id=? OR (p.department_id IS NULL AND (p.branch_id IS NULL OR p.branch_id=?))))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n
+        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'
+          AND n.record_id=t.id AND n.record_version=t.version
+          AND n.id LIKE 'staff-task-alert-overdue-%') AND TRUE AND t.id=? LIMIT 1"#;
+const READ_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC, sql: SQL_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC, bind_count: 26, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence read
+/// read (BRANCH_OPEN assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 24 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN: &str = "operations_rd_exec_main_evidence_read_branch_open";
+const SQL_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      NULL::bigint alert_created_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND TRUE AND t.id=? LIMIT 1"#;
+const READ_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN, sql: SQL_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN, bind_count: 24, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence read
+/// read (BRANCH_RTIME assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 25 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME: &str = "operations_rd_exec_main_evidence_read_branch_rtime";
+const SQL_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      (t.updated_at-t.due_at)::text exception_duration_ms,
+      NULL::bigint alert_created_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state='completed' AND t.due_at<t.updated_at
+        AND t.updated_at>=? AND t.updated_at<? AND TRUE AND t.id=? LIMIT 1"#;
+const READ_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME, sql: SQL_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME, bind_count: 25, scope: "holding" };
+
+/// Native successor of the TypeScript executive-main-evidence read
+/// read (BRANCH_ESC assign-present open-purchase census variant). The owner plans
+/// this literal; the caller executes it on its open unit with the same
+/// 26 binds.
+pub const RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC: &str = "operations_rd_exec_main_evidence_read_branch_esc";
+const SQL_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC: &str = r#"SELECT t.id,t.title,t.state,t.due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
+      NULL::text exception_duration_ms,
+      (SELECT min(n.created_at) FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert' AND n.record_id=t.id AND n.record_version=t.version AND n.id LIKE 'staff-task-alert-overdue-%') alert_created_at
+    FROM staff_tasks t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)
+      AND (
+    iam_same_person(t.creator_user_id,?,t.company_id)
+    OR iam_same_person(t.assignee_user_id,?,t.company_id)
+    OR iam_same_person((SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id
+      AND sd.status='active' AND sd.starts_at<=? AND sd.expires_at>?
+      ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1,?,t.company_id)
+    OR EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","department_id","title","description","owner_user_id","version","created_at","updated_at","lifecycle_status" FROM staff_projects) sp WHERE sp.id=t.project_id AND sp.company_id=t.company_id
+      AND iam_same_person(sp.owner_user_id,?,t.company_id))
+    OR EXISTS(SELECT 1 FROM (SELECT "project_id","user_id","added_by","created_at" FROM staff_project_members) pm WHERE pm.project_id=t.project_id AND pm.user_id=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))
+  )
+      AND (NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ox WHERE ox.task_id=t.id)
+        OR EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o JOIN (SELECT "id","kind","author_id","author_name","company_id","branch_id","body","linked_module","linked_record_id","linked_record_label","state","version","last_command_id","created_at","updated_at","department_id","mentions_json","content_json","audience_kind","purpose","edited_at","retracted_at","audience_id","rich_content_json" FROM social_posts) p ON p.id=o.post_id
+          WHERE o.task_id=t.id AND p.company_id=? AND p.state='published' AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=? AND a.company_id=p.company_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind='department' AND a.scope_node_id=p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind='holding'
+      OR (a.scope_kind='branch' AND a.scope_node_id=p.branch_id)
+      OR (a.scope_kind='department' AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=a.scope_node_id AND n.company_id=a.company_id AND n.branch_id=p.branch_id))
+    ))
+  ) AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind='participants' AND EXISTS(
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id=p.id AND sp.user_id=a.user_id))
+    OR (p.audience_kind='team' AND EXISTS(
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id=mt.id
+      WHERE mt.id=p.audience_id AND mt.company_id=p.company_id
+      AND NOT mt.organization_managed AND mm.user_id=a.user_id))
+    OR (p.audience_kind='project' AND EXISTS(
+      SELECT 1 FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id
+      AND (pr.owner_user_id=a.user_id OR EXISTS(
+        SELECT 1 FROM staff_project_members pm WHERE pm.project_id=pr.id AND pm.user_id=a.user_id))))
+  ) AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)
+  AND (p.purpose<>'handover' OR NOT EXISTS(
+    SELECT 1 FROM (SELECT "post_id","ordinal","source_kind","source_id" FROM social_post_sources) hs WHERE hs.post_id=p.id AND (
+      (hs.source_kind='staff_task' AND NOT EXISTS(
+        SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=p.company_id
+          AND NOT EXISTS(SELECT 1 FROM (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) ho WHERE ho.task_id=ht.id)
+          AND (iam_same_person(ht.creator_user_id,a.user_id,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,a.user_id,ht.company_id)
+    OR EXISTS(SELECT 1 FROM staff_task_delegations hd WHERE hd.task_id=ht.id
+      AND hd.company_id=ht.company_id AND hd.status='active'
+      AND hd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND hd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+      AND iam_same_person(hd.delegate_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=ht.project_id
+      AND hp.company_id=ht.company_id AND iam_same_person(hp.owner_user_id,a.user_id,ht.company_id))
+    OR EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
+      WHERE hpm.id=ht.project_id AND hpm.company_id=ht.company_id AND hm.user_id=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.start_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM erpx_json_each(ht.completion_approvers_json) WHERE value=a.user_id)
+    OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=ht.id AND ai.company_id=ht.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,a.user_id,ai.company_id))))))
+      OR (hs.source_kind='staff_project' AND NOT EXISTS(SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.company_id=p.company_id
+          AND (iam_same_person(hp.owner_user_id,a.user_id,hp.company_id)
+            OR EXISTS(SELECT 1 FROM staff_project_members hm WHERE hm.project_id=hp.id AND hm.user_id=a.user_id))))
+    ))) AND NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'
+    AND NOT EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=p.company_id AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=a.user_id AND pa.company_id=pr.company_id
+    AND pa.id=a.id
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))))) AND (p.branch_id IS NULL OR ?::text IS NULL OR p.branch_id=?))) AND t.state NOT IN ('completed','cancelled') AND t.due_at<? AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","user_id","record_type","record_id","record_version","message","created_at","read_at" FROM staff_notifications) n
+        WHERE n.company_id=t.company_id AND n.user_id=? AND n.record_type='staff_task_alert'
+          AND n.record_id=t.id AND n.record_version=t.version
+          AND n.id LIKE 'staff-task-alert-overdue-%') AND TRUE AND t.id=? LIMIT 1"#;
+const READ_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC, sql: SQL_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC, bind_count: 26, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_APP_UPLOAD_TASK_STATE,
     READ_FLOW_DEFINITIONS_DELEGATION,
@@ -33052,6 +36032,36 @@ const READS: &[NativeReadStatement] = &[
     READ_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_NONE,
     READ_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_RECORDS,
     READ_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_BOTH,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0,
+    READ_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1,
+    READ_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN,
+    READ_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME,
+    READ_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC,
+    READ_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN,
+    READ_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME,
+    READ_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -33444,7 +36454,7 @@ mod tests {
     fn r51_registry_grows_by_four_read_kinds() {
         // The projection source moved to the data-returning owner route, so the
         // plan registry no longer carries it.
-        assert_eq!(READS.len(), 178);
+        assert_eq!(READS.len(), 208);
         for kind in [
             RD_HANDOVER_RECOVERY_RECEIPT,
             RD_WORKFLOW_DOCUMENT_DETAIL,
@@ -33938,7 +36948,7 @@ mod tests {
             assert!(is_read(kind));
             assert_eq!(READS.iter().filter(|r| r.kind == kind).count(), 1, "{}", kind);
         }
-        assert_eq!(READS.len(), 178);
+        assert_eq!(READS.len(), 208);
     }
 
     /// people-evaluation-work-facts task image/rows: the 20-per-site
@@ -34000,6 +37010,58 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 178);
+        assert_eq!(READS.len(), 208);
+    }
+
+    /// executive-main-evidence search/read: the 24+6 assign-present
+    /// open-purchase census statements plan byte-identically (FNV-1a
+    /// pinned) with binds intact. Assignment-absent and non-TRUE
+    /// purchase shapes stay on retained TS fallback.
+    #[test]
+    fn executive_main_evidence_reads_match_census_statements() {
+        let expected: &[(&str, u64, usize, usize)] = &[
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0, 0x21c2aee5d07a78dd, 10034, 24),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1, 0x7f9ce97fe05541, 10060, 26),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0, 0x2c170bb8f63fc92a, 10077, 25),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1, 0xddb5f373e7fbd816, 10103, 27),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0, 0x47092bcdfb9c4f8b, 10098, 25),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1, 0xfdffe7558fdbdbe6, 10128, 27),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0, 0x81ee7966996c660e, 10141, 26),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1, 0x2df82aa0941730ab, 10171, 28),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0, 0xe758f0cac0d4c35a, 10747, 26),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1, 0x8046c9752cbcbd86, 10773, 28),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0, 0x3f9afff587b08447, 10790, 27),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1, 0x275d27c4c15c919b, 10816, 29),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0, 0xc70e02acc002645e, 10000, 24),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1, 0x37def107e43e41d2, 10026, 26),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0, 0xabdbb4c8202ab12b, 10043, 25),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1, 0x7cf2270531c55e97, 10069, 27),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0, 0xc8157c66e3c0ebfa, 10064, 25),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1, 0x6133a8904081fa6f, 10094, 27),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0, 0xa853c20f8fd71b21, 10107, 26),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1, 0x304628407eb2f1e4, 10137, 28),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0, 0x369e4be1b8760209, 10713, 26),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1, 0x551c2e57f3a436b5, 10739, 28),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0, 0xa3dd6db1b23395e6, 10756, 27),
+            (RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1, 0xe081217aa6bd6a3a, 10782, 29),
+            (RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN, 0x1aa7e60e05bffe3, 9995, 24),
+            (RD_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME, 0xc2a4837c6b8ac561, 10051, 25),
+            (RD_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC, 0xf3db07a31c11878e, 10708, 26),
+            (RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN, 0x6f6dab10cff960b4, 9961, 24),
+            (RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME, 0x7a2e01e97e799150, 10017, 25),
+            (RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC, 0xd585e3a3113ea4f9, 10674, 26),
+        ];
+        assert_eq!(expected.len(), 30);
+        for (kind, hash, len, binds) in expected {
+            let read = read_statement(kind).expect("exec main evidence kind");
+            assert_eq!(fnv(read.sql), *hash, "{kind}");
+            assert_eq!(read.sql.len(), *len, "{kind}");
+            assert_eq!(read.bind_count, *binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), *binds, "{kind}");
+            assert_eq!(read.scope, "holding", "{kind}");
+            assert!(is_read(kind), "{kind}");
+            assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
+        }
+        assert_eq!(READS.len(), 208);
     }
 }

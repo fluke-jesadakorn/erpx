@@ -356,6 +356,20 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('SELECT evaluation_task.id,evaluation_task.title');
     expect(facts).toContain("process.env.NODE_ENV==='production'");
   });
+  it('plans the executive-main-evidence open-purchase census kinds in Rust with TS fallback retained',()=>{
+    const source=reads();
+    expect(source.split('operations_rd_exec_main_evidence_search_').length-1).toBe(24);
+    expect(source.split('operations_rd_exec_main_evidence_read_').length-1).toBe(6);
+    const facts=adapter('executive-main-evidence-sources.ts');
+    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0');
+    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC');
+    expect(facts).toContain('nativeOperationsReadAll');
+    expect(facts).toContain('nativeOperationsReadFirst');
+    expect(facts).toContain("purchase.where === 'TRUE'");
+    expect(facts).toContain('company_feature_rollouts');
+    expect(facts).toContain('${evidenceSelect(metric, alertSelect,');
+    expect(facts).toContain('${evidenceSelect(metric, alertSelect)}');
+  });
 });
 
 describe('closed Operations task and workforce scope variants',()=>{
