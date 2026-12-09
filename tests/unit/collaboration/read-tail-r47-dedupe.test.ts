@@ -123,7 +123,7 @@ describe('Collaboration read-tail r47 protected SQL isolation', () => {
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('c410bbd3e945ed3f022620b3c3a372b8de3e26f01d713509b45c08330b2eaf72');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
@@ -165,7 +165,7 @@ describe('Collaboration read-tail r47 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical owner/version guards -> one owner-local renderer with
     // two thin column wrappers. Net: 336 -> 335.
-    expect(total).toBe(113);
+    expect(total).toBe(99);
     expect(total).toBeLessThan(336);
   });
 });

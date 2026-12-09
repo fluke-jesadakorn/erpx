@@ -35,7 +35,9 @@ describe('Social activity fact union on the native planner', () => {
   });
 
   it('executive callers await the owner-planned source', () => {
-    expect(metrics).toContain('await socialActivityEvents(a)');
+    expect(metrics).not.toContain('await socialActivityEvents(a)');
+    expect(metrics).toContain('const scope = socialPostScope(a);');
+    expect(metrics).toContain("'executive_metric_collaboration_thread_activity_month'");
     expect(evidence.match(/await socialActivityEvents\(actor\)/g) ?? []).toHaveLength(2);
   });
 });
@@ -51,7 +53,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(113);
+    expect(total).toBe(99);
     expect(total).toBeLessThan(297);
   });
 });

@@ -30,11 +30,19 @@ describe('Social feed projection on the native planner', () => {
 
   it('adapter composes owner bytes around only the registered dynamic fragments', () => {
     expect(feed.match(/SELECT /g) ?? []).toHaveLength(0);
-    for (const kind of KINDS) expect(feed).toContain(`nativeInboxSqlFragment(context.companyId, '${kind}')`);
-    expect(feed).toContain('${purchase.prefix}${head}${appreciations}${commentCount}${appreciated}${socialFollowPostExists("\'post\'",\'p.id\')} AS followed,\\n      ${topics}${scope.sql}${filterSql(filter, topicExists)} AND ${purchase.where}');
+    // The feed projection moved to the native social_feed kind: the owner
+    // owns the head/appreciation/comment/appreciated/topics spans, while
+    // the comments-by-post, following-topic and stories fragments remain
+    // owner-planned fetches for their own statements.
+    expect(planner).toContain('"social_feed"');
+    expect(feed).toContain("nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_feed',[...purchase.args,context.userId, context.userId, ...scope.bindings, ...followingBindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql}${filterSql(filter, topicExists)} AND ${purchase.where}`})");
+    expect(feed).not.toContain("nativeInboxSqlFragment(context.companyId, 'social_feed_head')");
+    expect(feed).not.toContain('${purchase.prefix}${head}');
+    expect(feed).toContain("nativeInboxSqlFragment(context.companyId, 'social_following_topic_exists')");
+    expect(feed).toContain("nativeInboxSqlFragment(context.companyId, 'social_feed_comments_by_post')");
+    expect(feed).toContain("nativeInboxSqlFragment(context.companyId, 'social_stories_head')");
     expect(feed).toContain('db.prepare(commentsByPost).bind(row.id)');
     expect(feed).toContain('${purchase.prefix}${storiesHead}${scope.sql} AND ${purchase.where} ORDER BY created_at DESC LIMIT 20');
-    expect(feed).toContain('.bind(...purchase.args,context.userId, context.userId, ...scope.bindings, ...followingBindings)');
   });
 
   it('leaves the purchase scope, filter kinds and owner writes untouched', () => {
@@ -55,7 +63,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(113);
+    expect(total).toBe(99);
     expect(total).toBeLessThan(292);
   });
 });

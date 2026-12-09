@@ -785,6 +785,281 @@ pub fn plan_values_statement(
             Err(_) => Some(Err(invalid())),
         };
     }
+    // Work-task purchase source read (work-task-purchase-source.ts). The
+    // owner owns the exact origins/posts CTE, native-post predicate and
+    // posts/comments/sources/revisions aggregates; all helper spans are
+    // fixed strings. Binds keep the caller order (task, requested post
+    // twice, company).
+    if kind == "work_task_social_purchase_source" {
+        return match values_from_json(input) {
+            Ok(values) => {
+                const SQL: &str = r#"WITH origins AS(SELECT * FROM social_task_origins WHERE task_id=?),ids AS(SELECT post_id id FROM origins UNION SELECT ?::text WHERE ?::text IS NOT NULL),posts AS(SELECT p.* FROM social_posts p JOIN ids ON ids.id=p.id WHERE p.company_id=?)
+ SELECT COALESCE((SELECT bool_or(p.kind<>'system' AND NOT (p.purpose='handover' AND p.audience_kind='participants' AND EXISTS(SELECT 1 FROM command_receipts operational_receipt WHERE operational_receipt.operation='work.handover.publish' AND operational_receipt.record_id=p.id AND operational_receipt.actor_id=p.author_id AND operational_receipt.authority_json::jsonb->>'companyId'=p.company_id AND operational_receipt.result_json::jsonb->>'id'=p.id AND operational_receipt.result_json::jsonb->'sourceBindings'=(SELECT COALESCE(jsonb_agg(jsonb_build_object('kind',source.source_kind,'id',source.source_id) ORDER BY source.ordinal),'[]'::jsonb) FROM social_post_sources source WHERE source.post_id=p.id))) AND (NOT EXISTS(SELECT 1 FROM social_post_sources native_source WHERE native_source.post_id=p.id) OR EXISTS(SELECT 1 FROM social_post_sources native_source WHERE native_source.post_id=p.id AND NOT (EXISTS(SELECT 1 FROM (SELECT 'staff_project'::text source_kind,p.id source_id,p.company_id,p.id project_id,p.owner_user_id,jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text source_image
+ FROM staff_projects p UNION ALL SELECT 'staff_task',t.id,t.company_id,p.id,p.owner_user_id,jsonb_build_object('task',to_jsonb(t),'project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text
+ FROM (SELECT * FROM staff_tasks) t JOIN staff_projects p ON p.id=t.project_id AND p.company_id=t.company_id) included_project WHERE included_project.source_kind=native_source.source_kind AND included_project.source_id=native_source.source_id AND included_project.company_id=p.company_id) OR native_source.source_kind='pms_record' AND EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) included_pms WHERE included_pms.id=native_source.source_id AND included_pms.company_id=p.company_id))))) FROM posts p),false) work_social,
+ jsonb_build_object('posts',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM posts p),'comments',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM social_comments c JOIN posts p ON p.id=c.post_id),'sources',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.post_id,s.ordinal) FROM social_post_sources s JOIN posts p ON p.id=s.post_id),'revisions',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM social_post_revisions r JOIN posts p ON p.id=r.post_id))::text posts_image,
+ (SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.post_id),'[]'::jsonb)::text FROM origins o) origin_image"#;
+                Some(Ok(NotificationStatement {
+                    sql: SQL.to_owned(),
+                    values,
+                }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
+    // Work Social draft-policy current-account probe
+    // (work-social-draft-policy.ts current). The owner owns the fixed
+    // SELECT span; the caller supplies only the actor purchase CTE prefix
+    // (cte_prefix, from actorScope) and the collaboration scheduled-feature
+    // predicate (runtime_predicate). Fragment validation mirrors
+    // work_social_presentation_task_ready.
+    if kind == "work_social_draft_policy_current" {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let prefix = input.cte_prefix.as_deref().unwrap_or("");
+                let runtime = input.runtime_predicate.as_deref().unwrap_or("");
+                if runtime.is_empty()
+                    || prefix.contains(';')
+                    || runtime.contains(';')
+                    || (!prefix.is_empty() && !prefix.starts_with("WITH "))
+                {
+                    return Some(Err(invalid()));
+                }
+                Some(Ok(NotificationStatement {
+                    sql: format!(
+                        "{prefix}SELECT 1 FROM social_purchase_actor WHERE {runtime}",
+                        prefix = prefix,
+                        runtime = runtime,
+                    ),
+                    values,
+                }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
+    // Social feed read (social.ts feed). The owner owns the feed head,
+    // appreciation/comment-count/appreciated projections, the followed
+    // existence span, the topics projection and the order tail; the caller
+    // supplies only the Work Social purchase CTE prefix (cte_prefix) and
+    // the joined registered scope/filter/purchase fragment
+    // (runtime_predicate: post scope, closed kind filter including the
+    // following topic fragment, then the purchase where clause), with
+    // binds in the original order (purchase args, appreciated user,
+    // followed user, scope bindings, following bindings). Fragment
+    // validation mirrors social_source_published_post.
+    if kind == "social_feed" {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let prefix = input.cte_prefix.as_deref().unwrap_or("");
+                let runtime = input.runtime_predicate.as_deref().unwrap_or("");
+                if runtime.is_empty()
+                    || prefix.contains(';')
+                    || runtime.contains(';')
+                    || (!prefix.is_empty() && !prefix.starts_with("WITH "))
+                {
+                    return Some(Err(invalid()));
+                }
+                const HEAD: &str = r#"SELECT p.*,
+      "#;
+                const APPRECIATIONS: &str = r#"(SELECT count(*) FROM social_reactions r WHERE r.post_id=p.id AND r.kind='appreciate') AS appreciation_count,
+      "#;
+                const COMMENT_COUNT: &str = r#"(SELECT count(*) FROM social_comments c WHERE c.post_id=p.id AND c.state='published') AS comment_count,
+      "#;
+                const APPRECIATED: &str = r#"EXISTS(SELECT 1 FROM social_reactions r WHERE r.post_id=p.id AND r.principal_id=? AND r.kind='appreciate') AS appreciated,
+      "#;
+                const FOLLOWED: &str = "EXISTS(SELECT 1 FROM social_follows f WHERE f.principal_id=? AND f.target_type='post' AND f.target_id=p.id)";
+                const TOPICS: &str = r#"COALESCE((SELECT string_agg(pt.tag, ',' ORDER BY pt.tag) FROM social_post_topics pt WHERE pt.post_id=p.id),'') AS topic_list
+    FROM social_posts p WHERE "#;
+                Some(Ok(NotificationStatement {
+                    sql: format!(
+                        "{prefix}{head}{appreciations}{comment_count}{appreciated}{followed} AS followed,\n      {topics}{runtime}\n    ORDER BY p.created_at DESC LIMIT 30",
+                        prefix = prefix,
+                        head = HEAD,
+                        appreciations = APPRECIATIONS,
+                        comment_count = COMMENT_COUNT,
+                        appreciated = APPRECIATED,
+                        followed = FOLLOWED,
+                        topics = TOPICS,
+                        runtime = runtime,
+                    ),
+                    values,
+                }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
+    // Messaging release probe (messaging-purchases.ts released). The owner
+    // owns the fixed FROM span; the caller supplies only the collaboration
+    // scheduled-feature predicate (runtime_predicate), mirroring the
+    // task-ready splice, with the single company bind.
+    if kind == "messaging_purchase_released" {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let runtime = input.runtime_predicate.as_deref().unwrap_or("");
+                if runtime.is_empty() || runtime.contains(';') {
+                    return Some(Err(invalid()));
+                }
+                Some(Ok(NotificationStatement {
+                    sql: format!(
+                        "SELECT {runtime} allowed FROM (SELECT ?::text company_id) message_release",
+                        runtime = runtime,
+                    ),
+                    values,
+                }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
+    // Messaging attachment purchase guard (messaging-attachment-purchases.ts
+    // guards). The owner owns the guard head, the room/team witness source
+    // (the messaging_attachment_witness bytes), the guard room span and the
+    // fixed room-access predicate; the caller supplies only the joined
+    // scheduled-feature + workforce-actor-scope fragment
+    // (runtime_predicate), with binds in the original order (target,
+    // company, witness, room-access args, actor company/branch/department,
+    // current-scope args). Fragment validation mirrors
+    // work_social_queue_claim_guard.
+    if kind == "messaging_attachment_guard" {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let runtime = input.runtime_predicate.as_deref().unwrap_or("");
+                if runtime.is_empty() || runtime.contains(';') {
+                    return Some(Err(invalid()));
+                }
+                const HEAD: &str = "EXISTS(SELECT 1 FROM (";
+                const SOURCE: &str = "SELECT r.id,r.company_id,jsonb_build_object('room',to_jsonb(r)-ARRAY['version','last_seq'],'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_room_members m WHERE m.room_id=r.id),'team',(SELECT to_jsonb(t)-'version' FROM messaging_teams t WHERE t.id=r.team_id AND t.company_id=r.company_id),'teamMembers',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members m WHERE m.team_id=r.team_id)))::text witness FROM messaging_rooms r WHERE r.id=? AND r.company_id=?";
+                const ROOM: &str = ") message_file_source WHERE witness=? AND EXISTS(SELECT 1 FROM messaging_rooms r WHERE r.id=message_file_source.id AND r.company_id=message_file_source.company_id AND ";
+                const ACCESS: &str = r#"EXISTS(SELECT 1 FROM assignments a WHERE a.company_id=r.company_id AND a.user_id=? AND a.revoked_at IS NULL AND a.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND a.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND ((r.organization_node_id IS NULL AND ((r.kind IN ('direct','group') AND EXISTS(SELECT 1 FROM messaging_room_members m WHERE m.room_id=r.id AND m.user_id=?)) OR (r.kind='channel' AND EXISTS(SELECT 1 FROM messaging_team_members t WHERE t.team_id=r.team_id AND t.user_id=?) AND (NOT r.private OR EXISTS(SELECT 1 FROM messaging_room_members m WHERE m.room_id=r.id AND m.user_id=?))))) OR (r.organization_node_id IS NOT NULL AND EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=r.organization_node_id AND n.company_id=r.company_id AND n.status='active' AND EXISTS(SELECT 1 FROM hr_people op JOIN hr_engagements oe ON oe.person_id=op.id AND oe.company_id=op.company_id
+    WHERE op.company_id=n.company_id AND op.user_id=? AND op.status='active' AND op.merged_into_id IS NULL
+    AND oe.status='active' AND oe.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (oe.end_date IS NULL OR oe.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
+    AND (SELECT count(*) FROM hr_engagements other WHERE other.person_id=op.id AND other.company_id=op.company_id AND other.status='active' AND other.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (other.end_date IS NULL OR other.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))=1
+    AND (n.kind='company' OR (n.kind='branch' AND oe.branch_id=n.id) OR (n.kind='department' AND oe.department_id=n.id))
+    AND EXISTS(SELECT 1 FROM assignments oa WHERE oa.company_id=op.company_id AND oa.user_id=op.user_id AND oa.revoked_at IS NULL AND oa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND oa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)))))"#;
+                Some(Ok(NotificationStatement {
+                    sql: format!(
+                        "{head}{source}{room}{access}) AND {runtime})",
+                        head = HEAD,
+                        source = SOURCE,
+                        room = ROOM,
+                        access = ACCESS,
+                        runtime = runtime,
+                    ),
+                    values,
+                }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
+    // Readable handover receipts (handover-receipts.ts). The owner owns
+    // every byte except the Work Social purchase prefix/where, spliced
+    // verbatim; the source-access spans reuse the published-post
+    // head/fence/tail constants. Binds keep the caller order (purchase
+    // args, recipient user, ack user, ids json, company, source-access
+    // user/now/now/assignment).
+    if kind == "readable_handover_receipts" {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let prefix = input.cte_prefix.as_deref().unwrap_or("");
+                let where_clause = input.runtime_predicate.as_deref().unwrap_or("");
+                if where_clause.is_empty()
+                    || prefix.contains(';')
+                    || where_clause.contains(';')
+                    || (!prefix.is_empty() && !prefix.starts_with("WITH "))
+                {
+                    return Some(Err(invalid()));
+                }
+                Some(Ok(NotificationStatement {
+                    sql: format!(
+                        "{prefix}SELECT p.id \"postId\",p.version \"postVersion\",\n {recipient} \"canAcknowledge\",\n EXISTS({ack_one}) acknowledged,\n (SELECT count(*)::int FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id) \"recipientCount\",\n ({ack_count}) \"acknowledgedCount\"\n FROM social_posts p WHERE p.id IN(SELECT jsonb_array_elements_text(?::jsonb)) AND p.company_id=? AND p.state='published' AND p.purpose='handover' AND p.audience_kind='participants' AND {head}{fence}{tail} AND {where_clause}",
+                        prefix = prefix,
+                        recipient = "EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND recipient.user_id=?)",
+                        ack_one = "SELECT 1 FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version AND ack.user_id=? AND recipient.user_id<>p.author_id",
+                        ack_count = "SELECT count(*)::int FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version AND recipient.user_id<>p.author_id",
+                        head = SOCIAL_SOURCE_PUBLISHED_ACCESS_HEAD,
+                        fence = SOCIAL_SOURCE_PUBLISHED_ASSIGNMENT_FENCE,
+                        tail = SOCIAL_SOURCE_PUBLISHED_ACCESS_TAIL,
+                        where_clause = where_clause,
+                    ),
+                    values,
+                }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
+    // Executive collaboration thread-activity metric
+    // (executive-metric-projections.ts). The owner owns the activity-union
+    // spans and the grouped tail for the two closed labels (month vs the
+    // default source-type label); the caller supplies only the registered
+    // post-scope predicate (runtime_predicate, the socialPostScope sql),
+    // with binds in the original order (scope bindings, from, to+1day).
+    // Fragment validation mirrors social_activity scope splicing.
+    if matches!(
+        kind,
+        "executive_metric_collaboration_thread_activity_month"
+            | "executive_metric_collaboration_thread_activity_default"
+    ) {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let runtime = input.runtime_predicate.as_deref().unwrap_or("");
+                if runtime.is_empty() || runtime.contains(';') {
+                    return Some(Err(invalid()));
+                }
+                const VISIBLE_POSTS: &str = r#"WITH visible_posts AS (
+        SELECT p.id,p.company_id,p.author_name,p.version
+        FROM social_posts p WHERE "#;
+                const VISIBLE_COMMENTS: &str = r#"
+      ), visible_comments AS (
+        SELECT c.id,c.post_id,c.author_name,c.version,c.created_at,p.id thread_id
+        FROM visible_posts p JOIN social_comments c ON c.post_id=p.id AND c.state='published'
+      ), events AS (
+        "#;
+                const REPLY_ARM: &str = r#"SELECT 'reply:'||c.id id,c.id source_id,'reply'::text source_type,'Conversation reply'::text title,
+          c.created_at at,c.version,c.author_name activity_actor,c.thread_id,'/posts/'||c.thread_id href
+        FROM visible_comments c
+        UNION ALL
+        "#;
+                const MENTION_ARM: &str = r#"SELECT 'mention:'||md5(m.owner_type||':'||m.owner_id||':'||m.target_kind||':'||m.target_id),
+          m.owner_id,'mention'::text,'Conversation mention'::text,m.created_at,
+          COALESCE(c.version,p.version)::bigint,COALESCE(c.author_name,p.author_name),p.id,'/posts/'||p.id
+        FROM social_mentions m
+        LEFT JOIN visible_posts p ON m.owner_type='post' AND m.owner_id=p.id
+        LEFT JOIN visible_comments c ON m.owner_type='comment' AND m.owner_id=c.id
+        WHERE p.id IS NOT NULL OR c.id IS NOT NULL
+      )
+      "#;
+                const FINAL: &str = "SELECT e.id,e.source_id,e.source_type,e.title,e.at,e.version,e.activity_actor,e.thread_id,e.href FROM events e";
+                let label = if kind == "executive_metric_collaboration_thread_activity_month" {
+                    "to_char(to_timestamp(e.at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')"
+                } else {
+                    "e.source_type"
+                };
+                Some(Ok(NotificationStatement {
+                    sql: format!(
+                        "SELECT {label} label,count(*)::text value FROM ({visible_posts}{runtime}{visible_comments}{reply_arm}{mention_arm}{final}) e WHERE e.at>=? AND e.at<? GROUP BY 1 ORDER BY 1",
+                        label = label,
+                        visible_posts = VISIBLE_POSTS,
+                        runtime = runtime,
+                        visible_comments = VISIBLE_COMMENTS,
+                        reply_arm = REPLY_ARM,
+                        mention_arm = MENTION_ARM,
+                        final = FINAL,
+                    ),
+                    values,
+                }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
     let sql = match kind {
         "legal_draft_set" => "INSERT INTO attachment_sets(id,company_id,branch_id,department_id,target_type,target_id,\
  component_kind,component_ref,purpose_key,expected_target_version,policy_version,classification,\
@@ -3079,6 +3354,143 @@ mod tests {
         assert!(super::plan_values_statement(
             "work_social_presentation_bogus",
             &read_input("work_social_presentation_bogus", &[])
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn seven_site_kinds_render_the_retired_sql() {
+        use sha2::{Digest, Sha256};
+        let sha = |s: &str| format!("{:x}", Sha256::digest(s.as_bytes()));
+        let plan = |kind: &str, values: &[&str], prefix: &str, runtime: &str| {
+            let mut input = read_input(kind, values);
+            input.cte_prefix = Some(prefix.into());
+            input.runtime_predicate = Some(runtime.into());
+            super::plan_values_statement(kind, &input)
+                .expect("registered kind")
+                .expect("planned statement")
+        };
+        // S1 fixed work-task purchase source (census sha, 4 binds).
+        let planned = plan(
+            "work_task_social_purchase_source",
+            &["task-1", "post-1", "post-1", "company-1"],
+            "",
+            "TRUE",
+        );
+        assert_eq!(
+            sha(&planned.sql),
+            "c0c363b42056c838ef53310185079eefbc123d87e9e50db359f51bdb26f2a774"
+        );
+        assert_eq!(planned.sql.matches('?').count(), 4);
+        // S2 draft-policy current probe splices prefix + scheduled predicate.
+        let planned = plan("work_social_draft_policy_current", &[], "", "TRUE");
+        assert_eq!(planned.sql, "SELECT 1 FROM social_purchase_actor WHERE TRUE");
+        let planned = plan(
+            "work_social_draft_policy_current",
+            &["user-1"],
+            "WITH social_purchase_actor AS MATERIALIZED(SELECT ?::text user_id) ",
+            "TRUE",
+        );
+        assert!(planned.sql.starts_with(
+            "WITH social_purchase_actor AS MATERIALIZED(SELECT ?::text user_id) SELECT 1 FROM social_purchase_actor WHERE TRUE"
+        ));
+        assert_eq!(planned.sql.matches('?').count(), 1);
+        // S3 feed owns head..topics + followed + tail around the joined runtime.
+        let planned = plan(
+            "social_feed",
+            &["user-1", "user-1", "company-1"],
+            "",
+            "p.company_id=? AND TRUE",
+        );
+        assert!(planned.sql.starts_with("SELECT p.*,"));
+        assert!(planned
+            .sql
+            .contains(" AS followed,\n      COALESCE((SELECT string_agg(pt.tag, ',' ORDER BY pt.tag)"));
+        assert!(planned.sql.ends_with(
+            "FROM social_posts p WHERE p.company_id=? AND TRUE\n    ORDER BY p.created_at DESC LIMIT 30"
+        ));
+        assert_eq!(planned.sql.matches('?').count(), 3);
+        // S4 messaging release probe splices the scheduled predicate.
+        let planned = plan("messaging_purchase_released", &["company-1"], "", "TRUE");
+        assert_eq!(
+            planned.sql,
+            "SELECT TRUE allowed FROM (SELECT ?::text company_id) message_release"
+        );
+        assert_eq!(planned.sql.matches('?').count(), 1);
+        // S5 attachment guard owns head + witness + room + access around runtime.
+        let planned = plan(
+            "messaging_attachment_guard",
+            &["room-1", "company-1", "witness-1"],
+            "",
+            "TRUE AND EXISTS(SELECT 1 FROM x WHERE y=?)",
+        );
+        assert!(planned
+            .sql
+            .starts_with("EXISTS(SELECT 1 FROM (SELECT r.id,r.company_id,jsonb_build_object("));
+        assert!(planned.sql.contains("))::text witness FROM messaging_rooms r WHERE r.id=? AND r.company_id=?"));
+        assert!(planned.sql.ends_with("TRUE AND EXISTS(SELECT 1 FROM x WHERE y=?))"));
+        // S6 handover receipts: open purchase census sha, 8 binds.
+        let planned = plan(
+            "readable_handover_receipts",
+            &["user-1", "user-1", "ids", "company-1", "user-1", "1", "2", "assign-1"],
+            "",
+            "TRUE",
+        );
+        assert_eq!(
+            sha(&planned.sql),
+            "ab10d44ad7f43d9a905e87339bb19107559685369b204d79eda0d13819499108"
+        );
+        assert_eq!(planned.sql.matches('?').count(), 8);
+        // S7 executive metric: two closed labels around the activity union.
+        let month = plan(
+            "executive_metric_collaboration_thread_activity_month",
+            &["company-1", "1", "2"],
+            "",
+            "p.company_id=? AND p.state='published'",
+        );
+        assert!(month.sql.starts_with(
+            "SELECT to_char(to_timestamp(e.at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM (WITH visible_posts AS ("
+        ));
+        assert!(month
+            .sql
+            .contains("WHERE p.company_id=? AND p.state='published'\n      ), visible_comments AS ("));
+        assert!(month.sql.ends_with("WHERE e.at>=? AND e.at<? GROUP BY 1 ORDER BY 1"));
+        assert_eq!(month.sql.matches('?').count(), 3);
+        let default = plan(
+            "executive_metric_collaboration_thread_activity_default",
+            &["company-1", "1", "2"],
+            "",
+            "p.company_id=? AND p.state='published'",
+        );
+        assert!(default.sql.starts_with("SELECT e.source_type label,count(*)::text value FROM ("));
+        // Malformed purchase/schedule/scope fragments are rejected, never spliced.
+        for (kind, prefix, runtime) in [
+            ("work_social_draft_policy_current", "", ""),
+            ("work_social_draft_policy_current", "SELECT 1", "TRUE"),
+            ("social_feed", "WITH x AS (SELECT 1); SELECT 2", "TRUE"),
+            ("social_feed", "", "TRUE; SELECT 2"),
+            ("messaging_purchase_released", "", ""),
+            ("messaging_purchase_released", "", "TRUE; SELECT 2"),
+            ("messaging_attachment_guard", "", ""),
+            ("messaging_attachment_guard", "", "TRUE; SELECT 2"),
+            ("readable_handover_receipts", "", ""),
+            ("readable_handover_receipts", "SELECT 1", "TRUE"),
+            ("executive_metric_collaboration_thread_activity_month", "", ""),
+            ("executive_metric_collaboration_thread_activity_default", "", "TRUE; SELECT 2"),
+        ] {
+            let mut input = read_input(kind, &["company-1"]);
+            input.cte_prefix = Some(prefix.into());
+            input.runtime_predicate = Some(runtime.into());
+            assert!(
+                super::plan_values_statement(kind, &input)
+                    .expect("registered kind")
+                    .is_err(),
+                "{kind} {prefix} / {runtime}"
+            );
+        }
+        assert!(super::plan_values_statement(
+            "social_feed_bogus",
+            &read_input("social_feed_bogus", &[])
         )
         .is_none());
     }

@@ -93,12 +93,14 @@ describe('Collaboration read-tail r53 renderer fold', () => {
     const taskSource = src('work-task-purchase-source.ts');
     expect(purchases).toContain("'work_social_image'");
     expect(purchases).not.toContain('workSocialCommentsAgg');
-    expect(taskSource).toContain(`workSocialCommentsAgg('${JOIN_TAIL}')`);
+    // The comments aggregate moved to the native work_task_social_purchase_source kind.
+    expect(taskSource).toContain("'work_task_social_purchase_source'");
+    expect(taskSource).not.toContain('workSocialCommentsAgg');
     expect(purchases).not.toContain('jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM social_comments c WHERE c.post_id=?');
     expect(purchases).not.toContain('jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM social_comments c JOIN posts');
     expect(taskSource).not.toContain('jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM social_comments c JOIN posts');
     expect(purchases.split('workSocialCommentsAgg').length - 1).toBe(0);
-    expect(taskSource.split('workSocialCommentsAgg').length - 1).toBe(2); // import + 1 call site
+    expect(taskSource.split('workSocialCommentsAgg').length - 1).toBe(0);
   });
 });
 
@@ -106,7 +108,7 @@ describe('Collaboration read-tail r53 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks/claim/finalize and notifications are unchanged', () => {
     expect(sha(fixed('adapters/inbox.ts'))).toBe('be86b8a6c74afcf590e16967086466163df1ddcaeed4cffa31fd0e7530a36447');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('f8cd1582b9b76135980af81d008be64287ccbe25fb7f15093257a61aa6bc9bae');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('c410bbd3e945ed3f022620b3c3a372b8de3e26f01d713509b45c08330b2eaf72');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     const purchases = src('work-social-purchases.ts');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
@@ -134,7 +136,7 @@ describe('Collaboration read-tail r53 KPI pins', () => {
     walk(srcRoot);
     // One byte-identical comment-aggregate head family -> one parameterized
     // renderer: 330 -> 329. Tails, binds and locks stay fixed.
-    expect(total).toBe(113);
+    expect(total).toBe(99);
     expect(total).toBeLessThan(330);
   });
 });

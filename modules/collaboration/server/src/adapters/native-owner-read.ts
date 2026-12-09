@@ -63,11 +63,12 @@ export function nativeCollaborationGuard(
   key: string,
   step: string,
   values: readonly unknown[],
+  fragments?: NativeOwnerReadFragments,
 ): NativeCollaborationGuard {
   let context: GuardContext | undefined;
   const bound = [...values];
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
-    const plan = await nativeOwnerReadPlan(context?.companyId ?? companyId, kind, bound);
+    const plan = await nativeOwnerReadPlan(context?.companyId ?? companyId, kind, bound, fragments);
     const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, plan);
     return (context ? guard.withContext(context) : guard).run();
   };

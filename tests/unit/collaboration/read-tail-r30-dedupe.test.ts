@@ -44,7 +44,10 @@ describe('Collaboration read-tail r30 parameterized families', () => {
     expect(socialPostRecipientExists('recipient.user_id=?')).toBe('EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND recipient.user_id=?)');
     expect(socialPostRecipientExists(ACK_TAIL)).toBe(`EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND ${ACK_TAIL})`);
     expect(shared.match(/export const socialPostRecipientExists=/g) ?? []).toHaveLength(1);
-    expect(receipts).toContain("${socialPostRecipientExists('recipient.user_id=?')}");
+    // The receipts read moved to the native readable_handover_receipts kind;
+    // the shared renderer still reproduces the retired bytes (above).
+    expect(receipts).toContain("'readable_handover_receipts'");
+    expect(receipts).not.toContain('socialPostRecipientExists');
     expect(obligations).toContain("'work_package_obligation_facts'");
     expect(obligations).not.toContain('socialPostRecipientExists');
     expect(receipts).not.toContain('EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND recipient.user_id=?)');

@@ -20,7 +20,7 @@ type Unit={companyId:string;actorKey:string;checks:Array<()=>Promise<void>>;targ
 const units=new WeakMap<SqlDatabase,Unit>();
 const actorKey=(actor:WorkContext)=>JSON.stringify([actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam??null]);
 export async function requireMessagingCurrentAccount(database:SqlDatabase,actor:WorkContext){if(await appsPackageEnforcementMode()!=='disabled')await requireQueuedAccountAuthority(database,actor);}
-async function released(database:SqlDatabase,companyId:string){return !!await database.prepare(`SELECT ${scheduledFeaturePredicate('message_release.company_id','collaboration')} allowed FROM (SELECT ?::text company_id) message_release`).bind(companyId).first<boolean>('allowed');}
+async function released(database:SqlDatabase,companyId:string){return !!await nativeOwnerReadFirst<boolean>(database,companyId,'messaging_purchase_released',[companyId],'allowed',{runtimePredicate:scheduledFeaturePredicate('message_release.company_id','collaboration')});}
 export async function messagingPurchaseControls(database:SqlDatabase,actor:WorkContext):Promise<MessagingPurchaseControls|undefined>{
  const mode=await appsPackageEnforcementMode();if(mode==='disabled')return;await requireMessagingCurrentAccount(database,actor);const access=await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'work.messages'}),ready=await released(database,actor.companyId);return {newWork:ready&&access.newWork,settleExisting:ready&&access.settleExisting,history:ready&&access.history,revision:access.revision};
 }

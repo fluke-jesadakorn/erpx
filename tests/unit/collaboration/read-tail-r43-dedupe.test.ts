@@ -80,16 +80,19 @@ describe('Collaboration read-tail r43 messaging team image family', () => {
   });
 
   test('all three attachment/messaging call sites keep their team references', () => {
-    expect(attachPurchases).toContain("${messagingTeamImage('r.team_id','r.company_id',true)}");
+    // The attachment guard source moved to the native messaging_attachment_guard
+    // kind (witness bytes owned by the registry); the team image binds stay in Rust.
+    expect(attachPurchases).toContain("'messaging_attachment_guard'");
+    expect(attachPurchases).not.toContain('messagingTeamImage(');
     expect(messaging).toContain("'messaging_purchase_image_team'");
-    expect(attachPurchases.match(/messagingTeamImage\(/g) ?? []).toHaveLength(1);
+    expect(attachPurchases.match(/messagingTeamImage\(/g) ?? []).toHaveLength(0);
     expect(messaging.match(/messagingTeamImage\(/g) ?? []).toHaveLength(0);
     // The witness head/tail are owner-planned; the three aggregates remain.
-    expect(sha(line(attachPurchases, 'const source='))).toBe('20b7c7a0f8a437613acc9e132c77fe3544dd37753e16f9cfc8a55c972c53b6c5');
+    expect(attachPurchases).not.toContain('const source=');
     // The image head is now an owner-planned fragment ending in 'members',
     // so the team aggregates and binds remain at this call site unchanged.
     expect(sha(line(messaging, 'async function image('))).toBe('b9418d720ef2e92798470025289b40c3dffc6ea9e3a95e148b52ea85454a0ed5');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('c410bbd3e945ed3f022620b3c3a372b8de3e26f01d713509b45c08330b2eaf72');
     expect(attachPurchases).not.toContain("(SELECT to_jsonb(t)-'version' FROM messaging_teams t");
   });
 });
@@ -169,7 +172,7 @@ describe('Collaboration read-tail r43 KPI pins', () => {
     // 344 replaced 350; locks and notification targets were not touched.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(113);
+    expect(total).toBe(99);
     expect(total).toBeLessThan(344);
   });
 });

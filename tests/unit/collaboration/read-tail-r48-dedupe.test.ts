@@ -88,10 +88,13 @@ describe('Collaboration read-tail r48 member-aggregate family', () => {
   test('consumers keep their original imports, calls and bind arrays', () => {
     const purchase = src('messaging-attachment-purchases.ts');
     const msgPurchase = src('messaging-purchases.ts');
-    expect(purchase).toContain("import {messagingRoomMembersAgg,messagingTeamImage,messagingTeamMembersAgg,workforceActorScopeExists} from './read-tail-sql';");
-    // The purchase witness head is owner-planned; the three aggregates and
-    // bind order stay at this call site.
-    expect(purchase).toContain("${await nativeInboxSqlFragment(companyId,'messaging_attachment_witness_head')}${messagingRoomMembersAgg},'team',${messagingTeamImage('r.team_id','r.company_id',true)},'teamMembers',${messagingTeamMembersAgg('r.team_id')}${await nativeInboxSqlFragment(companyId,'messaging_attachment_witness_tail')}");
+    expect(purchase).toContain("import {workforceActorScopeExists} from './read-tail-sql';");
+    // The purchase witness/guard source is owner-planned by the
+    // messaging_attachment_guard kind; bind order stays at this call site.
+    expect(purchase).toContain("'messaging_attachment_guard'");
+    expect(purchase).not.toContain('messagingRoomMembersAgg');
+    expect(purchase).not.toContain('messagingTeamImage');
+    expect(purchase).not.toContain('messaging_attachment_witness_head');
     expect(msgPurchase).toContain("'messaging_purchase_image_team'");
     expect(msgPurchase).not.toContain('messagingTeamMembersAgg');
     expect(msgPurchase).not.toContain('messagingRoomMembersAgg');
@@ -106,7 +109,7 @@ describe('Collaboration read-tail r48 protected SQL isolation', () => {
   test('r46/r47 heads, inbox pins, notification targets and agent-reply locks stay unchanged', () => {
     expect(sha(fixed('adapters/inbox.ts'))).toBe('be86b8a6c74afcf590e16967086466163df1ddcaeed4cffa31fd0e7530a36447');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('f8cd1582b9b76135980af81d008be64287ccbe25fb7f15093257a61aa6bc9bae');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('c410bbd3e945ed3f022620b3c3a372b8de3e26f01d713509b45c08330b2eaf72');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     for (const [marker, digest] of [
       ['export const socialPostIdHead=', 'fcf4c6378e0fa59925b770e2857ca631aadfd9ab8b990bf4eda50a0777e2b66b'],
@@ -147,7 +150,7 @@ describe('Collaboration read-tail r48 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical member-aggregate heads -> one member-local renderer
     // with two thin table/scope wrappers. Net: 335 -> 334.
-    expect(total).toBe(113);
+    expect(total).toBe(99);
     expect(total).toBeLessThan(335);
   });
 });

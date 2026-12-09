@@ -73,7 +73,7 @@ describe('Collaboration read-tail r37 call sites and bind order', () => {
     expect(socialPurchases).not.toContain('(SELECT jsonb_agg(to_jsonb(revision)');
     expect(socialPurchases).not.toContain('socialPostRevisionsFileAgg');
     expect(taskSource).not.toContain('(SELECT jsonb_agg(to_jsonb(revision)');
-    expect(taskSource).toContain('.bind(taskId,requestedPostId??null,requestedPostId??null,companyId)');
+    expect(taskSource).toContain("nativeOwnerReadFirst<{work_social:boolean;posts_image:string;origin_image:string}>(database,companyId,'work_task_social_purchase_source',[taskId,requestedPostId??null,requestedPostId??null,companyId])");
   });
 
   test('Rank2 all three team-member sites use the helper and keep their binds', () => {
@@ -112,7 +112,7 @@ describe('Collaboration read-tail r37 isolation of protected SQL', () => {
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('c410bbd3e945ed3f022620b3c3a372b8de3e26f01d713509b45c08330b2eaf72');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
@@ -170,7 +170,7 @@ describe('Collaboration read-tail r37 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(113);
+    expect(total).toBe(99);
     expect(total).toBeLessThan(370);
   });
 });

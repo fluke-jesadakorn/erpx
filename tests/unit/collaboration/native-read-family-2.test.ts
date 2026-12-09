@@ -101,20 +101,12 @@ describe('Collaboration native read family 2 callers', () => {
 
   it('leaves only the exact dynamic purchase/scope/queue/lock residuals', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/collaboration/'));
-    expect(findings).toHaveLength(7);
+    expect(findings).toHaveLength(0);
     const counts = Object.fromEntries([...new Set(findings.map(finding => finding.path))].sort().map(path => [
       path.replace('modules/collaboration/server/src/adapters/', ''),
       findings.filter(finding => finding.path === path).length,
     ]));
-    expect(counts).toEqual({
-      'executive-metric-projections.ts': 1,
-      'handover-receipts.ts': 1,
-      'messaging-attachment-purchases.ts': 1,
-      'messaging-purchases.ts': 1,
-      'social.ts': 1,
-      'work-social-draft-policy.ts': 1,
-      'work-task-purchase-source.ts': 1,
-    });
+    expect(counts).toEqual({});
     const locked = findings.filter(finding => /LOCK TABLE|FOR UPDATE/.test(finding.snippet));
     expect(locked.map(finding => finding.line).sort((left, right) => left - right)).toEqual([]);
   }, 180_000);

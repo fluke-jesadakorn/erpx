@@ -2,8 +2,9 @@ import 'server-only';
 import {workOperationsSettlementSources} from '@erpx/operations-server/public/work-package-obligation-sources';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {workSocialNativePostPredicate} from '@erpx/collaboration-server/adapters/work-social-source';
-import {socialTaskOriginPostExists,socialTaskOriginGuard,workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPostRevisionsAgg,socialPostRevisionsFileAgg} from './read-tail-sql';
+import {socialTaskOriginPostExists,socialTaskOriginGuard,socialPostRevisionsFileAgg} from './read-tail-sql';
 import {nativeCollaborationLock,COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES,COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE} from './native-collaboration-lock';
+import {nativeOwnerReadFirst} from './native-owner-read';
 export function workTaskSocialSourceLocks(database:SqlDatabase){return nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES);}
 /** Original team audience membership is a source of private conversation
  * authority. Its lease must precede a consumer's first Holding snapshot. */
@@ -14,10 +15,7 @@ export function workTaskSocialAudienceSourceLocks(database:SqlDatabase){return n
  * native Company + persisted task
  * origin, and return only a private source witness to its command owner. */
 export async function workTaskSocialPurchaseSource(database:SqlDatabase,companyId:string,taskId:string,requestedPostId?:string){
- const row=await database.prepare(`WITH origins AS(SELECT * FROM social_task_origins WHERE task_id=?),ids AS(SELECT post_id id FROM origins UNION SELECT ?::text WHERE ?::text IS NOT NULL),posts AS(SELECT p.* FROM social_posts p JOIN ids ON ids.id=p.id WHERE p.company_id=?)
- SELECT COALESCE((SELECT bool_or(${workSocialNativePostPredicate('p')}) FROM posts p),false) work_social,
- jsonb_build_object('posts',${workSocialPostsAgg},'comments',${workSocialCommentsAgg('JOIN posts p ON p.id=c.post_id')},'sources',${workSocialSourcesAgg},'revisions',${socialPostRevisionsAgg('JOIN posts p ON p.id=r.post_id')})::text posts_image,
- (SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.post_id),'[]'::jsonb)::text FROM origins o) origin_image`).bind(taskId,requestedPostId??null,requestedPostId??null,companyId).first<{work_social:boolean;posts_image:string;origin_image:string}>();
+ const row=await nativeOwnerReadFirst<{work_social:boolean;posts_image:string;origin_image:string}>(database,companyId,'work_task_social_purchase_source',[taskId,requestedPostId??null,requestedPostId??null,companyId]);
  return {workSocial:row?.work_social??false,postsImage:row?.posts_image??'',originImage:row?.origin_image??''};
 }
 

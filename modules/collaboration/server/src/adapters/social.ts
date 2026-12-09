@@ -10,6 +10,7 @@ import { createSocialApplication } from '@erpx/collaboration-server/application/
 import {workSocialReadScope} from '@erpx/collaboration-server/public/work-social-read-policy';
 import {socialFollowPostExists} from './read-tail-sql';
 import {nativeInboxSqlFragment} from './native-inbox-statements';
+import {nativeOwnerReadAll} from './native-owner-read';
 async function exposed<T>(action: () => Promise<T>) { try {
     return await action();
 }
@@ -37,20 +38,12 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
     return createSocialApplication({ async feed(context, filter) {
             const scope = scopeSql(context);
             const followingBindings = filter === "following" ? [context.userId, context.userId, context.userId] : [];
-            const [head, appreciations, commentCount, appreciated, topics, topicExists, commentsByPost, storiesHead] = await Promise.all([
-                nativeInboxSqlFragment(context.companyId, 'social_feed_head'),
-                nativeInboxSqlFragment(context.companyId, 'social_feed_appreciations'),
-                nativeInboxSqlFragment(context.companyId, 'social_feed_comment_count'),
-                nativeInboxSqlFragment(context.companyId, 'social_feed_appreciated'),
-                nativeInboxSqlFragment(context.companyId, 'social_feed_topics'),
+            const [topicExists, commentsByPost, storiesHead] = await Promise.all([
                 filter === "following" ? nativeInboxSqlFragment(context.companyId, 'social_following_topic_exists') : Promise.resolve(""),
                 nativeInboxSqlFragment(context.companyId, 'social_feed_comments_by_post'),
                 nativeInboxSqlFragment(context.companyId, 'social_stories_head'),
             ]);
-            const response = await db.prepare(`${purchase.prefix}${head}${appreciations}${commentCount}${appreciated}${socialFollowPostExists("'post'",'p.id')} AS followed,\n      ${topics}${scope.sql}${filterSql(filter, topicExists)} AND ${purchase.where}
-    ORDER BY p.created_at DESC LIMIT 30`)
-                .bind(...purchase.args,context.userId, context.userId, ...scope.bindings, ...followingBindings)
-                .all<Record<string, unknown>>();
+            const response = await nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_feed',[...purchase.args,context.userId, context.userId, ...scope.bindings, ...followingBindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql}${filterSql(filter, topicExists)} AND ${purchase.where}`});
             const rows = response.results;
             const commentStatements = rows.map((row) => db.prepare(commentsByPost).bind(row.id));
             const comments = commentStatements.length ? await db.batch(commentStatements) : [];

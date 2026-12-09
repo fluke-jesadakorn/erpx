@@ -52,7 +52,7 @@ describe('Collaboration read-tail r16 parameterized families', () => {
   test('inline family literals are gone and callers use the helpers', () => {
     for (const [file, helper, calls] of [
       ['work-social-read-policy.ts', 'socialPurchaseActorFeature', 1],
-      ['work-social-draft-policy.ts', 'socialPurchaseActorFeature', 1],
+      ['work-social-draft-policy.ts', 'socialPurchaseActorFeature', 0],
       ['work-social-purchases.ts', 'socialPurchaseActorFeature', 0],
       ['work-social-draft-policy.ts', 'socialPostByIdPredicate', 0],
       ['work-social-purchases.ts', 'socialPostByIdPredicate', 0],
@@ -64,6 +64,7 @@ describe('Collaboration read-tail r16 parameterized families', () => {
     const purchases = readFileSync(resolve(adapters, 'work-social-purchases.ts'), 'utf8');
     const readPolicy = readFileSync(resolve(adapters, 'work-social-read-policy.ts'), 'utf8');
     expect(draft).not.toContain('${scope.prefix}SELECT 1 FROM social_purchase_actor WHERE');
+    expect(draft).toContain("'work_social_draft_policy_current'");
     expect(purchases).not.toContain('${scope.prefix}SELECT 1 FROM social_purchase_actor WHERE');
     expect(readPolicy).not.toContain("EXISTS(SELECT 1 FROM social_purchase_actor WHERE ${scheduledFeaturePredicate('social_purchase_actor.company_id','collaboration')})");
     expect(readPolicy).not.toContain("${scope.prefix}SELECT 1 FROM social_purchase_actor WHERE ${scheduledFeaturePredicate('social_purchase_actor.company_id','operations')}");

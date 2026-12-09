@@ -122,15 +122,16 @@ describe('Collaboration read-tail r44 handover acknowledgement join family', () 
   });
 
   test('both receipt call sites keep their wrappers, bind and bind order', () => {
-    expect(render(line(receipts, ' EXISTS('))).toBe(ACK_ACK_LINE);
-    expect(render(line(receipts, ' (${socialHandoverAckJoin('))).toBe(ACK_COUNT_LINE);
-    expect(receipts.match(/socialHandoverAckJoin\(/g) ?? []).toHaveLength(2);
-    expect(sha(line(receipts, ' EXISTS('))).toBe('fdf07b5e78e178598c98a8693a6407bc60b1851efb9b9e0df8a75ff2756c6642');
-    expect(sha(line(receipts, ' (${socialHandoverAckJoin('))).toBe('f64c83287ceb1333a1ea9fffd7168418691f46ec727c39c5b0a7b72bc4a4e791');
-    expect(receipts).toContain('.bind(...scope.args,actor.userId,actor.userId,JSON.stringify(ids),actor.companyId,actor.userId,now,now,actor.assignmentId)');
-    expect(receipts).toContain('${socialPostRecipientExists(\'recipient.user_id=?\')} "canAcknowledge"');
+    // The receipts read moved to the native readable_handover_receipts
+    // kind: the ack/recipient spans are owner bytes (oracle above via the
+    // shared renderer), and the call site keeps the exact bind order.
+    expect(receipts).toContain("'readable_handover_receipts',[...scope.args,actor.userId,actor.userId,JSON.stringify(ids),actor.companyId,actor.userId,now,now,actor.assignmentId],{ctePrefix:scope.prefix,runtimePredicate:scope.where}");
+    expect(receipts.match(/socialHandoverAckJoin\(/g) ?? []).toHaveLength(0);
+    expect(receipts).not.toContain('socialPostRecipientExists');
     expect(receipts).not.toContain('EXISTS(SELECT 1 FROM social_handover_acknowledgements ack JOIN');
     expect(receipts).not.toContain('(SELECT count(*)::int FROM social_handover_acknowledgements ack JOIN');
+    expect(render(` EXISTS(${socialHandoverAckJoin('1', ' AND ack.user_id=? AND recipient.user_id<>p.author_id')}) acknowledged,`)).toBe(ACK_ACK_LINE);
+    expect(render(` (${socialHandoverAckJoin('count(*)::int', ' AND recipient.user_id<>p.author_id')}) "acknowledgedCount"`)).toBe(ACK_COUNT_LINE);
   });
 });
 
@@ -151,7 +152,7 @@ describe('Collaboration read-tail r44 protected SQL isolation', () => {
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('89a710ec0c98a7046d3c2fbf4c2ce8fc4d1788d4cb4ccec02bbd1a8287523d00');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('c410bbd3e945ed3f022620b3c3a372b8de3e26f01d713509b45c08330b2eaf72');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
@@ -184,7 +185,7 @@ describe('Collaboration read-tail r44 KPI pins', () => {
     // Latest-message tail 2->1 (-1), absent-social-post guard 2->1 (-1) and
     // handover ack join 2->1 (-1): 344 -> 341. Prior exact pins were refreshed
     // only where 341 replaced 344; locks and notification targets were untouched.
-    expect(total).toBe(113);
+    expect(total).toBe(99);
     expect(total).toBeLessThan(344);
   });
 });

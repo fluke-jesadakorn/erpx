@@ -25,11 +25,15 @@ describe('Messaging attachment purchase witness and guard', () => {
 
   it('adapter composes owner bytes around the registered aggregates and scopes', () => {
     expect(adapter.match(/SELECT /g) ?? []).toHaveLength(0);
-    for (const kind of KINDS) expect(adapter).toContain(`'${kind}'`);
-    expect(adapter).toContain("const source=async(companyId:string)=>`${await nativeInboxSqlFragment(companyId,'messaging_attachment_witness_head')}${messagingRoomMembersAgg}");
-    expect(adapter).toContain("${messagingTeamMembersAgg('r.team_id')}${await nativeInboxSqlFragment(companyId,'messaging_attachment_witness_tail')}`;");
+    // The witness/guard fragments remain registered for the witness read;
+    // the guard statement itself moved to the native
+    // messaging_attachment_guard kind with the joined runtime splice.
+    for (const kind of KINDS) expect(planner).toContain(`"${kind}" =>`);
+    expect(planner).toContain('"messaging_attachment_guard"');
     expect(adapter).toContain("nativeOwnerReadFirst<{id:string;company_id:string;witness:string}>(database,actor.companyId,'messaging_attachment_witness',[id,actor.companyId])");
-    expect(adapter).toContain("'messaging_attachment_guard_head')}${await source(scope.companyId)}${await nativeInboxSqlFragment(scope.companyId,'messaging_attachment_guard_room')}${messagingRoomAccessSql()})");
+    expect(adapter).toContain("nativeCollaborationGuard(database,scope.companyId,'messaging_attachment_guard',key,'messages-file-source',[scope.targetId,scope.companyId,scope.witness,...messagingRoomAccessArgs(actor),actor.companyId,actor.branchId,actor.departmentId,...current.args],{runtimePredicate:`${scheduledFeaturePredicate('message_file_source.company_id','collaboration')} AND ${workforceActorScopeExists(current.where)}`})");
+    expect(adapter).not.toContain('messaging_attachment_guard_head');
+    expect(adapter).not.toContain('const source=');
     expect(adapter).toContain('[scope.targetId,scope.companyId,scope.witness,...messagingRoomAccessArgs(actor)');
   });
 
@@ -51,7 +55,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(113);
+    expect(total).toBe(99);
     expect(total).toBeLessThan(237);
   });
 });

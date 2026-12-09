@@ -17,12 +17,11 @@ import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 
 import { appsPackageEnforcementMode, projectsPackageEnforcementMode, readPurchasedAccesses, checkPurchasedCapability } from '@erpx/commercial-server/public/purchase-command-boundary';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
-import {socialPurchaseActorFeature} from './read-tail-sql';
 import {nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
 
 export type Source={kind:'staff_task'|'staff_project'|'pms_record';id:string};
 export type Command={key:string;operation:string;purpose:CapabilityPurpose;type:'post'|'draft'|'story';id?:string;sources?:Source[];audienceProjectId?:string|null;publishedDraftReplay?:boolean;privateImages?:true;providerSources?:true};
-export async function current(database:SqlDatabase,actor:StaffActor,key:string){const scope=actorScope(actor);if(!await database.prepare(`${scope.prefix}${socialPurchaseActorFeature(scheduledFeaturePredicate('company_id','collaboration'))}`).bind(...scope.args).first())throw new ApiError(403,'WORK_SOCIAL_AUTHORITY_CHANGED','The original current Social account or role changed.');await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),await nativeClearCommandAssertions(database, actor.companyId, key)]);}
+export async function current(database:SqlDatabase,actor:StaffActor,key:string){const scope=actorScope(actor);if(!await nativeOwnerReadFirst(database,actor.companyId,'work_social_draft_policy_current',[...scope.args],undefined,{ctePrefix:scope.prefix,runtimePredicate:scheduledFeaturePredicate('company_id','collaboration')}))throw new ApiError(403,'WORK_SOCIAL_AUTHORITY_CHANGED','The original current Social account or role changed.');await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),await nativeClearCommandAssertions(database, actor.companyId, key)]);}
 export async function actualSources(database:SqlDatabase,actor:Pick<StaffActor,'companyId'>,command:Command):Promise<Source[]>{
  const rows:Source[]=[];if(command.id&&command.type==='post')rows.push(...(await nativeOwnerReadAll<Source>(database,actor.companyId,'work_social_source_rows',[command.id,actor.companyId])).results);
  if(command.id&&command.type==='draft'){const draft=await nativeOwnerReadFirst<{sources_json:string;post_id:string|null}>(database,actor.companyId,'work_social_draft_sources',[command.id,actor.companyId]);if(draft){rows.push(...JSON.parse(draft.sources_json) as Source[]);if(draft.post_id)rows.push(...(await nativeOwnerReadAll<Source>(database,actor.companyId,'work_social_source_rows',[draft.post_id,actor.companyId])).results);}}

@@ -59,7 +59,10 @@ describe('Collaboration read-tail r55 Social-post scoped head family', () => {
       const body = readFileSync(resolve(srcRoot, 'adapters', file), 'utf8');
       calls += (body.match(/socialPostByIdPredicate\(|socialPostByIdGuard\(|readablePostHead\(/g) ?? []).length;
     }
-    expect(calls).toBeGreaterThan(0);
+    // All five former call sites now route through native owner kinds
+    // (draft-policy current, feed scope splice, handover receipts splice),
+    // while the shared renderer above still reproduces the retired heads.
+    expect(calls).toBe(0);
     expect(shared).not.toContain('`SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND ${tail}`');
   });
 });
@@ -75,7 +78,7 @@ describe('Collaboration read-tail r55 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(111);
+    expect(total).toBe(99);
     expect(total).toBeLessThan(302);
   });
 });
