@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33080,
+    "revision": 33087,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:33:24.654Z",
-      "expiresAt": "2026-12-09T12:03:24.654Z",
+      "heartbeatAt": "2026-12-09T11:33:49.679Z",
+      "expiresAt": "2026-12-09T12:03:49.679Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356520,6 +356520,99 @@
         "nextAction": "Built-artifact prod forms (accepted segment with stamp literals, non-FALSE) for work + record: neither prod FALSE kinds nor ENG templates cover; census requires building release artifact (platform/catalogue) or PMS-style release substitution from compiled artifact in legal planner (artifact_version precedent exists in ENG validation). Retained prepares byte-unchanged until then.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity.proxy-remaining-callers",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity iamDb proxy remaining callers",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/iam-db.ts",
+          "modules/identity-access/server/src/adapters/iam-service-reads.ts",
+          "modules/identity-access/server/src/adapters/iam-my-access.ts",
+          "modules/identity-access/server/src/adapters/directory-lookup.ts",
+          "modules/identity-access/server/src/adapters/iam-directory-refresh.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Proxy retained for: iam-store guards (cross-owner batch), iam-service-reads (~14 native PC ports incl SELECT * schema audit + cross-owner scope), people-access/iam-transactions core re-wrap chains, iam-my-access SELECT *, directory-lookup/refresh SELECT * incl config json relied, technology/directory-field-mapping pool clients, iam-api central pass-through. Cross-owner: manage-erpx beta-team, people-payroll x5 incl clientDatabase dynamic shim family - separate owner slices. Per-kind SELECT * schema verification required before unwrapping kept identity callers.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity.iam-db-unwraps",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity iamDb already-native caller unwraps",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/iam-auth.ts",
+          "modules/identity-access/server/src/adapters/directory-mapping.ts",
+          "modules/identity-access/server/src/adapters/iam-migrations.ts",
+          "modules/identity-access/server/src/adapters/iam-inspector.ts",
+          "modules/identity-access/server/src/adapters/iam-store.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "00b13606534cd127d350e50bc83388289f048b3f",
+        "implementedCommit": "253e4eceb21c3bb0e4d505928d64ccd3798aecb0",
+        "lastPushedSha": "253e4eceb21c3bb0e4d505928d64ccd3798aecb0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "253e4eceb21c3bb0e4d505928d64ccd3798aecb0",
+            "before": 5,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/identity-access/server/src/adapters/iam-db.ts",
+                "writes": 1,
+                "removalTaskId": "retire.identity.proxy-remaining-callers",
+                "removalCondition": "All remaining callers unwrapped after per-kind SELECT * schema audit (identity) + cross-owner people-payroll/manage-erpx slices; then delete proxy."
+              }
+            ],
+            "note": "No new kinds: 5 callers unwrapped where wrapped handle executed nothing or re-wrapped internally (iam-auth dead bind var, directory-mapping, iam-migrations command port, iam-inspector scalar native reads, iam-store native PC kinds + explicit iamJsonList parse for JSON cols). Proxy retained for exact censused remaining callers (34 wrap sites total census). Counting: 5 wrap executions retired -> 1 proxy site remains (iam-db.ts:71). Identity direct .prepare executions = 0 before and after (wrapped execution was already native-plan)."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "253e4eceb21c3bb0e4d505928d64ccd3798aecb0",
+            "note": "208 green with ERPX_TEST_ADMIN_URL from .env.local (200 pass + 7 ignored + 1 PG); without env that 1 pre-existing env-gated test fails. No Rust touched."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "253e4eceb21c3bb0e4d505928d64ccd3798aecb0",
+            "note": "worker exit 0; lead re-run no identity error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; remaining proxy callers tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -356528,21 +356621,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3254,
-      "migratedPackets": 2770,
+      "totalPackets": 3256,
+      "migratedPackets": 2771,
       "statusCounts": {
-        "pending": 54,
+        "pending": 55,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2770,
+        "migrated": 2771,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:33:37.521Z",
+    "updatedAt": "2026-12-09T11:34:01.314Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
