@@ -10,7 +10,7 @@ import {isTransactionalSqlDatabase} from "@erpx/platform-runtime-server/public/r
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
-import {learningPackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {learningPackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 
 import type {LearningCapability,LearningPurchaseControls} from "@erpx/learning-server/domain/purchase-controls";
@@ -93,7 +93,7 @@ export async function withLearningPurchasedCommand<Result>(owner:SqlDatabase,act
   const boundaries=scopes.map((scope,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,mode,`${key}:${index}`,scope)!}));
   for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);
   await current(database,actor,key,"records.write");if(permission!=="records.write")await current(database,actor,key,permission);
-  await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  await runPurchaseBoundary(database, boundaries.flatMap(item=>item.boundary.before));
   const context=JSON.stringify(actor),readOnlyWitness=await command.readOnlySourceWitness?.(database);
   commands.set(database,{actorId:actor.userId,assignmentId:actor.assignmentId,target:command.target,operation:command.operation});
   try{
@@ -103,7 +103,7 @@ export async function withLearningPurchasedCommand<Result>(owner:SqlDatabase,act
   const final=await image(database,actor,command.target);
   if(JSON.stringify(actor)!==context||JSON.stringify(expected)!==JSON.stringify(final)||command.sourceWitness&&witness!==await command.sourceWitness(database)||command.readOnlySourceWitness&&readOnlyWitness!==await command.readOnlySourceWitness(database))throw new ApiError(409,"LEARNING_SOURCE_CHANGED","The Learning source changed after its owner effects.");
   await current(database,actor,key,"records.write");if(permission!=="records.write")await current(database,actor,key,permission);
-  const observations=await database.batch((await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, actor.companyId, item.key)]))).flat());
+  const observations=await runPurchaseBoundary(database, (await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, actor.companyId, item.key)]))).flat());
   boundaries[0]?.boundary.observe?.(observations);return result;
   }finally{commands.delete(database);}
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
