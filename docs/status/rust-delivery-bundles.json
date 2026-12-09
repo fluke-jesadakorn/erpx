@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32056,
+    "revision": 32062,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:54:59.391Z",
-      "expiresAt": "2026-12-09T06:24:59.391Z",
+      "heartbeatAt": "2026-12-09T05:59:15.828Z",
+      "expiresAt": "2026-12-09T06:29:15.828Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -345772,6 +345772,65 @@
         "owner": "operations",
         "title": "Operations record purchases remaining sites",
         "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/record-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "23c7c4fb1ccb45a32aa3df725fbb093275a30037",
+        "implementedCommit": "b05d2a47d7458acd94c86bd7d74cc68ef86eeca1",
+        "lastPushedSha": "b05d2a47d7458acd94c86bd7d74cc68ef86eeca1",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b05d2a47d7458acd94c86bd7d74cc68ef86eeca1",
+            "before": 34,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.operations.record-purchases-fallback",
+                "removalCondition": "Register authority-absent/handover/unmodeled shapes or prove unreachable with caller evidence, then remove TS probe fallbacks."
+              }
+            ],
+            "note": "34 kinds native (site83 web 10 + site113 web 18 + site114 authority-absent 6); READS 78 -> 112. Handover excluded with reachability evidence (only caller records.ts:75 web path)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "b05d2a47d7458acd94c86bd7d74cc68ef86eeca1",
+            "note": "125 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b05d2a47d7458acd94c86bd7d74cc68ef86eeca1",
+            "note": "exit 0 (lead re-verified, no error lines)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with fallback tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.record-purchases-fallback",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations record purchases fallback shapes",
+        "kind": "migration",
         "status": "pending",
         "dependsOn": [],
         "requiredPorts": [],
@@ -345792,7 +345851,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Register site 83 (web 10) + site 113 (web 18) + site 114 authority-absent (6) kinds with exact dispatch; decompose or register all-shapes to remove fallback.",
+        "nextAction": "Authority-absent + handover + unmodeled shapes remain TS fallback (lines 100/153/175); register or prove unreachable, then remove fallback.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -345803,21 +345862,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3056,
-      "migratedPackets": 2610,
+      "totalPackets": 3057,
+      "migratedPackets": 2611,
       "statusCounts": {
         "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2610,
+        "migrated": 2611,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:55:07.232Z",
+    "updatedAt": "2026-12-09T05:59:23.100Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
