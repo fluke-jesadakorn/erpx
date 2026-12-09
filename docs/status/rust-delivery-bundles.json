@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32101,
+    "revision": 32108,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:03:21.449Z",
-      "expiresAt": "2026-12-09T06:33:21.449Z",
+      "heartbeatAt": "2026-12-09T06:04:04.375Z",
+      "expiresAt": "2026-12-09T06:34:04.375Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346276,6 +346276,95 @@
         "nextAction": "Site 3: 32 variants, 8 at 33 binds exceed 32 cap in bridge + native_360_read_http.rs MAX_VALUES; decide cap raise or fragment decomposition, then register.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.crm.analytics",
+        "goalId": "G4",
+        "owner": "crm",
+        "title": "CRM analytics reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/crm/server/src/adapters/analytics.ts",
+          "modules/crm/server/src/adapters/native-crm-read.ts",
+          "modules/crm/server/src/adapters/native_read_analytics_sql.rs",
+          "tests/unit/crm/**"
+        ],
+        "resources": [
+          "owner:crm"
+        ],
+        "claim": null,
+        "baseSha": "267a762b92f2930c10998bf0f504a26baf20f84a",
+        "implementedCommit": "a1798f6772f054b1a1174f008a507cfe27f3915e",
+        "lastPushedSha": "a1798f6772f054b1a1174f008a507cfe27f3915e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a1798f6772f054b1a1174f008a507cfe27f3915e",
+            "before": 6,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/crm/server/src/adapters/analytics.ts",
+                "writes": 1,
+                "removalTaskId": "retire.crm.analytics-base-rows",
+                "removalCondition": "Register baseRows 9 native kinds, then remove crmClockedReadSql builder site."
+              }
+            ],
+            "note": "17 analytics kinds native (READS 8 -> 25); analytics findings 6 -> 1. SELECT pin 16 -> 15."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "a1798f6772f054b1a1174f008a507cfe27f3915e",
+            "note": "96 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a1798f6772f054b1a1174f008a507cfe27f3915e",
+            "note": "worker exit 0 on source switch; lead re-run: no crm error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with baseRows residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.crm.analytics-base-rows",
+        "goalId": "G4",
+        "owner": "crm",
+        "title": "CRM analytics base rows",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/crm/server/src/adapters/analytics.ts",
+          "modules/crm/server/src/adapters/native-crm-read.ts",
+          "modules/crm/server/src/adapters/native_read_analytics_sql.rs",
+          "tests/unit/crm/**"
+        ],
+        "resources": [
+          "owner:crm"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Register baseRows 9 variants (binds 13/16/19/33/36) from crm-analytics census with exact dispatch, then remove TS builder.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346284,21 +346373,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3066,
-      "migratedPackets": 2617,
+      "totalPackets": 3068,
+      "migratedPackets": 2618,
       "statusCounts": {
-        "pending": 19,
+        "pending": 20,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2617,
+        "migrated": 2618,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:03:25.620Z",
+    "updatedAt": "2026-12-09T06:04:07.855Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
