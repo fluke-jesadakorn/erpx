@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32693,
+    "revision": 32698,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:49:26.181Z",
-      "expiresAt": "2026-12-09T10:19:26.181Z",
+      "heartbeatAt": "2026-12-09T09:50:50.062Z",
+      "expiresAt": "2026-12-09T10:20:50.062Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347631,7 +347631,7 @@
         "owner": "legal",
         "title": "Legal integrations fallback sites",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -347646,13 +347646,34 @@
           "owner:legal"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "3fdb71f3f2b9f367a6010c2b27be2feb9a9cbc70",
+        "implementedCommit": "ed79d9c8fed7aaa608c6f8749b35f3a0539bdcd6",
+        "lastPushedSha": "ed79d9c8fed7aaa608c6f8749b35f3a0539bdcd6",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ed79d9c8fed7aaa608c6f8749b35f3a0539bdcd6",
+            "before": 4,
+            "after": 0,
+            "note": "All 4 retained TS builders deleted (records head, tasks fill, approvals fill, calendar fill); dispatch unconditional native with fail-closed ApiError 500 NATIVE_LEGAL_READ_PLAN_INVALID on mismatch (bridge-identical surface, prepareCalls=0 proven). integrations.ts audit 4 -> 0."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "ed79d9c8fed7aaa608c6f8749b35f3a0539bdcd6",
+            "note": "179 passed (lead re-verified; registry unchanged)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ed79d9c8fed7aaa608c6f8749b35f3a0539bdcd6",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Retained TS builders for production scheduled shapes at records/approvals/calendar + tasks site (per-category tables); register prod variants or decompose tasks, then remove fallbacks.",
+        "nextAction": "Closed by lead; integrations.ts fully native.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -351892,20 +351913,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3172,
-      "migratedPackets": 2711,
+      "migratedPackets": 2712,
       "statusCounts": {
-        "pending": 31,
+        "pending": 30,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2711,
+        "migrated": 2712,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:49:26.188Z",
+    "updatedAt": "2026-12-09T09:51:00.583Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
