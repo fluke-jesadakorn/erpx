@@ -1,6 +1,7 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {subqueryHead} from "./projection-lookup";
+import {MAINTENANCE_LK_FINANCE_SOURCES,nativeMaintenanceLockEffect} from "./native-maintenance-plan";
 /** Owner-local fixed SQL for the single journal-line balance witness. The
  * debit and credit sums share this one definition; the native Maintenance
  * finance lineage states the same fixed source, so no duplicate TS query
@@ -15,4 +16,4 @@ export const maintenanceFinanceRecordSources={journal:`SELECT consumption.compan
  JOIN finance_journals journal ON journal.id=consumption.journal_id AND journal.company_id=consumption.company_id AND journal.source_type='maintenance_parts' AND journal.source_id=consumption.id AND journal.currency=consumption.currency
  WHERE consumption.source_kind='maintenance' AND consumption.source_version<=work.version AND consumption.quantity_milli>0 AND consumption.value_minor>0
  AND ${journalLineSum("debit_minor")}=consumption.value_minor AND ${journalLineSum("credit_minor")}=consumption.value_minor`} as const;
-export function maintenanceFinanceSourceReadLocks(database:SqlDatabase){return [database.prepare("LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE")];}
+export function maintenanceFinanceSourceReadLocks(database:SqlDatabase){return [nativeMaintenanceLockEffect(database,MAINTENANCE_LK_FINANCE_SOURCES,[])];}

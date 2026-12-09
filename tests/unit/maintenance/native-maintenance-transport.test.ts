@@ -495,13 +495,13 @@ describe('Maintenance native read and guard plans',()=>{
   expect(operational).toContain('versionGuard:');
   expect(operational).toContain('return null;');
  });
- it('keeps the settlement lock descriptor and two retained synchronous cross-owner lock helpers explicit',async()=>{
+ it('keeps the three native cross-owner lock descriptors explicit',async()=>{
   const {readFile}=await import('node:fs/promises');
   const settlement=await readFile(new URL(`${dir}asset-settlement-refs.ts`,import.meta.url),'utf8');
   const finance=await readFile(new URL(`${dir}finance-record-sources.ts`,import.meta.url),'utf8');
   const purchase=await readFile(new URL(`${dir}purchase-sources.ts`,import.meta.url),'utf8');
   expect(settlement).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
-  expect(finance).toContain('LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE');
+  expect(finance).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_FINANCE_SOURCES,[])');
   expect(purchase).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_PURCHASE_SOURCES,[])');
   const assetsPurchases=await readFile(new URL('../../../modules/assets/server/src/adapters/purchases.ts',import.meta.url),'utf8');
   const assetsObligations=await readFile(new URL('../../../modules/assets/server/src/adapters/package-obligations.ts',import.meta.url),'utf8');
@@ -605,7 +605,7 @@ describe('Maintenance parenthesized subquery head reuse fixed SQL',()=>{
    expect(text).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
   }
   expect(calendar).not.toContain('LOCK TABLE');
-  expect(finance).toContain('LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE');
+  expect(finance).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_FINANCE_SOURCES,[])');
  });
 });
 

@@ -81,7 +81,7 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
     expect(texts[2]).toContain('export const existsGuardPrefix');
     expect(texts[3]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_PURCHASE_SOURCES,[])');
     expect(texts[4]).toContain('const journalLineSum=');
-    expect(texts[4]).toContain('LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE');
+    expect(texts[4]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_FINANCE_SOURCES,[])');
     expect(texts[5]).toContain('MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT');
     expect(texts[5]).toContain('nativeMaintenancePlan');
     expect(texts[6]).not.toContain('SELECT');

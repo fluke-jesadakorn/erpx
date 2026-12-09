@@ -1,4 +1,5 @@
 import "server-only";
+import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 import {nativeFinanceLock,nativeFinanceLockEffect,FINANCE_LOCK_PARTIES_PAYMENTS_SHARE,FINANCE_LOCK_REFUND_OBLIGATIONS_SRE,FINANCE_LOCK_REFUND_INSTRUCTIONS_SHARE} from './native-finance-lock';
 import {nativeFinanceReadAll,FINANCE_RD_REFUND_INSTRUCTIONS,FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS} from './native-finance-read';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -42,7 +43,7 @@ export async function withRefundPurchasedCommand<Result>(actor:WorkContext,targe
  if(owned){const ownership=owner as SqlDatabase&{assertActiveTransaction?:(database:SqlDatabase)=>void};if(!ownership.assertActiveTransaction)throw new ApiError(503,"TRANSACTION_OWNERSHIP_REQUIRED","Refund settlement requires its original owned Holding transaction.");ownership.assertActiveTransaction(owned);}
  if(disabled)return run(owned);
  const execute=async(transaction:SqlDatabase)=>{
-  await transaction.batch(financeSourceDocumentReadLocks(transaction,actor.companyId));
+  await executeWithNativeEffects(transaction,financeSourceDocumentReadLocks(transaction,actor.companyId),{db:transaction,companyId:actor.companyId});
   const original=await source(transaction,actor,target,true);
   const result=await withFinanceSourceDocuments(actor,original.ids.map(id=>({kind:"refund" as const,id})),command,run,transaction);
   const current=await source(transaction,actor,target);
@@ -62,9 +63,9 @@ export async function withServiceRefundCashPreparation<Result>(actor:WorkContext
  try{return await owner.transaction(async database=>{
   // All source table leases precede the first native snapshot/advisory SELECT.
   // The closed writer option takes instruction SRE directly, without upgrade.
-  await database.batch([...financeSourceDocumentReadLeases(database,actor.companyId,false,undefined,true),...serviceRefundCashSourceReadLocks(database),
+  await executeWithNativeEffects(database,[...financeSourceDocumentReadLeases(database,actor.companyId,false,undefined,true),...serviceRefundCashSourceReadLocks(database),
    ...(await nativeFinanceLock(FINANCE_LOCK_PARTIES_PAYMENTS_SHARE, [], database)),
-   ...(await nativeFinanceLock(FINANCE_LOCK_REFUND_OBLIGATIONS_SRE, [], database))]);
+   ...(await nativeFinanceLock(FINANCE_LOCK_REFUND_OBLIGATIONS_SRE, [], database))],{db:database,companyId:actor.companyId});
   await database.batch(companyPurchaseReadLocks(database,actor.companyId));
   if(!await serviceRefundCashOwnerShape(database,actor,id))throw cashSourceChanged();
   const captured=new Map<string,ServiceRefundCashSource>(),guard=`service-refund-cash:${crypto.randomUUID()}`;
