@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33345,
+    "revision": 33350,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:42:33.863Z",
-      "expiresAt": "2026-12-09T13:12:33.863Z",
+      "heartbeatAt": "2026-12-09T12:42:55.028Z",
+      "expiresAt": "2026-12-09T13:12:55.028Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358762,6 +358762,49 @@
         "checks": [],
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.boundary-consumers-runner",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance purchase boundary consumer runner cutover",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/purchase-boundary.ts",
+          "modules/finance/server/src/adapters/assets-financial-unit.ts",
+          "modules/finance/server/src/adapters/assets-posting-prerequisites.ts",
+          "modules/finance/server/src/adapters/expense-posting-prerequisites.ts",
+          "modules/finance/server/src/adapters/manufacturing-posting-prerequisites.ts",
+          "modules/finance/server/src/adapters/payroll-posting-prerequisites.ts",
+          "modules/finance/server/src/adapters/pos-startup-prerequisites.ts",
+          "modules/finance/server/src/adapters/sales-posting-setup.ts",
+          "modules/finance/server/src/adapters/supply-posting-prerequisites.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T12:42:56.301Z",
+          "heartbeatAt": "2026-12-09T12:42:56.301Z",
+          "expiresAt": "2026-12-09T13:12:56.301Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358770,13 +358813,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3292,
+      "totalPackets": 3293,
       "migratedPackets": 2815,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2815,
         "blocked": 421,
         "deferred": 0,
@@ -358784,7 +358827,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:42:33.873Z",
+    "updatedAt": "2026-12-09T12:42:57.816Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
