@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33067,
+    "revision": 33072,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:32:29.626Z",
-      "expiresAt": "2026-12-09T12:02:29.626Z",
+      "heartbeatAt": "2026-12-09T11:32:57.520Z",
+      "expiresAt": "2026-12-09T12:02:57.520Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355156,7 +355156,7 @@
         "owner": "operations",
         "title": "Operations eng dim-flag and alert fragmentization",
         "kind": "migration",
-        "status": "pending",
+        "status": "integrating",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -355169,14 +355169,21 @@
         "resources": [
           "owner:operations"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T11:32:58.614Z",
+          "heartbeatAt": "2026-12-09T11:32:58.614Z",
+          "expiresAt": "2026-12-09T12:02:58.614Z",
+          "generation": 334
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Eng-attested fragments (run-varying literals) admitted via legal ENG dim-flag validated scheduled bind per fragment site; work-task-alert needs fragment-ization (prefix+where two-marker splice) + prod rollout templates are build-varying (stamp literals) so alert prod stays fallback until scheduled-fragment validation channel covers it.",
+        "nextAction": "Lead closes coverage.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -356383,7 +356390,7 @@
         "owner": "operations",
         "title": "Operations work-task alert two-marker fragmentization",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -356397,21 +356404,43 @@
         "resources": [
           "owner:operations"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T11:32:39.537Z",
-          "heartbeatAt": "2026-12-09T11:32:39.537Z",
-          "expiresAt": "2026-12-09T12:02:39.537Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "9fe112b46c62f09efbb36d6732eea419a475e124",
+        "implementedCommit": "bc8c68cfd60d76725f45773bdb0ddeefd452568d",
+        "lastPushedSha": "bc8c68cfd60d76725f45773bdb0ddeefd452568d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "bc8c68cfd60d76725f45773bdb0ddeefd452568d",
+            "before": 8,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.alert-fallback-deletion",
+                "removalCondition": "Delete retained prepare after planner-side validation covers fail-closed classes, or keep as drift guard (lead G4 decision)."
+              }
+            ],
+            "note": "1 two-marker template kind (READS 519 -> 520, template 4001B binds3 sha 1ce061e9) with prefix+scheduled+where fragments (3 splice points de facto: prefix CTE, scheduled segment, purchase where). Assembly byte-equal 36/36 census rows (dev/prod/eng-db/eng-roster x Penf/shadow/disabled x Menf/shadow/disabled), 8 distinct SQLs. Channel generalized back-compatibly (assembled_fragment2_read; single-fragment path rejects two-marker templates). operations_http.rs resolver edit confined to plan-read fragment plumbing - ratified as necessary call site. Counting: 8 distinct recipient SQLs -> 1 retained fail-closed site."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "bc8c68cfd60d76725f45773bdb0ddeefd452568d",
+            "note": "150 passed incl frag2 pin/guard tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "bc8c68cfd60d76725f45773bdb0ddeefd452568d",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -356423,20 +356452,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3253,
-      "migratedPackets": 2767,
+      "migratedPackets": 2768,
       "statusCounts": {
-        "pending": 55,
+        "pending": 54,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 1,
-        "migrated": 2767,
+        "migrated": 2768,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:32:40.624Z",
+    "updatedAt": "2026-12-09T11:32:59.717Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
