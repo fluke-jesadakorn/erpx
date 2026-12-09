@@ -1227,3 +1227,15 @@ export const FINANCE_RD_TAX_SIGNATURE_APPROVAL = 'finance_rd_tax_signature_appro
 export const FINANCE_RD_CUSTOMER_PARTY_DIRECTORY = 'finance_rd_customer_party_directory';
 export const FINANCE_RD_CUSTOMER_PARTY = 'finance_rd_customer_party';
 export const FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE = 'finance_rd_attachment_purchase_scope';
+
+/** Executive metric projection kinds (collapsed distinct statements). */
+export const FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS = 'finance_rd_exec_metric_open_invoice_status';
+export const FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH = 'finance_rd_exec_metric_open_invoice_month';
+export const FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH = 'finance_rd_exec_metric_invoiced_sales_month';
+export const FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS = 'finance_rd_exec_metric_invoiced_sales_status';
+export const FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_MONTH = 'finance_rd_exec_metric_cash_receipts_month';
+export const FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_POSTED = 'finance_rd_exec_metric_cash_receipts_posted';
+export const FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_OPEN = 'finance_rd_exec_metric_close_blockers_open';
+export const FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH = 'finance_rd_exec_metric_close_blockers_month';
+export const FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS = 'finance_rd_exec_metric_close_blockers_status';
+export const FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS = 'finance_rd_exec_metric_active_customers';

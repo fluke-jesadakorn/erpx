@@ -7545,6 +7545,64 @@ pub const FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE: &str = "finance_rd_attachment_pu
 const SQL_FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE: &str = "(SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=finance_file_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'finance.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=finance_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=finance_file_scope.department_id)) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) finance_file_scope)";
 const READ_ATTACHMENT_PURCHASE_SCOPE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE, sql: SQL_FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE, bind_count: 6, scope: "holding" };
 
+pub const FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS: &str = "finance_rd_exec_metric_open_invoice_status";
+const SQL_FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS: &str = "SELECT status label,sum(outstanding_minor)::text value FROM finance_invoices WHERE company_id=? AND kind=? AND currency=? AND invoice_date BETWEEN ? AND ? AND status IN ('posted','partially_paid') GROUP BY 1 ORDER BY 1";
+const READ_FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS, sql: SQL_FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS, bind_count: 5, scope: "holding" };
+pub const FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH: &str = "finance_rd_exec_metric_open_invoice_month";
+const SQL_FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH: &str = "SELECT substring(invoice_date,1,7) label,sum(outstanding_minor)::text value FROM finance_invoices WHERE company_id=? AND kind=? AND currency=? AND invoice_date BETWEEN ? AND ? AND status IN ('posted','partially_paid') GROUP BY 1 ORDER BY 1";
+const READ_FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH, sql: SQL_FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH, bind_count: 5, scope: "holding" };
+pub const FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH: &str = "finance_rd_exec_metric_invoiced_sales_month";
+const SQL_FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH: &str = "SELECT substring(invoice_date,1,7) label,sum(total_minor)::text value FROM finance_invoices WHERE company_id=? AND kind=? AND currency=? AND invoice_date BETWEEN ? AND ? AND status IN ('posted','partially_paid','paid') GROUP BY 1 ORDER BY 1";
+const READ_FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH, sql: SQL_FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH, bind_count: 5, scope: "holding" };
+pub const FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS: &str = "finance_rd_exec_metric_invoiced_sales_status";
+const SQL_FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS: &str = "SELECT status label,sum(total_minor)::text value FROM finance_invoices WHERE company_id=? AND kind=? AND currency=? AND invoice_date BETWEEN ? AND ? AND status IN ('posted','partially_paid','paid') GROUP BY 1 ORDER BY 1";
+const READ_FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS, sql: SQL_FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS, bind_count: 5, scope: "holding" };
+pub const FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_MONTH: &str = "finance_rd_exec_metric_cash_receipts_month";
+const SQL_FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_MONTH: &str = r#"SELECT to_char(to_timestamp(j.posted_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,sum(p.amount_minor)::text value FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id
+      WHERE p.company_id=? AND p.kind='receipt' AND p.currency=? AND p.status IN ('released','settled') AND j.status='posted'
+      AND j.posted_at>=? AND j.posted_at<? AND NOT EXISTS(SELECT 1 FROM finance_payment_reversals r WHERE r.payment_id=p.id)
+      GROUP BY 1 ORDER BY 1"#;
+const READ_FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_MONTH: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_MONTH, sql: SQL_FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_MONTH, bind_count: 4, scope: "holding" };
+pub const FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_POSTED: &str = "finance_rd_exec_metric_cash_receipts_posted";
+const SQL_FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_POSTED: &str = r#"SELECT 'Posted receipts' label,sum(p.amount_minor)::text value FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id
+      WHERE p.company_id=? AND p.kind='receipt' AND p.currency=? AND p.status IN ('released','settled') AND j.status='posted'
+      AND j.posted_at>=? AND j.posted_at<? AND NOT EXISTS(SELECT 1 FROM finance_payment_reversals r WHERE r.payment_id=p.id)
+      GROUP BY 1 ORDER BY 1"#;
+const READ_FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_POSTED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_POSTED, sql: SQL_FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_POSTED, bind_count: 4, scope: "holding" };
+pub const FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_OPEN: &str = "finance_rd_exec_metric_close_blockers_open";
+const SQL_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_OPEN: &str = r#"WITH current_checks AS (
+        SELECT DISTINCT ON (c.period_id,c.check_key) c.period_id,c.check_key,c.status,c.resolved_at,c.checked_at,c.id,p.end_date,p.state
+        FROM finance_close_checks c JOIN finance_periods p ON p.id=c.period_id
+        WHERE c.company_id=? AND p.company_id=? AND p.end_date BETWEEN ? AND ? AND p.state IN ('open','closing')
+        ORDER BY c.period_id,c.check_key,c.checked_at DESC,c.id DESC
+      )
+      SELECT 'Open close blockers' label,count(*)::text value FROM current_checks latest
+      WHERE latest.status='block' AND latest.resolved_at IS NULL GROUP BY 1 ORDER BY 1"#;
+const READ_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_OPEN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_OPEN, sql: SQL_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_OPEN, bind_count: 4, scope: "holding" };
+pub const FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH: &str = "finance_rd_exec_metric_close_blockers_month";
+const SQL_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH: &str = r#"WITH current_checks AS (
+        SELECT DISTINCT ON (c.period_id,c.check_key) c.period_id,c.check_key,c.status,c.resolved_at,c.checked_at,c.id,p.end_date,p.state
+        FROM finance_close_checks c JOIN finance_periods p ON p.id=c.period_id
+        WHERE c.company_id=? AND p.company_id=? AND p.end_date BETWEEN ? AND ? AND p.state IN ('open','closing')
+        ORDER BY c.period_id,c.check_key,c.checked_at DESC,c.id DESC
+      )
+      SELECT substring(latest.end_date,1,7) label,count(*)::text value FROM current_checks latest
+      WHERE latest.status='block' AND latest.resolved_at IS NULL GROUP BY 1 ORDER BY 1"#;
+const READ_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH, sql: SQL_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH, bind_count: 4, scope: "holding" };
+pub const FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS: &str = "finance_rd_exec_metric_close_blockers_status";
+const SQL_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS: &str = r#"WITH current_checks AS (
+        SELECT DISTINCT ON (c.period_id,c.check_key) c.period_id,c.check_key,c.status,c.resolved_at,c.checked_at,c.id,p.end_date,p.state
+        FROM finance_close_checks c JOIN finance_periods p ON p.id=c.period_id
+        WHERE c.company_id=? AND p.company_id=? AND p.end_date BETWEEN ? AND ? AND p.state IN ('open','closing')
+        ORDER BY c.period_id,c.check_key,c.checked_at DESC,c.id DESC
+      )
+      SELECT latest.check_key label,count(*)::text value FROM current_checks latest
+      WHERE latest.status='block' AND latest.resolved_at IS NULL GROUP BY 1 ORDER BY 1"#;
+const READ_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS, sql: SQL_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS, bind_count: 4, scope: "holding" };
+pub const FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS: &str = "finance_rd_exec_metric_active_customers";
+const SQL_FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS: &str = "SELECT 'Active customers' label,count(*)::text value FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active' AND merged_into_id IS NULL";
+const READ_FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS, sql: SQL_FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS, bind_count: 1, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_OTHER_CHARTS,
     READ_PAYROLL_OTHER_ACCOUNTS,
@@ -8358,6 +8416,16 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_SALES_STOCK_GUARD,
     READ_ATTACHMENT_PURCHASE_SCOPE,
+    READ_FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS,
+    READ_FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH,
+    READ_FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH,
+    READ_FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS,
+    READ_FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_MONTH,
+    READ_FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_POSTED,
+    READ_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_OPEN,
+    READ_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH,
+    READ_FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS,
+    READ_FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -9501,7 +9569,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 812);
+        assert_eq!(READS.len(), 822);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
@@ -11274,6 +11342,62 @@ mod tests {
             assert_eq!(guard.condition, condition, "{kind}: byte-identical condition");
             assert_eq!(guard.bind_count, binds, "{kind}: bind count");
             assert_eq!(guard.condition.matches('?').count(), binds, "{kind}: binds");
+        }
+    }
+
+    /// Executive metric projections: the collapsed distinct statements plan
+    /// byte-identically to the retired TypeScript literals, with the
+    /// caller's positional binds intact.
+    #[test]
+    fn executive_metric_reads_match_retired_owner_statements() {
+        let expected: &[(&str, &str, usize)] = &[
+            (FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS, "SELECT status label,sum(outstanding_minor)::text value FROM finance_invoices WHERE company_id=? AND kind=? AND currency=? AND invoice_date BETWEEN ? AND ? AND status IN ('posted','partially_paid') GROUP BY 1 ORDER BY 1", 5),
+            (FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH, "SELECT substring(invoice_date,1,7) label,sum(outstanding_minor)::text value FROM finance_invoices WHERE company_id=? AND kind=? AND currency=? AND invoice_date BETWEEN ? AND ? AND status IN ('posted','partially_paid') GROUP BY 1 ORDER BY 1", 5),
+            (FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH, "SELECT substring(invoice_date,1,7) label,sum(total_minor)::text value FROM finance_invoices WHERE company_id=? AND kind=? AND currency=? AND invoice_date BETWEEN ? AND ? AND status IN ('posted','partially_paid','paid') GROUP BY 1 ORDER BY 1", 5),
+            (FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS, "SELECT status label,sum(total_minor)::text value FROM finance_invoices WHERE company_id=? AND kind=? AND currency=? AND invoice_date BETWEEN ? AND ? AND status IN ('posted','partially_paid','paid') GROUP BY 1 ORDER BY 1", 5),
+            (FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_MONTH, r#"SELECT to_char(to_timestamp(j.posted_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,sum(p.amount_minor)::text value FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id
+      WHERE p.company_id=? AND p.kind='receipt' AND p.currency=? AND p.status IN ('released','settled') AND j.status='posted'
+      AND j.posted_at>=? AND j.posted_at<? AND NOT EXISTS(SELECT 1 FROM finance_payment_reversals r WHERE r.payment_id=p.id)
+      GROUP BY 1 ORDER BY 1"#, 4),
+            (FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_POSTED, r#"SELECT 'Posted receipts' label,sum(p.amount_minor)::text value FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id
+      WHERE p.company_id=? AND p.kind='receipt' AND p.currency=? AND p.status IN ('released','settled') AND j.status='posted'
+      AND j.posted_at>=? AND j.posted_at<? AND NOT EXISTS(SELECT 1 FROM finance_payment_reversals r WHERE r.payment_id=p.id)
+      GROUP BY 1 ORDER BY 1"#, 4),
+            (FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_OPEN, r#"WITH current_checks AS (
+        SELECT DISTINCT ON (c.period_id,c.check_key) c.period_id,c.check_key,c.status,c.resolved_at,c.checked_at,c.id,p.end_date,p.state
+        FROM finance_close_checks c JOIN finance_periods p ON p.id=c.period_id
+        WHERE c.company_id=? AND p.company_id=? AND p.end_date BETWEEN ? AND ? AND p.state IN ('open','closing')
+        ORDER BY c.period_id,c.check_key,c.checked_at DESC,c.id DESC
+      )
+      SELECT 'Open close blockers' label,count(*)::text value FROM current_checks latest
+      WHERE latest.status='block' AND latest.resolved_at IS NULL GROUP BY 1 ORDER BY 1"#, 4),
+            (FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH, r#"WITH current_checks AS (
+        SELECT DISTINCT ON (c.period_id,c.check_key) c.period_id,c.check_key,c.status,c.resolved_at,c.checked_at,c.id,p.end_date,p.state
+        FROM finance_close_checks c JOIN finance_periods p ON p.id=c.period_id
+        WHERE c.company_id=? AND p.company_id=? AND p.end_date BETWEEN ? AND ? AND p.state IN ('open','closing')
+        ORDER BY c.period_id,c.check_key,c.checked_at DESC,c.id DESC
+      )
+      SELECT substring(latest.end_date,1,7) label,count(*)::text value FROM current_checks latest
+      WHERE latest.status='block' AND latest.resolved_at IS NULL GROUP BY 1 ORDER BY 1"#, 4),
+            (FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS, r#"WITH current_checks AS (
+        SELECT DISTINCT ON (c.period_id,c.check_key) c.period_id,c.check_key,c.status,c.resolved_at,c.checked_at,c.id,p.end_date,p.state
+        FROM finance_close_checks c JOIN finance_periods p ON p.id=c.period_id
+        WHERE c.company_id=? AND p.company_id=? AND p.end_date BETWEEN ? AND ? AND p.state IN ('open','closing')
+        ORDER BY c.period_id,c.check_key,c.checked_at DESC,c.id DESC
+      )
+      SELECT latest.check_key label,count(*)::text value FROM current_checks latest
+      WHERE latest.status='block' AND latest.resolved_at IS NULL GROUP BY 1 ORDER BY 1"#, 4),
+            (FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS, "SELECT 'Active customers' label,count(*)::text value FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active' AND merged_into_id IS NULL", 1),
+        ];
+        assert_eq!(expected.len(), 10);
+        for (kind, sql, binds) in expected {
+            let read = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(read.kind, *kind, "{kind}: discriminator");
+            assert_eq!(read.sql, *sql, "{kind}: byte-identical SQL");
+            assert_eq!(read.bind_count, *binds, "{kind}: bind count");
+            assert_eq!(read.sql.matches('?').count(), *binds, "{kind}: binds");
+            assert_eq!(read.scope, "holding", "{kind}: scope");
+            assert!(is_read(kind), "{kind}");
         }
     }
 }
