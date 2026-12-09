@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32081,
+    "revision": 32087,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:01:10.907Z",
-      "expiresAt": "2026-12-09T06:31:10.907Z",
+      "heartbeatAt": "2026-12-09T06:02:15.150Z",
+      "expiresAt": "2026-12-09T06:32:15.150Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346047,6 +346047,55 @@
         "nextAction": "Sites 79 (16 variants), 118 (128), 121 (16), 137 (132) need people-payroll validated-fragment splice channel or accepted partition; census in .scratch/dev/render/pp-record-purchases-census.ts.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.pos.orphan-r46-helper",
+        "goalId": "G4",
+        "owner": "pos",
+        "title": "Delete orphaned POS exists-source-head helper",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pos/server/src/adapters/read-tail-r46-exists-source-head-sql.ts",
+          "tests/unit/pos/**"
+        ],
+        "resources": [
+          "owner:pos"
+        ],
+        "claim": null,
+        "baseSha": "b0911cdef54dae302d7da8ffbda432ffe1f0b6af",
+        "implementedCommit": "47096081b06c89acaa61cfbc9615d4333703976d",
+        "lastPushedSha": "47096081b06c89acaa61cfbc9615d4333703976d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "47096081b06c89acaa61cfbc9615d4333703976d",
+            "before": 1,
+            "after": 0,
+            "note": "Orphaned renderer deleted after repo-wide caller proof (only r46 test referenced it); POS SELECT pin 127 -> 126. Generated turbo/coverage inventories regenerate at integration."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "47096081b06c89acaa61cfbc9615d4333703976d",
+            "note": "121 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "47096081b06c89acaa61cfbc9615d4333703976d",
+            "note": "worker run: only unrelated collaboration r46 WIP errors; lead re-run: no POS error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346055,21 +346104,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3061,
-      "migratedPackets": 2614,
+      "totalPackets": 3062,
+      "migratedPackets": 2615,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2614,
+        "migrated": 2615,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:01:16.159Z",
+    "updatedAt": "2026-12-09T06:02:18.083Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
