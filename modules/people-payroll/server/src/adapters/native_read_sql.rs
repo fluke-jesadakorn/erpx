@@ -3888,7 +3888,57 @@ pub const RD_LEGAL_ATTACHMENT_PAYMENT: &str = "people_payroll_rd_legal_attachmen
 const SQL_RD_LEGAL_ATTACHMENT_PAYMENT: &str = r#"SELECT jsonb_build_object('expense',to_jsonb(x),'payment',to_jsonb(d),'person',to_jsonb(p),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM expense_decisions d WHERE d.expense_id=x.id),'payments',(SELECT jsonb_agg(to_jsonb(pay) ORDER BY pay.id) FROM expense_payment_drafts pay WHERE pay.expense_id=x.id AND pay.company_id=x.company_id),'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM approval_decisions d WHERE d.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_id=x.id AND i.company_id=x.company_id))::text image FROM expense_payment_drafts d JOIN finance_expenses x ON x.id=d.expense_id AND x.company_id=d.company_id LEFT JOIN hr_people p ON p.id=x.employee_id AND p.company_id=x.company_id WHERE d.id=? AND d.company_id=?"#;
 const READ_RD_LEGAL_ATTACHMENT_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_LEGAL_ATTACHMENT_PAYMENT, sql: SQL_RD_LEGAL_ATTACHMENT_PAYMENT, bind_count: 2 };
 
+/// Native successors of the calendar leave rows/holiday reads.
+pub const RD_CAL_LEAVE_ROWS_OPEN: &str = "people_payroll_rd_cal_leave_rows_open";
+const SQL_RD_CAL_LEAVE_ROWS_OPEN: &str = r#"WITH visible AS (SELECT l.id,coalesce(l.person_id,e.person_id) person_id,p.legal_name name,l.start_date,l.end_date,l.days,l.state,l.version,coalesce(nullif(l.branch_id,''),nullif(e.branch_id,'')) branch_id,coalesce(nullif(l.department_id,''),nullif(e.department_id,'')) department_id,s.leave_date,s.segment,coalesce(l.calculation_snapshot->'policy'->>'timezone',v.timezone,'UTC') timezone,
+ (l.created_by=? OR l.decided_by=? OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='leave' AND ai.record_id=l.id AND ai.company_id=l.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id))))) full_detail
+ FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id AND e.company_id=l.company_id JOIN hr_people p ON p.id=coalesce(l.person_id,e.person_id) AND p.company_id=l.company_id
+ LEFT JOIN leave_day_segments s ON s.request_id=l.id AND s.company_id=l.company_id LEFT JOIN leave_policy_versions v ON v.id=l.policy_version_id
+ WHERE l.company_id=? AND TRUE AND coalesce(s.leave_date,l.start_date)<? AND coalesce(s.leave_date::date,l.end_date::date,l.start_date::date+(l.days::int-1))>=?::date)
+ SELECT * FROM visible l WHERE coalesce(l.department_id,l.branch_id,?) IN (SELECT jsonb_array_elements_text(?::jsonb)) AND (full_detail OR (? AND state='approved')) AND state!='draft'
+ AND (?::text IS NULL OR person_id=?) AND (?='' OR name ILIKE '%'||?||'%' OR 'Absence' ILIKE '%'||?||'%') ORDER BY id,leave_date LIMIT ?"#;
+const READ_RD_CAL_LEAVE_ROWS_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_CAL_LEAVE_ROWS_OPEN, sql: SQL_RD_CAL_LEAVE_ROWS_OPEN, bind_count: 16 };
+pub const RD_CAL_LEAVE_ROWS_ENFORCED: &str = "people_payroll_rd_cal_leave_rows_enforced";
+const SQL_RD_CAL_LEAVE_ROWS_ENFORCED: &str = r#"WITH visible AS (SELECT l.id,coalesce(l.person_id,e.person_id) person_id,p.legal_name name,l.start_date,l.end_date,l.days,l.state,l.version,coalesce(nullif(l.branch_id,''),nullif(e.branch_id,'')) branch_id,coalesce(nullif(l.department_id,''),nullif(e.department_id,'')) department_id,s.leave_date,s.segment,coalesce(l.calculation_snapshot->'policy'->>'timezone',v.timezone,'UTC') timezone,
+ (l.created_by=? OR l.decided_by=? OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='leave' AND ai.record_id=l.id AND ai.company_id=l.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id))))) full_detail
+ FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id AND e.company_id=l.company_id JOIN hr_people p ON p.id=coalesce(l.person_id,e.person_id) AND p.company_id=l.company_id
+ LEFT JOIN leave_day_segments s ON s.request_id=l.id AND s.company_id=l.company_id LEFT JOIN leave_policy_versions v ON v.id=l.policy_version_id
+ WHERE l.company_id=? AND (SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=l.company_id AND starts_at<=workforce_history_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=l.company_id AND retained_at<=workforce_history_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-workforce' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=l.company_id AND starts_at<=workforce_history_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=l.company_id AND retained_at<=workforce_history_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) workforce_history_clock) AND coalesce(s.leave_date,l.start_date)<? AND coalesce(s.leave_date::date,l.end_date::date,l.start_date::date+(l.days::int-1))>=?::date)
+ SELECT * FROM visible l WHERE coalesce(l.department_id,l.branch_id,?) IN (SELECT jsonb_array_elements_text(?::jsonb)) AND (full_detail OR (? AND state='approved')) AND state!='draft'
+ AND (?::text IS NULL OR person_id=?) AND (?='' OR name ILIKE '%'||?||'%' OR 'Absence' ILIKE '%'||?||'%') ORDER BY id,leave_date LIMIT ?"#;
+const READ_RD_CAL_LEAVE_ROWS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_CAL_LEAVE_ROWS_ENFORCED, sql: SQL_RD_CAL_LEAVE_ROWS_ENFORCED, bind_count: 16 };
+pub const RD_CAL_HOLIDAYS_OPEN: &str = "people_payroll_rd_cal_holidays_open";
+const SQL_RD_CAL_HOLIDAYS_OPEN: &str = r#"SELECT h.id,h.name,h.holiday_date,c.timezone,c.name calendar,e.department_id,e.branch_id,jsonb_agg(DISTINCT jsonb_build_object('id',e.person_id,'name',p.legal_name)) participants
+ FROM leave_holidays h JOIN leave_holiday_calendars c ON c.id=h.calendar_id
+ JOIN leave_policy_assignments pa ON pa.holiday_calendar_id=c.id AND pa.company_id=c.company_id AND pa.effective_from<=h.holiday_date AND coalesce(pa.effective_to,'9999-12-31')>=h.holiday_date
+ JOIN hr_engagements e ON e.id=pa.engagement_id AND e.company_id=pa.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id
+ WHERE c.company_id=? AND TRUE AND h.holiday_date>=? AND h.holiday_date<? AND e.start_date<=h.holiday_date AND (e.end_date IS NULL OR e.end_date>=h.holiday_date) AND p.merged_into_id IS NULL AND coalesce(e.department_id,e.branch_id,e.company_id) IN (SELECT jsonb_array_elements_text(?::jsonb))
+ AND (?::text IS NULL OR e.person_id=?) AND (? OR e.person_id=?) AND (?='' OR h.name ILIKE '%'||?||'%' OR c.name ILIKE '%'||?||'%')
+ GROUP BY h.id,h.name,h.holiday_date,c.timezone,c.name,e.department_id,e.branch_id ORDER BY h.id,e.department_id,e.branch_id LIMIT ?"#;
+const READ_RD_CAL_HOLIDAYS_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_CAL_HOLIDAYS_OPEN, sql: SQL_RD_CAL_HOLIDAYS_OPEN, bind_count: 12 };
+pub const RD_CAL_HOLIDAYS_ENFORCED: &str = "people_payroll_rd_cal_holidays_enforced";
+const SQL_RD_CAL_HOLIDAYS_ENFORCED: &str = r#"SELECT h.id,h.name,h.holiday_date,c.timezone,c.name calendar,e.department_id,e.branch_id,jsonb_agg(DISTINCT jsonb_build_object('id',e.person_id,'name',p.legal_name)) participants
+ FROM leave_holidays h JOIN leave_holiday_calendars c ON c.id=h.calendar_id
+ JOIN leave_policy_assignments pa ON pa.holiday_calendar_id=c.id AND pa.company_id=c.company_id AND pa.effective_from<=h.holiday_date AND coalesce(pa.effective_to,'9999-12-31')>=h.holiday_date
+ JOIN hr_engagements e ON e.id=pa.engagement_id AND e.company_id=pa.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id
+ WHERE c.company_id=? AND (SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=c.company_id AND starts_at<=workforce_history_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=c.company_id AND retained_at<=workforce_history_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-workforce' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=c.company_id AND starts_at<=workforce_history_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=c.company_id AND retained_at<=workforce_history_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) workforce_history_clock) AND h.holiday_date>=? AND h.holiday_date<? AND e.start_date<=h.holiday_date AND (e.end_date IS NULL OR e.end_date>=h.holiday_date) AND p.merged_into_id IS NULL AND coalesce(e.department_id,e.branch_id,e.company_id) IN (SELECT jsonb_array_elements_text(?::jsonb))
+ AND (?::text IS NULL OR e.person_id=?) AND (? OR e.person_id=?) AND (?='' OR h.name ILIKE '%'||?||'%' OR c.name ILIKE '%'||?||'%')
+ GROUP BY h.id,h.name,h.holiday_date,c.timezone,c.name,e.department_id,e.branch_id ORDER BY h.id,e.department_id,e.branch_id LIMIT ?"#;
+const READ_RD_CAL_HOLIDAYS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_CAL_HOLIDAYS_ENFORCED, sql: SQL_RD_CAL_HOLIDAYS_ENFORCED, bind_count: 12 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_CAL_LEAVE_ROWS_OPEN,
+    READ_RD_CAL_LEAVE_ROWS_ENFORCED,
+    READ_RD_CAL_HOLIDAYS_OPEN,
+    READ_RD_CAL_HOLIDAYS_ENFORCED,
     READ_RD_LEGAL_ATTACHMENT_LEAVE,
     READ_RD_LEGAL_ATTACHMENT_CLAIM,
     READ_RD_LEGAL_ATTACHMENT_PAYMENT,
@@ -4795,7 +4845,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 567);
+        assert_eq!(READS.len(), 571);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4820,7 +4870,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 567);
+        assert_eq!(READS.len(), 571);
     }
 
     #[test]
