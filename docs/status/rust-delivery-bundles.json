@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33035,
+    "revision": 33041,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:29:38.074Z",
-      "expiresAt": "2026-12-09T11:59:38.074Z",
+      "heartbeatAt": "2026-12-09T11:30:13.959Z",
+      "expiresAt": "2026-12-09T12:00:13.959Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356062,6 +356062,58 @@
         "nextAction": "Closed by lead; site2 eng tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.pos.built-eng-channel",
+        "goalId": "G4",
+        "owner": "pos",
+        "title": "POS built and eng startup channel",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pos/server/src/adapters/startup-entry.ts",
+          "modules/pos/server/src/adapters/native-pos-core-statement.ts",
+          "modules/pos/server/src/adapters/read_tail_r34_reads.rs",
+          "modules/pos/server/src/adapters/owner_writes.rs",
+          "tests/unit/pos/**"
+        ],
+        "resources": [
+          "owner:pos"
+        ],
+        "claim": null,
+        "baseSha": "0d804a1b41cf693c8835b2a1955f30ea8ef3466d",
+        "implementedCommit": "13dc461c90a9b6e80b109af8cbb060c02b2302c4",
+        "lastPushedSha": "13dc461c90a9b6e80b109af8cbb060c02b2302c4",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "13dc461c90a9b6e80b109af8cbb060c02b2302c4",
+            "before": 1,
+            "after": 0,
+            "note": "4 new kinds from 2 templates (branch/nonbranch, __POS_SCHEDULED__ slot once; release literals via PMS-format ACTIVE const substituted from compiled artifact include_str release-artifact.json — same depth as PMS, fail-closed unbuilt). Eng fragment validated identity-exact PMS port (segment rebuilt Rust-side from attestation predicate; company expr engineering_subject.company_id). r34 KINDS 33 -> 37, owner 241 -> 245. Fallback deleted (dev/prod-unbuilt/built/eng-db/eng-roster covered; mixed shapes fail-closed 503). startup-entry audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "13dc461c90a9b6e80b109af8cbb060c02b2302c4",
+            "note": "123 passed incl eng validation + fail-closed unbuilt tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "13dc461c90a9b6e80b109af8cbb060c02b2302c4",
+            "note": "worker exit 0 both projects; lead re-run no pos error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; PP built-eng remains tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -356070,21 +356122,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3245,
-      "migratedPackets": 2763,
+      "totalPackets": 3246,
+      "migratedPackets": 2764,
       "statusCounts": {
         "pending": 52,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2763,
+        "migrated": 2764,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:30:03.187Z",
+    "updatedAt": "2026-12-09T11:30:45.033Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
