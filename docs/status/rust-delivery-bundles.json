@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32534,
+    "revision": 32540,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:02:57.953Z",
-      "expiresAt": "2026-12-09T09:32:57.953Z",
+      "heartbeatAt": "2026-12-09T09:03:27.085Z",
+      "expiresAt": "2026-12-09T09:33:27.085Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350345,7 +350345,7 @@
         "owner": "records",
         "title": "Records workspace search fragment reads",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -350360,13 +350360,42 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "84b5d9a3b239b41529622a7b861de241df0ae722",
+        "implementedCommit": "03f87e4cdf0581311818c94f45b5ecade8cc6d9e",
+        "lastPushedSha": "03f87e4cdf0581311818c94f45b5ecade8cc6d9e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "03f87e4cdf0581311818c94f45b5ecade8cc6d9e",
+            "before": 55,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/records/server/src/adapters/records.ts",
+                "writes": 2,
+                "removalTaskId": "retire.records.fallback-retirement",
+                "removalCondition": "Prove guard-failure paths unreachable (incl. projects/assets enforced fragment bounds) or accept fail-closed native-only, then delete retained TS compositions."
+              }
+            ],
+            "note": "6 search kinds native (clock/noclock x scopes; READS 18 -> 24) + validated moduleCount IN-list generation (1..128). 126/126 assembled renders byte-identical. Counting: 55 sampled search variants -> 2 retained fallback sites (list+search)."
+          },
+          {
+            "command": "cargo test -p erpx-records-server --lib",
+            "result": "passed",
+            "sourceSha": "03f87e4cdf0581311818c94f45b5ecade8cc6d9e",
+            "note": "113 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "03f87e4cdf0581311818c94f45b5ecade8cc6d9e",
+            "note": "worker exit 0 both projects; lead re-run no records error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Site 2: 6 clock/noclock templates + validated moduleCount IN-list marker via existing fragment channel; then remove TS compositions at both sites.",
+        "nextAction": "Closed by lead; fallback retirement tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -350518,6 +350547,37 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.records.fallback-retirement",
+        "goalId": "G4",
+        "owner": "records",
+        "title": "Records TS fallback retirement",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/records/server/src/adapters/records.ts",
+          "modules/records/server/src/adapters/native_records_read_sql.rs",
+          "modules/records/server/src/adapters/record_registry_http.rs",
+          "modules/records/server/src/adapters/native-records-read.ts",
+          "tests/unit/records/**"
+        ],
+        "resources": [
+          "owner:records"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Retained TS compositions at records.ts:71 (list) and :98 (search) trigger only on guard/parity failure or missing native config; prove unreachable or accept, then delete fallbacks to clear audit findings.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -350526,21 +350586,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3150,
-      "migratedPackets": 2685,
+      "totalPackets": 3151,
+      "migratedPackets": 2686,
       "statusCounts": {
         "pending": 35,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2685,
+        "migrated": 2686,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:02:58.493Z",
+    "updatedAt": "2026-12-09T09:03:38.076Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
