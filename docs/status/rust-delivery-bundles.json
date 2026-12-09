@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31978,
+    "revision": 31984,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:30:40.571Z",
-      "expiresAt": "2026-12-09T06:00:40.571Z",
+      "heartbeatAt": "2026-12-09T05:33:35.908Z",
+      "expiresAt": "2026-12-09T06:03:35.908Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -345050,6 +345050,59 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manufacturing.executive-cost-evidence",
+        "goalId": "G4",
+        "owner": "manufacturing",
+        "title": "Manufacturing executive cost evidence reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manufacturing/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/manufacturing/server/src/adapters/native-manufacturing-read.ts",
+          "modules/manufacturing/server/src/adapters/native_command_http.rs",
+          "modules/manufacturing/server/src/adapters/native_command_sql.rs",
+          "modules/manufacturing/server/src/public/native_command.rs",
+          "tests/unit/manufacturing/**"
+        ],
+        "resources": [
+          "owner:manufacturing"
+        ],
+        "claim": null,
+        "baseSha": "9ec5d8487677f1fe3c5f8721cab843105da112fc",
+        "implementedCommit": "be61342561a3efb2eb617c7c6f0ddef6014f67f3",
+        "lastPushedSha": "be61342561a3efb2eb617c7c6f0ddef6014f67f3",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "be61342561a3efb2eb617c7c6f0ddef6014f67f3",
+            "before": 1,
+            "after": 0,
+            "note": "10 executive-cost kinds native (PLANS 33 -> 43) with honest bind fields; query capped 200 chars fail-closed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "be61342561a3efb2eb617c7c6f0ddef6014f67f3",
+            "note": "66 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "be61342561a3efb2eb617c7c6f0ddef6014f67f3",
+            "note": "exit 0 (lead re-verified)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at executive cost evidence commit.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -345058,21 +345111,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3040,
-      "migratedPackets": 2597,
+      "totalPackets": 3041,
+      "migratedPackets": 2598,
       "statusCounts": {
         "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2597,
+        "migrated": 2598,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:30:52.187Z",
+    "updatedAt": "2026-12-09T05:33:38.798Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
