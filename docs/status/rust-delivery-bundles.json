@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33149,
+    "revision": 33155,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:44:28.983Z",
-      "expiresAt": "2026-12-09T12:14:28.983Z",
+      "heartbeatAt": "2026-12-09T11:45:16.909Z",
+      "expiresAt": "2026-12-09T12:15:16.909Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357049,6 +357049,56 @@
         "nextAction": "Closed by lead; final 3 sites tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.eng-paren-reconciliation",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal ENG scheduled paren reconciliation",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "tests/unit/legal/package-obligations-native.test.ts"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "7a293d49bf93e41c648a4b0493091eb529b62abf",
+        "implementedCommit": "69d44b05121a71c94bb9437c2dcddb1f0b5db772",
+        "lastPushedSha": "69d44b05121a71c94bb9437c2dcddb1f0b5db772",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "69d44b05121a71c94bb9437c2dcddb1f0b5db772",
+            "before": 55,
+            "after": 0,
+            "note": "Defect fix: legal ENG validators (Rust PREFIX + TS mirror) expected double-paren (SELECT ((... while producer scheduledFeaturePredicate emits single-paren (SELECT ( OR )...; old fixtures unbalanced (+1 paren) yet string-compare tests passed. Real eng renders were rejected fail-closed in isolated-eng deployments. Fixed PREFIX/reconstruction both mirrors, regenerated all fixtures to producer form (byte-proven vs direct producer composition), new regression test across eng families (integrations enf/mgr, enrollment, continuation, evidence, retention, record) accepts producer form + rejects double-paren. Templates/JSON digest unchanged (552 kinds, slot-once verified all 55). Send sites audited: all pass raw scheduled, no wrapping."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "69d44b05121a71c94bb9437c2dcddb1f0b5db772",
+            "note": "185 passed incl producer-form regression (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "69d44b05121a71c94bb9437c2dcddb1f0b5db772",
+            "note": "worker PASS both projects; lead re-run no legal error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357057,21 +357107,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3262,
-      "migratedPackets": 2782,
+      "totalPackets": 3263,
+      "migratedPackets": 2783,
       "statusCounts": {
         "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2782,
+        "migrated": 2783,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:44:38.087Z",
+    "updatedAt": "2026-12-09T11:45:27.284Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
