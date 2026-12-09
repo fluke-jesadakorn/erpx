@@ -121,6 +121,8 @@ export const PC_EXEC_PENDING_EVIDENCE_BRANCH = 'pc_exec_pending_branch';
 export const PC_EXEC_PENDING_EVIDENCE_DEPARTMENT = 'pc_exec_pending_department';
 export const PC_PAYROLL_CANCELLATION_GRANT = 'pc_payroll_cancellation_grant';
 export const PC_PAYROLL_RECOVERY_GRANT = 'pc_payroll_recovery_grant';
+export const PC_PAYROLL_RECOVERY_GRANT_GUARD = 'pc_payroll_recovery_grant_guard';
+export const PC_PAYROLL_CANCELLATION_GRANT_GUARD = 'pc_payroll_cancellation_grant_guard';
 export const PC_PMS_ASSIGNEE_SCOPE = 'pc_pms_assignee_scope';
 export const PC_MESSAGING_PEOPLE = 'pc_messaging_people';
 export const PC_MESSAGING_PEOPLE_TEAM = 'pc_messaging_people_team';
@@ -661,6 +663,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_EXEC_PENDING_EVIDENCE_DEPARTMENT]: ['text', 'text-or-null', 'text-or-null', 'text'],
   [PC_PAYROLL_CANCELLATION_GRANT]: ['text', 'text', 'text', 'text'],
   [PC_PAYROLL_RECOVERY_GRANT]: ['text', 'text', 'text', 'text', 'text'],
+  [PC_PAYROLL_RECOVERY_GRANT_GUARD]: ['text', 'text', 'text', 'text', 'text'],
+  [PC_PAYROLL_CANCELLATION_GRANT_GUARD]: ['text', 'text', 'text', 'text'],
   [PC_PMS_ASSIGNEE_SCOPE]: ['text', 'text', 'int', 'int', 'text-or-null'],
   [PC_MESSAGING_PEOPLE]: ['text', 'int', 'int'],
   [PC_MESSAGING_PEOPLE_TEAM]: ['text', 'int', 'int', 'text'],
@@ -962,6 +966,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_EXEC_PENDING_EVIDENCE_DEPARTMENT]: 'f88487ddd5446798c902efa50b87874860f7e8d21a9b53a94a9166a495412f9b',
   [PC_PAYROLL_CANCELLATION_GRANT]: 'bdc2c5a6172091809a704874c5097282a63994e5d76743aa7c29fb5a4eaebbc1',
   [PC_PAYROLL_RECOVERY_GRANT]: '8d8c3c2695deb1794f7a92e1f99f2d90e06c958c327e680ccd8ba35e067fccfe',
+  [PC_PAYROLL_RECOVERY_GRANT_GUARD]: 'e13522a9a29714f3426ea3972a2f1644ed78b328ac257675fbc5625c5d3e1fe4',
+  [PC_PAYROLL_CANCELLATION_GRANT_GUARD]: '40d9a97e5ac6bc8875dc6910a2dd1f56e7f2b9ec67e552d188484686551dc802',
   [PC_PMS_ASSIGNEE_SCOPE]: 'e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806',
   [PC_MESSAGING_PEOPLE]: '4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562',
   [PC_MESSAGING_PEOPLE_TEAM]: '4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb',
