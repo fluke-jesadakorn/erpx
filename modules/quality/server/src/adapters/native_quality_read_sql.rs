@@ -326,6 +326,58 @@ const SQL_MANUFACTURING_OBLIGATIONS: &str = r#"WITH scope AS(SELECT ?::text comp
  UNION ALL SELECT 'quality-alert',a.id,to_jsonb(a)::text FROM inventory_quality_alerts a JOIN holds h ON h.id=a.hold_id WHERE a.acknowledged_by IS NULL
  ORDER BY kind,id"#;
 
+/// Executive metric read retired from executive-metric-projections.
+pub const RD_EXEC_METRIC_QUALITY_HOLDS_DEFAULT: &str = "quality_rd_exec_metric_quality_holds_default";
+const SQL_EXEC_METRIC_QUALITY_HOLDS_DEFAULT: &str = r#"SELECT h.status label,count(*)::text value FROM inventory_quality_holds h WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status NOT IN ('released','cancelled','disposed') GROUP BY 1 ORDER BY 1"#;
+
+/// Executive metric read retired from executive-metric-projections.
+pub const RD_EXEC_METRIC_QUALITY_HOLDS_MONTH: &str = "quality_rd_exec_metric_quality_holds_month";
+const SQL_EXEC_METRIC_QUALITY_HOLDS_MONTH: &str = r#"SELECT to_char(to_timestamp(h.released_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM inventory_quality_holds h WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status NOT IN ('released','cancelled','disposed') GROUP BY 1 ORDER BY 1"#;
+
+/// Executive metric read retired from executive-metric-projections.
+pub const RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH: &str = "quality_rd_exec_metric_quality_holds_branch";
+const SQL_EXEC_METRIC_QUALITY_HOLDS_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=h.branch_id AND n.company_id=h.company_id),'Company-wide') label,count(*)::text value FROM inventory_quality_holds h WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status NOT IN ('released','cancelled','disposed') GROUP BY 1 ORDER BY 1"#;
+
+/// Executive metric read retired from executive-metric-projections.
+pub const RD_EXEC_METRIC_QUALITY_RELEASES_MONTH: &str = "quality_rd_exec_metric_quality_releases_month";
+const SQL_EXEC_METRIC_QUALITY_RELEASES_MONTH: &str = r#"SELECT to_char(to_timestamp(h.released_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM inventory_quality_holds h WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status='released' AND h.released_at>=? AND h.released_at<? GROUP BY 1 ORDER BY 1"#;
+
+/// Executive metric read retired from executive-metric-projections.
+pub const RD_EXEC_METRIC_QUALITY_RELEASES_STATUS: &str = "quality_rd_exec_metric_quality_releases_status";
+const SQL_EXEC_METRIC_QUALITY_RELEASES_STATUS: &str = r#"SELECT h.status label,count(*)::text value FROM inventory_quality_holds h WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status='released' AND h.released_at>=? AND h.released_at<? GROUP BY 1 ORDER BY 1"#;
+
+/// Executive metric read retired from executive-metric-projections.
+pub const RD_EXEC_METRIC_QUALITY_RELEASES_BRANCH: &str = "quality_rd_exec_metric_quality_releases_branch";
+const SQL_EXEC_METRIC_QUALITY_RELEASES_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=h.branch_id AND n.company_id=h.company_id),'Company-wide') label,count(*)::text value FROM inventory_quality_holds h WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status='released' AND h.released_at>=? AND h.released_at<? GROUP BY 1 ORDER BY 1"#;
+
+/// Executive metric read retired from executive-metric-projections.
+pub const RD_EXEC_METRIC_QUALITY_RELEASES_RELEASED: &str = "quality_rd_exec_metric_quality_releases_released";
+const SQL_EXEC_METRIC_QUALITY_RELEASES_RELEASED: &str = r#"SELECT 'Released' label,count(*)::text value FROM inventory_quality_holds h WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status='released' AND h.released_at>=? AND h.released_at<? GROUP BY 1 ORDER BY 1"#;
+
+/// Executive metric read retired from executive-metric-projections.
+pub const RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT: &str = "quality_rd_exec_metric_inspection_pass_rate_default";
+const SQL_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT: &str = r#"SELECT 'All finalized inspections' label,
+        count(*) FILTER (WHERE i.result='pass')::text numerator,count(*)::text denominator
+      FROM inventory_quality_inspections i JOIN inventory_quality_holds h ON h.id=i.hold_id
+      WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND i.created_at>=? AND i.created_at<?
+      GROUP BY 1 ORDER BY 1"#;
+
+/// Executive metric read retired from executive-metric-projections.
+pub const RD_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH: &str = "quality_rd_exec_metric_inspection_pass_rate_month";
+const SQL_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH: &str = r#"SELECT to_char(to_timestamp(i.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,
+        count(*) FILTER (WHERE i.result='pass')::text numerator,count(*)::text denominator
+      FROM inventory_quality_inspections i JOIN inventory_quality_holds h ON h.id=i.hold_id
+      WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND i.created_at>=? AND i.created_at<?
+      GROUP BY 1 ORDER BY 1"#;
+
+/// Executive metric read retired from executive-metric-projections.
+pub const RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH: &str = "quality_rd_exec_metric_inspection_pass_rate_branch";
+const SQL_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=h.branch_id AND n.company_id=h.company_id),'Company-wide') label,
+        count(*) FILTER (WHERE i.result='pass')::text numerator,count(*)::text denominator
+      FROM inventory_quality_inspections i JOIN inventory_quality_holds h ON h.id=i.hold_id
+      WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND i.created_at>=? AND i.created_at<?
+      GROUP BY 1 ORDER BY 1"#;
+
 pub struct QualityReadStatement {
     pub kind: &'static str,
     pub sql: &'static str,
@@ -446,6 +498,66 @@ const READ_MANUFACTURING_OBLIGATIONS: QualityReadStatement = QualityReadStatemen
     bind_count: 2,
 };
 
+const READ_EXEC_METRIC_QUALITY_HOLDS_DEFAULT: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_METRIC_QUALITY_HOLDS_DEFAULT,
+    sql: SQL_EXEC_METRIC_QUALITY_HOLDS_DEFAULT,
+    bind_count: 3,
+};
+
+const READ_EXEC_METRIC_QUALITY_HOLDS_MONTH: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_METRIC_QUALITY_HOLDS_MONTH,
+    sql: SQL_EXEC_METRIC_QUALITY_HOLDS_MONTH,
+    bind_count: 3,
+};
+
+const READ_EXEC_METRIC_QUALITY_HOLDS_BRANCH: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH,
+    sql: SQL_EXEC_METRIC_QUALITY_HOLDS_BRANCH,
+    bind_count: 3,
+};
+
+const READ_EXEC_METRIC_QUALITY_RELEASES_MONTH: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_METRIC_QUALITY_RELEASES_MONTH,
+    sql: SQL_EXEC_METRIC_QUALITY_RELEASES_MONTH,
+    bind_count: 5,
+};
+
+const READ_EXEC_METRIC_QUALITY_RELEASES_STATUS: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_METRIC_QUALITY_RELEASES_STATUS,
+    sql: SQL_EXEC_METRIC_QUALITY_RELEASES_STATUS,
+    bind_count: 5,
+};
+
+const READ_EXEC_METRIC_QUALITY_RELEASES_BRANCH: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_METRIC_QUALITY_RELEASES_BRANCH,
+    sql: SQL_EXEC_METRIC_QUALITY_RELEASES_BRANCH,
+    bind_count: 5,
+};
+
+const READ_EXEC_METRIC_QUALITY_RELEASES_RELEASED: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_METRIC_QUALITY_RELEASES_RELEASED,
+    sql: SQL_EXEC_METRIC_QUALITY_RELEASES_RELEASED,
+    bind_count: 5,
+};
+
+const READ_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT,
+    sql: SQL_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT,
+    bind_count: 5,
+};
+
+const READ_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH,
+    sql: SQL_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH,
+    bind_count: 5,
+};
+
+const READ_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH,
+    sql: SQL_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH,
+    bind_count: 5,
+};
+
 /// Resolve one transaction-bound plan kind. The caller executes the returned
 /// statement on its own already-open unit, so the caller's uncommitted state
 /// and locks stay visible. No SQL is accepted from the wire.
@@ -467,6 +579,16 @@ pub fn plan_statement(kind: &str) -> Option<&'static QualityReadStatement> {
         RD_HOLD_EVIDENCE_PARENT => Some(&READ_HOLD_EVIDENCE_PARENT),
         RD_INSPECTION_EVIDENCE => Some(&READ_INSPECTION_EVIDENCE),
         RD_MANUFACTURING_OBLIGATIONS => Some(&READ_MANUFACTURING_OBLIGATIONS),
+        RD_EXEC_METRIC_QUALITY_HOLDS_DEFAULT => Some(&READ_EXEC_METRIC_QUALITY_HOLDS_DEFAULT),
+        RD_EXEC_METRIC_QUALITY_HOLDS_MONTH => Some(&READ_EXEC_METRIC_QUALITY_HOLDS_MONTH),
+        RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH => Some(&READ_EXEC_METRIC_QUALITY_HOLDS_BRANCH),
+        RD_EXEC_METRIC_QUALITY_RELEASES_MONTH => Some(&READ_EXEC_METRIC_QUALITY_RELEASES_MONTH),
+        RD_EXEC_METRIC_QUALITY_RELEASES_STATUS => Some(&READ_EXEC_METRIC_QUALITY_RELEASES_STATUS),
+        RD_EXEC_METRIC_QUALITY_RELEASES_BRANCH => Some(&READ_EXEC_METRIC_QUALITY_RELEASES_BRANCH),
+        RD_EXEC_METRIC_QUALITY_RELEASES_RELEASED => Some(&READ_EXEC_METRIC_QUALITY_RELEASES_RELEASED),
+        RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT => Some(&READ_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT),
+        RD_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH => Some(&READ_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH),
+        RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH => Some(&READ_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH),
         _ => None,
     }
 }
@@ -611,6 +733,37 @@ mod tests {
             assert!(plan_statement(kind).is_some());
             assert!(data_statement(kind).is_none());
         }
+    }
+
+
+    #[test]
+    fn executive_metric_reads_are_exact() {
+        use sha2::{Digest, Sha256};
+        let cases = [
+            (RD_EXEC_METRIC_QUALITY_HOLDS_DEFAULT, 3, "e535be71c722d722f8fec476d36872be45de99a7c955e5f194ed828c7d99904d"),
+            (RD_EXEC_METRIC_QUALITY_HOLDS_MONTH, 3, "594883c83cf3a449f42ca43443c1ba1a68a0dd008d0d494f37d4d9fdb623f7f3"),
+            (RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH, 3, "f59010699495126b28aa1b626306a488cbde98b3f4ef0c1e75f9b3141e6e52a9"),
+            (RD_EXEC_METRIC_QUALITY_RELEASES_MONTH, 5, "78ae80388c2af4a0c22404469518ab35525bca48186d614a7aeb16d8cfd3ef55"),
+            (RD_EXEC_METRIC_QUALITY_RELEASES_STATUS, 5, "5a10255d336c6c70f14ce0a3fca7d54bf2ee89eb542692b443d97c1fa5d60f9c"),
+            (RD_EXEC_METRIC_QUALITY_RELEASES_BRANCH, 5, "67ca1aac235925d569103fa60d43157697b24565623007a48c2983ee746164fa"),
+            (RD_EXEC_METRIC_QUALITY_RELEASES_RELEASED, 5, "fbb38f9f2ac09cd11ba72590cf0ba9169079cf5c811e7fa8d6b3af15e87ec1f9"),
+            (RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT, 5, "69c4315ed4d9bc7ecc5343d685be7d49a4e770576cd2970fd8da5e4071ec4b3f"),
+            (RD_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH, 5, "50f158e2b40ec11ad33fa2532dd19170c6a2cfa94a65cc8a977a9bac5068e08b"),
+            (RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH, 5, "1e873eeeab855e95072569b982a3893a00a5f522da8805c94973adc87d819090"),
+        ];
+        for (kind, binds, hash) in cases {
+            let plan = plan_statement(kind).expect("registered executive metric plan kind");
+            assert_eq!(plan.kind, kind);
+            assert_eq!(plan.bind_count, binds, "{kind}");
+            assert_eq!(plan.sql.matches('?').count(), binds, "{kind}");
+            assert!(plan.sql.starts_with("SELECT "), "{kind}");
+            assert!(!plan.sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!plan.sql.contains("LOCK "), "{kind}");
+            assert!(!plan.sql.contains(';'), "{kind}");
+            assert!(data_statement(kind).is_none(), "{kind}");
+            assert_eq!(format!("{:x}", Sha256::digest(plan.sql.as_bytes())), hash, "{kind}");
+        }
+        assert!(plan_statement("quality_rd_exec_metric_quality_holds_missing").is_none());
     }
 
     #[test]

@@ -101,21 +101,20 @@ describe('retired Quality stock new-work read branch',()=>{
 });
 describe('quality metric branch-label dedupe',()=>{
  const source=(path:string)=>resolve(process.cwd(),path);
- test('one fixed Organization node label SELECT guards both metric breakdowns',async()=>{
-  const {qualityBranchDisplayLabelSql,readExecutiveMetricProjection}=await import('@erpx/quality-server/adapters/executive-metric-projections');
-  expect(qualityBranchDisplayLabelSql.match(/SELECT n\.display_name/g)).toHaveLength(1);
-  expect(qualityBranchDisplayLabelSql).toContain('organization_nodes');
+ test('one fixed Organization node label SELECT guards both metric breakdowns',()=>{
+  const registry=readFileSync(source('modules/quality/server/src/adapters/native_quality_read_sql.rs'),'utf8');
+  const branchLabel=`COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=h.branch_id AND n.company_id=h.company_id),'Company-wide')`;
+  expect(registry.match(/SELECT n\.display_name/g)).toHaveLength(3);
+  expect(registry).toContain('const SQL_EXEC_METRIC_QUALITY_HOLDS_BRANCH: &str = r#"' + `SELECT ${branchLabel} label,count(*)::text value`);
+  expect(registry).toContain('const SQL_EXEC_METRIC_QUALITY_RELEASES_BRANCH: &str = r#"' + `SELECT ${branchLabel} label,count(*)::text value`);
+  expect(registry).toContain('const SQL_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH: &str = r#"' + `SELECT ${branchLabel} label,`);
   const text=readFileSync(source('modules/quality/server/src/adapters/executive-metric-projections.ts'),'utf8');
   expect(text.match(/SELECT n\.display_name/g)??[]).toHaveLength(0);
-  expect(text).toContain('import { scopeSql } from "./quality-scope-sql";');
-  expect(text).toContain('COALESCE(${scopeSql(`n.display_name FROM (${organizationProjectionSources.organization_nodes}) n WHERE n.id=h.branch_id AND n.company_id=h.company_id`)},\'Company-wide\')');
-  expect(text.match(/qualityBranchDisplayLabelSql/g)??[]).toHaveLength(3);
-  const sql:string[]=[],db={prepare(statement:string){sql.push(statement);return {bind(){return {all:()=>({results:[]})};}};}};
-  const actor={companyId:'company',branchId:'branch'} as never,filters={from:'2026-01-01',to:'2026-01-31'} as never;
-  await readExecutiveMetricProjection(db as never,actor,'quality-holds',filters,'branch');
-  await readExecutiveMetricProjection(db as never,actor,'inspection-pass-rate',filters,'branch');
-  expect(sql).toHaveLength(2);
-  for(const statement of sql){expect(statement).toContain(qualityBranchDisplayLabelSql);expect(statement.match(/SELECT n\.display_name/g)?.length).toBe(1);}
+  expect(text).not.toContain('qualityBranchDisplayLabelSql');
+  expect(text).not.toContain('.prepare(');
+  expect(text).toContain('RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH');
+  expect(text).toContain('RD_EXEC_METRIC_QUALITY_RELEASES_BRANCH');
+  expect(text).toContain('RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH');
  });
 });
 describe('quality attachment owner version-guard dedupe',()=>{

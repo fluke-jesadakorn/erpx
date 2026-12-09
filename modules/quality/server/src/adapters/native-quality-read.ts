@@ -25,6 +25,16 @@ export const RD_ATTACHMENT_IMAGE_SPEC = "quality_rd_attachment_image_spec";
 export const RD_HOLD_EVIDENCE_PARENT = "quality_rd_hold_evidence_parent";
 export const RD_INSPECTION_EVIDENCE = "quality_rd_inspection_evidence";
 export const RD_MANUFACTURING_OBLIGATIONS = "quality_rd_manufacturing_obligations";
+export const RD_EXEC_METRIC_QUALITY_HOLDS_DEFAULT = "quality_rd_exec_metric_quality_holds_default";
+export const RD_EXEC_METRIC_QUALITY_HOLDS_MONTH = "quality_rd_exec_metric_quality_holds_month";
+export const RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH = "quality_rd_exec_metric_quality_holds_branch";
+export const RD_EXEC_METRIC_QUALITY_RELEASES_MONTH = "quality_rd_exec_metric_quality_releases_month";
+export const RD_EXEC_METRIC_QUALITY_RELEASES_STATUS = "quality_rd_exec_metric_quality_releases_status";
+export const RD_EXEC_METRIC_QUALITY_RELEASES_BRANCH = "quality_rd_exec_metric_quality_releases_branch";
+export const RD_EXEC_METRIC_QUALITY_RELEASES_RELEASED = "quality_rd_exec_metric_quality_releases_released";
+export const RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT = "quality_rd_exec_metric_inspection_pass_rate_default";
+export const RD_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH = "quality_rd_exec_metric_inspection_pass_rate_month";
+export const RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH = "quality_rd_exec_metric_inspection_pass_rate_branch";
 
 /**
  * The registered Holding a committed read runs on. The owner route is keyed

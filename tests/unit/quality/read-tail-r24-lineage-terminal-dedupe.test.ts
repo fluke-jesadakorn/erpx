@@ -92,16 +92,18 @@ describe('quality inspection evidence/metric head dedupe (r24)', () => {
     expect(sql.match(/\?/g)).toHaveLength(5);
     expect(metricBefore.match(/\?/g)).toHaveLength(5);
   });
-  test('the metric reader keeps the shared head and the evidence reader uses the native plan', () => {
+  test('the metric reader uses the native plan and the evidence reader uses the native plan', () => {
     const evidence = read('adapters/executive-main-evidence-sources.ts');
     const metric = read('adapters/executive-metric-projections.ts');
     expect(evidence.match(/inspectionEvidenceSource\(/g)).toBeNull();
     expect(evidence).toContain('RD_INSPECTION_EVIDENCE');
-    expect(metric.match(/inspectionMetricSource\(/g)).toHaveLength(1);
+    expect(metric.match(/inspectionMetricSource\(/g)).toBeNull();
+    expect(metric).toContain('RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT');
+    expect(metric).toContain('nativeQualityReadSql');
     expect(evidence).not.toContain(`SELECT ${evidenceList}`);
     expect(evidence).not.toContain('SELECT i.id,i.hold_id,i.result,i.evidence,i.inspected_by');
     expect(metric).not.toContain('FROM inventory_quality_inspections i JOIN inventory_quality_holds h ON h.id=i.hold_id');
-    expect(metric).toContain('import { inspectionMetricSource, evidenceHead } from "./inspection-evidence-source-sql"');
+    expect(metric).not.toContain('inspection-evidence-source-sql');
     expect(read('adapters/inspection-evidence-source-sql.ts').match(/SELECT /g)).toHaveLength(1);
   });
 });
