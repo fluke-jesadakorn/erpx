@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33191,
+    "revision": 33197,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:50:47.676Z",
-      "expiresAt": "2026-12-09T12:20:47.676Z",
+      "heartbeatAt": "2026-12-09T11:51:38.152Z",
+      "expiresAt": "2026-12-09T12:21:38.152Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357471,6 +357471,77 @@
         "nextAction": "Closed by lead; eng cap tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.clientdatabase-shim",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "PP clientDatabase shim deletion and caller unwraps",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/people-lifecycle.ts",
+          "modules/people-payroll/server/src/adapters/people-templates.ts",
+          "modules/people-payroll/server/src/adapters/people-access.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "76cae64fffaa005d1ddbe8ed182f3964637038dd",
+        "implementedCommit": "6b793f2cf751b90a5ed3afc7927bbdbd7f5f1567",
+        "lastPushedSha": "6b793f2cf751b90a5ed3afc7927bbdbd7f5f1567",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6b793f2cf751b90a5ed3afc7927bbdbd7f5f1567",
+            "before": 7,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/people-payroll/server/src/adapters/people-lifecycle-jobs.ts",
+                "writes": 1,
+                "removalTaskId": "retire.identity.proxy-remaining-callers",
+                "removalCondition": "Decode audit for lifecycle effects (definition/review_snapshot JSONB rows + cross-owner effects on proxied client) then unwrap pool connect."
+              },
+              {
+                "path": "modules/people-payroll/server/src/adapters/project-worker-startup-binding.ts",
+                "writes": 1,
+                "removalTaskId": "retire.identity.proxy-remaining-callers",
+                "removalCondition": "Alias-map canonical form sweep tied to lifecycle proxied database identity."
+              },
+              {
+                "path": "modules/people-payroll/server/src/adapters/people-access.ts",
+                "writes": 1,
+                "removalTaskId": "retire.identity.proxy-remaining-callers",
+                "removalCondition": "Overview port keeps proxy (identity readService internal wrap reliance) - identity-side raw-port decode fix then unwrap."
+              }
+            ],
+            "note": "clientDatabase ?-> shim deleted (platform Statement.parameters() superset, arity-checked; shim reached only via applicationPorts native reads, no run/batch callers). Templates iamDb fully removed (pool raw proven base-path). Access: nodes/people raw, identities/hierarchies raw + explicit groups_json/hierarchy_json parse. No new kinds (all executions already PP/identity native kinds). Counting executions retired 7 -> 3 remaining proxy sites. PP pins sweep worker files untouched here."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "6b793f2cf751b90a5ed3afc7927bbdbd7f5f1567",
+            "note": "305 passed, no Rust changes (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6b793f2cf751b90a5ed3afc7927bbdbd7f5f1567",
+            "note": "worker PP-scoped clean; lead re-run no people-payroll error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357479,21 +357550,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3270,
-      "migratedPackets": 2789,
+      "totalPackets": 3271,
+      "migratedPackets": 2790,
       "statusCounts": {
         "pending": 51,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2789,
+        "migrated": 2790,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:51:23.016Z",
+    "updatedAt": "2026-12-09T11:51:47.766Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
