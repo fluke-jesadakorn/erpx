@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31566,
+    "revision": 31576,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T00:38:30.445Z",
-      "expiresAt": "2026-12-09T01:08:30.445Z",
+      "heartbeatAt": "2026-12-09T00:41:50.553Z",
+      "expiresAt": "2026-12-09T01:11:50.553Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -340711,6 +340711,121 @@
         "nextAction": "Closed at the recovery id-list commit: audit 390 -> 388.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.leave-self-service-rows",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll leave self-service rows helper",
+        "kind": "migration",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/leave-self-service.ts"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "nextAction": "Register the remaining leave self-service report reads one family at a time, then remove the rows helper.",
+        "handoff": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "at": "2026-12-09T00:42:05.826Z",
+          "previousStatus": "blocked",
+          "reason": "released with work preserved",
+          "nextAction": "Register the remaining leave self-service report reads one family at a time, then remove the rows helper."
+        },
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.leave-accrual-companies",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll leave accrual company list",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/leave-self-service.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "0d7d4a9e02d9c7a4a24d488854f57722f14481d5",
+        "implementedCommit": "b177f9e174b72bef6012339b25355efed91a8590",
+        "lastPushedSha": "b177f9e174b72bef6012339b25355efed91a8590",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b177f9e174b72bef6012339b25355efed91a8590",
+            "before": 2,
+            "after": 1,
+            "note": "Scoped to retire.people-payroll.leave-accrual-companies: the 0-bind accrual company list is a native People Payroll read. The rows helper remains and is recorded as residual under retire.people-payroll.leave-self-service-rows. Global static audit 388 -> 387; People Payroll SELECT pin 408 -> 407; read registry 577 -> 578.",
+            "residual": [
+              {
+                "path": "modules/people-payroll/server/src/adapters/leave-self-service.ts",
+                "writes": 1,
+                "removalTaskId": "retire.people-payroll.leave-self-service-rows",
+                "removalCondition": "Register the remaining fifteen inline leave self-service report queries as native kinds, then delete the rows helper."
+              }
+            ]
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "b177f9e174b72bef6012339b25355efed91a8590"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "b177f9e174b72bef6012339b25355efed91a8590",
+            "note": "287 passed; the accrual read is SELECT-only allow-listed."
+          },
+          {
+            "command": "people_payroll read-plan and r21 dedupe suites",
+            "result": "passed",
+            "sourceSha": "b177f9e174b72bef6012339b25355efed91a8590",
+            "note": "read-plan 30/30 with registry 578; r21 dedupe 4/4 with SELECT pin 407."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "b177f9e174b72bef6012339b25355efed91a8590",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b177f9e174b72bef6012339b25355efed91a8590"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/people-payroll/server/src/adapters/leave-self-service.ts",
+            "removalTaskId": "retire.people-payroll.leave-self-service-rows",
+            "removalCondition": "Register the remaining fifteen inline leave self-service report queries as native kinds, then delete the rows helper."
+          }
+        ],
+        "blocker": null,
+        "nextAction": "Closed at the accrual company commit: audit 388 -> 387; rows helper retained under retire.people-payroll.leave-self-service-rows.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -340719,21 +340834,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2968,
-      "migratedPackets": 2527,
+      "totalPackets": 2970,
+      "migratedPackets": 2528,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2527,
-        "blocked": 421,
+        "migrated": 2528,
+        "blocked": 422,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T00:40:36.351Z",
+    "updatedAt": "2026-12-09T00:44:22.588Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "39ea8575f35aca7308c4144a9d1f86637d8b5408",
