@@ -70,6 +70,12 @@ pub const RD_SCOPE_FINANCE_READ: &str = "marketing-scope-finance-read";
 pub const RD_SCOPE_HANDOFF_COMMERCE_READ: &str = "marketing-scope-handoff-commerce-read";
 pub const RD_SCOPE_HANDOFF_COMMERCE_SALES: &str = "marketing-scope-handoff-commerce-sales";
 
+// Retired workspace pending-candidates list and executive evidence reads.
+pub const RD_WORK_PENDING: &str = "marketing-work-pending";
+pub const RD_WORK_PENDING_PURCHASED: &str = "marketing-work-pending-purchased";
+pub const RD_EVIDENCE_CANDIDATE: &str = "marketing-evidence-candidate";
+pub const RD_EVIDENCE_EVENT: &str = "marketing-evidence-event";
+
 /// Fixed caller-unit locks retired from TypeScript `LOCK TABLE`/`FOR SHARE`.
 pub const LK_ATTACHMENT_READ: &str = "marketing-lock-attachment-read";
 pub const LK_PACKAGE_OBLIGATION: &str = "marketing-lock-package-obligation";
@@ -332,6 +338,24 @@ const PLAN_SCOPE_HANDOFF_COMMERCE_READ: &str = concat!(
 );
 const PLAN_SCOPE_HANDOFF_COMMERCE_SALES: &str = concat!(
     "SELECT ", assignment_read!("marketing_handoff", "commerce.sales"), " allowed FROM ", actor_scope!(), " marketing_handoff"
+);
+const PLAN_WORK_PENDING: &str =
+    "SELECT * FROM marketing_lead_candidates WHERE company_id=? AND true AND status='pending' AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) ORDER BY updated_at DESC";
+const PLAN_WORK_PENDING_PURCHASED: &str = concat!(
+    "SELECT * FROM marketing_lead_candidates WHERE company_id=? AND EXISTS(SELECT 1 FROM (",
+    purchase_candidate_rows!(),
+    ") native_candidate WHERE native_candidate.id=marketing_lead_candidates.id AND native_candidate.company_id=marketing_lead_candidates.company_id) AND status='pending' AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) ORDER BY updated_at DESC"
+);
+const PLAN_EVIDENCE_CANDIDATE: &str = concat!(
+    "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n",
+    "      FROM marketing_lead_candidates c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n",
+    "      WHERE c.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) LIMIT 1"
+);
+const PLAN_EVIDENCE_EVENT: &str = concat!(
+    "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n",
+    "      FROM marketing_engagement_events e JOIN marketing_lead_candidates c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n",
+    "    WHERE e.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)\n",
+    "      AND e.created_at>=? AND e.created_at<? LIMIT 1"
 );
 
 const NO_SCOPE: ScopeRequirement = ScopeRequirement {
@@ -930,6 +954,79 @@ pub const SCOPE_HANDOFF_COMMERCE_SALES_READ: ReadPlan = scope_read(
     "marketing.handoff.scope.commerce-sales",
     PLAN_SCOPE_HANDOFF_COMMERCE_SALES,
 );
+/// Exact former live read of the workspace pending-candidates work list with
+/// package enforcement disabled (`marketingCandidateReadFilter` = `true`).
+pub const WORK_PENDING_READ: ReadPlan = ReadPlan {
+    kind: RD_WORK_PENDING,
+    caller: "marketing.workspace.workRows",
+    sql: PLAN_WORK_PENDING,
+    binds: &[
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+    ],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_lead_candidates",
+};
+/// Exact former live read of the workspace pending-candidates work list under
+/// shadow/enforced package enforcement; the purchased-candidate EXISTS guard
+/// is inlined verbatim from `marketingCandidateReadFilter`.
+pub const WORK_PENDING_PURCHASED_READ: ReadPlan = ReadPlan {
+    kind: RD_WORK_PENDING_PURCHASED,
+    caller: "marketing.workspace.workRows",
+    sql: PLAN_WORK_PENDING_PURCHASED,
+    binds: &[
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+    ],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[purchase_candidate_rows!()],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events",
+};
+/// Exact former live read of the executive candidate evidence row.
+pub const EVIDENCE_CANDIDATE_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_CANDIDATE,
+    caller: "marketing.workspace.evidence.candidate",
+    sql: PLAN_EVIDENCE_CANDIDATE,
+    binds: &[
+        BindField::RecordId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+    ],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,marketing_assets",
+};
+/// Exact former live read of the executive engagement-event evidence row.
+/// The range bounds ride the closed `UserId`/`Role` string channels as decimal
+/// epoch-millisecond text, preserving the retired bind order.
+pub const EVIDENCE_EVENT_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_EVENT,
+    caller: "marketing.workspace.evidence.event",
+    sql: PLAN_EVIDENCE_EVENT,
+    binds: &[
+        BindField::RecordId,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+        BindField::DepartmentId,
+        BindField::DepartmentId,
+        BindField::UserId,
+        BindField::Role,
+    ],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets",
+};
 
 /// Fixed caller-unit locks. Statements keep the exact bytes and bind order of
 /// the retired TypeScript lock sites; the caller still owns the transaction.
@@ -1042,6 +1139,10 @@ pub const PLANS: &[ReadPlan] = &[
     SCOPE_FINANCE_READ_READ,
     SCOPE_HANDOFF_COMMERCE_READ_READ,
     SCOPE_HANDOFF_COMMERCE_SALES_READ,
+    WORK_PENDING_READ,
+    WORK_PENDING_PURCHASED_READ,
+    EVIDENCE_CANDIDATE_READ,
+    EVIDENCE_EVENT_READ,
 ];
 
 /// The closed caller-unit lock registry, in stable wire order.
@@ -1087,12 +1188,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closed_registry_of_thirty_nine_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 39);
-        assert_eq!(kinds().count(), 39);
+    fn closed_registry_of_forty_three_caller_unit_reads() {
+        assert_eq!(PLANS.len(), 43);
+        assert_eq!(kinds().count(), 43);
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            39,
+            43,
             "read kinds must be unique"
         );
         for kind in kinds() {
@@ -1111,7 +1212,7 @@ mod tests {
         let all = kinds()
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 46, "read and lock kinds must be unique");
+        assert_eq!(all.len(), 50, "read and lock kinds must be unique");
         for kind in lock_kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_lock(kind), "{kind}");
@@ -1447,5 +1548,73 @@ mod tests {
         assert_eq!(entry.sql.matches('?').count(), 5);
         assert_eq!(entry.authority, "command_receipts");
         assert!(entry.scope.command && entry.scope.operation && entry.scope.record && entry.scope.actor && entry.scope.company);
+    }
+
+    #[test]
+    fn workspace_work_and_evidence_plans_are_byte_identical_to_their_retired_sites() {
+        let pending = plan(RD_WORK_PENDING).unwrap();
+        assert_eq!(
+            pending.sql,
+            "SELECT * FROM marketing_lead_candidates WHERE company_id=? AND true AND status='pending' AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) ORDER BY updated_at DESC"
+        );
+        assert_eq!(
+            pending.binds,
+            &[
+                BindField::CompanyId,
+                BindField::BranchId,
+                BindField::BranchId,
+                BindField::DepartmentId,
+                BindField::DepartmentId,
+            ]
+        );
+        let purchased = plan(RD_WORK_PENDING_PURCHASED).unwrap();
+        assert_eq!(
+            purchased.sql,
+            concat!(
+                "SELECT * FROM marketing_lead_candidates WHERE company_id=? AND EXISTS(SELECT 1 FROM (",
+                purchase_candidate_rows!(),
+                ") native_candidate WHERE native_candidate.id=marketing_lead_candidates.id AND native_candidate.company_id=marketing_lead_candidates.company_id) AND status='pending' AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) ORDER BY updated_at DESC"
+            )
+        );
+        assert_eq!(purchased.binds, pending.binds);
+        assert!(purchased.sql.contains("native_candidate.id=marketing_lead_candidates.id"));
+        for fragment in purchased.cross_owner {
+            assert!(purchased.sql.contains(fragment), "missing {fragment}");
+        }
+        let candidate = plan(RD_EVIDENCE_CANDIDATE).unwrap();
+        assert_eq!(
+            candidate.sql,
+            "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n      FROM marketing_lead_candidates c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) LIMIT 1"
+        );
+        assert_eq!(
+            candidate.binds,
+            &[
+                BindField::RecordId,
+                BindField::CompanyId,
+                BindField::BranchId,
+                BindField::BranchId,
+                BindField::DepartmentId,
+                BindField::DepartmentId,
+            ]
+        );
+        let event = plan(RD_EVIDENCE_EVENT).unwrap();
+        assert_eq!(
+            event.sql,
+            "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n      FROM marketing_engagement_events e JOIN marketing_lead_candidates c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n    WHERE e.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)\n      AND e.created_at>=? AND e.created_at<? LIMIT 1"
+        );
+        assert_eq!(
+            event.binds,
+            &[
+                BindField::RecordId,
+                BindField::CompanyId,
+                BindField::BranchId,
+                BindField::BranchId,
+                BindField::DepartmentId,
+                BindField::DepartmentId,
+                BindField::UserId,
+                BindField::Role,
+            ]
+        );
+        assert_eq!(event.sql.matches('?').count(), 8);
     }
 }

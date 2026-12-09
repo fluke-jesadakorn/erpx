@@ -32,6 +32,10 @@ import {
   MARKETING_RD_ATTACHMENT_FACT_ASSET,
   MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN,
   MARKETING_RD_MODULE_MEMBER_ALLOWED,
+  MARKETING_RD_WORK_PENDING,
+  MARKETING_RD_WORK_PENDING_PURCHASED,
+  MARKETING_RD_EVIDENCE_CANDIDATE,
+  MARKETING_RD_EVIDENCE_EVENT,
   MARKETING_GUARD_FORM_CONTENT_EXISTS,
   MARKETING_ATTACHMENT_ASSET_VERSION_STEP,
   MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP,
@@ -171,6 +175,26 @@ describe('native Marketing read-plan transport', () => {
       [MARKETING_RD_ATTACHMENT_FACT_ASSET, { recordId: 'asset-1', companyId: 'company-1' }],
       [MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN, { recordId: 'campaign-1', companyId: 'company-1' }],
       [MARKETING_RD_MODULE_MEMBER_ALLOWED, { assignmentId: 'assignment-1' }],
+    ] as const;
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      bodies.push(body);
+      return ok({ data: { kind: body.kind, caller: 'test.plan', statement: { sql: 'SELECT ?', values: ['x'] } } });
+    }));
+    for (const [kind, scope] of cases) {
+      expect((await nativeMarketingPlan(kind, scope)).kind).toBe(kind);
+    }
+    expect(bodies).toEqual(cases.map(([kind, scope]) => ({ kind, scope })));
+  });
+
+  it('plans the workspace work and evidence kinds with their owner scope order', async () => {
+    const workScope = { companyId: 'company-1', branchId: 'branch-1', departmentId: 'department-1' };
+    const cases = [
+      [MARKETING_RD_WORK_PENDING, workScope],
+      [MARKETING_RD_WORK_PENDING_PURCHASED, workScope],
+      [MARKETING_RD_EVIDENCE_CANDIDATE, { recordId: 'record-1', companyId: 'company-1', branchId: 'branch-1', departmentId: 'department-1' }],
+      [MARKETING_RD_EVIDENCE_EVENT, { recordId: 'record-1', companyId: 'company-1', branchId: 'branch-1', departmentId: 'department-1', userId: '1750000000000', role: '1750003600000' }],
     ] as const;
     const bodies: unknown[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {

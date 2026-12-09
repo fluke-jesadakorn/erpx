@@ -84,18 +84,27 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
     expect(transport).toContain('export async function nativeMarketingLock(');
   });
 
-  it('keeps the 7 residual dynamic cross-owner, filter and version-write sites', async () => {
+  it('keeps the 4 residual dynamic cross-owner, filter and version-write sites', async () => {
     const residual: ReadonlyArray<readonly [string, string]> = [
       ['executive-evidence-sources.ts', 'marketingEvidenceCandidateRows(candidateSource)'],
       ['executive-evidence-sources.ts', 'marketingEvidenceEventRows(candidateSource)'],
       ['executive-metric-projections.ts', 'sourceDb.prepare(sql)'],
-      ['marketing.ts', "marketingCompanyListSql('marketing_lead_candidates'"],
-      ['marketing.ts', "marketingEvidenceCandidateRows('marketing_lead_candidates')"],
-      ['marketing.ts', "marketingEvidenceEventRows('marketing_lead_candidates')"],
       ['record-purchases.ts', 'database.prepare(marketingSelectHeadSql('],
     ];
-    expect(residual).toHaveLength(7);
+    expect(residual).toHaveLength(4);
     for (const [name, marker] of residual) expect(await src(name), `${name}:${marker}`).toContain(marker);
+
+    // The three workspace sites in marketing.ts left this family: the pending
+    // work list plans the disabled/purchased native variants by enforcement
+    // mode, and both evidence reads plan their fixed native statements.
+    const workspace = await src('marketing.ts');
+    expect(workspace).toContain('MARKETING_RD_WORK_PENDING');
+    expect(workspace).toContain('MARKETING_RD_WORK_PENDING_PURCHASED');
+    expect(workspace).toContain('MARKETING_RD_EVIDENCE_CANDIDATE');
+    expect(workspace).toContain('MARKETING_RD_EVIDENCE_EVENT');
+    expect(workspace).not.toContain("marketingCompanyListSql('marketing_lead_candidates'");
+    expect(workspace).not.toContain("marketingEvidenceCandidateRows('marketing_lead_candidates')");
+    expect(workspace).not.toContain("marketingEvidenceEventRows('marketing_lead_candidates')");
 
     // The marketing_asset operational version step left this family: the caller
     // returns the deferred native statement descriptor for the exact

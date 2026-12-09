@@ -61,8 +61,10 @@ describe('marketing company-list head dedupe (r41)', () => {
     expect(repo).not.toContain("marketingCompanyListSql('marketing_assets','')");
     expect(repo).toContain('nativeMarketingReadAll<Row>(MARKETING_RD_ASSET_LIST');
     expect(repo).toContain(
-      "marketingCompanyListSql('marketing_lead_candidates',` AND ${await marketingCandidateReadFilter('marketing_lead_candidates')} AND status='pending' AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)`)",
+      "nativeMarketingReadAll<Row>((await commercePackageEnforcementMode())==='disabled'?MARKETING_RD_WORK_PENDING:MARKETING_RD_WORK_PENDING_PURCHASED,{companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write)",
     );
+    expect(repo).not.toContain('marketingCandidateReadFilter');
+    expect(repo).not.toContain('marketingCompanyListSql');
   });
 });
 

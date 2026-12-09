@@ -1,6 +1,5 @@
 import { nativeCreateCandidate, nativeRecordEngagement, nativeReviewAsset } from '@erpx/marketing-ui/public/native/native-marketing-wave2';
 import {filterMarketingPurchasedWork} from "@erpx/marketing-server/adapters/record-purchases";
-import {marketingEvidenceCandidateRows,marketingEvidenceEventRows} from "./executive-evidence-rows";
 import {
   LANE40_ACTIVE_FORM_SOURCE,
   LANE40_CAMPAIGN_SUMMARY,
@@ -27,12 +26,15 @@ import { marketingCampaigns, marketingCostSources } from "@erpx/marketing-server
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {marketingFormReadiness,marketingPresentationAssertions} from "@erpx/marketing-server/adapters/public-form";
-import {marketingCompanyListSql} from "./marketing-company-list-sql";
 import {
   MARKETING_RD_ASSET_LIST,
   MARKETING_RD_ASSET_POINT,
   MARKETING_RD_BRANCHES,
   MARKETING_RD_CANDIDATE_POINT,
+  MARKETING_RD_EVIDENCE_CANDIDATE,
+  MARKETING_RD_EVIDENCE_EVENT,
+  MARKETING_RD_WORK_PENDING,
+  MARKETING_RD_WORK_PENDING_PURCHASED,
   nativeMarketingPlan,
   nativeMarketingReadAll,
   nativeMarketingReadFirst,
@@ -46,7 +48,7 @@ import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createCRMLeadInTransaction} from "@erpx/crm-server/public/lead-handoff";
 import {crmMarketingCandidateTransaction} from "@erpx/crm-server/public/purchases";
 import {marketingActionSchema,marketingCandidateSchema} from "@erpx/marketing-server/domain/marketing";
-import {requireMarketingPurchasedRead,marketingSourceAccess,marketingCandidateReadFilter,marketingFinanceHistory,marketingHandoffControls,withMarketingPurchasedCommand} from "@erpx/marketing-server/adapters/purchases";
+import {requireMarketingPurchasedRead,marketingSourceAccess,marketingFinanceHistory,marketingHandoffControls,withMarketingPurchasedCommand} from "@erpx/marketing-server/adapters/purchases";
 import {createMarketingApplication,type MarketingRepository,type MarketingMutation} from "@erpx/marketing-server/application/marketing";
 export type {MarketingExecutiveEvidenceMetric} from "@erpx/marketing-server/domain/marketing";
 import type {MarketingExecutiveEvidenceMetric} from "@erpx/marketing-server/domain/marketing";
@@ -90,24 +92,8 @@ async detail(id){return (await readMarketingLane40(LANE40_CANDIDATE_DETAIL, a, {
       departmentId: a.departmentId,
     }))[0] ?? null;},
 async history(id){return readMarketingLane40(LANE40_CANDIDATE_HISTORY, a, {recordId: id});},
-async workRows(){return (await write
-        .prepare(
-          marketingCompanyListSql('marketing_lead_candidates',` AND ${await marketingCandidateReadFilter('marketing_lead_candidates')} AND status='pending' AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)`),
-        )
-        .bind(
-          a.companyId,
-          a.branchId,
-          a.branchId,
-          a.departmentId,
-          a.departmentId,
-        )
-        .all<Row>()).results;},
-async evidence(metric,recordId,range){if(metric==="marketing-lead-candidates")return write.prepare(`${marketingEvidenceCandidateRows('marketing_lead_candidates')}
-      WHERE c.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) LIMIT 1`)
-      .bind(recordId,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId).first<Row>();if(!range)return null;return write.prepare(`${marketingEvidenceEventRows('marketing_lead_candidates')}
-    WHERE e.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)
-      AND e.created_at>=? AND e.created_at<? LIMIT 1`)
-    .bind(recordId,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,range.from,range.toExclusive).first<Row>();},
+async workRows(){return (await nativeMarketingReadAll<Row>((await commercePackageEnforcementMode())==='disabled'?MARKETING_RD_WORK_PENDING:MARKETING_RD_WORK_PENDING_PURCHASED,{companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write)).results;},
+async evidence(metric,recordId,range){if(metric==="marketing-lead-candidates")return nativeMarketingReadFirst<Row>(MARKETING_RD_EVIDENCE_CANDIDATE,{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write);if(!range)return null;return nativeMarketingReadFirst<Row>(MARKETING_RD_EVIDENCE_EVENT,{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId,userId:String(range.from),role:String(range.toExclusive)},write);},
 
 campaigns:()=>marketingCampaigns(a),costSources:()=>marketingCostSources(a),formReadiness:configuration=>marketingFormReadiness(write,a.holdingSlug,a.companyId,configuration),publications:async(id)=>(await listAttachmentPublications(write,a,'marketing_asset',id)).items,preparePresentation:async (key,configuration)=>marketingPresentationAssertions(write,key,a.companyId,configuration),
 replay:(key,operation,id,input)=>replayCommand(write,a,key,operation,id,input),createCRMLead:(raw,key)=>createCRMLeadInTransaction(write,a,raw,key),commit:(mutation,result)=>commit(write,a,mutation,result),

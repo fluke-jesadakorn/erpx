@@ -126,15 +126,14 @@ describe('marketing evidence-row tail merge (r42)', () => {
     expect(evidence).toContain('ORDER BY e.created_at DESC,e.id DESC LIMIT ?');
 
     const marketing = await src('marketing.ts');
+    expect(marketing).not.toContain('marketingEvidenceCandidateRows');
+    expect(marketing).not.toContain('marketingEvidenceEventRows');
     expect(marketing).toContain(
-      'import {marketingEvidenceCandidateRows,marketingEvidenceEventRows} from "./executive-evidence-rows"',
+      'nativeMarketingReadFirst<Row>(MARKETING_RD_EVIDENCE_CANDIDATE,{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write);if(!range)return null;',
     );
-    expect(marketing.match(/marketingEvidenceCandidateRows\('marketing_lead_candidates'\)/g)).toHaveLength(1);
-    expect(marketing.match(/marketingEvidenceEventRows\('marketing_lead_candidates'\)/g)).toHaveLength(1);
     expect(marketing).toContain(
-      '.bind(recordId,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId).first<Row>();if(!range)return null;',
+      'nativeMarketingReadFirst<Row>(MARKETING_RD_EVIDENCE_EVENT,{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId,userId:String(range.from),role:String(range.toExclusive)},write);',
     );
-    expect(marketing).toContain('range.from,range.toExclusive).first<Row>();');
   });
 
   it('leaves FOR SHARE, settlement receipts and native read ports untouched', async () => {

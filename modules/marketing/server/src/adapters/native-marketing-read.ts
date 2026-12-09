@@ -55,6 +55,10 @@ export const MARKETING_RD_SCOPE_RECORDS_WRITE = 'marketing-scope-records-write';
 export const MARKETING_RD_SCOPE_FINANCE_READ = 'marketing-scope-finance-read';
 export const MARKETING_RD_SCOPE_HANDOFF_COMMERCE_READ = 'marketing-scope-handoff-commerce-read';
 export const MARKETING_RD_SCOPE_HANDOFF_COMMERCE_SALES = 'marketing-scope-handoff-commerce-sales';
+export const MARKETING_RD_WORK_PENDING = 'marketing-work-pending';
+export const MARKETING_RD_WORK_PENDING_PURCHASED = 'marketing-work-pending-purchased';
+export const MARKETING_RD_EVIDENCE_CANDIDATE = 'marketing-evidence-candidate';
+export const MARKETING_RD_EVIDENCE_EVENT = 'marketing-evidence-event';
 
 /** Fixed caller-unit lock kinds shared with the Rust lock registry. */
 export const MARKETING_LK_ATTACHMENT_READ = 'marketing-lock-attachment-read';
@@ -139,6 +143,10 @@ const KINDS = new Set<string>([
   MARKETING_RD_SCOPE_FINANCE_READ,
   MARKETING_RD_SCOPE_HANDOFF_COMMERCE_READ,
   MARKETING_RD_SCOPE_HANDOFF_COMMERCE_SALES,
+  MARKETING_RD_WORK_PENDING,
+  MARKETING_RD_WORK_PENDING_PURCHASED,
+  MARKETING_RD_EVIDENCE_CANDIDATE,
+  MARKETING_RD_EVIDENCE_EVENT,
 ]);
 
 const LOCK_KINDS = new Set<string>([

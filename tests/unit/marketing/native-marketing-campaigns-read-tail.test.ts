@@ -205,14 +205,18 @@ describe('Marketing owner-local campaign read tail', () => {
     expect(helper).toContain(eventPredicate.slice('SELECT '.length));
 
     for (const consumer of [evidence, workspace]) {
-      expect(consumer).toMatch(/from ['"]\.\/executive-evidence-rows['"]/);
       expect(consumer).not.toContain(candidatePredicate);
       expect(consumer).not.toContain(eventPredicate);
     }
+    expect(evidence).toMatch(/from ['"]\.\/executive-evidence-rows['"]/);
     expect(evidence).toContain('marketingEvidenceCandidateRows(candidateSource)');
     expect(evidence).toContain('marketingEvidenceEventRows(candidateSource)');
-    expect(workspace).toContain("marketingEvidenceCandidateRows('marketing_lead_candidates')");
-    expect(workspace).toContain("marketingEvidenceEventRows('marketing_lead_candidates')");
+    // The workspace evidence reads retired to the native owner port; the
+    // search reader above keeps the shared row builders.
+    expect(workspace).not.toContain("marketingEvidenceCandidateRows('marketing_lead_candidates')");
+    expect(workspace).not.toContain("marketingEvidenceEventRows('marketing_lead_candidates')");
+    expect(workspace).toContain('MARKETING_RD_EVIDENCE_CANDIDATE');
+    expect(workspace).toContain('MARKETING_RD_EVIDENCE_EVENT');
   });
 
   it('routes workspace candidate row reads through the native lane-40 owner', async () => {
