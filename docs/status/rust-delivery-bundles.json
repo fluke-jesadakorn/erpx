@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32141,
+    "revision": 32147,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:07:33.393Z",
-      "expiresAt": "2026-12-09T06:37:33.393Z",
+      "heartbeatAt": "2026-12-09T06:07:55.738Z",
+      "expiresAt": "2026-12-09T06:37:55.738Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346705,6 +346705,58 @@
         "nextAction": "Lines 50/76 fallbacks reachable-by-type (unknown permission/kind); prove closed callers or register generic kinds, then remove TS builders.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.pos.metric-history-scope",
+        "goalId": "G4",
+        "owner": "pos",
+        "title": "POS metric history scope read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pos/server/src/adapters/metric-purchases.ts",
+          "modules/pos/server/src/adapters/native-pos-core-statement.ts",
+          "modules/pos/server/src/adapters/read_tail_r34_reads.rs",
+          "modules/pos/server/src/adapters/owner_writes.rs",
+          "tests/unit/pos/**"
+        ],
+        "resources": [
+          "owner:pos"
+        ],
+        "claim": null,
+        "baseSha": "df94d9f590b8f915b521636ba2fac51d1740b14f",
+        "implementedCommit": "b9baaca76f4f697fc635f026a22bb9fd34edfac5",
+        "lastPushedSha": "b9baaca76f4f697fc635f026a22bb9fd34edfac5",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b9baaca76f4f697fc635f026a22bb9fd34edfac5",
+            "before": 1,
+            "after": 0,
+            "note": "1 kind native (r34 16 -> 17, owner 224 -> 225, SELECT pin 126 -> 125); disabled short-circuit preserved."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "b9baaca76f4f697fc635f026a22bb9fd34edfac5",
+            "note": "121 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b9baaca76f4f697fc635f026a22bb9fd34edfac5",
+            "note": "worker exit 0; lead re-run no POS error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346713,21 +346765,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3075,
-      "migratedPackets": 2623,
+      "totalPackets": 3076,
+      "migratedPackets": 2624,
       "statusCounts": {
         "pending": 22,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2623,
+        "migrated": 2624,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:07:36.264Z",
+    "updatedAt": "2026-12-09T06:07:58.593Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
