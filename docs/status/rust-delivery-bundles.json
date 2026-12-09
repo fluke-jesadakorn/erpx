@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33202,
+    "revision": 33208,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:52:00.691Z",
-      "expiresAt": "2026-12-09T12:22:00.691Z",
+      "heartbeatAt": "2026-12-09T11:52:30.679Z",
+      "expiresAt": "2026-12-09T12:22:30.679Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357563,6 +357563,54 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.read-tail-sweep",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance read-tail r44-r64 pin sweep",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "8fa03924f195142029567f5dbfe217e01f4d235c",
+        "implementedCommit": "658963345978974f1b8906e43e07a729e5bc2819",
+        "lastPushedSha": "658963345978974f1b8906e43e07a729e5bc2819",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "658963345978974f1b8906e43e07a729e5bc2819",
+            "before": 61,
+            "after": 0,
+            "note": "Test-only sweep: 61 stale-pin failures across r44-r64 (20 files) re-pinned from current tree evidence (retirement total 375 across all files incl legal-setup -2 delta; delegate/lock/literal counts grep-recomputed; flipped assertions paired with native-kind presence assertions; helper-definition byte-oracles untouched). Zero category-(b) remaining. Production code untouched."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/finance/read-tail-r44-dedupe.test.ts tests/unit/finance/read-tail-r52-dedupe.test.ts tests/unit/finance/read-tail-r64-dedupe.test.ts",
+            "result": "passed",
+            "sourceSha": "658963345978974f1b8906e43e07a729e5bc2819",
+            "note": "Spot re-run green (lead); worker full run 21 files/344 tests passed incl native-finance-read-plan."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "658963345978974f1b8906e43e07a729e5bc2819",
+            "note": "worker exit 0; lead re-run no finance test error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357571,21 +357619,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3271,
-      "migratedPackets": 2791,
+      "totalPackets": 3272,
+      "migratedPackets": 2792,
       "statusCounts": {
         "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2791,
+        "migrated": 2792,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:52:11.816Z",
+    "updatedAt": "2026-12-09T11:52:40.523Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
