@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32532,
+    "revision": 32534,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:02:17.359Z",
-      "expiresAt": "2026-12-09T09:32:17.359Z",
+      "heartbeatAt": "2026-12-09T09:02:57.953Z",
+      "expiresAt": "2026-12-09T09:32:57.953Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350465,7 +350465,7 @@
         "owner": "legal",
         "title": "Legal integrations task manager reads",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -350479,21 +350479,43 @@
         "resources": [
           "owner:legal"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T09:02:42.846Z",
-          "heartbeatAt": "2026-12-09T09:02:42.846Z",
-          "expiresAt": "2026-12-09T09:32:42.846Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "d78c74f49a7b858f6efd357064b113c27459bb79",
+        "implementedCommit": "1596609d4bb9810617de24d3279911987fb6fe40",
+        "lastPushedSha": "1596609d4bb9810617de24d3279911987fb6fe40",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1596609d4bb9810617de24d3279911987fb6fe40",
+            "before": 20,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/legal/integrations.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.integrations-fallback",
+                "removalCondition": "Parameterized scheduled/engineering predicate plan covering prod shapes at all integrations sites, then remove retained TS builders."
+              }
+            ],
+            "note": "20 manager kinds native (10 categories x n/r; kinds 325 -> 345). Tasks site now covers open/enf/mgr non-prod renders. Counting: 20 variants -> 1 retained fallback site (prod)."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "1596609d4bb9810617de24d3279911987fb6fe40",
+            "note": "176 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1596609d4bb9810617de24d3279911987fb6fe40",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -350505,20 +350527,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3150,
-      "migratedPackets": 2684,
+      "migratedPackets": 2685,
       "statusCounts": {
         "pending": 35,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2684,
+        "integrating": 0,
+        "migrated": 2685,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:02:43.920Z",
+    "updatedAt": "2026-12-09T09:02:58.493Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
