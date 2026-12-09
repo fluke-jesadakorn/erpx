@@ -509,6 +509,14 @@ pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_ENG: &str = "legal_rd_integra
 pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENG: &str = "legal_rd_integrations_tasks_policy_ack_r_eng";
 pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENG: &str = "legal_rd_integrations_tasks_intake_n_eng";
 pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENG: &str = "legal_rd_integrations_tasks_intake_r_eng";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF_PROD: &str = "legal_rd_evidence_obligation_point_n_enf_prod";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR_PROD: &str = "legal_rd_evidence_obligation_point_n_mgr_prod";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF_PROD: &str = "legal_rd_evidence_obligation_point_r_enf_prod";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR_PROD: &str = "legal_rd_evidence_obligation_point_r_mgr_prod";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF_PROD: &str = "legal_rd_evidence_hold_point_n_enf_prod";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR_PROD: &str = "legal_rd_evidence_hold_point_n_mgr_prod";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF_PROD: &str = "legal_rd_evidence_hold_point_r_enf_prod";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR_PROD: &str = "legal_rd_evidence_hold_point_r_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD: &str = "legal_rd_integrations_records_n_enf_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD: &str = "legal_rd_integrations_records_n_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD: &str = "legal_rd_integrations_records_r_enf_prod";
@@ -523,7 +531,7 @@ pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str = "legal_rd_integratio
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str = "legal_rd_integrations_calendar_r_mgr_prod";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 423] = [
+pub const LEGAL_RD_KINDS: [&str; 431] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -947,6 +955,14 @@ pub const LEGAL_RD_KINDS: [&str; 423] = [
     LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENG,
     LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENG,
     LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENG,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF_PROD,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR_PROD,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF_PROD,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR_PROD,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF_PROD,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR_PROD,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF_PROD,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR_PROD,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -1462,7 +1478,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "2aad889827f6fc0436ee24ea96e305a5ab35d5f502dfb28e65d325e411fedeb4"
+            "712f4daa0a8e334e03dae80a0493f7dcc66528123fcbfa4054075e21ba47312f"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -1831,6 +1847,10 @@ mod tests {
                 LEGAL_RD_EVIDENCE_HOLD_POINT_R_OPEN,
                 LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF,
                 LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF_PROD,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR_PROD,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF_PROD,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR_PROD,
             ]
             .contains(&kind)
             {
@@ -1848,6 +1868,10 @@ mod tests {
                 LEGAL_RD_EVIDENCE_HOLD_POINT_N_OPEN,
                 LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF,
                 LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF_PROD,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR_PROD,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF_PROD,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR_PROD,
             ]
             .contains(&kind)
             {
