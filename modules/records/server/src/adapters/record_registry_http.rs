@@ -263,24 +263,46 @@ async fn plan_read(
             None => None,
             Some(value) => Some(value.as_str().ok_or_else(malformed)?),
         };
+        let module_count = match object.get("moduleCount") {
+            None => None,
+            Some(value) => Some(
+                value
+                    .as_u64()
+                    .and_then(|count| usize::try_from(count).ok())
+                    .ok_or_else(malformed)?,
+            ),
+        };
         let (sql, bind_count) = match runtime_predicate {
             Some(fragment) => {
                 let statement =
                     crate::adapters::native_records_read_sql::read_statement(kind)
                         .ok_or_else(malformed)?;
-                let assembled =
-                    crate::adapters::native_records_read_sql::assembled_fragment_read(
-                        kind, fragment,
-                    )
-                    .and_then(|result| result.ok())
-                    .ok_or_else(malformed)?;
-                (
-                    assembled,
-                    statement.bind_count + fragment.matches('?').count(),
-                )
+                let (assembled, extra_binds) =
+                    if crate::adapters::native_records_read_sql::is_search_read(kind) {
+                        let count = module_count.ok_or_else(malformed)?;
+                        let assembled = crate::adapters::native_records_read_sql::assembled_search_fragment_read(
+                            kind, fragment, count,
+                        )
+                        .and_then(|result| result.ok())
+                        .ok_or_else(malformed)?;
+                        (assembled, fragment.matches('?').count() + count)
+                    } else if module_count.is_some() {
+                        return Err(malformed());
+                    } else {
+                        let assembled =
+                            crate::adapters::native_records_read_sql::assembled_fragment_read(
+                                kind, fragment,
+                            )
+                            .and_then(|result| result.ok())
+                            .ok_or_else(malformed)?;
+                        (assembled, fragment.matches('?').count())
+                    };
+                (assembled, statement.bind_count + extra_binds)
             }
             None => {
-                if crate::adapters::native_records_read_sql::is_fragment_read(kind) {
+                if module_count.is_some()
+                    || crate::adapters::native_records_read_sql::is_fragment_read(kind)
+                {
                     return Err(malformed());
                 }
                 let (sql, bind_count) = planned_statement(kind).ok_or_else(malformed)?;

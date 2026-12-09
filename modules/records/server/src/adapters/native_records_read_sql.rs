@@ -118,6 +118,38 @@ const SQL_WORKSPACE_LIST_BRANCH: &str = r#"SELECT module_id,id,section_id,title,
 const SQL_WORKSPACE_LIST_DEPARTMENT: &str = r#"SELECT module_id,id,section_id,title,description,status,fields_json,version,created_by,updated_at
     FROM workspace_records WHERE archived_at IS NULL AND module_id=? AND section_id=? AND company_id=? AND department_id=? AND __ERPX_RECORDS_FRAGMENT__ ORDER BY updated_at DESC,id"#;
 
+/// Marker at which the validated module IN-list placeholders are generated
+/// for search fragment kinds. The Rust owner builds the `?,?,…` list from
+/// the validated module count; callers never supply placeholder text.
+pub const MODULE_LIST_MARKER: &str = "__ERPX_RECORDS_MODULE_LIST__";
+
+/// Native successors of the workspace-record search read (`records.ts`
+/// site 2): clocked (finance search clock CTE present) and unclocked
+/// variants of the three scope variants. Template binds are
+/// `[…scope, term, term]`; fragment binds and module binds follow in
+/// caller order.
+pub const RD_WORKSPACE_SEARCH_CLOCK_COMPANY: &str = "records_rd_workspace_search_clock_company";
+pub const RD_WORKSPACE_SEARCH_CLOCK_BRANCH: &str = "records_rd_workspace_search_clock_branch";
+pub const RD_WORKSPACE_SEARCH_CLOCK_DEPARTMENT: &str =
+    "records_rd_workspace_search_clock_department";
+pub const RD_WORKSPACE_SEARCH_NOCLOCK_COMPANY: &str =
+    "records_rd_workspace_search_noclock_company";
+pub const RD_WORKSPACE_SEARCH_NOCLOCK_BRANCH: &str = "records_rd_workspace_search_noclock_branch";
+pub const RD_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT: &str =
+    "records_rd_workspace_search_noclock_department";
+const SQL_WORKSPACE_SEARCH_CLOCK_COMPANY: &str = r#"WITH finance_search_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT module_id,id,title,status,version FROM workspace_records WHERE archived_at IS NULL AND company_id=?
+    AND __ERPX_RECORDS_FRAGMENT__ AND module_id IN (__ERPX_RECORDS_MODULE_LIST__) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12"#;
+const SQL_WORKSPACE_SEARCH_CLOCK_BRANCH: &str = r#"WITH finance_search_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT module_id,id,title,status,version FROM workspace_records WHERE archived_at IS NULL AND company_id=? AND branch_id=?
+    AND __ERPX_RECORDS_FRAGMENT__ AND module_id IN (__ERPX_RECORDS_MODULE_LIST__) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12"#;
+const SQL_WORKSPACE_SEARCH_CLOCK_DEPARTMENT: &str = r#"WITH finance_search_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT module_id,id,title,status,version FROM workspace_records WHERE archived_at IS NULL AND company_id=? AND department_id=?
+    AND __ERPX_RECORDS_FRAGMENT__ AND module_id IN (__ERPX_RECORDS_MODULE_LIST__) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12"#;
+const SQL_WORKSPACE_SEARCH_NOCLOCK_COMPANY: &str = r#"SELECT module_id,id,title,status,version FROM workspace_records WHERE archived_at IS NULL AND company_id=?
+    AND __ERPX_RECORDS_FRAGMENT__ AND module_id IN (__ERPX_RECORDS_MODULE_LIST__) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12"#;
+const SQL_WORKSPACE_SEARCH_NOCLOCK_BRANCH: &str = r#"SELECT module_id,id,title,status,version FROM workspace_records WHERE archived_at IS NULL AND company_id=? AND branch_id=?
+    AND __ERPX_RECORDS_FRAGMENT__ AND module_id IN (__ERPX_RECORDS_MODULE_LIST__) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12"#;
+const SQL_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT: &str = r#"SELECT module_id,id,title,status,version FROM workspace_records WHERE archived_at IS NULL AND company_id=? AND department_id=?
+    AND __ERPX_RECORDS_FRAGMENT__ AND module_id IN (__ERPX_RECORDS_MODULE_LIST__) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12"#;
+
 const READ_EMPLOYEE_REQUEST_ROW: NativeReadStatement = NativeReadStatement {
     kind: RD_EMPLOYEE_REQUEST_ROW,
     sql: SQL_EMPLOYEE_REQUEST_ROW,
@@ -220,6 +252,42 @@ const READ_WORKSPACE_LIST_DEPARTMENT: NativeReadStatement = NativeReadStatement 
     bind_count: 4,
     scope: "holding",
 };
+const READ_WORKSPACE_SEARCH_CLOCK_COMPANY: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_SEARCH_CLOCK_COMPANY,
+    sql: SQL_WORKSPACE_SEARCH_CLOCK_COMPANY,
+    bind_count: 3,
+    scope: "holding",
+};
+const READ_WORKSPACE_SEARCH_CLOCK_BRANCH: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_SEARCH_CLOCK_BRANCH,
+    sql: SQL_WORKSPACE_SEARCH_CLOCK_BRANCH,
+    bind_count: 4,
+    scope: "holding",
+};
+const READ_WORKSPACE_SEARCH_CLOCK_DEPARTMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_SEARCH_CLOCK_DEPARTMENT,
+    sql: SQL_WORKSPACE_SEARCH_CLOCK_DEPARTMENT,
+    bind_count: 4,
+    scope: "holding",
+};
+const READ_WORKSPACE_SEARCH_NOCLOCK_COMPANY: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_SEARCH_NOCLOCK_COMPANY,
+    sql: SQL_WORKSPACE_SEARCH_NOCLOCK_COMPANY,
+    bind_count: 3,
+    scope: "holding",
+};
+const READ_WORKSPACE_SEARCH_NOCLOCK_BRANCH: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_SEARCH_NOCLOCK_BRANCH,
+    sql: SQL_WORKSPACE_SEARCH_NOCLOCK_BRANCH,
+    bind_count: 4,
+    scope: "holding",
+};
+const READ_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT,
+    sql: SQL_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT,
+    bind_count: 4,
+    scope: "holding",
+};
 
 const READS: &[NativeReadStatement] = &[
     READ_LEGAL_REQUEST_SOURCE_IMAGE,
@@ -240,6 +308,12 @@ const READS: &[NativeReadStatement] = &[
     READ_WORKSPACE_LIST_COMPANY,
     READ_WORKSPACE_LIST_BRANCH,
     READ_WORKSPACE_LIST_DEPARTMENT,
+    READ_WORKSPACE_SEARCH_CLOCK_COMPANY,
+    READ_WORKSPACE_SEARCH_CLOCK_BRANCH,
+    READ_WORKSPACE_SEARCH_CLOCK_DEPARTMENT,
+    READ_WORKSPACE_SEARCH_NOCLOCK_COMPANY,
+    READ_WORKSPACE_SEARCH_NOCLOCK_BRANCH,
+    READ_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT,
 ];
 
 /// Resolve an allow-listed owner read kind to its planned statement.
@@ -274,6 +348,50 @@ pub fn assembled_fragment_read(kind: &str, fragment: &str) -> Option<Result<Stri
         return Some(Err(()));
     }
     Some(Ok(statement.sql.replace(FRAGMENT_MARKER, fragment)))
+}
+
+/// Whether a kind is a search fragment read whose template also carries
+/// exactly one module-list marker.
+pub fn is_search_read(kind: &str) -> bool {
+    read_statement(kind).is_some_and(|statement| {
+        statement.sql.matches(MODULE_LIST_MARKER).count() == 1
+    })
+}
+
+/// Assemble a search fragment-kind statement: splice the validated
+/// fragment at the fragment marker and generate the module IN-list
+/// placeholders (`?,?,…`, comma-joined with no spaces, matching the
+/// retained TypeScript composition) from the validated module count.
+/// The fragment guards are those of [`assembled_fragment_read`]; the
+/// module count must be in `1..=128`. Unknown kinds resolve to `None`;
+/// non-search kinds, unsafe fragments, invalid counts, and templates
+/// without exactly one of each marker fail closed as `Err`.
+pub fn assembled_search_fragment_read(
+    kind: &str,
+    fragment: &str,
+    module_count: usize,
+) -> Option<Result<String, ()>> {
+    let statement = read_statement(kind)?;
+    if fragment.is_empty()
+        || fragment.len() > 512 * 1024
+        || fragment.contains(';')
+        || fragment.contains("--")
+        || fragment.contains("/*")
+        || fragment.contains("*/")
+        || !(1..=128).contains(&module_count)
+        || statement.sql.matches(FRAGMENT_MARKER).count() != 1
+        || statement.sql.matches(MODULE_LIST_MARKER).count() != 1
+    {
+        return Some(Err(()));
+    }
+    let placeholders = std::iter::repeat("?")
+        .take(module_count)
+        .collect::<Vec<_>>()
+        .join(",");
+    Some(Ok(statement
+        .sql
+        .replace(FRAGMENT_MARKER, fragment)
+        .replace(MODULE_LIST_MARKER, &placeholders)))
 }
 
 /// Take the source leases on the caller's connection, in the established order,
@@ -355,10 +473,17 @@ mod tests {
 
     #[test]
     fn every_registered_read_is_a_bounded_select() {
-        assert_eq!(READS.len(), 18);
+        assert_eq!(READS.len(), 24);
         for read in READS {
             let upper = read.sql.to_ascii_uppercase();
-            assert!(upper.starts_with("SELECT"), "{}", read.kind);
+            assert!(
+                upper.starts_with("SELECT")
+                    || upper.starts_with(
+                        "WITH FINANCE_SEARCH_CLOCK AS MATERIALIZED(SELECT "
+                    ),
+                "{}",
+                read.kind
+            );
             assert!(!upper.contains("INSERT"), "{}", read.kind);
             assert!(!upper.contains(" UPDATE "), "{}", read.kind);
             assert!(!upper.contains("DELETE"), "{}", read.kind);
@@ -529,6 +654,107 @@ mod tests {
             Some(Err(()))
         );
         assert_eq!(assembled_fragment_read("records_rd_unknown", "TRUE"), None);
+    }
+
+    #[test]
+    fn workspace_search_fragment_templates_keep_the_retired_skeleton() {
+        let clock = "WITH finance_search_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) ";
+        for (kind, binds, scoped, clocked) in [
+            (RD_WORKSPACE_SEARCH_CLOCK_COMPANY, 3, "company_id=?", true),
+            (RD_WORKSPACE_SEARCH_CLOCK_BRANCH, 4, "company_id=? AND branch_id=?", true),
+            (
+                RD_WORKSPACE_SEARCH_CLOCK_DEPARTMENT,
+                4,
+                "company_id=? AND department_id=?",
+                true,
+            ),
+            (RD_WORKSPACE_SEARCH_NOCLOCK_COMPANY, 3, "company_id=?", false),
+            (RD_WORKSPACE_SEARCH_NOCLOCK_BRANCH, 4, "company_id=? AND branch_id=?", false),
+            (
+                RD_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT,
+                4,
+                "company_id=? AND department_id=?",
+                false,
+            ),
+        ] {
+            let read = read_statement(kind).expect("search kind");
+            let expected = format!(
+                "{}SELECT module_id,id,title,status,version FROM workspace_records WHERE archived_at IS NULL AND {}\n    AND __ERPX_RECORDS_FRAGMENT__ AND module_id IN (__ERPX_RECORDS_MODULE_LIST__) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12",
+                if clocked { clock } else { "" },
+                scoped,
+            );
+            assert_eq!(read.sql, expected, "{}", kind);
+            assert_eq!(read.sql.matches('?').count(), binds, "{}", kind);
+            assert_eq!(read.bind_count, binds, "{}", kind);
+            assert!(is_fragment_read(kind), "{}", kind);
+            assert!(is_search_read(kind), "{}", kind);
+        }
+        assert!(!is_search_read(RD_WORKSPACE_LIST_COMPANY));
+        assert!(!is_search_read(RD_EMPLOYEE_REQUEST_ROW));
+    }
+
+    #[test]
+    fn assembled_search_fragment_read_generates_the_module_list() {
+        let assembled = assembled_search_fragment_read(
+            RD_WORKSPACE_SEARCH_CLOCK_COMPANY,
+            "TRUE AND x=?",
+            3,
+        )
+        .expect("known kind")
+        .expect("safe fragment and count");
+        assert!(assembled.starts_with(
+            "WITH finance_search_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT module_id,id,title,status,version FROM workspace_records WHERE archived_at IS NULL AND company_id=?\n    AND TRUE AND x=? AND module_id IN (?,?,?) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12"
+        ));
+        assert!(!assembled.contains(FRAGMENT_MARKER));
+        assert!(!assembled.contains(MODULE_LIST_MARKER));
+        // Bind arithmetic: template + fragment + module placeholders.
+        let read = read_statement(RD_WORKSPACE_SEARCH_CLOCK_COMPANY).expect("search kind");
+        assert_eq!(
+            assembled.matches('?').count(),
+            read.bind_count + "TRUE AND x=?".matches('?').count() + 3
+        );
+        for count in [0usize, 129, usize::MAX] {
+            assert_eq!(
+                assembled_search_fragment_read(
+                    RD_WORKSPACE_SEARCH_CLOCK_COMPANY,
+                    "TRUE",
+                    count
+                ),
+                Some(Err(())),
+                "count={count}"
+            );
+        }
+        assert!(assembled_search_fragment_read(
+            RD_WORKSPACE_SEARCH_CLOCK_COMPANY,
+            "TRUE",
+            128
+        )
+        .expect("known kind")
+        .is_ok());
+        for unsafe_fragment in ["", "TRUE; DROP TABLE workspace_records", "x=1 -- y", "x/*y"] {
+            assert_eq!(
+                assembled_search_fragment_read(
+                    RD_WORKSPACE_SEARCH_CLOCK_COMPANY,
+                    unsafe_fragment,
+                    2
+                ),
+                Some(Err(())),
+                "{unsafe_fragment:?}"
+            );
+        }
+        // List/non-search and unknown kinds fail closed.
+        assert_eq!(
+            assembled_search_fragment_read(RD_WORKSPACE_LIST_COMPANY, "TRUE", 2),
+            Some(Err(()))
+        );
+        assert_eq!(
+            assembled_search_fragment_read(RD_WORKSPACE_RECORD_COMPANY, "TRUE", 2),
+            Some(Err(()))
+        );
+        assert_eq!(
+            assembled_search_fragment_read("records_rd_unknown", "TRUE", 2),
+            None
+        );
     }
 
     #[test]

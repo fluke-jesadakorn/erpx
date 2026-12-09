@@ -31,6 +31,12 @@ export const RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT = 'records_rd_workspace_reco
 export const RECORDS_RD_WORKSPACE_LIST_COMPANY = 'records_rd_workspace_list_company';
 export const RECORDS_RD_WORKSPACE_LIST_BRANCH = 'records_rd_workspace_list_branch';
 export const RECORDS_RD_WORKSPACE_LIST_DEPARTMENT = 'records_rd_workspace_list_department';
+export const RECORDS_RD_WORKSPACE_SEARCH_CLOCK_COMPANY = 'records_rd_workspace_search_clock_company';
+export const RECORDS_RD_WORKSPACE_SEARCH_CLOCK_BRANCH = 'records_rd_workspace_search_clock_branch';
+export const RECORDS_RD_WORKSPACE_SEARCH_CLOCK_DEPARTMENT = 'records_rd_workspace_search_clock_department';
+export const RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_COMPANY = 'records_rd_workspace_search_noclock_company';
+export const RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_BRANCH = 'records_rd_workspace_search_noclock_branch';
+export const RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT = 'records_rd_workspace_search_noclock_department';
 export const RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST = 'records_rd_commerce_entrypoint_linked_request';
 export const RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION = 'records_guard_employee_request_version';
 export const RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION = 'records_guard_employee_request_owner_version';
@@ -174,8 +180,14 @@ export async function nativeRecordsReadPlan(
   companyId: string,
   transport: NativeRecordsReadTransport = directHttp,
   runtimePredicate?: string,
+  moduleCount?: number,
 ): Promise<NativeRecordsReadPlan> {
   if (runtimePredicate !== undefined && !validFragment(runtimePredicate)) return unavailable();
+  if (
+    moduleCount !== undefined &&
+    (!Number.isSafeInteger(moduleCount) || moduleCount < 1 || moduleCount > 128)
+  )
+    return unavailable();
   const config = configuration(raw);
   const holding = config.holdings.find(item => item.companyId === companyId);
   if (!holding) return unavailable();
@@ -200,7 +212,11 @@ export async function nativeRecordsReadPlan(
       url,
       headers,
       JSON.stringify(
-        runtimePredicate === undefined ? { kind, values } : { kind, values, runtimePredicate },
+        runtimePredicate === undefined
+          ? { kind, values }
+          : moduleCount === undefined
+            ? { kind, values, runtimePredicate }
+            : { kind, values, runtimePredicate, moduleCount },
       ),
       controller.signal,
     );
@@ -218,8 +234,13 @@ export async function nativeRecordsReadPlan(
     return unavailable();
   const sql = statement.sql;
   const selectHead = 'SELECT ';
+  const clockHead = `WITH finance_search_clock AS MATERIALIZED(${selectHead}`;
   if (
-    !(sql.startsWith(selectHead) || sql.startsWith(`EXISTS(${selectHead}`)) ||
+    !(
+      sql.startsWith(selectHead) ||
+      sql.startsWith(`EXISTS(${selectHead}`) ||
+      sql.startsWith(clockHead)
+    ) ||
     sql.includes(';') ||
     /(?:INSERT|UPDATE|DELETE|LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE)\b/i.test(sql) ||
     statement.values.length !== values.length ||
@@ -282,11 +303,25 @@ export async function nativeRecordsFragmentReadAll<T>(
   fragment: string,
   companyId: string,
   database: SqlDatabase,
+  moduleCount?: number,
 ): Promise<SqlResult<T>> {
   if (!validFragment(fragment)) return unavailable();
+  if (
+    moduleCount !== undefined &&
+    (!Number.isSafeInteger(moduleCount) || moduleCount < 1 || moduleCount > 128)
+  )
+    return unavailable();
   const raw = process.env.ERPX_NATIVE_RECORDS_CONFIG;
   if (raw === undefined) return unavailable();
-  const plan = await nativeRecordsReadPlan(raw, kind, values, companyId, directHttp, fragment);
+  const plan = await nativeRecordsReadPlan(
+    raw,
+    kind,
+    values,
+    companyId,
+    directHttp,
+    fragment,
+    moduleCount,
+  );
   return nativeStatement(database, plan).all<T>();
 }
 

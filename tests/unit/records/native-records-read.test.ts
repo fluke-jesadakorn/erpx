@@ -154,6 +154,43 @@ describe('native Records command-plan client', () => {
       values: ['c1', 'm1', 's1', 'x1'],
       runtimePredicate: fragment,
     });
+    // Search fragment kinds carry moduleCount; clocked plans start WITH.
+    const clockSql =
+      'WITH finance_search_clock AS MATERIALIZED(SELECT 1 now_ms) SELECT module_id,id FROM workspace_records WHERE company_id=? AND TRUE AND module_id IN (?,?) AND title ILIKE ?';
+    const searchPlan = await nativeRecordsReadPlan(
+      config,
+      'records_rd_workspace_search_clock_company',
+      ['ezze-co', 'sales', 'crm', '%q%'],
+      'ezze-co',
+      async (_method, _url, _headers, body) => {
+        bodies.push(body ?? '');
+        return Response.json({
+          data: { statements: [{ sql: clockSql, values: ['ezze-co', 'sales', 'crm', '%q%'] }] },
+        });
+      },
+      fragment,
+      2,
+    );
+    expect(searchPlan.sql).toBe(clockSql);
+    expect(JSON.parse(bodies[bodies.length - 1])).toEqual({
+      kind: 'records_rd_workspace_search_clock_company',
+      values: ['ezze-co', 'sales', 'crm', '%q%'],
+      runtimePredicate: fragment,
+      moduleCount: 2,
+    });
+    for (const badCount of [0, 129, 1.5]) {
+      await expect(
+        nativeRecordsReadPlan(
+          config,
+          'records_rd_workspace_search_clock_company',
+          ['ezze-co'],
+          'ezze-co',
+          async () => Response.json({ data: { statements: [{ sql: clockSql, values: ['ezze-co'] }] } }),
+          fragment,
+          badCount,
+        ),
+      ).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
+    }
     for (const unsafe of ['', 'TRUE; SELECT 1', 'x -- y', 'x/*y', 'x*/y']) {
       await expect(
         nativeRecordsReadPlan(
