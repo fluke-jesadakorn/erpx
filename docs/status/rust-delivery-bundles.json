@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31793,
+    "revision": 31799,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T03:40:26.669Z",
-      "expiresAt": "2026-12-09T04:10:26.669Z",
+      "heartbeatAt": "2026-12-09T03:44:10.657Z",
+      "expiresAt": "2026-12-09T04:14:10.657Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -343382,6 +343382,68 @@
         "nextAction": "Closed at the benefits package obligation commit: audit 322 -> 321.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.report-totals",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance reporting account totals read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-reporting.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "9c4d4eaed542e2e67b88fde4562d40ad239484f0",
+        "implementedCommit": "fb6061bb8a09126b419a1c1f834dc017e3f2b6de",
+        "lastPushedSha": "fb6061bb8a09126b419a1c1f834dc017e3f2b6de",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "fb6061bb8a09126b419a1c1f834dc017e3f2b6de",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.report-totals: the 4-bind reporting account totals are the native Finance read finance_rd_report_totals. Global static audit 321 -> 320; Finance SELECT pin 632 -> 630; read registry 798 -> 799."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "fb6061bb8a09126b419a1c1f834dc017e3f2b6de",
+            "note": "229 passed."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "fb6061bb8a09126b419a1c1f834dc017e3f2b6de",
+            "note": "190/190; the reporting family now counts six native read-all calls."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "fb6061bb8a09126b419a1c1f834dc017e3f2b6de",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "fb6061bb8a09126b419a1c1f834dc017e3f2b6de"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the reporting totals commit: audit 321 -> 320.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -343390,21 +343452,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3007,
-      "migratedPackets": 2566,
+      "totalPackets": 3008,
+      "migratedPackets": 2567,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2566,
+        "migrated": 2567,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T03:42:57.220Z",
+    "updatedAt": "2026-12-09T03:47:46.280Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "4c77ba8e14d5267dad1f1671304d584ab3640fa9",
