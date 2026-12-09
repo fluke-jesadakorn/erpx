@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33350,
+    "revision": 33352,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:42:55.028Z",
-      "expiresAt": "2026-12-09T13:12:55.028Z",
+      "heartbeatAt": "2026-12-09T12:43:09.104Z",
+      "expiresAt": "2026-12-09T13:13:09.104Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358769,7 +358769,7 @@
         "owner": "finance",
         "title": "Finance purchase boundary consumer runner cutover",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -358788,21 +358788,35 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T12:42:56.301Z",
-          "heartbeatAt": "2026-12-09T12:42:56.301Z",
-          "expiresAt": "2026-12-09T13:12:56.301Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "97e76cf831791f16912d9bceea3a57a9965c19c5",
+        "implementedCommit": "beb1540b9bcc577f327b0d7d40f127e149e0c8c4",
+        "lastPushedSha": "beb1540b9bcc577f327b0d7d40f127e149e0c8c4",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "beb1540b9bcc577f327b0d7d40f127e149e0c8c4",
+            "before": 18,
+            "after": 0,
+            "note": "Form R swaps at 18 boundary batch sites across 9 finance files (wrapper + 8 prerequisites/setup): database.batch(boundary expr) -> runPurchaseBoundary(same handle, byte-identical expr incl interleaved clearWorkflowCommandAssertions); runner flushes plain segments and runs descriptors inline with per-statement results preserved (observe indexing unchanged). Remaining .batch( sites carry only plain lock statements - correctly retained. Fixes latent enforced-mode instanceof-Statement throw at these sites."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "beb1540b9bcc577f327b0d7d40f127e149e0c8c4",
+            "note": "234 passed baseline unchanged (lead re-verified; no Rust touched)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "beb1540b9bcc577f327b0d7d40f127e149e0c8c4",
+            "note": "worker full-tree exit 0; lead re-run no finance error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -358814,20 +358828,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3293,
-      "migratedPackets": 2815,
+      "migratedPackets": 2816,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2815,
+        "integrating": 0,
+        "migrated": 2816,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:42:57.816Z",
+    "updatedAt": "2026-12-09T12:43:09.695Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
