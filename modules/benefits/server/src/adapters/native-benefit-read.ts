@@ -299,3 +299,30 @@ export function nativeBenefitGuard(
   };
   return descriptor as unknown as SqlStatement;
 }
+
+/** Native successor of the published-benefit-plans executive metric read.
+ * The open kind binds `[company_id]`; each enforced kind binds
+ * `[company_id, ...scope_args]` in the retired builder order. */
+export const RD_EXEC_METRIC_PUBLISHED_PLANS_OPEN = 'benefits_rd_exec_metric_published_plans_open';
+export const RD_EXEC_METRIC_PUBLISHED_PLANS_ENFORCED_KINDS = {
+  perm_noauth_nohr: 'benefits_rd_exec_metric_published_plans_enforced_perm_noauth_nohr',
+  perm_noauth_hr: 'benefits_rd_exec_metric_published_plans_enforced_perm_noauth_hr',
+  perm_auth_nohr: 'benefits_rd_exec_metric_published_plans_enforced_perm_auth_nohr',
+  perm_auth_hr: 'benefits_rd_exec_metric_published_plans_enforced_perm_auth_hr',
+  noperm_noauth_nohr: 'benefits_rd_exec_metric_published_plans_enforced_noperm_noauth_nohr',
+  noperm_noauth_hr: 'benefits_rd_exec_metric_published_plans_enforced_noperm_noauth_hr',
+  noperm_auth_nohr: 'benefits_rd_exec_metric_published_plans_enforced_noperm_auth_nohr',
+  noperm_auth_hr: 'benefits_rd_exec_metric_published_plans_enforced_noperm_auth_hr',
+} as const;
+
+/** Plan one allow-listed owner read without executing it, so the caller can
+ * run the returned statement on its own unit and reuse its exact text and
+ * binds for the executive source drilldown. Same wire contract as the
+ * `nativeBenefitRead*` helpers above. */
+export async function nativeBenefitReadPlan(
+  kind: string,
+  values: readonly unknown[],
+): Promise<Planned> {
+  const cfg = benefitOwnerReadConfiguration(process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG]);
+  return createBenefitOwnerReadClient(cfg, httpPost)(kind, values);
+}
