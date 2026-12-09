@@ -108,7 +108,7 @@ describe('Collaboration read-tail r37 call sites and bind order', () => {
 describe('Collaboration read-tail r37 isolation of protected SQL', () => {
   test('locks, notification targets, jsonb_to_recordset and field-outbox files are unchanged', () => {
     expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('f8cd1582b9b76135980af81d008be64287ccbe25fb7f15093257a61aa6bc9bae');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
@@ -123,8 +123,8 @@ describe('Collaboration read-tail r37 isolation of protected SQL', () => {
     expect(planSql('work_social_capability_sources').startsWith('WITH requested AS(SELECT kind,id FROM jsonb_to_recordset(?::jsonb) AS r(kind text,id text)) SELECT r.kind,r.id,p.project_id,')).toBe(true);
     expect(planSql('work_social_capability_sources')).toContain("(r.kind='pms_record' AND EXISTS(");
     expect(socialPurchases).toContain('JOIN jsonb_to_recordset(?::jsonb) AS original(id text,company_id text,actor_id text,post_id text,actor_json text,attempt integer,lease_token text)');
-    expect(taskSource).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');
-    expect(taskSource).toContain('LOCK TABLE messaging_teams,messaging_team_members IN SHARE MODE');
+    expect(taskSource).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
+    expect(taskSource).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE)");
     expect(socialPurchases).toContain('.bind(JSON.stringify(picked))');
     expect(sourcePolicy).toContain("${messagingMemberExists('messaging_room_members','room_id','r.id')}");
   });
@@ -170,7 +170,7 @@ describe('Collaboration read-tail r37 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(123);
+    expect(total).toBe(120);
     expect(total).toBeLessThan(370);
   });
 });

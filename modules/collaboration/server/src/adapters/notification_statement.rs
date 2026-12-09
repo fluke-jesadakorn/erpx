@@ -93,6 +93,9 @@ const SOCIAL_SOURCE_PUBLISHED_ACCESS_TAIL: &str = r#"
       OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
     )))))"#;
 const SOCIAL_SOURCE_PUBLISHED_ASSIGNMENT_FENCE: &str = r#"AND (NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record') OR a.id=?::text)"#;
+// Staff-notification finance clock fragment (staff-notifications.ts): the
+// only non-empty clock the finance scope helper renders for surface "staff".
+const STAFF_NOTIFICATION_CLOCK: &str = "WITH finance_notice_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) ";
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -352,6 +355,64 @@ pub fn plan_values_statement(
                     ),
                     values,
                 }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
+    // Staff-notification list/page reads (staff-notifications.ts). The owner
+    // owns the exact CTE/union/tail bytes for the seven closed variants
+    // (list; page by view x cursor shape); the caller supplies only the
+    // already-computed finance clock fragment (cte_prefix: empty or the fixed
+    // finance_notice_clock CTE) and the 21 ordered owner scope predicates
+    // (runtime_predicate, joined with ' AND '), with binds in the original
+    // order. Fragment validation mirrors social_source_published_post.
+    if matches!(
+        kind,
+        "staff_notification_list"
+            | "staff_notification_page_unread_first"
+            | "staff_notification_page_unread_cursor_desc"
+            | "staff_notification_page_unread_cursor_asc"
+            | "staff_notification_page_all_first"
+            | "staff_notification_page_all_cursor_desc"
+            | "staff_notification_page_all_cursor_asc"
+    ) {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let clock = input.cte_prefix.as_deref().unwrap_or("");
+                let predicates = input.runtime_predicate.as_deref().unwrap_or("");
+                if !matches!(clock, "" | STAFF_NOTIFICATION_CLOCK)
+                    || predicates.is_empty()
+                    || predicates.contains(';')
+                {
+                    return Some(Err(invalid()));
+                }
+                let body = format!(
+                    "WITH native_rows AS (SELECT * FROM jsonb_to_recordset(?::jsonb) AS n(id text,company_id text,user_id text,record_type text,record_id text,record_version bigint,message text,created_at bigint,read_at bigint,page_key text)),legacy_rows AS ({clock}SELECT id,company_id,user_id,record_type,record_id,record_version,message,created_at,read_at,created_at::text AS page_key FROM staff_notifications WHERE company_id=? AND user_id=? AND NOT (record_type IN('field_service_order','operational_exception','collaboration_action','support_ticket','stock_count','invoice','journal') AND erpx_field_push_source(record_type,record_id,company_id)) AND {predicates} "
+                );
+                let sql = match kind {
+                    "staff_notification_list" => format!(
+                        "{body}ORDER BY created_at DESC,id LIMIT 100),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT id,company_id,user_id,record_type,record_id,record_version,message,created_at,read_at FROM combined ORDER BY created_at DESC,id LIMIT 100"
+                    ),
+                    "staff_notification_page_unread_first" => format!(
+                        "{body}AND read_at IS NULL),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined  ORDER BY page_key DESC,id DESC LIMIT ?"
+                    ),
+                    "staff_notification_page_unread_cursor_desc" => format!(
+                        "{body}AND read_at IS NULL),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined WHERE (page_key,id) < (?,?) ORDER BY page_key DESC,id DESC LIMIT ?"
+                    ),
+                    "staff_notification_page_unread_cursor_asc" => format!(
+                        "{body}AND read_at IS NULL),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined WHERE (page_key,id) > (?,?) ORDER BY page_key ASC,id ASC LIMIT ?"
+                    ),
+                    "staff_notification_page_all_first" => format!(
+                        "{body}),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined  ORDER BY page_key DESC,id DESC LIMIT ?"
+                    ),
+                    "staff_notification_page_all_cursor_desc" => format!(
+                        "{body}),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined WHERE (page_key,id) < (?,?) ORDER BY page_key DESC,id DESC LIMIT ?"
+                    ),
+                    _ => format!(
+                        "{body}),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined WHERE (page_key,id) > (?,?) ORDER BY page_key ASC,id ASC LIMIT ?"
+                    ),
+                };
+                Some(Ok(NotificationStatement { sql, values }))
             }
             Err(_) => Some(Err(invalid())),
         };
@@ -2235,6 +2296,94 @@ mod tests {
                 .expect("planned statement");
             assert_eq!(planned.sql, sql, "{kind}");
             assert_eq!(planned.sql.matches("SELECT ").count(), selects, "{kind}");
+        }
+    }
+
+    #[test]
+    fn staff_notification_kinds_render_the_seven_closed_variants() {
+        // Values: native json, company, user, then the page-only cursor pair
+        // and limit. The clock/predicate fragments mirror the TS call sites:
+        // empty clock (list without context) or the fixed finance clock, and
+        // the ordered owner scope predicates joined with ' AND '.
+        let cases: &[(&str, &[&str], &str)] = &[
+            (
+                "staff_notification_list",
+                &["[]", "company-1", "user-1"],
+                "ORDER BY created_at DESC,id LIMIT 100),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT id,company_id,user_id,record_type,record_id,record_version,message,created_at,read_at FROM combined ORDER BY created_at DESC,id LIMIT 100",
+            ),
+            (
+                "staff_notification_page_unread_first",
+                &["[]", "company-1", "user-1", "10"],
+                "AND read_at IS NULL),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined  ORDER BY page_key DESC,id DESC LIMIT ?",
+            ),
+            (
+                "staff_notification_page_unread_cursor_desc",
+                &["[]", "company-1", "user-1", "1700000000000", "notice-1", "10"],
+                "AND read_at IS NULL),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined WHERE (page_key,id) < (?,?) ORDER BY page_key DESC,id DESC LIMIT ?",
+            ),
+            (
+                "staff_notification_page_unread_cursor_asc",
+                &["[]", "company-1", "user-1", "1700000000000", "notice-1", "10"],
+                "AND read_at IS NULL),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined WHERE (page_key,id) > (?,?) ORDER BY page_key ASC,id ASC LIMIT ?",
+            ),
+            (
+                "staff_notification_page_all_first",
+                &["[]", "company-1", "user-1", "10"],
+                "),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined  ORDER BY page_key DESC,id DESC LIMIT ?",
+            ),
+            (
+                "staff_notification_page_all_cursor_desc",
+                &["[]", "company-1", "user-1", "1700000000000", "notice-1", "10"],
+                "),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined WHERE (page_key,id) < (?,?) ORDER BY page_key DESC,id DESC LIMIT ?",
+            ),
+            (
+                "staff_notification_page_all_cursor_asc",
+                &["[]", "company-1", "user-1", "1700000000000", "notice-1", "10"],
+                "),combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined WHERE (page_key,id) > (?,?) ORDER BY page_key ASC,id ASC LIMIT ?",
+            ),
+        ];
+        for (kind, values, tail) in cases {
+            let mut input = read_input(kind, values);
+            input.cte_prefix = Some(String::new());
+            input.runtime_predicate = Some("TRUE".into());
+            let planned = super::plan_values_statement(kind, &input)
+                .expect("registered kind")
+                .expect("planned statement");
+            assert!(
+                planned.sql.starts_with("WITH native_rows AS (SELECT * FROM jsonb_to_recordset(?::jsonb) AS n(id text,company_id text,user_id text,record_type text,record_id text,record_version bigint,message text,created_at bigint,read_at bigint,page_key text)),legacy_rows AS (SELECT id,company_id,user_id,record_type,record_id,record_version,message,created_at,read_at,created_at::text AS page_key FROM staff_notifications WHERE company_id=? AND user_id=? AND NOT (record_type IN('field_service_order','operational_exception','collaboration_action','support_ticket','stock_count','invoice','journal') AND erpx_field_push_source(record_type,record_id,company_id)) AND TRUE "),
+                "{kind} head"
+            );
+            assert!(planned.sql.ends_with(tail), "{kind} tail");
+            assert_eq!(planned.sql.matches('?').count(), values.len(), "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+            // The fixed finance clock splices verbatim ahead of the projection.
+            let mut input = read_input(kind, values);
+            input.cte_prefix = Some(super::STAFF_NOTIFICATION_CLOCK.into());
+            input.runtime_predicate = Some("TRUE AND TRUE".into());
+            let planned = super::plan_values_statement(kind, &input)
+                .expect("registered kind")
+                .expect("planned statement");
+            assert!(
+                planned.sql.contains("legacy_rows AS (WITH finance_notice_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT id,company_id"),
+                "{kind} clock"
+            );
+            assert!(planned.sql.contains(" AND TRUE AND TRUE "), "{kind} predicates");
+        }
+        // Unknown clocks and malformed predicate fragments are rejected.
+        for (clock, predicates) in [
+            ("WITH other_clock AS MATERIALIZED(SELECT 1) ", "TRUE"),
+            ("", ""),
+            ("", "TRUE; SELECT 2"),
+        ] {
+            let mut input = read_input("staff_notification_list", &["[]", "company-1", "user-1"]);
+            input.cte_prefix = Some(clock.into());
+            input.runtime_predicate = Some(predicates.into());
+            assert!(
+                super::plan_values_statement("staff_notification_list", &input)
+                    .expect("registered kind")
+                    .is_err(),
+                "{clock} / {predicates}"
+            );
         }
     }
 }

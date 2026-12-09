@@ -160,7 +160,7 @@ describe('Collaboration read-tail r49 protected SQL isolation', () => {
     expect(sha(line(shared, 'export const socialPostRevisionsAgg='))).toBe('69bcdd6271524e9466d33d6d2b0dd21a3dfb9caed2ce81658c8bbb2cd457575d');
     expect(sha(line(shared, 'export const socialPostRevisionsFileAgg='))).toBe('d649d3932556829deac57895db6435f4f6a1fcf6ba717d8d4c954b68200b4c8c');
     expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('f8cd1582b9b76135980af81d008be64287ccbe25fb7f15093257a61aa6bc9bae');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
@@ -195,7 +195,7 @@ describe('Collaboration read-tail r49 KPI pins', () => {
     // Two byte-identical 35-byte AI-usage heads -> one shared renderer with two
     // thin wrappers: 334 -> 333. r50 folds the two revisions aggregates into one
     // alias-parameterized renderer: 333 -> 332.
-    expect(total).toBe(123);
+    expect(total).toBe(120);
     expect(total).toBeLessThan(334);
   });
 });

@@ -58,8 +58,8 @@ describe('Collaboration read-tail r34 lock/notification isolation', () => {
       socialTaskOriginGuard('NOT EXISTS(', 'task_read_origin', ' tail)'),
       socialTaskOriginGuard('EXISTS(', 'source_origin', ' tail)'),
     ]) expect(sql).not.toMatch(lockRe);
-    expect(purchase).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');
-    expect(purchase).toContain('LOCK TABLE messaging_teams,messaging_team_members IN SHARE MODE');
+    expect(purchase).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
+    expect(purchase).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE)");
     expect(policy).toContain('args:taskId===undefined?args:[actor.companyId,taskId,...args]');
     expect(queued).toContain('args:SqlValue[]=target?[target.id,target.companyId]:[input.deadline]');
     expect(src('staff-notifications.ts')).toContain('legacy_rows AS');
@@ -91,7 +91,7 @@ describe('Collaboration read-tail r34 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(123);
+    expect(total).toBe(120);
     expect(total).toBeLessThan(375);
   });
 });

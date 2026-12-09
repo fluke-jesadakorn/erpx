@@ -45,7 +45,7 @@ describe('Collaboration read-tail r29 parameterized PMS post-source guard family
     expect(readFileSync(resolve(adapters, 'work-social-purchases.ts'), 'utf8'))
       .toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
     expect(readFileSync(resolve(adapters, 'work-task-purchase-source.ts'), 'utf8'))
-      .toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');
+      .toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     // notification helpers untouched
     expect(readFileSync(resolve(adapters, 'staff-notifications.ts'), 'utf8')).toContain('legacy_rows AS');
     // Web-push reads are now owner-planned: the adapter keeps no SELECT SQL,

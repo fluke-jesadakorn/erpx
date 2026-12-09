@@ -32,11 +32,18 @@ describe('Collaboration read-tail r35 parameterized families', () => {
     expect(shared.match(/export const staffNotificationCteBody=/g) ?? []).toHaveLength(1);
   });
 
-  test('both notification readers use the helper and dropped their inline CTE bodies', () => {
-    expect(notifications.match(/const body=staffNotificationCteBody\(/g) ?? []).toHaveLength(2);
-    expect(notifications).not.toContain('WITH native_rows AS (${nativeStaffSql})');
-    expect(notifications).toContain('${body}ORDER BY created_at DESC,id LIMIT 100),combined AS ${legacyNativeUnion} SELECT ${staffColumns} FROM combined ORDER BY created_at DESC,id LIMIT 100');
-    expect(notifications).toContain("${body}${query.view === 'all' ? '' : 'AND read_at IS NULL'}),combined AS ${legacyNativeUnion} SELECT * FROM combined");
+  test('both notification readers use native owner kinds and dropped their inline CTE bodies', () => {
+    // The native Collaboration owner renders the seven closed variants
+    // (staff_notification_list; page by view x cursor shape) with the finance
+    // clock and ordered scope predicates spliced as validated fragments.
+    expect(notifications).not.toContain('staffNotificationCteBody(');
+    expect(notifications).not.toContain('db.prepare(');
+    expect(notifications).toContain("'staff_notification_list'");
+    expect(notifications).toContain("`staff_notification_page_${query.view==='all'?'all':'unread'}_${!cursor?'first':descending?'cursor_desc':'cursor_asc'}`");
+    expect(notifications).toContain("nativeOwnerReadAll<StaffNotificationCandidate>(db,companyId,'staff_notification_list'");
+    expect(notifications).toContain('nativeOwnerReadAll<StaffNotificationCandidate&{page_key:string}>(db,actor.companyId,');
+    expect(notifications).toContain("runtimePredicate:[scope.where,commerce.where,payroll.where,basePeople.where");
+    expect(notifications).toContain("ctePrefix:scope.clock");
     // The shared prefix ends with one space, so each tail concatenates without
     // adding or removing bytes relative to the pre-dedupe inline literals.
     expect(CTE.endsWith(' ')).toBe(true);
@@ -50,16 +57,17 @@ describe('Collaboration read-tail r35 lock/notification isolation', () => {
     expect(staffNotificationCteBody(native, clock, cols, partition, frags)).not.toMatch(lockRe);
     expect(shared).toContain('legacy_rows AS (${clock}SELECT ${cols},created_at::text AS page_key FROM staff_notifications');
     expect(notifications).toContain('legacy_rows AS');
-    expect(src('work-task-purchase-source.ts')).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('work-task-purchase-source.ts')).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     expect(src('messaging-purchases.ts')).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(src('messaging-purchases.ts')).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_MESSAGING_SOURCES)');
-    expect(notifications).toContain('.bind(projected.json,companyId, userId,...scope.args,...commerce.args,...payroll.args');
-    expect(notifications).toContain('.bind(projected.json,actor.companyId, actor.userId,...scope.args,...commerce.args,...payroll.args');
+    expect(notifications).toContain('[projected.json,companyId,userId,...scope.args,...commerce.args,...payroll.args');
+    expect(notifications).toContain('[projected.json,actor.companyId,actor.userId,...scope.args,...commerce.args,...payroll.args');
+    expect(notifications).toContain('...(cursor?[cursor.key,cursor.id]:[]),limit]');
   });
 });
 
 describe('Collaboration read-tail r35 KPI pins', () => {
-  test('retirement:ts-statements is pinned at 225 after r44, below the r35 BEFORE=371 baseline', () => {
+  test('retirement:ts-statements is pinned at 120 after the staff-notification native cutover, below the r35 BEFORE=371 baseline', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -83,7 +91,10 @@ describe('Collaboration read-tail r35 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(123);
+    // The staff-notification native cutover (staff_notification_* kinds) then
+    // retired the three remaining SELECT tokens in staff-notifications.ts (the
+    // native rowset and the list/page tails): 123 -> 120.
+    expect(total).toBe(120);
     expect(total).toBeLessThan(370);
   });
 });

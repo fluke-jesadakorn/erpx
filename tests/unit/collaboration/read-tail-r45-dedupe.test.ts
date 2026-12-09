@@ -120,7 +120,7 @@ describe('Collaboration read-tail r45 protected SQL isolation', () => {
 
   test('notification targets, field outbox, r42/r43/r44 helpers and agent-reply locks stay unchanged', () => {
     expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('f8cd1582b9b76135980af81d008be64287ccbe25fb7f15093257a61aa6bc9bae');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
@@ -164,7 +164,7 @@ describe('Collaboration read-tail r45 KPI pins', () => {
     // Four byte-identical settlement-source heads -> one owner-local renderer:
     // 341 -> 338. Prior pins were refreshed only where 338 replaced 341;
     // quantifiers, binds, notification targets and locks were untouched.
-    expect(total).toBe(123);
+    expect(total).toBe(120);
     expect(total).toBeLessThan(341);
   });
 });

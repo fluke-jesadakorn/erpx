@@ -39,7 +39,7 @@ describe('Collaboration read-tail r31 lock/notification isolation', () => {
     expect(messagingPurchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(messagingPurchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_MESSAGING_SOURCES)');
     expect(src('work-social-purchases.ts')).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
-    expect(src('work-task-purchase-source.ts')).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('work-task-purchase-source.ts')).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     expect(src('staff-notifications.ts')).toContain('legacy_rows AS');
   });
 });
