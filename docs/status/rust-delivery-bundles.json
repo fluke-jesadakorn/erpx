@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32074,
+    "revision": 32081,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:00:44.942Z",
-      "expiresAt": "2026-12-09T06:30:44.942Z",
+      "heartbeatAt": "2026-12-09T06:01:10.907Z",
+      "expiresAt": "2026-12-09T06:31:10.907Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -345958,6 +345958,95 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.record-purchases",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People-payroll record purchase probes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/record-purchases.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "b5a479b8c2ea9b1506cbf9773ec2bba1dcbe89a0",
+        "implementedCommit": "f37127861fad06e28e8931317a885e14c43c664c",
+        "lastPushedSha": "f37127861fad06e28e8931317a885e14c43c664c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f37127861fad06e28e8931317a885e14c43c664c",
+            "before": 7,
+            "after": 4,
+            "residual": [
+              {
+                "path": "modules/people-payroll/server/src/adapters/record-purchases.ts",
+                "writes": 4,
+                "removalTaskId": "retire.people-payroll.record-purchases-rest",
+                "removalCondition": "Add validated-fragment splice channel to people-payroll registry or register partitioned variants (16/128/16/132), then remove TS builders."
+              }
+            ],
+            "note": "6 kinds native (notification correction/advance x2 each + record actual x2); READS 594 -> 600, SELECT pin 387 -> 381."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "f37127861fad06e28e8931317a885e14c43c664c",
+            "note": "289 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f37127861fad06e28e8931317a885e14c43c664c",
+            "note": "worker exit 0 (twice); lead re-run: no people-payroll error lines (unrelated collaboration WIP errors only)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.record-purchases-rest",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People-payroll record purchases remaining sites",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/record-purchases.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Sites 79 (16 variants), 118 (128), 121 (16), 137 (132) need people-payroll validated-fragment splice channel or accepted partition; census in .scratch/dev/render/pp-record-purchases-census.ts.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -345966,21 +346055,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3059,
-      "migratedPackets": 2613,
+      "totalPackets": 3061,
+      "migratedPackets": 2614,
       "statusCounts": {
-        "pending": 16,
+        "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2613,
+        "migrated": 2614,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:00:48.797Z",
+    "updatedAt": "2026-12-09T06:01:16.159Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
