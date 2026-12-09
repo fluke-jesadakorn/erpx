@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33003,
+    "revision": 33008,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:24:03.011Z",
-      "expiresAt": "2026-12-09T11:54:03.011Z",
+      "heartbeatAt": "2026-12-09T11:24:48.112Z",
+      "expiresAt": "2026-12-09T11:54:48.112Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355443,7 +355443,7 @@
         "owner": "finance",
         "title": "Finance legal-setup fallback deletion decision",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -355455,13 +355455,34 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "ee1ca38dab790fa491863aa4fd57bc4c623dbd7d",
+        "implementedCommit": "a3c4021576e9321b91c871d8b6881fefb9e50d90",
+        "lastPushedSha": "a3c4021576e9321b91c871d8b6881fefb9e50d90",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a3c4021576e9321b91c871d8b6881fefb9e50d90",
+            "before": 1,
+            "after": 0,
+            "note": "Retained prepare deleted after complete A/B/C/D coverage (planner authoritative fail-closed). Unmatched drift -> kind '' -> planner invalid() 422-class, no statement executes, no template defaulting. legal-setup.ts audit = 0. r44 suite red pre-existing stale sweep (+2 deltas from this deletion noted for sweep slice, not chased here per scope)."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "a3c4021576e9321b91c871d8b6881fefb9e50d90",
+            "note": "234 passed (lead re-verified; registry/planner unchanged)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a3c4021576e9321b91c871d8b6881fefb9e50d90",
+            "note": "worker exit 0; lead re-run no finance error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Retained prepare in legal-setup.ts now unreachable under current renderer+build (A/B/C/D-list/D-roster all native; planner authoritative fail-closed). Delete only if artifact-stamp format made hard build invariant enforced at TS gate (artifact import) - lead decision; otherwise keep as drift guard.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -355707,20 +355728,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3239,
-      "migratedPackets": 2758,
+      "migratedPackets": 2759,
       "statusCounts": {
-        "pending": 51,
+        "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2758,
+        "migrated": 2759,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:24:35.018Z",
+    "updatedAt": "2026-12-09T11:24:55.073Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
