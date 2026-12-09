@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31961,
+    "revision": 31967,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:16:48.983Z",
-      "expiresAt": "2026-12-09T05:46:48.983Z",
+      "heartbeatAt": "2026-12-09T05:26:20.442Z",
+      "expiresAt": "2026-12-09T05:56:20.442Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -344912,6 +344912,57 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.exec-active-metric",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity executive active-assignment metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/executive-metric-projections.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "0f6d4e13d3a90eff11585dddc76f755346fc144d",
+        "implementedCommit": "9fc4495deb014d38ab97468f08d42e7c81574aaf",
+        "lastPushedSha": "9fc4495deb014d38ab97468f08d42e7c81574aaf",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "9fc4495deb014d38ab97468f08d42e7c81574aaf",
+            "before": 1,
+            "after": 0,
+            "note": "active-assignments metric: 12 kinds (4 breakdown groups x 3 scopes), pending branch untouched. Identity control cases 164 -> 176."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "9fc4495deb014d38ab97468f08d42e7c81574aaf",
+            "note": "200 passed + 1 pre-existing env failure + 7 ignored."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9fc4495deb014d38ab97468f08d42e7c81574aaf",
+            "note": "exit 0 (lead re-verified)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at active metric commit.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -344920,21 +344971,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3037,
-      "migratedPackets": 2594,
+      "totalPackets": 3038,
+      "migratedPackets": 2595,
       "statusCounts": {
         "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2594,
+        "migrated": 2595,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:16:48.991Z",
+    "updatedAt": "2026-12-09T05:26:30.743Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
