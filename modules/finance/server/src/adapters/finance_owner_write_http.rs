@@ -48,6 +48,12 @@ pub struct OwnerWriteCommand {
     /// for every write, guard and plain read kind.
     #[serde(default)]
     pub fragments: Option<Vec<String>>,
+    /// Built/engineering fragment-template reads only: the rendered
+    /// scheduled-feature fragment, admitted only when strict planner
+    /// reconstruction from the artifact version / parsed engineering
+    /// fields reproduces it byte-for-byte.
+    #[serde(default)]
+    pub scheduled_fragment: Option<String>,
 }
 
 impl OwnerWriteCommand {
@@ -346,13 +352,19 @@ async fn plan_read(
             let statement =
                 crate::adapters::native_finance_read_sql::fragment_template(&command.kind)
                     .ok_or_else(invalid)?;
-            let assembled =
-                crate::adapters::native_finance_read_sql::assembled_fragment_read(
+            let assembled = match &command.scheduled_fragment {
+                Some(scheduled) => crate::adapters::native_finance_read_sql::assembled_scheduled_fragment_read(
                     &command.kind,
                     fragments,
-                )
-                .and_then(|result| result.ok())
-                .ok_or_else(invalid)?;
+                    scheduled,
+                ),
+                None => crate::adapters::native_finance_read_sql::assembled_fragment_read(
+                    &command.kind,
+                    fragments,
+                ),
+            }
+            .and_then(|result| result.ok())
+            .ok_or_else(invalid)?;
             if command.values.len() != statement.bind_count
                 || assembled.matches('?').count() != statement.bind_count
             {
@@ -361,6 +373,9 @@ async fn plan_read(
             return Ok(json!({
                 "statements": [{ "sql": assembled, "values": command.values }]
             }));
+        }
+        if command.scheduled_fragment.is_some() {
+            return Err(invalid());
         }
         if let Some(guard) = crate::adapters::native_finance_read_sql::guard_statement(&command.kind) {
             let operation = command.operation.as_deref().ok_or_else(invalid)?;

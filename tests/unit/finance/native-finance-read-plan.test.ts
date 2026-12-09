@@ -4095,25 +4095,36 @@ describe('finance one-site slice (run-20261209-g5-lead-r2)', () => {
     expect(legal).toContain('nativeFinanceFragmentReadFirst');
     expect(legal).toContain('FINANCE_RD_LEGAL_SETUP_ENTRY');
     expect(legal).toContain('FINANCE_RD_LEGAL_SETUP_ENTRY_PROD');
+    expect(legal).toContain('FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT');
+    expect(legal).toContain('FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG');
+    expect(legal).toContain('release\\.software_version=');
     expect(legal).toContain('FROM company_feature_rollouts f WHERE f.company_id=legal_setup_scope.company_id AND f.module_id=\'finance\'');
-    expect(legal).toContain('engineeringVerificationPredicate("engineering_subject.company_id")==="FALSE"');
+    expect(legal).toContain('engineeringVerificationPredicate("engineering_subject.company_id")');
+    expect(legal).toContain('engineering==="FALSE"');
     expect(legal).toContain('materializedClockCteSql');
   });
   it('registers the legal-setup fragment templates and allow-list with census-identical bytes', async () => {
     const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
     const rust = await readFile(new URL('../../../modules/finance/server/src/adapters/native_finance_read_sql.rs', import.meta.url), 'utf8');
     const http = await readFile(new URL('../../../modules/finance/server/src/adapters/finance_owner_write_http.rs', import.meta.url), 'utf8');
-    for (const kind of ['FINANCE_RD_LEGAL_SETUP_ENTRY', 'FINANCE_RD_LEGAL_SETUP_ENTRY_PROD']) {
+    for (const kind of ['FINANCE_RD_LEGAL_SETUP_ENTRY', 'FINANCE_RD_LEGAL_SETUP_ENTRY_PROD', 'FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT', 'FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG']) {
       expect(bridge).toContain(`export const ${kind} = '${kind.toLowerCase()}'`);
       expect(rust).toContain(`pub const ${kind}: &str = "${kind.toLowerCase()}"`);
     }
     expect(shaOfRustSql(rust, 'FINANCE_RD_LEGAL_SETUP_ENTRY')).toBe('a6f74ae1a1eb9735b94431c517a2397aa436a01505773f383e108e32c94f23aa');
     expect(shaOfRustSql(rust, 'FINANCE_RD_LEGAL_SETUP_ENTRY_PROD')).toBe('1e951aa1518207cbfbabcf0692846a9de752d705e317d489e024dfcfd9eb2d20');
+    expect(shaOfRustSql(rust, 'FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT')).toBe('05526e2dcf43ca3ef739962a4211e7b4730452c2f09a37371b368c46fd2312b0');
+    expect(shaOfRustSql(rust, 'FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG')).toBe('05526e2dcf43ca3ef739962a4211e7b4730452c2f09a37371b368c46fd2312b0');
     expect(rust).toContain('pub const FINANCE_LEGAL_SETUP_FRAGMENTS');
     expect(rust).toContain('pub const LEGAL_SETUP_FRAGMENT_MARKER: &str = "__ERPX_PURCHASE_FRAGMENT__";');
+    expect(rust).toContain('pub const LEGAL_SETUP_SCHEDULED_MARKER: &str = "__ERPX_SCHEDULED_FRAGMENT__";');
+    expect(rust).toContain('const LEGAL_SETUP_ACCEPTED_PROD: &str = r#"EXISTS(SELECT 1 FROM company_release_acceptances release');
     expect(rust).toContain('pub fn assembled_fragment_read(kind: &str, fragments: &[String])');
+    expect(rust).toContain('pub fn assembled_scheduled_fragment_read(');
     expect(http).toContain('pub fragments: Option<Vec<String>>');
+    expect(http).toContain('pub scheduled_fragment: Option<String>');
     expect(http).toContain('assembled_fragment_read');
+    expect(http).toContain('assembled_scheduled_fragment_read');
     expect(bridge).toContain('nativeFinanceFragmentReadFirst');
     // Templates stay out of READS so marker SQL can never plan unspliced.
     expect(rust).toContain('assert_eq!(READS.len(), 1054);');

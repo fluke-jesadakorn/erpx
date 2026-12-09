@@ -14419,7 +14419,91 @@ const SQL_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD: &str = r#"WITH legal_setup_clock AS
 const READ_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEGAL_SETUP_ENTRY_PROD, sql: SQL_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD, bind_count: 8, scope: "holding" };
 /// Fragment-template reads. Kept out of `READS` so marker-bearing SQL can
 /// never be planned unspliced; the fragment branch is the only dispatch.
-const FRAGMENT_TEMPLATES: &[NativeReadStatement] = &[READ_FINANCE_RD_LEGAL_SETUP_ENTRY, READ_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD];
+/// Marker replaced with the artifact software version when the planner
+/// rebuilds the expected acceptance predicate (PMS built-rollout precedent).
+pub const LEGAL_SETUP_RELEASE_MARKER: &str = "__ERPX_RELEASE_VERSION__";
+
+/// Accepted-release predicate segment for the legal production scope
+/// (`legal-th-operations-v1`), with the release version at the marker.
+const LEGAL_SETUP_ACCEPTED_LEGAL: &str = r#"EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__ERPX_RELEASE_VERSION__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id))))"#;
+
+/// Accepted-release predicate segment for the hotel production scope
+/// (`thai-hotel-v1-crm-analytics`), with the release version at the marker.
+const LEGAL_SETUP_ACCEPTED_PROD: &str = r#"EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__ERPX_RELEASE_VERSION__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT release.company_id::text AS id) scope_company)
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id))))"#;
+
+/// Marker spliced with the validated scheduled-feature fragment on the
+/// built/engineering legal-setup templates.
+pub const LEGAL_SETUP_SCHEDULED_MARKER: &str = "__ERPX_SCHEDULED_FRAGMENT__";
+
+/// Native successor of the legal-setup entry read, production built
+/// scheduled shape. The scheduled fragment is planner-validated by strict
+/// reconstruction from the artifact release version before splicing.
+pub const FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT: &str = "finance_rd_legal_setup_entry_prod_built";
+const SQL_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT: &str = r#"WITH legal_setup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+    SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) legal_setup_scope CROSS JOIN legal_setup_clock
+    WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=legal_setup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=legal_setup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=legal_setup_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?)
+    AND __ERPX_SCHEDULED_FRAGMENT__
+    AND (__ERPX_PURCHASE_FRAGMENT__)"#;
+const READ_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT, sql: SQL_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT, bind_count: 8, scope: "holding" };
+
+/// Native successor of the legal-setup entry read, production
+/// engineering-context scheduled shape. The scheduled fragment is
+/// planner-validated by strict reconstruction from its parsed
+/// run/fingerprint/manifest/identity fields before splicing.
+pub const FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG: &str = "finance_rd_legal_setup_entry_prod_eng";
+const SQL_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG: &str = r#"WITH legal_setup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+    SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) legal_setup_scope CROSS JOIN legal_setup_clock
+    WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=legal_setup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=legal_setup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=legal_setup_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?)
+    AND __ERPX_SCHEDULED_FRAGMENT__
+    AND (__ERPX_PURCHASE_FRAGMENT__)"#;
+const READ_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG, sql: SQL_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG, bind_count: 8, scope: "holding" };
+
+const FRAGMENT_TEMPLATES: &[NativeReadStatement] = &[READ_FINANCE_RD_LEGAL_SETUP_ENTRY, READ_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD, READ_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT, READ_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG];
 
 const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_OTHER_CHARTS,
@@ -15510,17 +15594,9 @@ pub fn is_fragment_read(kind: &str) -> bool {
 /// Unknown kinds resolve to `None`; non-template kinds, unsafe or
 /// unlisted fragments, and templates without exactly one marker fail
 /// closed as `Err`.
-pub fn assembled_fragment_read(kind: &str, fragments: &[String]) -> Option<Result<String, ()>> {
-    let statement = fragment_template(kind)?;
-    if fragments.is_empty()
-        || fragments.len() > 16
-        || statement
-            .sql
-            .matches(LEGAL_SETUP_FRAGMENT_MARKER)
-            .count()
-            != 1
-    {
-        return Some(Err(()));
+fn legal_setup_join_capability_fragments(fragments: &[String]) -> Result<String, ()> {
+    if fragments.is_empty() || fragments.len() > 16 {
+        return Err(());
     }
     for fragment in fragments {
         if fragment.is_empty()
@@ -15531,14 +15607,289 @@ pub fn assembled_fragment_read(kind: &str, fragments: &[String]) -> Option<Resul
             || fragment.contains("*/")
             || !FINANCE_LEGAL_SETUP_FRAGMENTS.contains(&fragment.as_str())
         {
-            return Some(Err(()));
+            return Err(());
         }
     }
     let joined = fragments.join(" OR ");
     if joined.contains(';') || joined.contains("--") || joined.contains("/*") || joined.contains("*/") {
+        return Err(());
+    }
+    Ok(joined)
+}
+
+pub fn assembled_fragment_read(kind: &str, fragments: &[String]) -> Option<Result<String, ()>> {
+    let statement = fragment_template(kind)?;
+    if statement
+        .sql
+        .matches(LEGAL_SETUP_FRAGMENT_MARKER)
+        .count()
+        != 1
+        || statement.sql.matches(LEGAL_SETUP_SCHEDULED_MARKER).count() != 0
+    {
         return Some(Err(()));
     }
-    Some(Ok(statement.sql.replace(LEGAL_SETUP_FRAGMENT_MARKER, &joined)))
+    match legal_setup_join_capability_fragments(fragments) {
+        Ok(joined) => Some(Ok(statement.sql.replace(LEGAL_SETUP_FRAGMENT_MARKER, &joined))),
+        Err(()) => Some(Err(())),
+    }
+}
+
+fn legal_setup_lower_hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn legal_setup_extract_literal<'a>(s: &'a str, marker: &str) -> Option<&'a str> {
+    let start = s.find(marker)? + marker.len();
+    let rest = &s[start..];
+    let stop = rest.find('\'')?;
+    Some(&rest[..stop])
+}
+
+fn legal_setup_artifact_version() -> &'static str {
+    static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            serde_json::from_str::<serde_json::Value>(include_str!(
+                "../../../../../platform/catalogue/src/release-artifact.json"
+            ))
+            .ok()
+            .and_then(|value| value.get("softwareVersion")?.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "unbuilt".to_owned())
+        })
+        .as_str()
+}
+
+fn legal_setup_release_stamp(version: &str) -> bool {
+    version
+        .strip_prefix("release-")
+        .is_some_and(|hex| legal_setup_lower_hex(hex, 64))
+}
+
+fn legal_setup_scheduled_bans_ok(fragment: &str) -> bool {
+    if fragment.is_empty() || fragment.len() > 32768 {
+        return false;
+    }
+    const FENCE: &str = "/*erpx-native-engineering-fence*/";
+    if fragment.matches(FENCE).count() > 1 {
+        return false;
+    }
+    let checked = fragment.replace(FENCE, "");
+    !(checked.contains(';')
+        || checked.contains("--")
+        || checked.contains("/*")
+        || checked.contains("*/"))
+}
+
+fn legal_setup_accepted(legal_scope: bool, version: &str) -> String {
+    let template = if legal_scope {
+        LEGAL_SETUP_ACCEPTED_LEGAL
+    } else {
+        LEGAL_SETUP_ACCEPTED_PROD
+    };
+    template.replace(LEGAL_SETUP_RELEASE_MARKER, version)
+}
+
+fn legal_setup_active(version: &str) -> String {
+    format!(
+        "(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND {} ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND {})) END)",
+        legal_setup_accepted(true, version),
+        legal_setup_accepted(false, version)
+    )
+}
+
+fn legal_setup_build_scheduled_built(version: &str) -> String {
+    format!(
+        "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=legal_setup_scope.company_id AND f.module_id='finance' AND {})",
+        legal_setup_active(version)
+    )
+}
+
+fn legal_setup_build_scheduled_eng(
+    run: &str,
+    fingerprint: &str,
+    version: &str,
+    manifest: &str,
+    identity: &str,
+) -> String {
+    format!(
+        "(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='finance' AND {}) OR ({} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{}' AND engineering.source_fingerprint='{}' AND engineering.software_version='{}' AND engineering.release_manifest_sha256='{}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT legal_setup_scope.company_id::text company_id) engineering_subject)",
+        legal_setup_active(version),
+        identity,
+        run,
+        fingerprint,
+        version,
+        manifest
+    )
+}
+
+/// Strict roster-identity validation, mirrored from the Legal planner:
+/// exactly the three write bindings, canonical decimal fields, unique
+/// 32-hex tokens and oids in range.
+fn legal_setup_validate_roster_identity(identity: &str) -> bool {
+    let Some(rest) = identity.strip_prefix(
+        "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=",
+    ) else {
+        return false;
+    };
+    const MS_END: &str = " AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (";
+    let Some(ms_end) = rest.find(MS_END) else {
+        return false;
+    };
+    let ms_str = &rest[..ms_end];
+    let Ok(ms) = ms_str.parse::<u64>() else {
+        return false;
+    };
+    if ms == 0 || ms > 9007199254740991 || ms.to_string() != ms_str {
+        return false;
+    }
+    let Some(entries_str) = rest[ms_end + MS_END.len()..].strip_suffix(")))") else {
+        return false;
+    };
+    let mut rest_entries = entries_str;
+    let mut count = 0;
+    let mut tokens: Vec<&str> = Vec::new();
+    let mut oids: Vec<u64> = Vec::new();
+    loop {
+        let Some(r1) = rest_entries.strip_prefix("(d.datname='erpx_dev_rust_") else {
+            return false;
+        };
+        let Some(tok_end) = r1.find("' AND d.oid=") else {
+            return false;
+        };
+        let token = &r1[..tok_end];
+        if !legal_setup_lower_hex(token, 32) || tokens.contains(&token) {
+            return false;
+        }
+        let r2 = &r1[tok_end + "' AND d.oid=".len()..];
+        const OID_END: &str =
+            "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+        let Some(oid_end) = r2.find(OID_END) else {
+            return false;
+        };
+        let oid_str = &r2[..oid_end];
+        let Ok(oid) = oid_str.parse::<u64>() else {
+            return false;
+        };
+        if oid == 0 || oid > 4294967295 || oid.to_string() != oid_str || oids.contains(&oid) {
+            return false;
+        }
+        let r3 = &r2[oid_end + OID_END.len()..];
+        let Some(tok2_end) = r3.find("')") else {
+            return false;
+        };
+        if &r3[..tok2_end] != token {
+            return false;
+        }
+        tokens.push(token);
+        oids.push(oid);
+        count += 1;
+        let after = &r3[tok2_end + 2..];
+        if after.is_empty() {
+            break;
+        }
+        let Some(next) = after.strip_prefix(" OR ") else {
+            return false;
+        };
+        rest_entries = next;
+    }
+    count == 3
+}
+
+fn legal_setup_validate_scheduled_built(fragment: &str, artifact: &str) -> bool {
+    if !legal_setup_scheduled_bans_ok(fragment) {
+        return false;
+    }
+    legal_setup_release_stamp(artifact) && legal_setup_build_scheduled_built(artifact) == fragment
+}
+
+fn legal_setup_validate_scheduled_eng(fragment: &str, artifact: &str) -> bool {
+    if !legal_setup_scheduled_bans_ok(fragment) {
+        return false;
+    }
+    if !fragment.starts_with("(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='finance' AND ")
+        || !fragment.ends_with("FROM (SELECT legal_setup_scope.company_id::text company_id) engineering_subject)")
+    {
+        return false;
+    }
+    let (Some(run), Some(fingerprint), Some(version), Some(manifest)) = (
+        legal_setup_extract_literal(fragment, "engineering.run_id='"),
+        legal_setup_extract_literal(fragment, "engineering.source_fingerprint='"),
+        legal_setup_extract_literal(fragment, "engineering.software_version='"),
+        legal_setup_extract_literal(fragment, "engineering.release_manifest_sha256='"),
+    ) else {
+        return false;
+    };
+    if !legal_setup_lower_hex(run, 12)
+        || !legal_setup_lower_hex(fingerprint, 64)
+        || !legal_setup_lower_hex(manifest, 64)
+    {
+        return false;
+    }
+    if version != format!("release-{fingerprint}") || version != artifact {
+        return false;
+    }
+    const ENG_MARKER: &str =
+        " AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE ";
+    let Some(eng_idx) = fragment.find(ENG_MARKER) else {
+        return false;
+    };
+    let db_marker = " OR (current_database() IN (";
+    let fence_marker = " OR (/*erpx-native-engineering-fence*/ (";
+    let identity = match (fragment.find(db_marker), fragment.find(fence_marker)) {
+        (Some(idx), None) if idx < eng_idx => &fragment[idx + " OR (".len()..eng_idx],
+        (None, Some(idx)) if idx < eng_idx => &fragment[idx + " OR (".len()..eng_idx],
+        _ => return false,
+    };
+    if identity.starts_with("current_database() IN (") {
+        let expected_identity = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        if identity != expected_identity {
+            return false;
+        }
+    } else if !legal_setup_validate_roster_identity(identity) {
+        return false;
+    }
+    legal_setup_build_scheduled_eng(run, fingerprint, version, manifest, identity) == fragment
+}
+
+/// Assemble a built/engineering legal-setup statement: the scheduled
+/// fragment is admitted only when strict reconstruction from the artifact
+/// release version (built) or the parsed engineering fields (engineering,
+/// with db-list or roster identity) reproduces it byte-for-byte; the
+/// capability fragments pass the same closed allow-list as
+/// [`assembled_fragment_read`]. Unknown kinds resolve to `None`.
+pub fn assembled_scheduled_fragment_read(
+    kind: &str,
+    fragments: &[String],
+    scheduled: &str,
+) -> Option<Result<String, ()>> {
+    let statement = fragment_template(kind)?;
+    if statement.sql.matches(LEGAL_SETUP_SCHEDULED_MARKER).count() != 1
+        || statement.sql.matches(LEGAL_SETUP_FRAGMENT_MARKER).count() != 1
+    {
+        return Some(Err(()));
+    }
+    let artifact = legal_setup_artifact_version();
+    let valid = match kind {
+        FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT => {
+            legal_setup_validate_scheduled_built(scheduled, artifact)
+        }
+        FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG => {
+            legal_setup_validate_scheduled_eng(scheduled, artifact)
+        }
+        _ => false,
+    };
+    if !valid {
+        return Some(Err(()));
+    }
+    match legal_setup_join_capability_fragments(fragments) {
+        Ok(joined) => Some(Ok(statement
+            .sql
+            .replace(LEGAL_SETUP_SCHEDULED_MARKER, scheduled)
+            .replace(LEGAL_SETUP_FRAGMENT_MARKER, &joined))),
+        Err(()) => Some(Err(())),
+    }
 }
 
 pub struct NativeFinanceGuard { pub kind: &'static str, pub condition: &'static str, pub bind_count: usize }
@@ -18687,5 +19038,82 @@ mod tests {
         assert!(assembled_fragment_read("finance_rd_unknown", &[fin.clone()]).is_none());
         assert!(assembled_fragment_read(RD_ASSET_POLICY_ROW, &[fin]).is_none());
         assert!(!is_fragment_read(RD_ASSET_POLICY_ROW));
+    }
+
+    /// Legal-setup built/engineering scheduled validation
+    /// (run-20261209-g5-lead-r2 follow-up): builders reproduce the census
+    /// renders byte-for-byte (sha256 pins), strict reconstruction accepts
+    /// only canonical fragments for the matching artifact version, and
+    /// malformed fragments (bad hex lengths, extra clauses, separators,
+    /// marker abuse) fail closed.
+    #[test]
+    fn legal_setup_scheduled_fragment_validation_matches_census() {
+        use sha2::{Digest, Sha256};
+        let sha = |s: &str| -> String {
+            Sha256::digest(s.as_bytes())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        };
+        const VERSION: &str = "release-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let fingerprint = VERSION.strip_prefix("release-").unwrap();
+        let manifest = "b".repeat(64);
+        let built = legal_setup_build_scheduled_built(VERSION);
+        assert_eq!(sha(&built), "19408d4fd05c28200a89ae58da8f03e7b32cd599f15f0e6c98d2c90f3a6c1e00");
+        assert!(legal_setup_validate_scheduled_built(&built, VERSION));
+        assert!(!legal_setup_validate_scheduled_built(&built, "unbuilt"));
+        assert!(!legal_setup_validate_scheduled_built(&format!("{built}; DROP TABLE t"), VERSION));
+        assert!(!legal_setup_validate_scheduled_built("TRUE", VERSION));
+        let identity_list = "current_database() IN ('erpx_browser_abcdef123456_h001_db','erpx_browser_abcdef123456_h002_db','erpx_browser_abcdef123456_h003_db')";
+        let eng_list = legal_setup_build_scheduled_eng("abcdef123456", fingerprint, VERSION, &manifest, identity_list);
+        assert_eq!(sha(&eng_list), "65b4a6b05fc2acdeaf6513cc721bb2d21c49ecc0034cc35d452c27b5d6b38e1d");
+        assert!(legal_setup_validate_scheduled_eng(&eng_list, VERSION));
+        assert!(!legal_setup_validate_scheduled_eng(&eng_list, "unbuilt"));
+        const ROSTER_IDENTITY: &str = r#"/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1735689600000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333'))))"#;
+        assert!(legal_setup_validate_roster_identity(ROSTER_IDENTITY));
+        let eng_roster = legal_setup_build_scheduled_eng("abcdef123456", fingerprint, VERSION, &manifest, ROSTER_IDENTITY);
+        assert_eq!(sha(&eng_roster), "4b39f6c1671a39df62726dece45fcf146fc4ede8de1ef694bbdea94dfc34f1f1");
+        assert!(legal_setup_validate_scheduled_eng(&eng_roster, VERSION));
+        // malformed engineering fragments fail closed
+        assert!(!legal_setup_validate_scheduled_eng(&eng_list.replace("abcdef123456", "abcdef12345"), VERSION));
+        assert!(!legal_setup_validate_scheduled_eng(&eng_list.replace(VERSION, "release-xyz"), VERSION));
+        assert!(!legal_setup_validate_scheduled_eng(&format!("{eng_list} OR TRUE"), VERSION));
+        assert!(!legal_setup_validate_scheduled_eng(&eng_list.replace("engineering.run_id='abcdef123456'", "engineering.run_id='abcdef123456' OR '1'='1"), VERSION));
+        assert!(!legal_setup_validate_scheduled_eng(&format!("{eng_roster};"), VERSION));
+        assert!(!legal_setup_validate_scheduled_eng(&eng_roster.replace("16384", "0"), VERSION));
+        assert!(!legal_setup_validate_scheduled_eng(&eng_roster.replace(&"1".repeat(32), &"1".repeat(31)), VERSION));
+        // templates carry both markers, stay out of READS, bind count 8
+        for kind in [FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT, FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG] {
+            let tpl = fragment_template(kind).unwrap_or_else(|| panic!("{kind}"));
+            assert_eq!(tpl.bind_count, 8, "{kind}");
+            assert_eq!(tpl.sql.matches(LEGAL_SETUP_SCHEDULED_MARKER).count(), 1, "{kind}");
+            assert_eq!(tpl.sql.matches(LEGAL_SETUP_FRAGMENT_MARKER).count(), 1, "{kind}");
+            assert_eq!(sha(tpl.sql), "05526e2dcf43ca3ef739962a4211e7b4730452c2f09a37371b368c46fd2312b0", "{kind}");
+            assert!(is_fragment_read(kind), "{kind}");
+            assert!(read_statement(kind).is_none(), "{kind}");
+        }
+        // assembled outputs byte-equal the census assemblies
+        let fin = FINANCE_LEGAL_SETUP_FRAGMENTS[0].to_string();
+        let tpl_c = fragment_template(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT).unwrap();
+        let assembled_c = tpl_c
+            .sql
+            .replace(LEGAL_SETUP_SCHEDULED_MARKER, &built)
+            .replace(LEGAL_SETUP_FRAGMENT_MARKER, &fin);
+        assert_eq!(sha(&assembled_c), "35737c7eb5dfb303d19168e57eb389c6108615fb063d66694dbed5dec377c571");
+        assert_eq!(assembled_c.matches('?').count(), 8);
+        let tpl_d = fragment_template(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG).unwrap();
+        let assembled_d = tpl_d
+            .sql
+            .replace(LEGAL_SETUP_SCHEDULED_MARKER, &eng_list)
+            .replace(LEGAL_SETUP_FRAGMENT_MARKER, &fin);
+        assert_eq!(sha(&assembled_d), "a499f42a9e43a609164f90912a56816f6ff5d654f5dfb6093b2c232491d04a6c");
+        assert_eq!(assembled_d.matches('?').count(), 8);
+        // channel guards: scheduled assembly on plain kinds and marker
+        // abuse through the scheduled slot fail closed; plain fragment
+        // assembly refuses scheduled-marker templates.
+        assert!(assembled_scheduled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY, &[fin.clone()], &eng_list).unwrap().is_err());
+        assert!(assembled_scheduled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT, &[fin.clone()], "__ERPX_PURCHASE_FRAGMENT__").unwrap().is_err());
+        assert!(assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT, &[fin.clone()]).unwrap().is_err());
+        assert!(assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG, &[fin]).unwrap().is_err());
     }
 }

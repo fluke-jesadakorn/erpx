@@ -875,10 +875,11 @@ async function financePlanStatements(
   suppliedKey?: string,
   operation?: string,
   fragments?: readonly string[],
+  scheduledFragment?: string,
 ): Promise<Array<{ sql: string; values: readonly unknown[] }>> {
   const config = configuration();
   const holding = config.holdings[0]!;
-  const key = suppliedKey ?? 'fin-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).update(fragments ? JSON.stringify(fragments) : '').digest('hex').slice(0, 32);
+  const key = suppliedKey ?? 'fin-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).update(fragments ? JSON.stringify(fragments) : '').update(scheduledFragment ?? '').digest('hex').slice(0, 32);
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/finance/${path}`, config.privateBaseUrl);
   let response: Response;
   try {
@@ -893,7 +894,7 @@ async function financePlanStatements(
         'idempotency-key': key,
         'x-erpx-context-company': holding.companyId,
       },
-      body: JSON.stringify({ kind, values, now: Date.now(), ...(operation ? { operation } : {}), ...(fragments ? { fragments: [...fragments] } : {}) }),
+      body: JSON.stringify({ kind, values, now: Date.now(), ...(operation ? { operation } : {}), ...(fragments ? { fragments: [...fragments] } : {}), ...(scheduledFragment ? { scheduledFragment } : {}) }),
       cache: 'no-store',
       redirect: 'error',
       signal: AbortSignal.timeout(config.timeoutMs),
@@ -932,8 +933,9 @@ async function financePlan<T>(
   suppliedKey?: string,
   operation?: string,
   fragments?: readonly string[],
+  scheduledFragment?: string,
 ): Promise<SqlResult<T>> {
-  const results = await executeNativeBatch<T>(db, await financePlanStatements(kind, values, 'command-plan', suppliedKey, operation, fragments));
+  const results = await executeNativeBatch<T>(db, await financePlanStatements(kind, values, 'command-plan', suppliedKey, operation, fragments, scheduledFragment));
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 
@@ -1039,8 +1041,9 @@ export async function nativeFinanceFragmentReadFirst<T>(
   fragments: readonly string[],
   values: readonly unknown[],
   db: SqlDatabase,
+  scheduledFragment?: string,
 ): Promise<T | null> {
-  const result = await financePlan<T>(kind, values, db, undefined, undefined, fragments);
+  const result = await financePlan<T>(kind, values, db, undefined, undefined, fragments, scheduledFragment);
   return result.results[0] ?? null;
 }
 
@@ -1508,3 +1511,5 @@ export const FINANCE_RD_PACKAGE_OBLIGATIONS_ADVANCED = 'finance_rd_package_oblig
 /** Legal-setup fragment-template kinds (run-20261209-g5-lead-r2 follow-up). */
 export const FINANCE_RD_LEGAL_SETUP_ENTRY = 'finance_rd_legal_setup_entry';
 export const FINANCE_RD_LEGAL_SETUP_ENTRY_PROD = 'finance_rd_legal_setup_entry_prod';
+export const FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT = 'finance_rd_legal_setup_entry_prod_built';
+export const FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG = 'finance_rd_legal_setup_entry_prod_eng';
