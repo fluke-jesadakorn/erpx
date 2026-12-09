@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32225,
+    "revision": 32230,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -347397,6 +347397,57 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.quality.calendar-quality-facts",
+        "goalId": "G4",
+        "owner": "quality",
+        "title": "Quality calendar facts read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/quality/server/src/adapters/calendar-quality-facts.ts",
+          "modules/quality/server/src/adapters/native_quality_read_sql.rs",
+          "modules/quality/server/src/adapters/native-quality-read.ts",
+          "tests/unit/quality/**"
+        ],
+        "resources": [
+          "owner:quality"
+        ],
+        "claim": null,
+        "baseSha": "d1a095def9f67620753c7291c294f9bb83732c1c",
+        "implementedCommit": "e6b47c895cd565ebc05672477fff48d310069213",
+        "lastPushedSha": "e6b47c895cd565ebc05672477fff48d310069213",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e6b47c895cd565ebc05672477fff48d310069213",
+            "before": 1,
+            "after": 0,
+            "note": "2 kinds native (calendar open/enforced); audit-file findings 0. Lead-verified worker WIP after model-limit stop."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "e6b47c895cd565ebc05672477fff48d310069213",
+            "note": "55 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e6b47c895cd565ebc05672477fff48d310069213",
+            "note": "exit 0 (lead re-verified)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347405,21 +347456,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3088,
-      "migratedPackets": 2637,
+      "totalPackets": 3089,
+      "migratedPackets": 2638,
       "statusCounts": {
         "pending": 21,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2637,
+        "migrated": 2638,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:44:34.026Z",
+    "updatedAt": "2026-12-09T06:44:49.706Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
