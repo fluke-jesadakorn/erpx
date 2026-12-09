@@ -76,7 +76,7 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
     expect(texts[0]).not.toContain('export const factRow=');
     expect(texts[0]).not.toContain('LOCK TABLE');
     expect(texts[1]).toContain('export const settlementRefSource');
-    expect(texts[1]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE');
+    expect(texts[1]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
     expect(texts[2]).toContain('export const projectionHead');
     expect(texts[2]).toContain('export const existsGuardPrefix');
     expect(texts[3]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');

@@ -2,6 +2,7 @@ import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {maintenanceSettlementConsumptions} from "@erpx/inventory-server/public/maintenance-settlement-sources";
 import {heads, renderHead} from "./read-head-sources";
+import {MAINTENANCE_LK_SETTLEMENT_REFS,nativeMaintenanceLockEffect} from "./native-maintenance-plan";
 /** Canonical owner-local Asset settlement reference source shared by the
  * preventive-plan and maintenance-parts refs and the Work event-history read.
  * All project a fixed column list from an owner-fixed relation; callers pass
@@ -16,4 +17,4 @@ export const maintenanceAssetSettlementRefs={
   preventive:settlementRefSource("company_id,asset_id","maintenance_preventive_plans"),
   parts:settlementRefSource("consumption.company_id,work.asset_id",`(${maintenanceSettlementConsumptions}) consumption LEFT JOIN maintenance_work_orders work ON work.id=consumption.source_id AND work.company_id=consumption.company_id`),
 } as const;
-export function maintenanceAssetSettlementRefReadLocks(database:SqlDatabase){return [database.prepare("LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE")];}
+export function maintenanceAssetSettlementRefReadLocks(database:SqlDatabase){return [nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])];}

@@ -202,11 +202,11 @@ mod tests {
             assert!(!helper.contains("prepare("));
             assert!(!helper.contains(".bind("));
         }
-        // This helper is not a pure renderer: Assets calls its one documented
-        // SHARE lock before reading the same owner relations.
+        // The settlement lock is the native planned descriptor (LK_SETTLEMENT_REFS);
+        // Assets routes it through the effects runner in its package-obligation lease.
         let settlement = include_str!("asset-settlement-refs.ts");
-        assert_eq!(settlement.matches("prepare(").count(), 1);
-        assert!(settlement.contains("LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE"));
+        assert_eq!(settlement.matches("prepare(").count(), 0);
+        assert!(settlement.contains("nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])"));
         assert!(!settlement.contains(".bind("));
     }
 

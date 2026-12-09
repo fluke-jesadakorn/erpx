@@ -58,7 +58,7 @@ describe('maintenance read-tail r30 alias-row head delegation', () => {
     const texts = await Promise.all(names.map(src));
     expect(texts[0]).toContain('export const maintenancePackageSettlementSources');
     expect(texts[1]).toContain('export const settlementRefSource');
-    expect(texts[1]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE');
+    expect(texts[1]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
     expect(texts[2]).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
     expect(texts[2]).toContain('nativeMaintenanceReadAll');
     expect(texts[3]).toContain('export const projectionHead');

@@ -495,12 +495,12 @@ describe('Maintenance native read and guard plans',()=>{
   expect(operational).toContain('versionGuard:');
   expect(operational).toContain('return null;');
  });
- it('keeps the three retained synchronous cross-owner lock helpers explicit',async()=>{
+ it('keeps the settlement lock descriptor and two retained synchronous cross-owner lock helpers explicit',async()=>{
   const {readFile}=await import('node:fs/promises');
   const settlement=await readFile(new URL(`${dir}asset-settlement-refs.ts`,import.meta.url),'utf8');
   const finance=await readFile(new URL(`${dir}finance-record-sources.ts`,import.meta.url),'utf8');
   const purchase=await readFile(new URL(`${dir}purchase-sources.ts`,import.meta.url),'utf8');
-  expect(settlement).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE');
+  expect(settlement).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
   expect(finance).toContain('LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE');
   expect(purchase).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');
   const assetsPurchases=await readFile(new URL('../../../modules/assets/server/src/adapters/purchases.ts',import.meta.url),'utf8');
@@ -508,6 +508,7 @@ describe('Maintenance native read and guard plans',()=>{
   const finances=await readFile(new URL('../../../modules/finance/server/src/adapters/document-purchases.ts',import.meta.url),'utf8');
   expect(assetsPurchases).toContain('maintenancePurchaseSourceReadLocks');
   expect(assetsObligations).toContain('maintenanceAssetSettlementRefReadLocks');
+  expect(assetsObligations).toContain('executeWithNativeEffects');
   expect(finances).toContain('maintenanceFinanceSourceReadLocks');
  });
  it('keeps the read-head contract for the renderers that still feed owner tails',async()=>{

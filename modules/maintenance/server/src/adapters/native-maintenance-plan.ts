@@ -402,6 +402,39 @@ export function nativeMaintenanceWrite(
   return descriptor as unknown as SqlStatement;
 }
 
+/** Synchronous owner-planned lock descriptor for retained effect lists. The
+ * fixed owner lock executes on the caller's unit when the effect runs, in
+ * list position; direct `database.batch` callers must route through an
+ * effects runner (the batch path requires real Statement instances). */
+export function nativeMaintenanceLockEffect(
+  database: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+  route?: MaintenancePlanRoute,
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const statement = await plan(kind, bound, 'lock', {
+      ...route,
+      ...(context?.companyId === undefined ? {} : { companyId: context.companyId }),
+    });
+    return executeNativeRun(context?.db ?? database, statement);
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> { await execute(); return null; },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
+}
+
 /** Plan one owner read statement without executing it, for callers that must
  * reuse the exact planned SQL and values after execution (the executive metric
  * source callback). Execution stays on the caller's open unit via

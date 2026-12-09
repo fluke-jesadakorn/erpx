@@ -29,7 +29,7 @@ describe('maintenance read-tail r29 descriptor-head delegation', () => {
     expect(texts[0].match(/SELECT/g)).toBeNull();
     expect(texts[0]).toContain('renderHead(heads.settlementRef');
     expect((JSON.parse(await src('read-head-sources.json')) as { settlementRef: string }).settlementRef).toBe('SELECT {columns} FROM {source}{tail}');
-    expect(texts[0]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE');
+    expect(texts[0]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
     for (const symbol of ['export const projectionHead', 'export const projectionLookup', 'export const existsGuardPrefix', 'export const notExistsGuardPrefix']) {
       expect(texts[1]).toContain(symbol);
     }

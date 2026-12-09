@@ -38,7 +38,7 @@ describe('maintenance read-tail r28 native facts cutover', () => {
     const names = ['asset-settlement-refs.ts', 'work.ts', 'purchase-sources.ts', 'finance-record-sources.ts', 'projection-lookup.ts'];
     const texts = await Promise.all(names.map(src));
     expect(texts[0]).toContain('export const settlementRefSource');
-    expect(texts[0]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE');
+    expect(texts[0]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
     expect(texts[1]).not.toContain('SELECT');
     expect(texts[1]).toContain('MAINTENANCE_RD_WORK_ITEMS');
     expect(texts[2]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');
