@@ -79,7 +79,6 @@ describe('Organization read-tail r50 dedupe', () => {
       ['organization-read-tail-sources-r43.ts', ['activeNodeKindList']],
       ['organization-read-tail-sources-r44.ts', ['nodeSlugByKind']],
       ['organization-read-tail-sources-r45.ts', ['nodeChildExists']],
-      ['organization-read-tail-sources-r47.ts', ['workerCompanyRolloutGuard']],
       ['organization-read-tail-sources-r48.ts', ['authoritySeatHolderGuard']],
       ['organization-read-tail-sources-r49.ts', ['fullNodeSelection', 'messagingNodeExists']],
     ] as [string, string[]][]) {

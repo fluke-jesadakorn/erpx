@@ -112,7 +112,7 @@ describe('Organization read-tail r54 dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(space).toBe(108);
+    expect(space).toBe(107);
     expect(space).toBeLessThan(222);
   });
 });

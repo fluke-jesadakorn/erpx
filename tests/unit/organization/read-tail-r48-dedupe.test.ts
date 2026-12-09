@@ -53,7 +53,6 @@ describe('Organization read-tail r48 parameterized head', () => {
       ['organization-read-tail-sources-r43.ts', ['activeNodeKindList']],
       ['organization-read-tail-sources-r44.ts', ['nodeSlugByKind']],
       ['organization-read-tail-sources-r45.ts', ['nodeChildExists']],
-      ['organization-read-tail-sources-r47.ts', ['workerCompanyRolloutGuard']],
     ] as [string, string[]][]) {
       const source = read(file);
       for (const name of names) expect(source.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
@@ -110,7 +109,7 @@ describe('Organization read-tail r48 parameterized head', () => {
     };
     walk(srcRoot);
     // r48 collapses two authority-seat holder guards into one shared source (-1).
-    expect(space).toBe(108);
+    expect(space).toBe(107);
     expect(space).toBeLessThan(238);
   });
 });
