@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32674,
+    "revision": 32679,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -351705,6 +351705,65 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-metric-open-esc-na",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations open escalation NA flat metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-metric-projections.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "41ed7a60225dc105a89105f637ca3213d76b4fc5",
+        "implementedCommit": "226f5a1523c407a063128078076ab5e45659c80a",
+        "lastPushedSha": "226f5a1523c407a063128078076ab5e45659c80a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "226f5a1523c407a063128078076ab5e45659c80a",
+            "before": 20,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.exec-metric-fallback-shapes",
+                "removalCondition": "Prod/engineering scheduled shapes, unsafe fragments, exception fragment-guard failures, my-tasks/routines non-TRUE subset-external shapes; then remove retained builder."
+              }
+            ],
+            "note": "20 kinds native (open+esc TRUE+NA flats incl age-band NA flats; READS 492 -> 512). All TRUE shapes for open/esc now covered (assign flats + NA flats incl age-band)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "226f5a1523c407a063128078076ab5e45659c80a",
+            "note": "147 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "226f5a1523c407a063128078076ab5e45659c80a",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -351713,21 +351772,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3169,
-      "migratedPackets": 2708,
+      "totalPackets": 3170,
+      "migratedPackets": 2709,
       "statusCounts": {
         "pending": 31,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2708,
+        "migrated": 2709,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:41:26.094Z",
+    "updatedAt": "2026-12-09T09:41:48.527Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
