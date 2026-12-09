@@ -1,10 +1,11 @@
 import 'server-only';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativePlan, executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import contract from './legal-read-plan-sources.json' with { type: 'json' };
 import guards from './legal-guard-plan-sources.json' with { type: 'json' };
+import writes from './legal-write-plan-sources.json' with { type: 'json' };
 
 /**
  * Strict owner transport for the fixed Legal native read contract.
@@ -570,12 +571,24 @@ export const LEGAL_GUARD_FORM_DRAFT = 'legal_guard_form_draft';
 export const LEGAL_GUARD_AUTHORITY_VERSION = 'legal_guard_authority_version';
 export const LEGAL_GUARD_TRUST_VERSION = 'legal_guard_trust_version';
 export const LEGAL_GUARD_MEMBER_PRESENT = 'legal_guard_member_present';
+export const LEGAL_GUARD_TRUST_LIMIT = 'legal_guard_trust_limit';
+export const LEGAL_GUARD_REFERENCE_LIMIT = 'legal_guard_reference_limit';
+export const LEGAL_GUARD_PROCESSING_RATE = 'legal_guard_processing_rate';
+export const LEGAL_GUARD_AI_LIMIT = 'legal_guard_ai_limit';
+export const LEGAL_GUARD_EXECUTED_CURRENT = 'legal_guard_executed_current';
+
+/** Caller-unit write kinds. Separate from the read/guard contracts: these are
+ * the only statements planned through the write registry below (mirrors the
+ * Projects separate-writes precedent); read kinds never resolve here. */
+export const LEGAL_WRITE_LAW_REVIEW_UPDATE = 'legal_write_law_review_update';
+export const LEGAL_WRITE_DOC_REVIEW_UPDATE = 'legal_write_doc_review_update';
 
 const MAX_SQL = 20_000;
 const MAX_VALUE = 200;
 const WRITE = /INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE|FOR\s+(?:UPDATE|SHARE)|pg_advisory/i;
 const KINDS: Readonly<Record<string, string>> = contract;
 const GUARDS: Readonly<Record<string, string>> = guards;
+const WRITE_SOURCES: Readonly<Record<string, string>> = writes;
 /** Engineering-context kinds: template + trailing [dim, scheduled] values,
  * assembled after structural validation (mirrors the Rust planner). */
 const ENG_KINDS = new Set([
@@ -807,4 +820,54 @@ export function nativeLegalGuard(
   db: SqlDatabase,
 ): SqlStatement {
   return assertionPlan(db, key, step, { sql: planned(GUARDS, kind, values), values });
+}
+
+function plannedWrite(
+  kind: string,
+  values: readonly (string | number | null)[],
+): Readonly<{ sql: string; values: readonly (string | number | null)[] }> {
+  if (!/^legal_write_[a-z0-9_]{1,100}$/.test(kind)) invalid();
+  if (!Object.hasOwn(WRITE_SOURCES, kind)) invalid();
+  const sql = WRITE_SOURCES[kind];
+  if (typeof sql !== 'string' || sql.length > MAX_SQL || !sql.startsWith('UPDATE ')) invalid();
+  if (values.length !== (sql.match(/\?/g) ?? []).length) invalid();
+  for (const value of values) {
+    if (value === null) continue;
+    if (typeof value === 'string') {
+      if (!value.length || value.length > 4000) invalid();
+    } else if (!Number.isSafeInteger(value) || value < 0) invalid();
+  }
+  return { sql, values };
+}
+
+/** One owner-planned caller-unit write descriptor (mirrors the Projects
+ * separate-writes precedent, adapted to this bridge's local JSON contract).
+ * Planning happens at execution time so a retained synchronous repository
+ * contract can still hand the descriptor to its native effect runner on the
+ * caller's open unit; no SQL is composed here, the descriptor carries no
+ * `.sql` string, and row counts stay unchecked exactly as the retired
+ * literal's batch semantics. */
+export function nativeLegalWriteStatement(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly (string | number | null)[],
+): SqlStatement {
+  if (!/^legal_write_[a-z0-9_]{1,100}$/.test(kind)) invalid();
+  const bound: (string | number | null)[] = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> =>
+    executeNativeRun<Record<string, unknown>>(db, plannedWrite(kind, bound));
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    bind(...extra: (string | number | null)[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      return ((await execute()).results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }

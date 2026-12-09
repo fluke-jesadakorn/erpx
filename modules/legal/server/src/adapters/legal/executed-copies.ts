@@ -1,6 +1,5 @@
 import {legalPackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {withLegalPurchasedCommand,requireLegalItemPurchasedRead,inLegacyLegalOperationsUnit} from '@erpx/legal-server/adapters/purchases';
-import { finalRootOwnerProjectionSources as filesProjectionSources } from "@erpx/files-server/public/final-root-owner-projection-sources";
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -8,15 +7,13 @@ import {legalEvidenceSamePerson} from "@erpx/identity-access-server/public/legal
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {access,eligible,guards,personGuard} from "@erpx/legal-server/adapters/legal/access";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {legalLaterApprovalGuardSql} from "../legal-read-tail-r15-sources";
-import {legalDisposedDocumentPrefix} from "../legal-read-tail-r20-sources";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeLegalCommandCommit} from "../native-legal-command";
 import {nativeExecutedCopiesRead,nativeLane26Scope,type NativeExecutedCopyRead} from '../native-lane-26/client';
 import type {ExecutedCopy} from "@erpx/legal-server/domain/model";
 import {createExecutedCopyApplication,type ExecutedCopySource} from "@erpx/legal-server/application/executed-copies";
 import { legalExecutedCopies } from '@erpx/collaboration-server/public/native/native-legal-executed-copies';
-import {nativeLegalGuard,LEGAL_GUARD_MEMBER_PRESENT} from '../native-legal-read';
+import {nativeLegalGuard,LEGAL_GUARD_EXECUTED_CURRENT,LEGAL_GUARD_MEMBER_PRESENT} from '../native-legal-read';
 function application(db:SqlDatabase,a:WorkContext){
  const nativeExec=legalExecutedCopies(db,a.companyId,a.userId);
  const scope=nativeLane26Scope(a),reads=new Map<string,Promise<NativeExecutedCopyRead>>(),reviewsByCopy=new Map<string,Record<string,unknown>[]>();
@@ -35,7 +32,7 @@ function application(db:SqlDatabase,a:WorkContext){
      personGuard(db,a,key,a.userId,item,"legal.approve"),
      nativeLegalGuard(LEGAL_GUARD_MEMBER_PRESENT,key,"legal-executed-reviewer",[item.id,a.userId],db),
      ...authors.map((author,i)=>assertion(db,key,`legal-executed-independent-${i}`,"NOT iam_same_person(?,?,?)",[a.userId,author,a.companyId])),
-     assertion(db,key,"legal-executed-current",`EXISTS(SELECT 1 FROM legal_executed_copies e JOIN legal_documents d ON d.id=e.document_id JOIN legal_documents p ON p.id=e.approved_document_id JOIN (${filesProjectionSources.attachments}) f ON f.id=d.attachment_source_id WHERE e.id=? AND e.version=? AND e.state!='confirmed' AND d.checksum=e.executed_hash AND p.checksum=e.approved_hash AND p.locked=true AND f.source_state='available') AND NOT EXISTS(${legalDisposedDocumentPrefix} IN (?,?)) AND ${legalLaterApprovalGuardSql}`,[e.id,e.version,e.document_id,e.approved_document_id,item.id,e.approved_cycle]),
+     nativeLegalGuard(LEGAL_GUARD_EXECUTED_CURRENT,key,"legal-executed-current",[e.id,e.version,e.document_id,e.approved_document_id,item.id,e.approved_cycle],db),
      await nativeExec.review({ key, executedCopyId: e.id, itemVersion: item.version, decision: x.decision, checks: JSON.stringify(x.checks), reason: x.reason, now }),
      await nativeExec.copyState({ state: x.decision==="confirm"?"confirmed":"changes_required", reviewedBy: x.decision==="confirm"?a.userId:null, reviewedAt: x.decision==="confirm"?now:null, id: e.id }),
      await nativeExec.advanceContract({ state, now, itemId: item.id }),

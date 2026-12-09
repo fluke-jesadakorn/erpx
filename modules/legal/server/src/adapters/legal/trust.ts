@@ -5,7 +5,6 @@ import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/pu
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeLegalCommandCommit} from "../native-legal-command";
 import { lock } from "@erpx/legal-server/adapters/legal/access";
@@ -15,8 +14,7 @@ import { createLegalTrustApplication, type LegalTrustMaterial } from "@erpx/lega
 import { legalTrustProcessing } from '@erpx/collaboration-server/public/native/native-legal-trust-processing';
 import { nativeLegalAuxiliaryRead } from '../native-legal-auxiliary';
 import { nativeLegalTrustMaterial } from '../native-lane-26/client';
-import { legalRateCountPrefix } from '../legal-read-tail-r19-sources';
-import { nativeLegalGuard, LEGAL_GUARD_TRUST_VERSION } from '../native-legal-read';
+import { nativeLegalGuard, LEGAL_GUARD_TRUST_LIMIT, LEGAL_GUARD_TRUST_VERSION } from '../native-legal-read';
 /** Exact projection of the native `trust` auxiliary read; the transport accepts
  * every authoritative field and no SQL text remains in TypeScript. */
 type LegalTrustViewRow = {
@@ -29,7 +27,7 @@ function application(db: SqlDatabase, a: WorkContext) {const native=legalTrustPr
     view: () => nativeLegalAuxiliaryRead<LegalTrustViewRow[]>(a, 'trust'),
     replay: (key, operation, raw) => replayCommand(db, a, key, operation, a.companyId, raw), lock: () => stage(lock(db, a.companyId)),
     material: async id => nativeLegalTrustMaterial(a, id ?? '') as Promise<LegalTrustMaterial | null>,
-    addition: async (key, input, content, checksum, now) => [assertion(db, key, "trust-limit", `${legalRateCountPrefix}trust_material WHERE company_id=? AND state!='retired')<100`, [a.companyId]), await native.addition({ key, kind: input.kind, name: input.name, source: input.source, content, checksum, now })].map(stage),
+    addition: async (key, input, content, checksum, now) => [nativeLegalGuard(LEGAL_GUARD_TRUST_LIMIT, key, "trust-limit", [a.companyId], db), await native.addition({ key, kind: input.kind, name: input.name, source: input.source, content, checksum, now })].map(stage),
     decision: async (key, row, state) => [nativeLegalGuard(LEGAL_GUARD_TRUST_VERSION, key, "trust-version", [row.id, row.version], db), await native.decision({ key, state, id: row.id, version: row.version })].map(stage),
     commit: (key, operation, raw, writes) => nativeLegalCommandCommit(db, a, key, operation, raw, a.companyId, 1, { id: a.companyId, version: 1 }, writes.map(write => { const statement = statements.get(write); if (!statement) throw new Error("LEGAL_WRITE_REPOSITORY_MISMATCH"); return statement; })),
   } });

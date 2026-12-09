@@ -14,6 +14,9 @@ import reads from '../../../modules/legal/server/src/adapters/legal-read-plan-so
 import guards from '../../../modules/legal/server/src/adapters/legal-guard-plan-sources.json' with {
   type: 'json',
 };
+import writes from '../../../modules/legal/server/src/adapters/legal-write-plan-sources.json' with {
+  type: 'json',
+};
 import {
   LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,
   LEGAL_RD_PORTAL_BILLING,
@@ -136,9 +139,17 @@ import {
   LEGAL_GUARD_AUTHORITY_VERSION,
   LEGAL_GUARD_TRUST_VERSION,
   LEGAL_GUARD_MEMBER_PRESENT,
+  LEGAL_GUARD_TRUST_LIMIT,
+  LEGAL_GUARD_REFERENCE_LIMIT,
+  LEGAL_GUARD_PROCESSING_RATE,
+  LEGAL_GUARD_AI_LIMIT,
+  LEGAL_GUARD_EXECUTED_CURRENT,
+  LEGAL_WRITE_LAW_REVIEW_UPDATE,
+  LEGAL_WRITE_DOC_REVIEW_UPDATE,
   nativeLegalGuard,
   nativeLegalReadAll,
   nativeLegalReadFirst,
+  nativeLegalWriteStatement,
 } from '../../../modules/legal/server/src/adapters/native-legal-read';
 
 vi.mock('server-only', () => ({}));
@@ -333,7 +344,7 @@ describe('native Legal package-obligation cutover', () => {
     expect(sources).toContain(' ORDER BY kind,id,fact');
   });
 
-  it('retirement:ts-statements is BEFORE=41 -> AFTER=19', async () => {
+  it('retirement:ts-statements is BEFORE=41 -> AFTER=18', async () => {
     const [adapter, client] = await Promise.all([
       readFile(
         new URL('../../../modules/legal/server/src/adapters/package-obligations.ts', import.meta.url),
@@ -360,7 +371,7 @@ describe('native Legal package-obligation cutover', () => {
     };
     await walk(resolve(__dirname, '../../../modules/legal/server/src'));
     expect(total).toBeLessThan(41);
-    expect(total).toBe(19);
+    expect(total).toBe(18);
   });
 });
 
@@ -1196,6 +1207,31 @@ describe('native Legal fixed read cutover', () => {
     expect(guards[LEGAL_GUARD_MEMBER_PRESENT]).toBe(
       'EXISTS(SELECT 1 FROM legal_members WHERE item_id=? AND user_id=?)',
     );
+    expect(guards[LEGAL_GUARD_TRUST_LIMIT]).toBe(
+      "(SELECT count(*) FROM legal_trust_material WHERE company_id=? AND state!='retired')<100",
+    );
+    expect(guards[LEGAL_GUARD_REFERENCE_LIMIT]).toBe(
+      '(SELECT count(*) FROM legal_native_references WHERE item_id=?)<50',
+    );
+    expect(guards[LEGAL_GUARD_PROCESSING_RATE]).toBe(
+      '(SELECT count(*) FROM legal_processing_jobs WHERE company_id=? AND created_at>?)<20',
+    );
+    expect(guards[LEGAL_GUARD_AI_LIMIT]).toBe(
+      '(SELECT count(*) FROM legal_ai_proposals p JOIN legal_items i ON i.id=p.item_id WHERE i.company_id=? AND p.created_at>?)<10',
+    );
+    expect(createHash('sha256').update(guards[LEGAL_GUARD_EXECUTED_CURRENT]).digest('hex')).toBe(
+      '0cb2b88336ed2c0a415911e856db8ab1e80f47ef3e188177b50a83f4d7b6f60f',
+    );
+    expect((guards[LEGAL_GUARD_EXECUTED_CURRENT].match(/\?/g) ?? []).length).toBe(6);
+    expect(writes[LEGAL_WRITE_LAW_REVIEW_UPDATE]).toBe(
+      'UPDATE legal_law_revisions SET state=?,reviewed_by=?,reviewed_at=?,review_reason=?,version=version+1 WHERE id=?',
+    );
+    expect(writes[LEGAL_WRITE_DOC_REVIEW_UPDATE]).toBe(
+      'UPDATE legal_text_reviews SET state=?,reviewed_by=?,reviewed_at=?,review_reason=?,version=version+1 WHERE id=?',
+    );
+    expect(Object.keys(writes)).toHaveLength(2);
+    expect((reads as Record<string, string>)[LEGAL_WRITE_LAW_REVIEW_UPDATE]).toBeUndefined();
+    expect((guards as Record<string, string>)[LEGAL_WRITE_LAW_REVIEW_UPDATE]).toBeUndefined();
     const executed = nativeLegalGuard(
       LEGAL_GUARD_EXECUTED_APPROVAL,
       'key',
@@ -1217,6 +1253,67 @@ describe('native Legal fixed read cutover', () => {
     expect(() =>
       nativeLegalGuard(LEGAL_GUARD_EXECUTED_APPROVAL, 'key', 'step', ['item'], database),
     ).toThrow();
+    const executedCurrent = nativeLegalGuard(
+      LEGAL_GUARD_EXECUTED_CURRENT,
+      'key',
+      'legal-executed-current',
+      ['copy', 2, 'doc', 'approved-doc', 'item', 3],
+      database,
+    ) as unknown as { values: unknown[] };
+    expect(executedCurrent.values).toEqual([
+      'key',
+      'legal-executed-current',
+      'copy',
+      2,
+      'doc',
+      'approved-doc',
+      'item',
+      3,
+      guards[LEGAL_GUARD_EXECUTED_CURRENT],
+    ]);
+    expect(() =>
+      nativeLegalGuard(LEGAL_GUARD_EXECUTED_CURRENT, 'key', 'step', ['copy'], database),
+    ).toThrow();
+  });
+
+  it('plans a caller-unit write from the separate write contract and rejects read/guard kinds', async () => {
+    const { database, calls } = fake([]);
+    const descriptor = nativeLegalWriteStatement(
+      database,
+      LEGAL_WRITE_LAW_REVIEW_UPDATE,
+      ['approved', 'user-one', 1700000000000, 'x'.repeat(300), 'rev-one'],
+    ) as unknown as { sql?: unknown; run(): Promise<unknown> };
+    expect(descriptor.sql).toBeUndefined();
+    await descriptor.run();
+    expect(calls).toEqual([
+      {
+        sql: writes[LEGAL_WRITE_LAW_REVIEW_UPDATE],
+        binds: ['approved', 'user-one', 1700000000000, 'x'.repeat(300), 'rev-one'],
+      },
+    ]);
+    const docDescriptor = nativeLegalWriteStatement(
+      database,
+      LEGAL_WRITE_DOC_REVIEW_UPDATE,
+      ['retired', 'user-one', 1700000000000, 'reason', 'rev-two'],
+    );
+    await docDescriptor.run();
+    expect(calls[1]).toEqual({
+      sql: writes[LEGAL_WRITE_DOC_REVIEW_UPDATE],
+      binds: ['retired', 'user-one', 1700000000000, 'reason', 'rev-two'],
+    });
+    await expect(
+      nativeLegalWriteStatement(database, LEGAL_WRITE_LAW_REVIEW_UPDATE, ['approved']).run(),
+    ).rejects.toMatchObject({ code: 'NATIVE_LEGAL_READ_PLAN_INVALID' });
+    for (const bad of ['legal_rd_service_events', LEGAL_GUARD_TRUST_LIMIT, 'legal_write_unknown']) {
+      let thrown: unknown;
+      try {
+        await nativeLegalWriteStatement(database, bad, ['x']).run();
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toMatchObject({ code: 'NATIVE_LEGAL_READ_PLAN_INVALID' });
+    }
+    expect(calls).toHaveLength(2);
   });
 
   it('executes the owner statement on the caller unit with the original binds', async () => {
@@ -1347,6 +1444,11 @@ describe('native Legal fixed read cutover', () => {
     expect(signing).toContain('LEGAL_GUARD_SIGNING_ENVELOPE');
     expect(jobs).toContain('LEGAL_RD_SETTINGS_AI_ENABLED');
     expect(jobs).toContain('LEGAL_RD_SETTINGS_ENABLED_AI');
+    expect(jobs).toContain('LEGAL_GUARD_AI_LIMIT');
+    const references = await readFile(new URL('../../../modules/legal/server/src/adapters/legal/references.ts', import.meta.url), 'utf8');
+    const processing = await readFile(new URL('../../../modules/legal/server/src/adapters/legal/processing.ts', import.meta.url), 'utf8');
+    expect(references).toContain('LEGAL_GUARD_REFERENCE_LIMIT');
+    expect(processing).toContain('LEGAL_GUARD_PROCESSING_RATE');
     expect(destruction).toContain('LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE');
     expect(sourceWorker).toContain('LEGAL_RD_LAW_SOURCE');
     expect(sourceWorker).toContain('LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED');
@@ -1354,6 +1456,9 @@ describe('native Legal fixed read cutover', () => {
     expect(minio).toContain('LEGAL_RD_RUNTIME_MINIO_PRESERVATION');
     for (const kind of [LEGAL_GUARD_LAW_REVIEW_RETIRING, LEGAL_GUARD_LAW_REVIEW_CURRENT, LEGAL_GUARD_TEXT_REVIEW_RETIRING, LEGAL_GUARD_TEXT_REVIEW_CURRENT])
       expect(corpus).toContain(kind.toUpperCase());
+    expect(corpus).toContain('LEGAL_WRITE_LAW_REVIEW_UPDATE');
+    expect(corpus).toContain('LEGAL_WRITE_DOC_REVIEW_UPDATE');
+    expect(corpus).toContain('nativeLegalWriteStatement');
     const [features, governance, trust, executed, record, rollout, execution] = await Promise.all([
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/features.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/governance.ts', import.meta.url), 'utf8'),
@@ -1368,7 +1473,9 @@ describe('native Legal fixed read cutover', () => {
     for (const kind of [LEGAL_RD_INTAKE_FORM, LEGAL_RD_INTAKE_FORM_APPROVED, LEGAL_RD_MEMBER_PRESENT, LEGAL_RD_DOCUMENT_ITEM_PAIR, LEGAL_RD_AUTHORITY, LEGAL_GUARD_FORM_DRAFT, LEGAL_GUARD_AUTHORITY_VERSION, LEGAL_RD_OPS_SIGNER_ACCESS])
       expect(governance).toContain(kind.toUpperCase());
     expect(trust).toContain('LEGAL_GUARD_TRUST_VERSION');
+    expect(trust).toContain('LEGAL_GUARD_TRUST_LIMIT');
     expect(executed).toContain('LEGAL_GUARD_MEMBER_PRESENT');
+    expect(executed).toContain('LEGAL_GUARD_EXECUTED_CURRENT');
     expect(record).toContain('LEGAL_RD_ITEM_KIND');
     expect(rollout).toContain('LEGAL_RD_SETTINGS_ENABLED_FLAG');
     expect(execution).toContain('LEGAL_RD_RETENTION_EXECUTION_SOURCE');
@@ -1397,6 +1504,8 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
+    expect(plan).toContain('include_str!("legal-write-plan-sources.json")');
+    expect(plan).toContain('pub fn plan_legal_write');
     expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 520]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');

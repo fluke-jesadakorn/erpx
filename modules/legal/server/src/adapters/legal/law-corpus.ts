@@ -15,13 +15,12 @@ import {officialLawUrl as canonicalUrl,bangkokSourceCheckDate as checkDate,type 
 import type {LegalWrite} from "@erpx/legal-server/application/service";
 import { legalLawCorpus } from '@erpx/collaboration-server/public/native/native-legal-law-corpus';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
-import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_CORPUS_SOURCE_CLEAN,LEGAL_GUARD_LAW_APPLICABILITY_CURRENT,LEGAL_GUARD_LAW_REVIEW_CURRENT,LEGAL_GUARD_LAW_REVIEW_RETIRING,LEGAL_GUARD_LAW_REVISION_CURRENT,LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,LEGAL_GUARD_LAW_SOURCE_CURRENT,LEGAL_GUARD_TEXT_REVIEW_CURRENT,LEGAL_GUARD_TEXT_REVIEW_RETIRING,LEGAL_RD_LAW_APPLICABILITY_POINT,LEGAL_RD_LAW_INSPECTION_OCR,LEGAL_RD_LAW_REVIEW,LEGAL_RD_LAW_REVISION_APPROVED,LEGAL_RD_LAW_SOURCE_ACTIVE,LEGAL_RD_LAW_SOURCE_CHECK_PENDING,LEGAL_RD_LAW_TEXT_REVIEW} from '../native-legal-read';
+import {nativeLegalGuard,nativeLegalReadFirst,nativeLegalWriteStatement,LEGAL_GUARD_CORPUS_SOURCE_CLEAN,LEGAL_GUARD_LAW_APPLICABILITY_CURRENT,LEGAL_GUARD_LAW_REVIEW_CURRENT,LEGAL_GUARD_LAW_REVIEW_RETIRING,LEGAL_GUARD_LAW_REVISION_CURRENT,LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,LEGAL_GUARD_LAW_SOURCE_CURRENT,LEGAL_GUARD_TEXT_REVIEW_CURRENT,LEGAL_GUARD_TEXT_REVIEW_RETIRING,LEGAL_RD_LAW_APPLICABILITY_POINT,LEGAL_RD_LAW_INSPECTION_OCR,LEGAL_RD_LAW_REVIEW,LEGAL_RD_LAW_REVISION_APPROVED,LEGAL_RD_LAW_SOURCE_ACTIVE,LEGAL_RD_LAW_SOURCE_CHECK_PENDING,LEGAL_RD_LAW_TEXT_REVIEW,LEGAL_WRITE_DOC_REVIEW_UPDATE,LEGAL_WRITE_LAW_REVIEW_UPDATE} from '../native-legal-read';
 export {legalChunkSchema} from "@erpx/legal-server/domain/law-corpus";
 export {fetchOfficialLawSource} from "@erpx/legal-server/adapters/legal/law-source-provider";
 export {drainLegalSourceChecks} from "@erpx/legal-server/adapters/legal/law-source-worker";
 export function officialLawUrl(value:string){return canonicalUrl(value,(status,code,message)=>new ApiError(status,code,message));}
 export function bangkokSourceCheckDate(now=Date.now()){return checkDate(now);}
-const reviewTables={law:{table:"legal_law_revisions",column:"rule_id"},document:{table:"legal_text_reviews",column:"item_id"}} as const;
 /** Exact projection of the native `laws` auxiliary read; no view SQL remains in TypeScript. */
 type LawCorpusView={
   sources:Record<string,unknown>[];
@@ -49,7 +48,7 @@ async proposeApplicability(facts){return stage(await nativeCorpus.proposeApplica
 applicability:(facts:{applicabilityId:string;id:string;companyId:string;})=>nativeLegalReadFirst<ReviewRow>(LEGAL_RD_LAW_APPLICABILITY_POINT,[facts.applicabilityId,facts.id,facts.companyId],db),
 async approveApplicability(facts){return stage(await nativeCorpus.approveApplicability(facts));},
 review:(facts:{id:string;id2:string;companyId:string;reviewKind:"law"|"document";})=>nativeLegalReadFirst<ReviewRow>(facts.reviewKind==='law'?LEGAL_RD_LAW_REVIEW:LEGAL_RD_LAW_TEXT_REVIEW,[facts.id,facts.id2,facts.companyId],db),
-decideReview:(facts:{fact0:"approved" | "retired";actorId:string;now:number;reason:string;id:string;reviewKind:"law"|"document";})=>stage(db.prepare(`UPDATE ${reviewTables[facts.reviewKind].table} SET state=?,reviewed_by=?,reviewed_at=?,review_reason=?,version=version+1 WHERE id=?`).bind(facts.fact0,facts.actorId,facts.now,facts.reason,facts.id)),
+decideReview:(facts:{fact0:"approved" | "retired";actorId:string;now:number;reason:string;id:string;reviewKind:"law"|"document";})=>stage(nativeLegalWriteStatement(db,facts.reviewKind==='law'?LEGAL_WRITE_LAW_REVIEW_UPDATE:LEGAL_WRITE_DOC_REVIEW_UPDATE,[facts.fact0,facts.actorId,facts.now,facts.reason,facts.id])),
 async reviewSourceCheck(facts){return stage(await nativeCorpus.reviewSourceCheck(facts));},
 async advanceRecord(facts){return stage(await nativeCorpus.advanceRecord({now:facts.now,id:facts.id}));},
 requireLegalCorpusSourceClean:(key:string,values:string[])=>stage(nativeLegalGuard(LEGAL_GUARD_CORPUS_SOURCE_CLEAN,key,"legal-corpus-source-clean",values,db)),

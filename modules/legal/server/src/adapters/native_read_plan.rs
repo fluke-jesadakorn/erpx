@@ -1198,9 +1198,14 @@ pub const LEGAL_GUARD_AUTHORITY_VERSION: &str = "legal_guard_authority_version";
 pub const LEGAL_GUARD_TRUST_VERSION: &str = "legal_guard_trust_version";
 pub const LEGAL_GUARD_MEMBER_PRESENT: &str = "legal_guard_member_present";
 pub const LEGAL_GUARD_ATTACHMENT_OWNER_VERSION: &str = "legal_guard_attachment_owner_version";
+pub const LEGAL_GUARD_TRUST_LIMIT: &str = "legal_guard_trust_limit";
+pub const LEGAL_GUARD_REFERENCE_LIMIT: &str = "legal_guard_reference_limit";
+pub const LEGAL_GUARD_PROCESSING_RATE: &str = "legal_guard_processing_rate";
+pub const LEGAL_GUARD_AI_LIMIT: &str = "legal_guard_ai_limit";
+pub const LEGAL_GUARD_EXECUTED_CURRENT: &str = "legal_guard_executed_current";
 
 /// Every fixed guard kind in contract order.
-pub const LEGAL_GUARD_KINDS: [&str; 31] = [
+pub const LEGAL_GUARD_KINDS: [&str; 36] = [
     LEGAL_GUARD_LAW_SOURCE_CURRENT,
     LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,
     LEGAL_GUARD_SETTINGS_ENABLED,
@@ -1232,6 +1237,11 @@ pub const LEGAL_GUARD_KINDS: [&str; 31] = [
     LEGAL_GUARD_ATTACHMENT_OWNER_VERSION,
     LEGAL_GUARD_CORPUS_SOURCE_CLEAN,
     LEGAL_GUARD_ATTACHMENT_PURCHASE_SOURCE,
+    LEGAL_GUARD_TRUST_LIMIT,
+    LEGAL_GUARD_REFERENCE_LIMIT,
+    LEGAL_GUARD_PROCESSING_RATE,
+    LEGAL_GUARD_AI_LIMIT,
+    LEGAL_GUARD_EXECUTED_CURRENT,
 ];
 
 static LEGAL_GUARDS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -1565,6 +1575,75 @@ pub fn plan_legal_read(kind: &str, values: &[Value]) -> Result<LegalReadStatemen
             })
         }
     }
+}
+
+/// Native-owned caller-unit write contract. Separate from the read and guard
+/// registries above (whose read-only invariants stay intact): these are the
+/// only statements resolved through the write branch below, mirroring the
+/// Projects separate-writes precedent. The TypeScript bridge plans the same
+/// JSON contract locally and executes on the caller's open unit; no SQL is
+/// ever accepted from a caller and an unknown kind or bind mismatch fails
+/// closed. Binds are state/actor/timestamp/reason/id in positional order;
+/// the reason bind intentionally allows up to the application limit (4000),
+/// unlike the id-scoped read binds.
+pub const LEGAL_WRITE_PLAN_SOURCES_JSON: &str = include_str!("legal-write-plan-sources.json");
+
+pub const LEGAL_WRITE_LAW_REVIEW_UPDATE: &str = "legal_write_law_review_update";
+pub const LEGAL_WRITE_DOC_REVIEW_UPDATE: &str = "legal_write_doc_review_update";
+
+/// Every fixed write kind in contract order.
+pub const LEGAL_WRITE_KINDS: [&str; 2] = [
+    LEGAL_WRITE_LAW_REVIEW_UPDATE,
+    LEGAL_WRITE_DOC_REVIEW_UPDATE,
+];
+
+static LEGAL_WRITES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+
+fn legal_writes() -> &'static BTreeMap<String, String> {
+    LEGAL_WRITES.get_or_init(|| {
+        serde_json::from_str(LEGAL_WRITE_PLAN_SOURCES_JSON)
+            .expect("legal write-plan SQL contract must be valid JSON")
+    })
+}
+
+/// Exact owner statement for one allow-listed fixed write kind.
+pub fn legal_write_plan_sql(kind: &str) -> Option<&'static str> {
+    legal_writes().get(kind).map(String::as_str)
+}
+
+/// Positional bind count of one allow-listed fixed write kind.
+pub fn legal_write_plan_bind_count(kind: &str) -> Option<usize> {
+    legal_write_plan_sql(kind).map(|sql| sql.matches('?').count())
+}
+
+fn valid_write_value(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(value) => !value.is_empty() && value.len() <= 4000,
+        Value::Number(value) => value.as_i64().is_some_and(|value| value >= 0),
+        _ => false,
+    }
+}
+
+/// One planned owner write. `sql` is the exact statement the retired TypeScript
+/// literal bound and `values` is the positional payload in bind order.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LegalWriteStatement {
+    pub sql: String,
+    pub values: Vec<Value>,
+}
+
+/// Plan one registered Legal write through the write branch only. Read and
+/// guard kinds never resolve here, and write kinds never resolve as reads.
+pub fn plan_legal_write(kind: &str, values: &[Value]) -> Result<LegalWriteStatement, BusinessError> {
+    let sql = legal_write_plan_sql(kind).ok_or_else(invalid)?;
+    if values.len() != sql.matches('?').count() || !values.iter().all(valid_write_value) {
+        return Err(invalid());
+    }
+    Ok(LegalWriteStatement {
+        sql: sql.to_owned(),
+        values: values.to_vec(),
+    })
 }
 
 #[cfg(test)]
@@ -2228,14 +2307,16 @@ mod tests {
     fn guard_contract_is_exact_bounded_and_outside_the_read_registry() {
         assert_eq!(
             digest(LEGAL_GUARD_PLAN_SOURCES_JSON),
-            "0a0eae3990d5ffcdb8b02d68f3865efdd56c5aa59a15abb78ff2cc67328a8d87"
+            "7b2d6d0f8c438baacf00cd5f08d7290bdaa79f40ba3dd569b2b6f064b9e4fe81"
         );
         let guards = legal_guards();
         assert_eq!(guards.len(), LEGAL_GUARD_KINDS.len());
         for kind in LEGAL_GUARD_KINDS {
             let sql = legal_guard_plan_sql(kind).unwrap_or_else(|| panic!("{kind}"));
             assert!(
-                sql.starts_with("EXISTS(") || sql.starts_with("NOT EXISTS("),
+                sql.starts_with("EXISTS(")
+                    || sql.starts_with("NOT EXISTS(")
+                    || sql.starts_with("(SELECT count(*) FROM legal_"),
                 "{kind}"
             );
             assert!(!sql.ends_with(';'), "{kind}");
@@ -2278,6 +2359,33 @@ mod tests {
                 "NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=? AND h.state!='released')"
             )
         );
+        assert_eq!(
+            legal_guard_plan_sql(LEGAL_GUARD_TRUST_LIMIT),
+            Some("(SELECT count(*) FROM legal_trust_material WHERE company_id=? AND state!='retired')<100")
+        );
+        assert_eq!(
+            digest(legal_guard_plan_sql(LEGAL_GUARD_REFERENCE_LIMIT).unwrap()),
+            "f099d28bb897c5dbbeed1051872f06d36dfc8da2ba71480a476b7e8cc62879fa"
+        );
+        assert_eq!(
+            digest(legal_guard_plan_sql(LEGAL_GUARD_PROCESSING_RATE).unwrap()),
+            "c92162eb5bcc1fd24f8a65fbadfcec4e1532bac1de86d79d7dd252b719433f23"
+        );
+        assert_eq!(
+            digest(legal_guard_plan_sql(LEGAL_GUARD_AI_LIMIT).unwrap()),
+            "3801dfd1e80cf2281dc9a2c8d538d487df04116671167755f5ac10022a39c495"
+        );
+        assert_eq!(
+            digest(legal_guard_plan_sql(LEGAL_GUARD_EXECUTED_CURRENT).unwrap()),
+            "0cb2b88336ed2c0a415911e856db8ab1e80f47ef3e188177b50a83f4d7b6f60f"
+        );
+        assert_eq!(
+            legal_guard_plan_sql(LEGAL_GUARD_EXECUTED_CURRENT)
+                .unwrap()
+                .matches('?')
+                .count(),
+            6
+        );
         assert!(
             plan_legal_read(
                 LEGAL_GUARD_LAW_SOURCE_CURRENT,
@@ -2286,6 +2394,65 @@ mod tests {
             .is_err()
         );
         assert!(legal_guard_plan_sql("legal_guard_unknown").is_none());
+    }
+
+    #[test]
+    fn write_contract_is_exact_bounded_and_outside_the_read_and_guard_registries() {
+        assert_eq!(
+            digest(LEGAL_WRITE_PLAN_SOURCES_JSON),
+            "d38f15b0db4d9603c929dcd5dbee1a16ec40726b058a0e4ac9afcbb6e51313ea"
+        );
+        let writes = legal_writes();
+        assert_eq!(writes.len(), LEGAL_WRITE_KINDS.len());
+        assert_eq!(
+            legal_write_plan_sql(LEGAL_WRITE_LAW_REVIEW_UPDATE),
+            Some(
+                "UPDATE legal_law_revisions SET state=?,reviewed_by=?,reviewed_at=?,review_reason=?,version=version+1 WHERE id=?"
+            )
+        );
+        assert_eq!(
+            legal_write_plan_sql(LEGAL_WRITE_DOC_REVIEW_UPDATE),
+            Some(
+                "UPDATE legal_text_reviews SET state=?,reviewed_by=?,reviewed_at=?,review_reason=?,version=version+1 WHERE id=?"
+            )
+        );
+        for kind in LEGAL_WRITE_KINDS {
+            let sql = legal_write_plan_sql(kind).unwrap_or_else(|| panic!("{kind}"));
+            assert!(sql.starts_with("UPDATE legal_"), "{kind}");
+            assert!(!sql.ends_with(';'), "{kind}");
+            assert_eq!(sql.matches('?').count(), 5, "{kind}");
+            assert_eq!(legal_write_plan_bind_count(kind), Some(5), "{kind}");
+            // The registries stay disjoint: writes never resolve as reads or
+            // guards, and no read/guard kind resolves as a write.
+            assert!(legal_read_plan_sql(kind).is_none(), "{kind}");
+            assert!(legal_guard_plan_sql(kind).is_none(), "{kind}");
+            assert!(plan_legal_read(kind, &values(json!(["approved", "u", 1, "ok", "id"]))).is_err(), "{kind}");
+        }
+        assert!(plan_legal_write(LEGAL_RD_PORTAL_ITEM, &values(json!(["x"]))).is_err());
+        assert!(plan_legal_write(LEGAL_GUARD_TRUST_LIMIT, &values(json!(["x"]))).is_err());
+        assert!(legal_write_plan_sql("legal_write_unknown").is_none());
+        let planned = plan_legal_write(
+            LEGAL_WRITE_LAW_REVIEW_UPDATE,
+            &values(json!(["approved", "user", 1700000000000i64, "reason", "rev"])),
+        )
+        .unwrap();
+        assert_eq!(planned.sql, legal_write_plan_sql(LEGAL_WRITE_LAW_REVIEW_UPDATE).unwrap());
+        assert_eq!(planned.values.len(), 5);
+        assert!(plan_legal_write(LEGAL_WRITE_LAW_REVIEW_UPDATE, &values(json!(["approved"]))).is_err());
+        assert!(
+            plan_legal_write(
+                LEGAL_WRITE_LAW_REVIEW_UPDATE,
+                &values(json!(["approved", "user", 1, "ok", "id", "extra"]))
+            )
+            .is_err()
+        );
+        assert!(
+            plan_legal_write(
+                LEGAL_WRITE_LAW_REVIEW_UPDATE,
+                &values(json!(["approved", "user", 1, true, "id"]))
+            )
+            .is_err()
+        );
     }
 
     #[test]

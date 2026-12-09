@@ -78,7 +78,10 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
       src('legal/documents.ts'), src('legal/executed-copies.ts'),
       src('legal/destruction-worker.ts'), src('portal-purchases.ts'),
     ]);
-    expect(copies).toContain('legalLaterApprovalGuardSql');
+    // The executed-copies current guard now resolves through the native
+    // guard contract; the r15 head remains the byte oracle above.
+    expect(copies).toContain('LEGAL_GUARD_EXECUTED_CURRENT');
+    expect(copies).not.toContain('legalLaterApprovalGuardSql');
     expect(copies).not.toContain(GUARD);
     expect(documents).toContain('LEGAL_GUARD_EXECUTED_APPROVAL');
     expect(documents).not.toContain('legalLaterApprovalGuardSql');
@@ -88,7 +91,7 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
   });
 
-  it('retirement:ts-statements is BEFORE=136 -> AFTER=135', async () => {
+  it('retirement:ts-statements is BEFORE=136 -> AFTER=18 (legal SELECT total)', async () => {
     let total = 0;
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -100,6 +103,6 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(136);
     expect(total).toBeLessThanOrEqual(135);
-    expect(total).toBe(25);
+    expect(total).toBe(18);
   });
 });

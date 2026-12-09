@@ -52,8 +52,10 @@ describe('legal read-tail r69 disposed-document head reuse', () => {
     expect(inList.match(/\?/g)).toHaveLength(2);
     expect(documents).toContain('LEGAL_GUARD_EXECUTED_AUTHORITY');
     expect(documents).not.toContain('legalDisposedDocumentPrefix');
-    expect(copies).toContain('NOT EXISTS(${legalDisposedDocumentPrefix} IN (?,?))');
-    expect(copies).toMatch(/legalDisposedDocumentPrefix/);
+    // The executed-copies current guard now resolves through the native
+    // guard contract; the r20 head remains the byte oracle above.
+    expect(copies).toContain('LEGAL_GUARD_EXECUTED_CURRENT');
+    expect(copies).not.toMatch(/legalDisposedDocumentPrefix/);
     expect(documents).not.toContain(retired);
   });
 
@@ -67,7 +69,7 @@ describe('legal read-tail r69 disposed-document head reuse', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(25);
+    expect(total).toBe(18);
     expect(total).toBeLessThan(36);
   });
 });
