@@ -15,6 +15,7 @@ pub mod leads_intake_http;
 pub mod leads_native;
 pub mod native_command;
 pub mod native_command_http;
+pub mod native_read_workspace_sql;
 pub mod pipeline;
 pub mod pipeline_http;
 pub mod native_lane_29;

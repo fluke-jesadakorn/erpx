@@ -89,7 +89,7 @@ const SQL_ATTACHMENT_ACCOUNT_POLICY: &str = r#"SELECT account.company_id,account
     FROM crm_accounts account
     WHERE account.id=? AND account.company_id=?
       AND (?::text IS NULL OR account.created_by=? OR EXISTS(SELECT 1 FROM crm_leads lead WHERE lead.account_id=account.id AND lead.company_id=account.company_id AND lead.branch_id=? AND (?::text IS NULL OR lead.department_id=?)))"#;
-const READ_ATTACHMENT_ACCOUNT_POLICY: NativeReadStatement = NativeReadStatement { kind: CRM_RD_ATTACHMENT_ACCOUNT_POLICY, sql: SQL_ATTACHMENT_ACCOUNT_POLICY, bind_count: 7 };
+pub const READ_ATTACHMENT_ACCOUNT_POLICY: NativeReadStatement = NativeReadStatement { kind: CRM_RD_ATTACHMENT_ACCOUNT_POLICY, sql: SQL_ATTACHMENT_ACCOUNT_POLICY, bind_count: 7 };
 
 /// Native successor of the fixed CRM opportunity attachment policy read.
 pub const CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY: &str = "crm_rd_attachment_opportunity_policy";
@@ -99,7 +99,7 @@ const SQL_ATTACHMENT_OPPORTUNITY_POLICY: &str = r#"SELECT l.company_id,l.branch_
     WHERE o.id=? AND l.company_id=?
       AND (?::text IS NULL OR l.branch_id=?)
       AND (?::text IS NULL OR l.department_id=?)"#;
-const READ_ATTACHMENT_OPPORTUNITY_POLICY: NativeReadStatement = NativeReadStatement { kind: CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY, sql: SQL_ATTACHMENT_OPPORTUNITY_POLICY, bind_count: 6 };
+pub const READ_ATTACHMENT_OPPORTUNITY_POLICY: NativeReadStatement = NativeReadStatement { kind: CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY, sql: SQL_ATTACHMENT_OPPORTUNITY_POLICY, bind_count: 6 };
 
 /// Native successor of the fixed CRM purchase command-receipt probe read.
 pub const CRM_RD_COMMAND_RECEIPT_EXISTS: &str = "crm_rd_command_receipt_exists";

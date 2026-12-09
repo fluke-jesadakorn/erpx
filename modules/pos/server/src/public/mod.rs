@@ -17,6 +17,7 @@ pub mod list_reads;
 pub mod hotel_reads;
 pub mod stripe_reads;
 pub mod attachment_read_sources;
+pub mod attachment_policy_reads;
 pub mod boundary_reads;
 pub mod core_reads;
 pub mod core_keyed_reads;
