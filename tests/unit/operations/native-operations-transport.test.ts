@@ -452,6 +452,10 @@ describe('native Operations caller-unit plans',()=>{
       expect(out.kinds).toEqual([]);
       out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(company_feature_rollouts)',args:[]});
       expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag','operations_rd_exec_main_evidence_read_dept_open_frag']);
+      out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(engineering_subject)',args:[]});
+      expect(out.kinds).toEqual([]);
+      out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(engineering_subject)',args:[]},true);
+      expect(out.kinds).toEqual([]);
       out=await run('open-operations-exceptions','',null,actor,{where:'t.x=?',args:[null,null]});
       expect(out.kinds).toEqual([]);
     }finally{

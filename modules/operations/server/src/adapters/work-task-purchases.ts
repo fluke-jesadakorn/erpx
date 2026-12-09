@@ -3,7 +3,7 @@ import {nativeWorkforceActorScopeFeatureExists,nativeWorkforceActorScopeGuard,op
 import {randomUUID} from 'node:crypto';
 import {nativeOperationsReadFirst,nativeOperationsFragmentReadSql,OPERATIONS_RD_WORK_TASK_SOURCE,OPERATIONS_RD_WORK_TASK_IMAGE,OPERATIONS_RD_WORK_TASK_REPLAY_RECEIPT,OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE,OPERATIONS_RD_WORK_TASK_SOCIAL_SOURCE_PROBE_FRAG} from './native-operations-read';
 import {executeNativeAll} from '@erpx/platform-runtime-server/public/native-plan';
-import {engineeringVerificationPredicate} from '@erpx/platform-administration-server/public/engineering-verification';
+import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
 import type {StaffActor} from '@erpx/operations-server/public/staff-policy';
 import {staffGuard} from '@erpx/operations-server/adapters/staff-policy';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -66,8 +66,8 @@ export async function withWorkTaskPurchasedCommand<Result>(owner:SqlDatabase,act
  *  shapes). Production/engineering scheduled forms, empty or unsafe (`;`)
  *  fragments, and placeholder/bind mismatches keep the retained prepare. */
 function socialProbeFragmentKind(policy:{where:string,args:unknown[]}){
- if(process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')!=='FALSE')return '';
- if(!policy.where||policy.where.includes(';')||policy.where.includes('engineering_subject'))return '';
+ if(!policy.where||policy.where.includes(';'))return '';
+ if(policy.where.includes('engineering_subject')&&!(process.env.NODE_ENV==='production'&&engineeringVerificationContext()))return '';
  if((policy.where.match(/\?/g)??[]).length!==policy.args.length)return '';
  return OPERATIONS_RD_WORK_TASK_SOCIAL_SOURCE_PROBE_FRAG;
 }
