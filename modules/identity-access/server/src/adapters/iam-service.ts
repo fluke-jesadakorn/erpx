@@ -19,6 +19,7 @@ export { roleInput, grantInput, reviewInput } from '@erpx/identity-access-server
 import { grantInput, reviewInput } from '@erpx/identity-access-server/domain/iam-service';
 import type { IamAssignmentFact, IamReviewFact, IamRoleFact } from '@erpx/identity-access-server/domain/iam-service';
 
+const iamJsonField = (row: Record<string, unknown>, key: string): Record<string, unknown> => typeof row[key] === "string" ? { ...row, [key]: JSON.parse(row[key] as string) } : row;
 async function review(client: PoolClient, actor: IamActor, kind: string, payload: unknown, reason: string) { return serviceCommands().review(serviceTransaction(client, actor), actor, kind, payload, reason); }
 export async function grantIamAccess(db: PostgresDatabase, actor: IamActor, input: z.infer<typeof grantInput>, key: string) { return serviceCommands(db).grantIamAccess(actor, input, key); }
 export async function revokeIamAssignment(db: PostgresDatabase, actor: IamActor, id: string, version: number, reason: string, key: string) { return serviceCommands(db).revokeIamAssignment(actor, id, version, reason, key); }
@@ -91,7 +92,8 @@ clearRevokedWorkSelection: async (facts) => {
 lockIndependentReview: async (facts) => {
             const { id } = facts;
             const plan = await planIdentityControlRead(PC_INDEPENDENT_REVIEW_LOCK, [id, actor.companyId]);
-            return (await executeNativeQuery<QueryResult<IamReviewFact>>(c, plan)).rows[0] ?? null;
+            const row = (await executeNativeQuery<QueryResult<IamReviewFact>>(c, plan)).rows[0] ?? null;
+            return row ? iamJsonField(row as unknown as Record<string, unknown>, "payload") as unknown as IamReviewFact : null;
         },
 independentSamePerson: async (facts) => {
             const { r } = facts;
@@ -114,7 +116,8 @@ proposerCurrentAuthority: async (facts) => {
                 r.created_by,
                 observedNow,
             ]);
-            return (await executeNativeQuery<QueryResult<IamRoleFact>>(c, plan)).rows[0] ?? null;
+            const row = (await executeNativeQuery<QueryResult<IamRoleFact>>(c, plan)).rows[0] ?? null;
+            return row ? iamJsonField(row as unknown as Record<string, unknown>, "grantable_json") as unknown as IamRoleFact : null;
         },
 proposerHasPermission: async (facts) => {
             const { original, required } = facts;

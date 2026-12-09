@@ -160,7 +160,7 @@ describe('Identity access read-tail r35 wiring', () => {
       ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
       ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
-      ['adapters/iam-service.ts', '29ffb47173772462e82f5e217a23cc12742e8bd1372b7c01cdf6d299ea08a4fa'],
+      ['adapters/iam-service.ts', 'ccc2bf522925d47cbc044259e2d85328c620972b4e01a36865ae086ad54af709'],
       ['adapters/iam-transactions.ts', '0bf3db7933c1dbdcd32979fa716b01b227d0aa632decdf1ce48a2de7e430b767'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);

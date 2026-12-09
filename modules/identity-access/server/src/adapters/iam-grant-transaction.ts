@@ -6,6 +6,8 @@ import type {PoolClient, QueryResult} from 'pg';
 import type {IamActor} from '@erpx/identity-access-server/domain/iam-actor';
 import type {IamGrantTransaction} from '@erpx/identity-access-server/application/iam-grants';
 import type {IamAssignmentFact, IamMemberFact, IamRoleFact, IamScopeNodeFact} from '@erpx/identity-access-server/domain/iam-service';
+const iamJsonField = (row: Record<string, unknown>, key: string): Record<string, unknown> => typeof row[key] === "string" ? { ...row, [key]: JSON.parse(row[key] as string) } : row;
+const iamJsonFields = (row: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> => keys.reduce<Record<string, unknown>>((r, key) => iamJsonField(r, key), row);
 export function grantTransaction(c: PoolClient, actor: IamActor): IamGrantTransaction {
 return {grantSamePerson: async (facts) => {
             const { input } = facts;
@@ -35,7 +37,8 @@ grantReviewerExpiry: async (facts) => {
 grantParentPermissions: async (facts) => {
             const { parent } = facts;
             const plan = await planIdentityControlRead(PC_GRANT_PARENT_GRANTABLE, [parent.role, actor.companyId]);
-            return (await executeNativeQuery<QueryResult<{grantable_json: string[]}>>(c, plan)).rows[0] ?? null;
+            const row = (await executeNativeQuery<QueryResult<{grantable_json: string[]}>>(c, plan)).rows[0] ?? null;
+            return row ? iamJsonField(row as Record<string, unknown>, "grantable_json") as {grantable_json: string[]} : null;
         },
 grantTargetMember: async (facts) => {
             const { input } = facts;
@@ -45,7 +48,8 @@ grantTargetMember: async (facts) => {
 grantPublishedRole: async (facts) => {
             const { input } = facts;
             const plan = await planIdentityControlRead(PC_PUBLISHED_ROLE_GRANT, [actor.companyId, input.roleId]);
-            return (await executeNativeQuery<QueryResult<IamRoleFact>>(c, plan)).rows[0] ?? null;
+            const row = (await executeNativeQuery<QueryResult<IamRoleFact>>(c, plan)).rows[0] ?? null;
+            return row ? iamJsonFields(row as unknown as Record<string, unknown>, ["permissions_json", "grantable_json", "scopes_json"]) as unknown as IamRoleFact : null;
         },
 grantScopeNode: async (facts) => {
             const { input } = facts;
@@ -54,7 +58,7 @@ grantScopeNode: async (facts) => {
 grantModulePermissions: async (facts) => {
             const { input } = facts;
             const plan = await planIdentityControlRead(PC_GRANT_MODULE_PERMISSIONS, [input.roleId, actor.companyId]);
-            return (await executeNativeQuery<QueryResult<{permissions_json: string[]}>>(c, plan)).rows;
+            return (await executeNativeQuery<QueryResult<{permissions_json: string[]}>>(c, plan)).rows.map(r => iamJsonField(r as Record<string, unknown>, "permissions_json") as {permissions_json: string[]});
         },
 insertPlatformGrant: async (facts) => {
             const { id, input, modules, observedNow, parentId, source, sourceId } = facts;
