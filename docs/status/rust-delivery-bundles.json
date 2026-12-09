@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32598,
+    "revision": 32605,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:24:11.784Z",
-      "expiresAt": "2026-12-09T09:54:11.784Z",
+      "heartbeatAt": "2026-12-09T09:24:53.158Z",
+      "expiresAt": "2026-12-09T09:54:53.158Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350999,7 +350999,7 @@
         "owner": "planning",
         "title": "Planning executive metric projection reads",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -351013,21 +351013,87 @@
         "resources": [
           "owner:planning"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T09:24:31.748Z",
-          "heartbeatAt": "2026-12-09T09:24:31.748Z",
-          "expiresAt": "2026-12-09T09:54:31.748Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "ca1f54366cb1298b8f788e68411d414482d7bf11",
+        "implementedCommit": "0d93eb73825f89dcdafcc42b7def43ab2140ea7f",
+        "lastPushedSha": "0d93eb73825f89dcdafcc42b7def43ab2140ea7f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0d93eb73825f89dcdafcc42b7def43ab2140ea7f",
+            "before": 1,
+            "after": 0,
+            "note": "18 kinds native (3 ids x status/branch/month x open/enforced; TAIL_PLANS 6 -> 24). New BindFields DepartmentId/AssignmentId/Role use local Full/Now oracle precedent in binder (metric binds travel as caller values on owner route) - accepted."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "0d93eb73825f89dcdafcc42b7def43ab2140ea7f",
+            "note": "44 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0d93eb73825f89dcdafcc42b7def43ab2140ea7f",
+            "note": "worker exit 0; lead re-run no planning error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.workflow-sites",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People-payroll workflow projection and routing reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/workflow-projection-source.ts",
+          "modules/people-payroll/server/src/adapters/workflow-flow-routing-facts.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "ca1f54366cb1298b8f788e68411d414482d7bf11",
+        "implementedCommit": "0d93eb73825f89dcdafcc42b7def43ab2140ea7f",
+        "lastPushedSha": "0d93eb73825f89dcdafcc42b7def43ab2140ea7f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0d93eb73825f89dcdafcc42b7def43ab2140ea7f",
+            "before": 2,
+            "after": 0,
+            "note": "4 kinds native (workflow projection overtime/leave/payroll + flow routing people; READS 626 -> 630). Full switch, no fallback."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "0d93eb73825f89dcdafcc42b7def43ab2140ea7f",
+            "note": "295 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0d93eb73825f89dcdafcc42b7def43ab2140ea7f",
+            "note": "worker exit 0; lead re-run no PP error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -351038,21 +351104,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3158,
-      "migratedPackets": 2695,
+      "totalPackets": 3159,
+      "migratedPackets": 2697,
       "statusCounts": {
         "pending": 32,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2695,
+        "integrating": 0,
+        "migrated": 2697,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:24:32.836Z",
+    "updatedAt": "2026-12-09T09:24:56.382Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
