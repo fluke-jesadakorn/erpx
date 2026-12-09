@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32809,
+    "revision": 32811,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:40:58.606Z",
-      "expiresAt": "2026-12-09T11:10:58.606Z",
+      "heartbeatAt": "2026-12-09T10:42:26.001Z",
+      "expiresAt": "2026-12-09T11:12:26.001Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353171,7 +353171,7 @@
         "owner": "legal",
         "title": "Legal subdir destruction enrollment knowledge reads",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -353188,21 +353188,91 @@
         "resources": [
           "owner:legal"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T10:42:06.474Z",
-          "heartbeatAt": "2026-12-09T10:42:06.474Z",
-          "expiresAt": "2026-12-09T11:12:06.474Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "64db15452f9d6bc40f3d1fc8c736109f78b21715",
+        "implementedCommit": "8c0dc214aaf4232a57b61d5b81951f506894782d",
+        "lastPushedSha": "8c0dc214aaf4232a57b61d5b81951f506894782d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8c0dc214aaf4232a57b61d5b81951f506894782d",
+            "before": 12,
+            "after": 9,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/legal/trust.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.guard-write-sites",
+                "removalCondition": "Guard-plan JSON claim for guard sites; write registry for law-corpus writes; operations/metric exploding spaces need fragment/composition design; knowledge prod/eng shapes (8) register in follow-up."
+              },
+              {
+                "path": "modules/legal/server/src/adapters/legal/references.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.guard-write-sites",
+                "removalCondition": "Guard-plan JSON claim for guard sites; write registry for law-corpus writes; operations/metric exploding spaces need fragment/composition design; knowledge prod/eng shapes (8) register in follow-up."
+              },
+              {
+                "path": "modules/legal/server/src/adapters/legal/processing.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.guard-write-sites",
+                "removalCondition": "Guard-plan JSON claim for guard sites; write registry for law-corpus writes; operations/metric exploding spaces need fragment/composition design; knowledge prod/eng shapes (8) register in follow-up."
+              },
+              {
+                "path": "modules/legal/server/src/adapters/legal/operations.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.guard-write-sites",
+                "removalCondition": "Guard-plan JSON claim for guard sites; write registry for law-corpus writes; operations/metric exploding spaces need fragment/composition design; knowledge prod/eng shapes (8) register in follow-up."
+              },
+              {
+                "path": "modules/legal/server/src/adapters/legal/law-corpus.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.guard-write-sites",
+                "removalCondition": "Guard-plan JSON claim for guard sites; write registry for law-corpus writes; operations/metric exploding spaces need fragment/composition design; knowledge prod/eng shapes (8) register in follow-up."
+              },
+              {
+                "path": "modules/legal/server/src/adapters/legal/knowledge.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.guard-write-sites",
+                "removalCondition": "Guard-plan JSON claim for guard sites; write registry for law-corpus writes; operations/metric exploding spaces need fragment/composition design; knowledge prod/eng shapes (8) register in follow-up."
+              },
+              {
+                "path": "modules/legal/server/src/adapters/legal/jobs.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.guard-write-sites",
+                "removalCondition": "Guard-plan JSON claim for guard sites; write registry for law-corpus writes; operations/metric exploding spaces need fragment/composition design; knowledge prod/eng shapes (8) register in follow-up."
+              },
+              {
+                "path": "modules/legal/server/src/adapters/legal/executed-copies.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.guard-write-sites",
+                "removalCondition": "Guard-plan JSON claim for guard sites; write registry for law-corpus writes; operations/metric exploding spaces need fragment/composition design; knowledge prod/eng shapes (8) register in follow-up."
+              },
+              {
+                "path": "modules/legal/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.guard-write-sites",
+                "removalCondition": "Guard-plan JSON claim for guard sites; write registry for law-corpus writes; operations/metric exploding spaces need fragment/composition design; knowledge prod/eng shapes (8) register in follow-up."
+              }
+            ],
+            "note": "17 kinds native (destruction held 1 + enrollment 4 + continuation 4 + knowledge TRUE-subset 8; kinds 503 -> 520). Counting: 12 sites -> 9 retained (5 guards + law-corpus + operations + metric + knowledge prod/eng)."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "8c0dc214aaf4232a57b61d5b81951f506894782d",
+            "note": "180 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8c0dc214aaf4232a57b61d5b81951f506894782d",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead; guards/writes tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -353248,20 +353318,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3196,
-      "migratedPackets": 2728,
+      "migratedPackets": 2729,
       "statusCounts": {
         "pending": 37,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2728,
+        "integrating": 0,
+        "migrated": 2729,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:42:08.329Z",
+    "updatedAt": "2026-12-09T10:42:26.608Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
