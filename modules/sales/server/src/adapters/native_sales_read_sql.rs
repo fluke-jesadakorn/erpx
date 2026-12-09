@@ -502,6 +502,42 @@ const READ_FOLLOWUP_LIST_PURCHASE_DENY: NativeSalesReadStatement = NativeSalesRe
     scope: "holding",
 };
 
+/// Native successor of the TypeScript customers `followups` read (non-enforced purchase scope).
+/// Fixed owner projections; byte-identical to the retired composed literal. The caller binds [company, branch, branch, department, department, party_id].
+pub const RD_CUSTOMER_FOLLOWUPS_TRUE: &str = "sales_rd_customer_followups_true";
+const SQL_CUSTOMER_FOLLOWUPS_TRUE: &str =
+    "SELECT c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number FROM customer_followups c JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND TRUE AND o.party_id=? AND c.status='open' ORDER BY c.due_date,c.id LIMIT 30";
+const READ_CUSTOMER_FOLLOWUPS_TRUE: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_CUSTOMER_FOLLOWUPS_TRUE,
+    sql: SQL_CUSTOMER_FOLLOWUPS_TRUE,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript customers `followups` read (enforced purchase scope, commerce.read).
+/// Fixed owner projections; byte-identical to the retired composed literal. The caller binds [company, branch, branch, department, department, branch, branch, department, department, assignment, user, role, party_id].
+pub const RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ: &str = "sales_rd_customer_followups_purchase_read";
+const SQL_CUSTOMER_FOLLOWUPS_PURCHASE_READ: &str =
+    "SELECT c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number FROM customer_followups c JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND EXISTS(WITH followup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind,jsonb_build_object('followup',jsonb_build_array(followup.id,followup.company_id,followup.order_id,followup.created_by),'order',actual.witness) witness FROM customer_followups followup JOIN (SELECT actual.*,jsonb_build_array(actual.id,actual.company_id,actual.branch_id,actual.department_id,actual.kind,actual.party_id,actual.currency) witness FROM (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=actual.party_id AND customer.company_id=actual.company_id AND customer.kind='customer' WHERE actual.kind IN ('quote','sales')) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id) followup_native CROSS JOIN followup_clock WHERE followup_native.id=c.id AND followup_native.company_id=c.company_id AND TRUE AND (?::text IS NULL OR followup_native.branch_id=?) AND (?::text IS NULL OR followup_native.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=followup_native.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=followup_native.branch_id OR g.scope_kind='department' AND g.scope_node_id=followup_native.department_id)) AND CASE WHEN followup_native.order_kind='quote' THEN ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=followup_native.company_id AND starts_at<=followup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=followup_native.company_id AND retained_at<=followup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) ELSE ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=followup_native.company_id AND starts_at<=followup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=followup_native.company_id AND retained_at<=followup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) END) AND o.party_id=? AND c.status='open' ORDER BY c.due_date,c.id LIMIT 30";
+const READ_CUSTOMER_FOLLOWUPS_PURCHASE_READ: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ,
+    sql: SQL_CUSTOMER_FOLLOWUPS_PURCHASE_READ,
+    bind_count: 13,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript customers `followups` read (enforced purchase scope, no commerce.read).
+/// Fixed owner projections; byte-identical to the retired composed literal. The caller binds [company, branch, branch, department, department, branch, branch, department, department, assignment, user, role, party_id].
+pub const RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY: &str = "sales_rd_customer_followups_purchase_deny";
+const SQL_CUSTOMER_FOLLOWUPS_PURCHASE_DENY: &str =
+    "SELECT c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number FROM customer_followups c JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND EXISTS(WITH followup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind,jsonb_build_object('followup',jsonb_build_array(followup.id,followup.company_id,followup.order_id,followup.created_by),'order',actual.witness) witness FROM customer_followups followup JOIN (SELECT actual.*,jsonb_build_array(actual.id,actual.company_id,actual.branch_id,actual.department_id,actual.kind,actual.party_id,actual.currency) witness FROM (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=actual.party_id AND customer.company_id=actual.company_id AND customer.kind='customer' WHERE actual.kind IN ('quote','sales')) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id) followup_native CROSS JOIN followup_clock WHERE followup_native.id=c.id AND followup_native.company_id=c.company_id AND FALSE AND (?::text IS NULL OR followup_native.branch_id=?) AND (?::text IS NULL OR followup_native.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=followup_native.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=followup_native.branch_id OR g.scope_kind='department' AND g.scope_node_id=followup_native.department_id)) AND CASE WHEN followup_native.order_kind='quote' THEN ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=followup_native.company_id AND starts_at<=followup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=followup_native.company_id AND retained_at<=followup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) ELSE ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=followup_native.company_id AND starts_at<=followup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=followup_native.company_id AND retained_at<=followup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) END) AND o.party_id=? AND c.status='open' ORDER BY c.due_date,c.id LIMIT 30";
+const READ_CUSTOMER_FOLLOWUPS_PURCHASE_DENY: NativeSalesReadStatement = NativeSalesReadStatement {
+    kind: RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY,
+    sql: SQL_CUSTOMER_FOLLOWUPS_PURCHASE_DENY,
+    bind_count: 13,
+    scope: "holding",
+};
+
 const READS: &[NativeSalesReadStatement] = &[
     READ_PRICE_LIST_ACTIVE,
     READ_PRICE_LIST_ITEMS_ACTIVE,
@@ -554,6 +590,9 @@ const READS: &[NativeSalesReadStatement] = &[
     READ_FOLLOWUP_LIST_TRUE,
     READ_FOLLOWUP_LIST_PURCHASE_READ,
     READ_FOLLOWUP_LIST_PURCHASE_DENY,
+    READ_CUSTOMER_FOLLOWUPS_TRUE,
+    READ_CUSTOMER_FOLLOWUPS_PURCHASE_READ,
+    READ_CUSTOMER_FOLLOWUPS_PURCHASE_DENY,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1044,8 +1083,40 @@ mod tests {
     }
 
     #[test]
+    fn customer_followups_reads_are_allow_listed_and_byte_stable() {
+        for (kind, binds, len) in [
+            (RD_CUSTOMER_FOLLOWUPS_TRUE, 6usize, 745usize),
+            (RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ, 13usize, 3661usize),
+            (RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY, 13usize, 3662usize),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(read.sql.len(), len, "{kind}");
+            assert!(read
+                .sql
+                .starts_with("SELECT c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number"));
+            assert!(read.sql.ends_with("ORDER BY c.due_date,c.id LIMIT 30"));
+            assert_eq!(read.scope, "holding");
+            assert!(is_read(kind));
+        }
+        assert!(read_statement(RD_CUSTOMER_FOLLOWUPS_TRUE)
+            .unwrap()
+            .sql
+            .contains("AND TRUE AND o.party_id=?"));
+        assert!(read_statement(RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ)
+            .unwrap()
+            .sql
+            .contains("followup_native.company_id=c.company_id AND TRUE AND"));
+        assert!(read_statement(RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY)
+            .unwrap()
+            .sql
+            .contains("followup_native.company_id=c.company_id AND FALSE AND"));
+    }
+
+    #[test]
     fn only_owner_read_kinds_are_registered() {
-        assert_eq!(READS.len(), 41);
+        assert_eq!(READS.len(), 44);
         assert!(READS.iter().all(|read| is_read(read.kind)));
         assert!(!is_read("sales_price_lists"));
         assert!(!is_read("SELECT 1"));

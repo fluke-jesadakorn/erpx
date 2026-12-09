@@ -50,11 +50,13 @@ describe('Sales read-tail r21 parameterized followup/customer order join family'
     },
   );
 
-  test('the family is one generator literal with two callers and no inlining', () => {
+  test('the family is one generator literal with the heads caller, the native followups caller and no inlining', () => {
     expect(helper.match(/const followupCustomerOrderRead\s*=/g) ?? []).toHaveLength(1);
     expect((helper.match(/SELECT/g) ?? []).length).toBe(1);
     expect(customers).toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'DISTINCT ON (o.party_id)");
-    expect(customers).toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number'");
+    // followups site is native-owned now (3 fixed variants); generator call retired there.
+    expect(customers).toContain('nativeSalesReadAll<Row>(kind,[...s.args,...purchase.args,id],write)');
+    expect(customers).not.toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number'");
     expect(customers).not.toContain("`SELECT DISTINCT ON (o.party_id)");
     expect(customers).not.toContain("`SELECT c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number");
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);

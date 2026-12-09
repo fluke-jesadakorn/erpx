@@ -125,7 +125,7 @@ describe('Sales read-tail r27 parameterized ecommerce order-scope family', () =>
     expect(native).toContain('export const SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
     expect(native).toContain('export const SALES_RD_NOTIFICATION_ATTEMPT');
     expect(native).toContain('export const SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
-    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(41);
+    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(44);
     expect((commercial.match(/SELECT/g) ?? []).length).toBe(0);
   });
 });

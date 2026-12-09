@@ -14,6 +14,9 @@ import {
   SALES_RD_FOLLOWUP_LIST_TRUE,
   SALES_RD_FOLLOWUP_LIST_PURCHASE_READ,
   SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY,
+  SALES_RD_CUSTOMER_FOLLOWUPS_TRUE,
+  SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ,
+  SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY,
 } from '../../../modules/sales/server/src/adapters/native-sales-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
@@ -184,7 +187,10 @@ describe('Sales read-tail r31 followup work-projection head', () => {
     expect(purchases).toContain("projection.where,'','',` JOIN (${await followupPurchaseRows()}) native ON native.id=c.id AND native.company_id=c.company_id`");
     expect(purchases).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.companyId,...ids,...projection.args)');
     expect(customers).toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'DISTINCT ON (o.party_id)");
-    expect(customers).toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number'");
+    // followups site is native-owned now; only the heads generator call remains in customers.ts.
+    expect(customers).toContain('SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ:SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY');
+    expect(customers).toContain('nativeSalesReadAll<Row>(kind,[...s.args,...purchase.args,id],write)');
+    expect(customers).not.toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number'");
     expect(purchases).not.toContain('`SELECT c.id,native.order_kind');
   });
 });
@@ -209,7 +215,7 @@ describe('Sales read-tail r31 retirement check', () => {
     expect(native).toContain('export const SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
     expect(native).toContain('export const SALES_RD_NOTIFICATION_ATTEMPT');
     expect(native).toContain('export const SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
-    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(41);
+    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(44);
   });
 
   test('retirement:ts-statements drops from 50 to 14', () => {
@@ -270,5 +276,45 @@ describe('native Sales followup list read (composed owner statement)', () => {
     expect(followups).not.toContain('followupCustomerOrderTailRead(');
     expect(followups).not.toContain('salesRecipientEligibility');
     expect(followups).not.toContain('owner_eligible');
+  });
+});
+
+describe('native Sales customer followups read (composed owner statement)', () => {
+  const registry = read('native_sales_read_sql.rs');
+  const transport = read('native-sales-read.ts');
+  const scopeSql = 'o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)';
+  const render = (purchaseWhere: string) =>
+    followupCustomerOrderRead(
+      commerceProjectionSources.commerce_orders,
+      'c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number',
+      scopeSql,
+      purchaseWhere,
+      "o.party_id=? AND c.status='open'",
+      'ORDER BY c.due_date,c.id LIMIT 30',
+    );
+  const families = [
+    ['TRUE', SALES_RD_CUSTOMER_FOLLOWUPS_TRUE, 'SQL_CUSTOMER_FOLLOWUPS_TRUE', render('TRUE'), 745, '3a8c0bb4dbcd28e9878eeb30707ebbece6ff14830b2097bec469f92e3c2def2b', 6],
+    ['PURCHASE_READ', SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ, 'SQL_CUSTOMER_FOLLOWUPS_PURCHASE_READ', render(rustSql(registry, 'SQL_PURCHASE_PROJECTION_C_READ')), 3661, '1b3ac7a47ab92aec4a1cbbd7e82c86da9e283d583621b5561aa01127de3afcc1', 13],
+    ['PURCHASE_DENY', SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY, 'SQL_CUSTOMER_FOLLOWUPS_PURCHASE_DENY', render(rustSql(registry, 'SQL_PURCHASE_PROJECTION_C_DENY')), 3662, '29c4f44a661519e156811cbff2bcdff0a5e8c64537473a06ed91542644de150a', 13],
+  ] as const;
+
+  test.each(families)('%s variant is byte-identical in the Rust registry', (_name, kind, constant, rendered, length, hash, binds) => {
+    expect(rendered).toHaveLength(length);
+    expect(sha(rendered)).toBe(hash);
+    expect((rendered.match(/\?/g) ?? []).length).toBe(binds);
+    expect(rustSql(registry, constant)).toBe(rendered);
+    const escaped = rendered.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+    expect(registry).toContain(`pub const ${constant.replace('SQL_', 'RD_')}: &str = "${kind}";`);
+    expect(registry).toContain(`"${escaped}"`);
+    expect(registry).toContain(`bind_count: ${binds},`);
+    expect(transport).toContain(`export const ${constant.replace('SQL_', 'SALES_RD_')} = '${kind}';`);
+    for (const word of ['INSERT', 'UPDATE ', 'DELETE', 'LOCK TABLE']) expect(rendered.toUpperCase()).not.toContain(word);
+  });
+
+  test('TS caller selects the variant from the scope helper result with unchanged binds, heads untouched', () => {
+    expect(customers).toContain("const purchase=await followupProjectionScope(write,actor,'c'),kind=purchase.args.length?(hasPermission(actor,'commerce.read')?SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ:SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY):SALES_RD_CUSTOMER_FOLLOWUPS_TRUE");
+    expect(customers).toContain('nativeSalesReadAll<Row>(kind,[...s.args,...purchase.args,id],write)');
+    expect(customers).not.toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'c.id,c.next_action");
+    expect(customers).toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'DISTINCT ON (o.party_id)");
   });
 });
