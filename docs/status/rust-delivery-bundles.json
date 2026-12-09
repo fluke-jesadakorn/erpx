@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33295,
+    "revision": 33301,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:09:07.827Z",
-      "expiresAt": "2026-12-09T12:39:07.827Z",
+      "heartbeatAt": "2026-12-09T12:11:56.399Z",
+      "expiresAt": "2026-12-09T12:41:56.399Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358304,6 +358304,56 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.applicationports-templates-parses",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "PP applicationPorts and templates parse migrations",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/people-lifecycle.ts",
+          "modules/people-payroll/server/src/adapters/people-templates.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "ae31a77c7a1cf5ae8afeba001048903bd31e9182",
+        "implementedCommit": "45e4c051a7105ca6dc5ba3234b5c45e2d4616a6e",
+        "lastPushedSha": "45e4c051a7105ca6dc5ba3234b5c45e2d4616a6e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "45e4c051a7105ca6dc5ba3234b5c45e2d4616a6e",
+            "before": 1,
+            "after": 0,
+            "note": "applicationPorts :50 iamDb wrap dropped (database = transactionDatabase(client) raw); local string-guarded parses landed at relied returns only (settings/packages/revisions definition, case definition+review_snapshot, operations definition, grant scopes_json, templates/published/adoption/settings definition). Insensitive methods untouched (scalar/text/parse-tolerant/guards/descriptors). Templates preview path (raw pool client) now parses like command path - previously definition arrived as string there. Remaining iamDb uses in people-lifecycle are core-surface wraps only."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "45e4c051a7105ca6dc5ba3234b5c45e2d4616a6e",
+            "note": "305 passed (lead re-verified; no Rust changes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "45e4c051a7105ca6dc5ba3234b5c45e2d4616a6e",
+            "note": "0 errors in claimed files (1 global error in tests/support legacy-directory WIP other worker); lead re-run grep people-payroll clean."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358312,21 +358362,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3284,
-      "migratedPackets": 2807,
+      "totalPackets": 3285,
+      "migratedPackets": 2808,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2807,
+        "migrated": 2808,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:09:08.460Z",
+    "updatedAt": "2026-12-09T12:12:00.251Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
