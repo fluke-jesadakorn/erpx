@@ -48,8 +48,10 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     for (const name of ['calendar-appointments-facts.ts', 'calendar-index-facts.ts']) {
       const s = src(name);
       expect(s, name).not.toContain('SELECT 1 FROM leave_requests l LEFT JOIN employees');
-      expect(uses(name, 'ppRd27CalendarAbsenceSql'), name).toBe(2);
+      expect(uses(name, 'ppRd27CalendarAbsenceSql'), name).toBe(0);
+      expect(s, name).toContain('PEOPLE_PAYROLL_RD_CALENDAR_ABSENCE_WITNESS');
     }
+    expect(src('native_read_sql.rs')).toContain('people_payroll_rd_calendar_absence_witness');
 
     expect(src('leave-self-service.ts')).not.toContain('WHERE ${clauses.join(" AND ")} ORDER BY r.created_at');
     expect(uses('leave-self-service.ts', 'ppRd27LeaveRequestListSql')).toBe(1);

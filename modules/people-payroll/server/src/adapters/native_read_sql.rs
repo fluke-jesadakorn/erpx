@@ -4936,6 +4936,61 @@ const SQL_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR: &str = r#"WITH people
 const READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR, bind_count: 28 };
 
 
+/// Native successor of the organization authority selector person read.
+pub const RD_ORGANIZATION_AUTHORITY_SELECTOR_PERSON: &str = "people_payroll_rd_organization_authority_selector_person";
+const SQL_ORGANIZATION_AUTHORITY_SELECTOR_PERSON: &str = "SELECT user_id FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL";
+const READ_ORGANIZATION_AUTHORITY_SELECTOR_PERSON: NativeReadStatement = NativeReadStatement { kind: RD_ORGANIZATION_AUTHORITY_SELECTOR_PERSON, sql: SQL_ORGANIZATION_AUTHORITY_SELECTOR_PERSON, bind_count: 2 };
+/// Native successor of the operations staff-task delegation history read.
+pub const RD_OPERATIONS_STAFF_TASK_DELEGATION_HISTORY: &str = "people_payroll_rd_operations_staff_task_delegation_history";
+const SQL_OPERATIONS_STAFF_TASK_DELEGATION_HISTORY: &str = r#"
+    SELECT d.id,COALESCE(recipient.legal_name,d.delegate_user_id) delegate_name,
+      COALESCE(grantor.legal_name,d.delegator_user_id) delegator_name,
+      d.starts_at,d.expires_at,d.reason,d.revoked_at,d.revoke_reason,
+      COALESCE(revoker.legal_name,d.revoked_by) revoked_by_name,
+      CASE WHEN d.status='revoked' THEN 'revoked'
+        WHEN d.expires_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint THEN 'expired'
+        ELSE 'active' END status
+    FROM (SELECT "id","company_id","task_id","delegator_user_id","delegate_user_id","starts_at","expires_at","reason","status","revoked_by","revoked_at","version","created_at","updated_at","revoke_reason" FROM staff_task_delegations) d
+    LEFT JOIN hr_people recipient ON recipient.company_id=d.company_id AND recipient.user_id=d.delegate_user_id AND recipient.merged_into_id IS NULL
+    LEFT JOIN hr_people grantor ON grantor.company_id=d.company_id AND grantor.user_id=d.delegator_user_id AND grantor.merged_into_id IS NULL
+    LEFT JOIN hr_people revoker ON revoker.company_id=d.company_id AND revoker.user_id=d.revoked_by AND revoker.merged_into_id IS NULL
+    WHERE d.company_id=? AND d.task_id=? ORDER BY d.created_at DESC,d.id DESC LIMIT 50
+  "#;
+const READ_OPERATIONS_STAFF_TASK_DELEGATION_HISTORY: NativeReadStatement = NativeReadStatement { kind: RD_OPERATIONS_STAFF_TASK_DELEGATION_HISTORY, sql: SQL_OPERATIONS_STAFF_TASK_DELEGATION_HISTORY, bind_count: 2 };
+/// Native successor of the operations people-evaluation role-period history read.
+pub const RD_OPERATIONS_PEOPLE_EVALUATION_ROLE_PERIOD_HISTORY: &str = "people_payroll_rd_operations_people_evaluation_role_period_history";
+const SQL_OPERATIONS_PEOPLE_EVALUATION_ROLE_PERIOD_HISTORY: &str = "SELECT before_json,after_json,created_at FROM staff_organization_history WHERE company_id=? AND engagement_id=? ORDER BY created_at,id";
+const READ_OPERATIONS_PEOPLE_EVALUATION_ROLE_PERIOD_HISTORY: NativeReadStatement = NativeReadStatement { kind: RD_OPERATIONS_PEOPLE_EVALUATION_ROLE_PERIOD_HISTORY, sql: SQL_OPERATIONS_PEOPLE_EVALUATION_ROLE_PERIOD_HISTORY, bind_count: 2 };
+/// Native successor of the operations leave self-service employee read.
+pub const RD_OPERATIONS_LEAVE_SELF_SERVICE_EMPLOYEE: &str = "people_payroll_rd_operations_leave_self_service_employee";
+const SQL_OPERATIONS_LEAVE_SELF_SERVICE_EMPLOYEE: &str = "SELECT id FROM employees WHERE person_id=? AND company_id=?";
+const READ_OPERATIONS_LEAVE_SELF_SERVICE_EMPLOYEE: NativeReadStatement = NativeReadStatement { kind: RD_OPERATIONS_LEAVE_SELF_SERVICE_EMPLOYEE, sql: SQL_OPERATIONS_LEAVE_SELF_SERVICE_EMPLOYEE, bind_count: 2 };
+/// Native successor of the commercial seat cutoff dependency read.
+pub const RD_COMMERCIAL_SEAT_CUTOFF_DEPENDENCY: &str = "people_payroll_rd_commercial_seat_cutoff_dependency";
+const SQL_COMMERCIAL_SEAT_CUTOFF_DEPENDENCY: &str = "SELECT EXISTS(SELECT 1 FROM people_access_cutoffs
+      WHERE effective_at<? AND (restored_at IS NULL OR restored_at>?)
+        AND (cancelled_at IS NULL OR cancelled_at>?)) dependency";
+const READ_COMMERCIAL_SEAT_CUTOFF_DEPENDENCY: NativeReadStatement = NativeReadStatement { kind: RD_COMMERCIAL_SEAT_CUTOFF_DEPENDENCY, sql: SQL_COMMERCIAL_SEAT_CUTOFF_DEPENDENCY, bind_count: 3 };
+/// Native successor of the clearance payroll document read.
+pub const RD_CLEARANCE_DOCUMENT_PAYROLL: &str = "people_payroll_rd_clearance_document_payroll";
+const SQL_CLEARANCE_DOCUMENT_PAYROLL: &str = "SELECT status status,pay_date label FROM hr_payroll_runs WHERE id=? AND company_id=?";
+const READ_CLEARANCE_DOCUMENT_PAYROLL: NativeReadStatement = NativeReadStatement { kind: RD_CLEARANCE_DOCUMENT_PAYROLL, sql: SQL_CLEARANCE_DOCUMENT_PAYROLL, bind_count: 2 };
+/// Native successor of the clearance expense document read.
+pub const RD_CLEARANCE_DOCUMENT_EXPENSE: &str = "people_payroll_rd_clearance_document_expense";
+const SQL_CLEARANCE_DOCUMENT_EXPENSE: &str = "SELECT status status,merchant label FROM finance_expenses WHERE id=? AND company_id=?";
+const READ_CLEARANCE_DOCUMENT_EXPENSE: NativeReadStatement = NativeReadStatement { kind: RD_CLEARANCE_DOCUMENT_EXPENSE, sql: SQL_CLEARANCE_DOCUMENT_EXPENSE, bind_count: 2 };
+/// Native successor of the calendar absence witness read (index read3 and appointments read7).
+pub const RD_CALENDAR_ABSENCE_WITNESS: &str = "people_payroll_rd_calendar_absence_witness";
+const SQL_CALENDAR_ABSENCE_WITNESS: &str = "SELECT 1 FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id AND e.company_id=l.company_id WHERE l.company_id=? AND l.state='approved' AND coalesce(l.person_id,e.person_id) IN (SELECT jsonb_array_elements_text(?::jsonb)) AND EXISTS(SELECT 1 FROM (
+ SELECT s.leave_date::date absence_date FROM leave_day_segments s WHERE s.request_id=l.id AND s.company_id=l.company_id
+ UNION ALL SELECT generate_series(l.start_date::date,coalesce(l.end_date::date,l.start_date::date+l.days::int-1),interval '1 day')::date WHERE NOT EXISTS(SELECT 1 FROM leave_day_segments s WHERE s.request_id=l.id)
+ ) absence WHERE absence_date<=(to_timestamp((?::bigint-1)/1000.0) AT TIME ZONE ?)::date AND absence_date>=(to_timestamp(?::bigint/1000.0) AT TIME ZONE ?)::date) LIMIT 1";
+const READ_CALENDAR_ABSENCE_WITNESS: NativeReadStatement = NativeReadStatement { kind: RD_CALENDAR_ABSENCE_WITNESS, sql: SQL_CALENDAR_ABSENCE_WITNESS, bind_count: 6 };
+/// Native successor of the beta invitation existing-member pg read ($n placeholders preserved).
+pub const RD_BETA_INVITATION_EXISTING_MEMBER: &str = "people_payroll_rd_beta_invitation_existing_member";
+const SQL_BETA_INVITATION_EXISTING_MEMBER: &str = "SELECT 1 FROM hr_people WHERE company_id=$1 AND lower(email)=$2 AND user_id IS NOT NULL";
+const READ_BETA_INVITATION_EXISTING_MEMBER: NativeReadStatement = NativeReadStatement { kind: RD_BETA_INVITATION_EXISTING_MEMBER, sql: SQL_BETA_INVITATION_EXISTING_MEMBER, bind_count: 2 };
+
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
     READ_RD_LEAVE_REPORT_2,
@@ -5606,6 +5661,15 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_HR,
     READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_NOHR,
     READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR,
+    READ_ORGANIZATION_AUTHORITY_SELECTOR_PERSON,
+    READ_OPERATIONS_STAFF_TASK_DELEGATION_HISTORY,
+    READ_OPERATIONS_PEOPLE_EVALUATION_ROLE_PERIOD_HISTORY,
+    READ_OPERATIONS_LEAVE_SELF_SERVICE_EMPLOYEE,
+    READ_COMMERCIAL_SEAT_CUTOFF_DEPENDENCY,
+    READ_CLEARANCE_DOCUMENT_PAYROLL,
+    READ_CLEARANCE_DOCUMENT_EXPENSE,
+    READ_CALENDAR_ABSENCE_WITNESS,
+    READ_BETA_INVITATION_EXISTING_MEMBER,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -6045,7 +6109,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 669);
+        assert_eq!(READS.len(), 678);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -6070,7 +6134,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 669);
+        assert_eq!(READS.len(), 678);
     }
 
     #[test]
@@ -6464,7 +6528,7 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 669);
+        assert_eq!(READS.len(), 678);
     }
 
 
@@ -6514,7 +6578,7 @@ mod tests {
             assembled_fragment_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG, "TRUE; DROP TABLE t"),
             Some(Err(()))
         );
-        assert_eq!(READS.len(), 669);
+        assert_eq!(READS.len(), 678);
     }
 
     #[test]
@@ -6538,7 +6602,7 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 669);
+        assert_eq!(READS.len(), 678);
     }
     #[test]
     fn pp_g5r2_six_site_read_plans_are_ledger_free_and_bounded() {
@@ -6571,4 +6635,52 @@ mod tests {
         let payroll = read_statement(RD_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_NOHR).expect("read kind");
         assert!(payroll.sql.contains("people_financial_clock"));
     }
+    #[test]
+    fn pp_onesite10_read_plans_are_ledger_free_and_bounded() {
+        for (kind, literal, binds) in [
+            (RD_ORGANIZATION_AUTHORITY_SELECTOR_PERSON, "SELECT user_id FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL", 2usize),
+            (RD_OPERATIONS_STAFF_TASK_DELEGATION_HISTORY, r#"
+    SELECT d.id,COALESCE(recipient.legal_name,d.delegate_user_id) delegate_name,
+      COALESCE(grantor.legal_name,d.delegator_user_id) delegator_name,
+      d.starts_at,d.expires_at,d.reason,d.revoked_at,d.revoke_reason,
+      COALESCE(revoker.legal_name,d.revoked_by) revoked_by_name,
+      CASE WHEN d.status='revoked' THEN 'revoked'
+        WHEN d.expires_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint THEN 'expired'
+        ELSE 'active' END status
+    FROM (SELECT "id","company_id","task_id","delegator_user_id","delegate_user_id","starts_at","expires_at","reason","status","revoked_by","revoked_at","version","created_at","updated_at","revoke_reason" FROM staff_task_delegations) d
+    LEFT JOIN hr_people recipient ON recipient.company_id=d.company_id AND recipient.user_id=d.delegate_user_id AND recipient.merged_into_id IS NULL
+    LEFT JOIN hr_people grantor ON grantor.company_id=d.company_id AND grantor.user_id=d.delegator_user_id AND grantor.merged_into_id IS NULL
+    LEFT JOIN hr_people revoker ON revoker.company_id=d.company_id AND revoker.user_id=d.revoked_by AND revoker.merged_into_id IS NULL
+    WHERE d.company_id=? AND d.task_id=? ORDER BY d.created_at DESC,d.id DESC LIMIT 50
+  "#, 2usize),
+            (RD_OPERATIONS_PEOPLE_EVALUATION_ROLE_PERIOD_HISTORY, "SELECT before_json,after_json,created_at FROM staff_organization_history WHERE company_id=? AND engagement_id=? ORDER BY created_at,id", 2usize),
+            (RD_OPERATIONS_LEAVE_SELF_SERVICE_EMPLOYEE, "SELECT id FROM employees WHERE person_id=? AND company_id=?", 2usize),
+            (RD_COMMERCIAL_SEAT_CUTOFF_DEPENDENCY, "SELECT EXISTS(SELECT 1 FROM people_access_cutoffs
+      WHERE effective_at<? AND (restored_at IS NULL OR restored_at>?)
+        AND (cancelled_at IS NULL OR cancelled_at>?)) dependency", 3usize),
+            (RD_CLEARANCE_DOCUMENT_PAYROLL, "SELECT status status,pay_date label FROM hr_payroll_runs WHERE id=? AND company_id=?", 2usize),
+            (RD_CLEARANCE_DOCUMENT_EXPENSE, "SELECT status status,merchant label FROM finance_expenses WHERE id=? AND company_id=?", 2usize),
+            (RD_CALENDAR_ABSENCE_WITNESS, "SELECT 1 FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id AND e.company_id=l.company_id WHERE l.company_id=? AND l.state='approved' AND coalesce(l.person_id,e.person_id) IN (SELECT jsonb_array_elements_text(?::jsonb)) AND EXISTS(SELECT 1 FROM (
+ SELECT s.leave_date::date absence_date FROM leave_day_segments s WHERE s.request_id=l.id AND s.company_id=l.company_id
+ UNION ALL SELECT generate_series(l.start_date::date,coalesce(l.end_date::date,l.start_date::date+l.days::int-1),interval '1 day')::date WHERE NOT EXISTS(SELECT 1 FROM leave_day_segments s WHERE s.request_id=l.id)
+ ) absence WHERE absence_date<=(to_timestamp((?::bigint-1)/1000.0) AT TIME ZONE ?)::date AND absence_date>=(to_timestamp(?::bigint/1000.0) AT TIME ZONE ?)::date) LIMIT 1", 6usize),
+            (RD_BETA_INVITATION_EXISTING_MEMBER, "SELECT 1 FROM hr_people WHERE company_id=$1 AND lower(email)=$2 AND user_id IS NOT NULL", 2usize),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            if read.sql.contains("$1") { assert_eq!(read.sql.matches('$').count(), binds); } else { assert_eq!(read.sql.matches('?').count(), binds); }
+            let upper = read.sql.trim_start().to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"), "{}", read.kind);
+            assert!(!upper.contains("UPDATE "), "{}", read.kind);
+            assert!(!upper.contains("DELETE"), "{}", read.kind);
+            assert!(!upper.contains("FOR UPDATE"), "{}", read.kind);
+            assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
+            assert!(is_read(kind), "{}", read.kind);
+        }
+        assert_eq!(READS.len(), 678);
+    }
+
 }

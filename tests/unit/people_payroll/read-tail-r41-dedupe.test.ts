@@ -32,6 +32,8 @@ const migrated: Record<string, string> = {
   "ppRd32TwoColProjection(\"source_type\",\"hr_payment_batches\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE_TYPE",
   "ppRd32TwoColProjection(\"source_type,source_id\",\"hr_payment_batches\",\"id\",\"company_id\")": "PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE",
   "ppRd36TwoPredTail(\"prepared_by,claimant_user_id,accounting_json\",\"finance_expenses\",\"id\",\"company_id\",\" AND workflow_version=2\")": "PEOPLE_PAYROLL_RD_EXPENSE_ROUTE_CLAIM",
+  "ppRd32TwoColProjection(\"id\",\"employees\",\"person_id\",\"company_id\")": "PEOPLE_PAYROLL_RD_OPERATIONS_LEAVE_SELF_SERVICE_EMPLOYEE",
+  "ppRd36TwoPredTail(\"before_json,after_json,created_at\",\"staff_organization_history\",\"company_id\",\"engagement_id\",\" ORDER BY created_at,id\")": "PEOPLE_PAYROLL_RD_OPERATIONS_PEOPLE_EVALUATION_ROLE_PERIOD_HISTORY",
 
 };
 
@@ -90,15 +92,15 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
   test('each caller uses the shared builder and keeps no local copy', () => {
     const expectedCounts: Record<string, number> = {
       "agent-ai-usage-projection.ts": 1,
-      "clearance-document-sources.ts": 1,
+      "clearance-document-sources.ts": 0,
       "department-override-facts.ts": 2,
       "expense-ai-source.ts": 1,
       "expense-drafts.ts": 2,
       "expense-routing.ts": 0,
       "hire-handoff-pay-group.ts": 1,
       "leave-self-service.ts": 1,
-      "operations-leave-self-service-facts.ts": 1,
-      "operations-people-evaluation-facts.ts": 1,
+      "operations-leave-self-service-facts.ts": 0,
+      "operations-people-evaluation-facts.ts": 0,
       "overtime.ts": 1,
       "payroll-purchases.ts": 0,
       "people-directory.ts": 1,
@@ -111,7 +113,11 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
       expect(src(name), name + ' call').toContain(call);
     }
   expect(src("department-override-facts.ts")).toContain("ppRd32TwoColProjection(\"version\",tables[kind],\"id\",\"company_id\")");
-  expect(src("clearance-document-sources.ts")).toContain("ppRd32TwoColProjection(`${status} status,${label} label`,table,\"id\",\"company_id\")");
+  expect(src("clearance-document-sources.ts")).not.toContain("ppRd32TwoColProjection(");
+  expect(src("clearance-document-sources.ts")).toContain('PEOPLE_PAYROLL_RD_CLEARANCE_DOCUMENT_PAYROLL');
+  expect(src("clearance-document-sources.ts")).toContain('PEOPLE_PAYROLL_RD_CLEARANCE_DOCUMENT_EXPENSE');
+  expect(src('native_read_sql.rs')).toContain("SELECT status status,pay_date label FROM hr_payroll_runs WHERE id=? AND company_id=?");
+  expect(src('native_read_sql.rs')).toContain("SELECT status status,merchant label FROM finance_expenses WHERE id=? AND company_id=?");
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
       const total = uses(name, 'ppRd32TwoColProjection') + uses(name, 'ppRd36TwoPredTail');
       expect(total, name).toBeGreaterThanOrEqual(expectedCount);

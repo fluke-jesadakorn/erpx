@@ -250,6 +250,9 @@ pub const PP_GUARD_FINAL_PAY_CANCELLATION_SOURCE: &str = "pp_guard_final_pay_can
 pub const PP_GUARD_WORKFORCE_ATTACHMENT_LEAVE: &str = "pp_guard_workforce_attachment_leave";
 pub const PP_GUARD_WORKFORCE_ATTACHMENT_OVERTIME: &str = "pp_guard_workforce_attachment_overtime";
 pub const PP_GUARD_WORKFORCE_ATTACHMENT_TIME: &str = "pp_guard_workforce_attachment_time";
+pub const PP_GUARD_ATTACHMENT_OWNER_LEAVE_REQUEST: &str = "pp_guard_attachment_owner_leave_request";
+pub const PP_GUARD_ATTACHMENT_OWNER_EXPENSE_CLAIM: &str = "pp_guard_attachment_owner_expense_claim";
+pub const PP_GUARD_ATTACHMENT_OWNER_EXPENSE_PAYMENT: &str = "pp_guard_attachment_owner_expense_payment";
 
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
@@ -1361,6 +1364,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: r#"EXISTS(SELECT 1 FROM leave_requests WHERE id=? AND version=? AND state = ANY(string_to_array(?::text,',')))"#,
         bind_count: 3,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_ATTACHMENT_OWNER_LEAVE_REQUEST,
+        condition: "EXISTS(SELECT 1 FROM leave_requests WHERE id=? AND company_id=? AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ATTACHMENT_OWNER_EXPENSE_CLAIM,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ATTACHMENT_OWNER_EXPENSE_PAYMENT,
+        condition: "EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND company_id=? AND version=?)",
+        bind_count: 3,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -1373,7 +1391,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 205);
+        assert_eq!(GUARDS.len(), 208);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
@@ -1490,4 +1508,19 @@ mod tests {
         assert_eq!(guard.bind_count, 3usize);
         assert_eq!(guard.condition.matches('?').count(), 3usize);
     }
+    #[test]
+    fn pp_onesite10_attachment_owner_guards_match_retired_literals() {
+        for (kind, literal, binds) in [
+            (PP_GUARD_ATTACHMENT_OWNER_LEAVE_REQUEST, "EXISTS(SELECT 1 FROM leave_requests WHERE id=? AND company_id=? AND version=?)", 3usize),
+            (PP_GUARD_ATTACHMENT_OWNER_EXPENSE_CLAIM, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=?)", 3usize),
+            (PP_GUARD_ATTACHMENT_OWNER_EXPENSE_PAYMENT, "EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND company_id=? AND version=?)", 3usize),
+        ] {
+            let guard = guard_statement(kind).expect("guard kind");
+            assert_eq!(guard.kind, kind);
+            assert_eq!(guard.condition, literal);
+            assert_eq!(guard.bind_count, binds);
+            assert_eq!(guard.condition.matches('?').count(), binds);
+        }
+    }
+
 }

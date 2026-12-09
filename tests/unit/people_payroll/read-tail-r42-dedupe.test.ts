@@ -31,13 +31,6 @@ const oracles: Oracle[] = [
     binds: '.bind(companyId, recipientId)',
   },
   {
-    file: 'organization-authority-people.ts',
-    call: 'ppRd42ActivePersonPoint("user_id","hr_people","id","company_id")',
-    literal: "SELECT user_id FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL",
-    render: a => ppRd42ActivePersonPoint(a[0], a[1], a[2], a[3]),
-    binds: '.bind(personId,companyId)',
-  },
-  {
     file: 'beta-management-sources.ts',
     call: 'ppRd42FourColOwnerProjection("company_id,month,input_tokens,output_tokens","expense_ai_usage")',
     literal: 'SELECT company_id,month,input_tokens,output_tokens FROM expense_ai_usage',
@@ -70,7 +63,7 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
       expect(o.render(argsOf(o.call)), o.file + ' ' + o.call).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(4);
+    expect(oracles.length).toBe(3);
   });
 
   test('each caller uses its builder, keeps no inline copy and keeps its binds', () => {
@@ -83,7 +76,7 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
       expect(text, o.file + ' binds unchanged').toContain(o.binds);
     }
     expect(uses('executive-report-sources.ts', 'ppRd42ActivePersonPoint')).toBe(1);
-    expect(uses('organization-authority-people.ts', 'ppRd42ActivePersonPoint')).toBe(1);
+    expect(uses('organization-authority-people.ts', 'ppRd42ActivePersonPoint')).toBe(0);
     expect(uses('beta-management-sources.ts', 'ppRd42FourColOwnerProjection')).toBe(1);
     expect(uses('people-purchases.ts', 'ppRd42FourColOwnerProjection')).toBe(1);
     expect(uses('people-payroll.ts', 'ppRd42IdVersionLiteralGuard')).toBe(0);
@@ -103,6 +96,16 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
     const text = src('people-payroll.ts');
     expect((text.match(/nativePpGuard\("pp_guard_engagement_version_currency"/g) ?? []).length).toBe(1);
     expect((text.match(/nativePpGuard\("pp_guard_compensation_revision_version"/g) ?? []).length).toBe(1);
+  });
+
+  test('the migrated selector read names a native read-plan kind instead of the builder', () => {
+    const text = src('organization-authority-people.ts');
+    expect(text).not.toContain('ppRd42ActivePersonPoint("user_id","hr_people","id","company_id")');
+    expect(text).not.toContain("SELECT user_id FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL");
+    expect(text).toContain('PEOPLE_PAYROLL_RD_ORGANIZATION_AUTHORITY_SELECTOR_PERSON');
+    expect(text).toContain('[personId,companyId]');
+    expect(src('native_read_sql.rs')).toContain("SELECT user_id FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL");
+    expect(src('native-people-payroll-read.ts')).toContain('PEOPLE_PAYROLL_RD_ORGANIZATION_AUTHORITY_SELECTOR_PERSON');
   });
 
   test('locks, native kinds and r1-r41 builders stay untouched', () => {

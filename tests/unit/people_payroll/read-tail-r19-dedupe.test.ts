@@ -78,9 +78,9 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
     }
   });
 
-  test('the four calendar inList helpers import one shared builder; index and access reads are native', () => {
+  test('the calendar inList helpers import one shared builder; index, appointments and access reads are native', () => {
     const builders = [
-      'calendar-leave-facts.ts', 'calendar-appointments-facts.ts',
+      'calendar-leave-facts.ts',
       'calendar-roster-facts.ts', 'calendar-lifecycle-facts.ts',
     ];
     for (const name of builders) {
@@ -89,6 +89,11 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
       expect(s, name).not.toContain('const inList = (expression: string) =>');
       expect(s, name).toContain('inList(');
     }
+    // calendar-appointments-facts.ts now plans the native calendar absence witness.
+    const appointments = src('calendar-appointments-facts.ts');
+    expect(appointments).toContain('PEOPLE_PAYROLL_RD_CALENDAR_ABSENCE_WITNESS');
+    expect(appointments).not.toContain('ppRd19InList');
+    expect(appointments).not.toContain('ppRd27CalendarAbsenceSql');
     // calendar-access-facts.ts now runs its people list in the native lane-6
     // owner and keeps no inList import or local helper.
     const access = src('calendar-access-facts.ts');
@@ -96,10 +101,11 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
     expect(access).not.toContain('ppRd19InList');
     expect(access).not.toContain('const inList = (expression: string) =>');
     // calendar-index-facts.ts read1 now executes in the native lane-6 owner;
-    // its retained read3 projection uses the direct builder, not the alias.
+    // its read3 projection now plans the native calendar absence witness.
     const index = src('calendar-index-facts.ts');
-    expect(index).toContain("import { ppRd19InList } from './pp-read-tail-r19-sources';");
-    expect(index).not.toContain('ppRd19InList as inList');
+    expect(index).toContain('PEOPLE_PAYROLL_RD_CALENDAR_ABSENCE_WITNESS');
+    expect(index).not.toContain('ppRd19InList');
+    expect(index).not.toContain('ppRd27CalendarAbsenceSql');
     expect(index).toContain('nativeCalendarPersonScope');
     expect(index).not.toContain('const inList = (expression: string) =>');
     expect(ppRd19InList('e.company_id')).toBe('e.company_id IN (SELECT jsonb_array_elements_text(?::jsonb))');

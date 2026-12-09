@@ -1,27 +1,23 @@
-import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { PP_LOCK_LEAVE_REQUEST_ROW, ppLockFirst } from './pp-lock-tail-r68-native';
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 const allowedTargets = new Set<string>(["expense_claim", "expense_payment", "leave_request"]);
 const recordVersionKinds: Record<string, 'pp_attachments_record_version' | 'pp_attachments_payment_version'> = {
     "expense_claim": 'pp_attachments_record_version',
     "expense_payment": 'pp_attachments_payment_version',
 };
-function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: string, targetId: string, actor: WorkContext, version: number, index: number) {
+function ownerVersionGuard(_db: SqlDatabase, commandId: string, targetType: string, targetId: string, actor: WorkContext, version: number, index: number) {
     if (!allowedTargets.has(targetType))
         return null;
     const companyId = actor.companyId;
-    const aliases: Record<string, {
-        table: string;
-        extra?: string;
-    }> = { "leave_request": { "table": "leave_requests" }, "expense_claim": { "table": "finance_expenses" }, "expense_payment": { "table": "expense_payment_drafts" } };
-    const item = aliases[targetType];
-    if (!item)
+    const guardKinds: Record<string, string> = { "leave_request": "pp_guard_attachment_owner_leave_request", "expense_claim": "pp_guard_attachment_owner_expense_claim", "expense_payment": "pp_guard_attachment_owner_expense_payment" };
+    const kind = guardKinds[targetType];
+    if (!kind)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return assertion(db, commandId, `attachment-owner-${index}`, `EXISTS(SELECT 1 FROM ${item.table} WHERE id=? AND company_id=? AND version=?${item.extra ? ` AND ${item.extra}` : ""})`, [targetId, companyId, version]);
+    return nativePpGuard(kind, commandId, `attachment-owner-${index}`, [targetId, companyId, version]);
 }
 function ownerVersionStep(_db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))
