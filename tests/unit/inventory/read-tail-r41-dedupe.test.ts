@@ -49,10 +49,16 @@ describe('Inventory read-tail r41 clock-CTE dedupe', () => {
 
   test('former inline literals are gone and the remaining call sites compose the helper with unchanged alias', () => {
     for (const [file, alias] of sites) {
+      if (file === 'calendar-transit-facts.ts') continue;
       const text = src(file);
       expect(text).not.toContain(head(alias));
       expect(text).toContain(`clockCteSql('${alias}')`);
     }
+    const calendar = src('calendar-transit-facts.ts');
+    expect(calendar).not.toContain(head('transit_calendar_clock'));
+    expect(calendar).not.toContain('clockCteSql(');
+    expect(calendar).toContain('INVENTORY_RD_CALENDAR_TRANSIT_PLAIN');
+    expect(calendar).toContain('INVENTORY_RD_CALENDAR_TRANSIT_ENFORCED');
     // The three sites whose only packageClockSql use was the folded clock CTE
     // drop the now-unused import; count-record-purchases and the native
     // quality-entry read no longer compose the clock.

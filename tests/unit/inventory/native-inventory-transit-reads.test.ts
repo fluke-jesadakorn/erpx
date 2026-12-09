@@ -170,7 +170,7 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(191);
+    expect(total).toBe(134);
     expect(total).toBeLessThan(299);
   });
 });

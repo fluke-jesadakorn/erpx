@@ -202,6 +202,28 @@ export const INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSFERS = 'inventory_guard_attac
 export const INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSIT = 'inventory_guard_attachment_owner_transit';
 export const INVENTORY_GUARD_ATTACHMENT_OWNER_LOTS = 'inventory_guard_attachment_owner_lots';
 export const INVENTORY_GUARD_ATTACHMENT_OWNER_LANDED_COSTS = 'inventory_guard_attachment_owner_landed_costs';
+export const INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS = 'inventory_rd_supply_package_obligations';
+export const INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES = 'inventory_rd_sales_package_obligations_sales';
+export const INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_ECOMMERCE = 'inventory_rd_sales_package_obligations_ecommerce';
+export const INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS = 'inventory_rd_pms_package_obligations';
+export const INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS = 'inventory_rd_manufacturing_package_obligations';
+export const INVENTORY_RD_EXECUTIVE_METRIC_INVENTORY = 'inventory_rd_executive_metric_inventory';
+export const INVENTORY_RD_EXECUTIVE_METRIC_AVAILABLE_STOCK_PRODUCT = 'inventory_rd_executive_metric_available_stock_product';
+export const INVENTORY_RD_EXECUTIVE_METRIC_AVAILABLE_STOCK_WAREHOUSE = 'inventory_rd_executive_metric_available_stock_warehouse';
+export const INVENTORY_RD_EXECUTIVE_METRIC_AVAILABLE_STOCK_DEFAULT = 'inventory_rd_executive_metric_available_stock_default';
+export const INVENTORY_RD_EXECUTIVE_METRIC_SHORTAGES_PRODUCT = 'inventory_rd_executive_metric_shortages_product';
+export const INVENTORY_RD_EXECUTIVE_METRIC_SHORTAGES_WAREHOUSE = 'inventory_rd_executive_metric_shortages_warehouse';
+export const INVENTORY_RD_EXECUTIVE_METRIC_SHORTAGES_DEFAULT = 'inventory_rd_executive_metric_shortages_default';
+export const INVENTORY_RD_EXECUTIVE_METRIC_MOVEMENTS_MOVEMENT_TYPE = 'inventory_rd_executive_metric_movements_movement_type';
+export const INVENTORY_RD_EXECUTIVE_METRIC_MOVEMENTS_WAREHOUSE = 'inventory_rd_executive_metric_movements_warehouse';
+export const INVENTORY_RD_EXECUTIVE_METRIC_MOVEMENTS_UNIT = 'inventory_rd_executive_metric_movements_unit';
+export const INVENTORY_RD_EXECUTIVE_METRIC_MOVEMENTS_DEFAULT = 'inventory_rd_executive_metric_movements_default';
+export const INVENTORY_RD_CALENDAR_TRANSIT_PLAIN = 'inventory_rd_calendar_transit_plain';
+export const INVENTORY_RD_CALENDAR_TRANSIT_ENFORCED = 'inventory_rd_calendar_transit_enforced';
+export const INVENTORY_RD_ATTACHMENT_CURRENT_PLAIN = 'inventory_rd_attachment_current_plain';
+export const INVENTORY_RD_ATTACHMENT_CURRENT_AUTHORITY = 'inventory_rd_attachment_current_authority';
+export const INVENTORY_RD_ATTACHMENT_CURRENT_HR = 'inventory_rd_attachment_current_hr';
+export const INVENTORY_RD_ATTACHMENT_CURRENT_AUTHORITY_HR = 'inventory_rd_attachment_current_authority_hr';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'INVENTORY_NATIVE_READ_UNAVAILABLE', 'The native Inventory read service is unavailable.');
@@ -361,4 +383,32 @@ export async function nativeInventoryReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativeInventoryReadAll<T>(kind, values, db);
   return result.results[0] ?? null;
+}
+
+/** Plan one owner read and return its exact SQL text and values without
+ * executing it, for callers (executive metric source drilldowns) that must
+ * hand the planned statement to a downstream reader. The plan is fetched
+ * from the same owner route as `nativeInventoryReadAll`; capturing the
+ * prepared text through a recording prepare keeps this append-only: the
+ * caller's execution still goes through `executeNativeAll` on its own unit. */
+export async function nativeInventoryReadPlan(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<Readonly<{ sql: string; values: readonly unknown[] }>> {
+  void db;
+  let capturedSql: string | undefined;
+  let capturedValues: readonly unknown[] | undefined;
+  const capture = {
+    prepare(sql: string) {
+      capturedSql = sql;
+      const statement = {
+        bind(...bound: unknown[]) { capturedValues = bound; return statement; },
+      };
+      return statement;
+    },
+  };
+  await nativeInventoryStatements('command-plan', kind, values, capture as unknown as SqlDatabase);
+  if (capturedSql === undefined) return unavailable();
+  return { sql: capturedSql, values: capturedValues ?? [...values] };
 }

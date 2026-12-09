@@ -15,14 +15,16 @@ const readOnly = (sql: string) => {
   expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
 };
 
-const terminalOwners = [
-  'finance-record-sources.ts',
-  'sales-package-obligations.ts',
-  'supply-package-obligations.ts',
-  'manufacturing-package-obligations.ts',
-  'pos-package-obligations.ts',
-] as const;
-const transitOwners = ['inventory-transit.ts', 'supply-package-obligations.ts'] as const;
+const terminalOwners = ['finance-record-sources.ts'] as const;
+const transitOwners = ['inventory-transit.ts'] as const;
+// Package-obligation adapters retired the terminal-receipt composition to
+// native read plans; they assert the native kind, never the TS helper.
+const retiredTerminalKinds: [string, string][] = [
+  ['sales-package-obligations.ts', 'INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES'],
+  ['supply-package-obligations.ts', 'INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS'],
+  ['manufacturing-package-obligations.ts', 'INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS'],
+  ['pos-package-obligations.ts', 'INVENTORY_RD_POS_PACKAGE_FACTS'],
+];
 
 describe('Inventory read-tail r16 parameterized-EXISTS-family dedupe', () => {
   test('canonical helpers render the exact byte-identical SQL and stay read-only', () => {
@@ -53,10 +55,10 @@ describe('Inventory read-tail r16 parameterized-EXISTS-family dedupe', () => {
       expect(text, name).not.toContain(inline('${supplyInventoryTerminalReceipts}'));
     }
     expect(src('finance-record-sources.ts').match(/terminalReceiptMatchSql/g) ?? []).toHaveLength(2);
-    expect(src('sales-package-obligations.ts').match(/terminalReceiptMatchSql/g) ?? []).toHaveLength(2);
-    expect(src('supply-package-obligations.ts').match(/terminalReceiptMatchSql/g) ?? []).toHaveLength(3);
-    expect(src('manufacturing-package-obligations.ts').match(/terminalReceiptMatchSql/g) ?? []).toHaveLength(2);
-    expect(src('pos-package-obligations.ts').match(/terminalReceiptMatchSql/g) ?? []).toHaveLength(2);
+    for (const [file, kind] of retiredTerminalKinds) {
+      expect(src(file).match(/terminalReceiptMatchSql\(/g) ?? [], file).toHaveLength(0);
+      expect(src(file), file).toContain(kind);
+    }
   });
 
   test('transit loss-decision guard is composed, never inlined, in every named adapter', () => {
@@ -66,7 +68,8 @@ describe('Inventory read-tail r16 parameterized-EXISTS-family dedupe', () => {
     }
     expect(src('inventory-transit.ts').match(/transitLossDecisionPendingSql/g) ?? []).toHaveLength(0);
     expect(src('inventory-transit.ts')).toContain('INVENTORY_RD_TRANSIT_SCOPED');
-    expect(src('supply-package-obligations.ts').match(/transitLossDecisionPendingSql/g) ?? []).toHaveLength(2);
+    expect(src('supply-package-obligations.ts').match(/transitLossDecisionPendingSql\(/g) ?? []).toHaveLength(0);
+    expect(src('supply-package-obligations.ts')).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS');
   });
 
   test('retirement:ts-statements stays strictly below the r16 BEFORE=428 baseline', () => {

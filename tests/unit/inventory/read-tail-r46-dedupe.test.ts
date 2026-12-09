@@ -67,8 +67,10 @@ describe('Inventory read-tail r46 dedupe', () => {
     expect(sha(inList('lot.id'))).toBe(ATT_CANON_SHA);
     const cal = adapter('calendar-transit-facts.ts');
     expect(cal).not.toContain('const inList =');
-    expect(cal.match(/inList\(/g) ?? []).toHaveLength(2);
-    expect(cal).toContain("import {clockCteSql,inList} from './read-tail-sql'");
+    expect(cal.match(/inList\(/g) ?? []).toHaveLength(0);
+    expect(cal).not.toContain("from './read-tail-sql'");
+    expect(cal).toContain('INVENTORY_RD_CALENDAR_TRANSIT_PLAIN');
+    expect(cal).toContain('INVENTORY_RD_CALENDAR_TRANSIT_ENFORCED');
     const att = adapter('attachment-read-sources.ts');
     expect(att).toContain('attachmentLotImage(database,companyId,native.lot_ids)');
     expect(att).not.toContain("${inList('lot.id')}");
@@ -76,6 +78,8 @@ describe('Inventory read-tail r46 dedupe', () => {
     expect(att).not.toContain('.bind(companyId,JSON.stringify(native.lot_ids))');
     const native = readFileSync(resolve(srcRoot, 'adapters/native_command_sql.rs'), 'utf8');
     expect(native).toContain('lot.id IN (SELECT jsonb_array_elements_text(?::jsonb))');
+    expect(native).toContain('d.source_branch_id IN (SELECT jsonb_array_elements_text(?::jsonb))');
+    expect(native).toContain('d.target_branch_id IN (SELECT jsonb_array_elements_text(?::jsonb))');
   });
 
   test('f4: locks, count sources/adapters, native registry and r11-r45 helpers stay untouched', () => {
@@ -137,7 +141,7 @@ describe('Inventory read-tail r46 dedupe', () => {
     // readiness builder, the record id-existence builder, the transfer/transit
     // purchase source branch, the commerce entrypoint lot read, the attachment
     // owner guard builder and the now-unused child-line/lot-id image helpers.
-    expect(total).toBe(191);
+    expect(total).toBe(134);
     expect(total).toBeLessThan(299);
   });
 });

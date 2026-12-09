@@ -14,11 +14,8 @@ const owners = [
   'count-attachment-purchases.ts',
   'landed-cost-purchases.ts',
   'manufacturing-initial-physical-stock-count-source-sql.ts',
-  'manufacturing-package-obligations.ts',
   'pos-initial-physical-stock-count-source-sql.ts',
-  'sales-package-obligations.ts',
   'service-initial-physical-stock-count-source-sql.ts',
-  'supply-package-obligations.ts',
 ] as const;
 
 describe('Inventory read-tail r15 parameterized-family dedupe', () => {
@@ -47,7 +44,7 @@ describe('Inventory read-tail r15 parameterized-family dedupe', () => {
       expect(text, name).not.toMatch(inline);
       calls += (text.match(/\$\{child(?:Join)?JsonAggSql\(/g) ?? []).length;
     }
-    expect(calls).toBe(35);
+    expect(calls).toBe(14);
   });
 
   test('retirement:ts-statements stays strictly below the r15 BEFORE=463 baseline', () => {

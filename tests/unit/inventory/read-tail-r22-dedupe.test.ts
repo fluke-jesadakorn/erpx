@@ -48,9 +48,12 @@ describe('Inventory read-tail r22 parameterized EXISTS/agg-family dedupe', () =>
     expect(sales).not.toContain('FROM (${qualityDisposalCountRows}) source WHERE');
     expect(sales).not.toContain('FROM (${initialPhysicalStockCountSourceRows}) source WHERE');
     expect(landed).not.toContain('FROM (${landedCostPurchaseSourceRows}) actual_cost WHERE');
-    expect(mfg.match(/sourceExistsSql\(/g) ?? []).toHaveLength(1);
-    expect(pos.match(/sourceExistsSql\(/g) ?? []).toHaveLength(1);
-    expect(sales.match(/sourceExistsSql\(/g) ?? []).toHaveLength(2);
+    expect(mfg.match(/sourceExistsSql\(/g) ?? []).toHaveLength(0);
+    expect(pos.match(/sourceExistsSql\(/g) ?? []).toHaveLength(0);
+    expect(sales.match(/sourceExistsSql\(/g) ?? []).toHaveLength(0);
+    expect(mfg).toContain('INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS');
+    expect(pos).toContain('INVENTORY_RD_POS_PACKAGE_FACTS');
+    expect(sales).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
     expect(landed.match(/sourceExistsSql\(/g) ?? []).toHaveLength(0);
     expect(landed).toContain("from './native-lane-17/client'");
   });

@@ -52,11 +52,12 @@ describe('Inventory read-tail r55 command-receipt guard dedupe', () => {
     expect(shared.split('export const commandReceiptRecordIdGuardSql').length - 1).toBe(1);
     for (const [file, id] of CASES) {
       const text = adapter(file);
-      expect(text.split(`\${commandReceiptRecordIdGuardSql('${id}')}`).length - 1, id).toBe(1);
+      expect(text.split(`\${commandReceiptRecordIdGuardSql('${id}')}`).length - 1, id).toBe(0);
       expect(text, id).not.toContain(HEAD + id);
+      expect(text, id).not.toContain('commandReceiptRecordIdGuardSql(');
     }
-    expect(adapter('sales-package-obligations.ts')).toContain('commandReceiptRecordIdGuardSql,disposalCountsSql');
-    expect(adapter('supply-package-obligations.ts')).toContain('commandReceiptRecordIdGuardSql,packageObligationStockHeadSql');
+    expect(adapter('sales-package-obligations.ts')).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
+    expect(adapter('supply-package-obligations.ts')).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS');
   });
 
   test('f3: guard tails and bind order stay byte-identical in their callers', () => {
@@ -64,12 +65,11 @@ describe('Inventory read-tail r55 command-receipt guard dedupe', () => {
       const text = adapter(file);
       const marker = `\${commandReceiptRecordIdGuardSql('${id}')}`;
       const at = text.indexOf(marker);
-      expect(at, id).toBeGreaterThanOrEqual(0);
-      const tail = text.slice(at + marker.length, at + marker.length + 160);
-      expect(sha(tail), `tail:${id}`).toBe(TAIL_SHAS[id]);
+      expect(at, id).toBe(-1);
     }
-    expect(adapter('sales-package-obligations.ts')).toContain("receipt.result_json::jsonb->>'version'=hold.version::text))");
-    expect(adapter('supply-package-obligations.ts')).toContain("receipt.result_json::jsonb->>'version'=t.version::text)");
+    expect(adapter('sales-package-obligations.ts')).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
+    expect(adapter('sales-package-obligations.ts')).toContain('(kind,[companyId],database)');
+    expect(adapter('supply-package-obligations.ts')).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="supply",input.packageId==="supply-quality",input.packageId==="supply-advanced"]');
     expect(adapter('read-tail-sql.ts')).not.toMatch(lockRe);
   });
 
@@ -107,7 +107,7 @@ describe('Inventory read-tail r55 command-receipt guard dedupe', () => {
     // -> 1, i.e. 298 -> 297.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(191);
+    expect(total).toBe(134);
     expect(total).toBeLessThan(297);
   });
 });

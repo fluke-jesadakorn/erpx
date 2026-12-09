@@ -67,14 +67,16 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
     expect(shared.split('export const packageObligationStockHeadSql').length - 1).toBe(1);
     const sales = adapter('sales-package-obligations.ts');
     const supply = adapter('supply-package-obligations.ts');
-    expect(sales.split("packageObligationStockHeadSql('initial-physical-stock')").length - 1).toBe(1);
-    expect(sales.split("packageObligationStockHeadSql('stock-invalid')").length - 1).toBe(1);
-    expect(supply.split("packageObligationStockHeadSql('invalid-stock')").length - 1).toBe(1);
+    expect(sales.split("packageObligationStockHeadSql('initial-physical-stock')").length - 1).toBe(0);
+    expect(sales.split("packageObligationStockHeadSql('stock-invalid')").length - 1).toBe(0);
+    expect(supply.split("packageObligationStockHeadSql('invalid-stock')").length - 1).toBe(0);
     for (const kind of KINDS) {
       expect(sales + supply, kind).not.toContain(`SELECT '${kind}',${BODY}`);
     }
-    expect(sales).toContain('disposalCountsSql,packageObligationStockHeadSql,postedInitialPhysicalStockSourceSql');
-    expect(supply).toContain('childJoinJsonAggSql,commandReceiptRecordIdGuardSql,packageObligationStockHeadSql,scopeExistsSql');
+    expect(sales).not.toContain('packageObligationStockHeadSql(');
+    expect(supply).not.toContain('packageObligationStockHeadSql(');
+    expect(sales).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
+    expect(supply).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS');
   });
 
   test('f3: guard/ORDER tails, binds and statements stay unchanged in their callers', () => {
@@ -85,15 +87,15 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
     ];
     for (const [file, kind] of cases) {
       const tails = tailsAfter(adapter(file), `\${packageObligationStockHeadSql('${kind}')}`);
-      expect(tails, kind).toHaveLength(1);
-      expect(sha(tails[0]), `tail:${kind}`).toBe(TAIL_SHAS[kind]);
+      expect(tails, kind).toHaveLength(0);
     }
     const sales = adapter('sales-package-obligations.ts');
     const supply = adapter('supply-package-obligations.ts');
-    expect(sales).toContain("FROM (${sales.stock}) stock CROSS JOIN scope WHERE ${selection==='sales'?'TRUE':'FALSE'} AND ${postedInitialPhysicalStockSourceSql(initialPhysicalStockCountSourceRows,'posted_count')}");
-    expect(sales).toContain('WHERE EXISTS(SELECT 1 FROM orders o JOIN (${sales.lines}) line ON line.order_id=o.id WHERE o.warehouse_id=stock.warehouse_id AND line.product_id=stock.product_id) ORDER BY kind,id`).bind(companyId)');
-    expect(supply).toContain('FROM commerce_stock stock JOIN commerce_warehouses warehouse ON warehouse.id=stock.warehouse_id CROSS JOIN scope WHERE warehouse.company_id=scope.company_id AND scope.full');
-    expect(supply).toContain('ORDER BY kind,id`).bind(input.companyId,input.packageId==="supply",input.packageId==="supply-quality",input.packageId==="supply-advanced")');
+    expect(sales).not.toContain('postedInitialPhysicalStockSourceSql(');
+    expect(sales).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
+    expect(sales).toContain('(kind,[companyId],database)');
+    expect(supply).not.toContain('FROM commerce_stock stock JOIN commerce_warehouses warehouse');
+    expect(supply).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="supply",input.packageId==="supply-quality",input.packageId==="supply-advanced"]');
     expect(adapter('read-tail-sql.ts')).not.toMatch(lockRe);
   });
 
@@ -132,7 +134,7 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
     // kind-parameterized owner-local renderer: 3 source tokens -> 1, i.e. 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(191);
+    expect(total).toBe(134);
     expect(total).toBeLessThan(299);
   });
 });

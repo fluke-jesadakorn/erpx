@@ -43,15 +43,16 @@ describe('Inventory read-tail r20 parameterized EXISTS-family dedupe', () => {
   });
 
   test('posted source probe is composed, never inlined, in sales/mfg/pos obligations', () => {
-    for (const [file, rows, alias] of [
-      ['sales-package-obligations.ts', 'initialPhysicalStockCountSourceRows', 'posted_count'],
-      ['manufacturing-package-obligations.ts', 'manufacturingInitialPhysicalStockCountSourceRows', 'posted'],
-      ['pos-package-obligations.ts', 'posInitialPhysicalStockCountSourceRows', 'posted'],
+    for (const [file, alias, kind] of [
+      ['sales-package-obligations.ts', 'posted_count', 'INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES'],
+      ['manufacturing-package-obligations.ts', 'posted', 'INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS'],
+      ['pos-package-obligations.ts', 'posted', 'INVENTORY_RD_POS_PACKAGE_FACTS'],
     ] as const) {
       const text = src(file);
       expect(text).not.toContain(`JOIN inventory_counts ${alias} ON ${alias}.id=source.id`);
-      expect(text).toContain(`postedInitialPhysicalStockSourceSql(${rows},'${alias}')`);
-      expect(text.match(/postedInitialPhysicalStockSourceSql\(/g) ?? []).toHaveLength(1);
+      expect(text).not.toContain('postedInitialPhysicalStockSourceSql(');
+      expect(text.match(/postedInitialPhysicalStockSourceSql\(/g) ?? []).toHaveLength(0);
+      expect(text).toContain(kind);
     }
   });
 

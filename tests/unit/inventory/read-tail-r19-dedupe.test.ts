@@ -41,7 +41,9 @@ describe('Inventory read-tail r19 parameterized aggregate-family dedupe', () => 
     const text = src('sales-package-obligations.ts');
     expect(text).not.toContain('COALESCE((SELECT sum(move.quantity_milli) FROM (${sales.stockMoves}) move WHERE ');
     expect(text).not.toContain('COALESCE((SELECT sum(move.value_minor) FROM (${sales.returnStockMoves}) move WHERE ');
-    expect(text.match(/stockMoveSumSql\(/g) ?? []).toHaveLength(4);
+    expect(text.match(/stockMoveSumSql\(/g) ?? []).toHaveLength(0);
+    expect(text).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
+    expect(text).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_ECOMMERCE');
   });
 
   test('retirement:ts-statements stays strictly below the r19 BEFORE=402 baseline', () => {

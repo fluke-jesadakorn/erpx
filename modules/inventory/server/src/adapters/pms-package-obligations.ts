@@ -3,9 +3,8 @@ import { createHash } from "node:crypto";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { packageSettlementSource, type PackageSettlementSourceLock } from "@erpx/commercial-server/public/package-settlement-sources";
-import { assertPmsPackageObligationSources, pmsPackageSettlementSources as pms } from "@erpx/pms-server/public/package-obligations";
-import { packageObligationDocumentRowsSql, packageObligationCountHeadSql, stockObligationHeadSql } from './read-tail-sql';
-import {INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS,nativeInventoryLock} from './native-inventory-read';
+import { assertPmsPackageObligationSources } from "@erpx/pms-server/public/package-obligations";
+import {INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS,nativeInventoryLock,nativeInventoryReadAll,INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS} from './native-inventory-read';
 type Input = { companyId: string; packageId: string; packageVersion: number; moduleId: string; now: number };
 const sources = new WeakMap<SqlDatabase, string>();
 export async function lockPmsInventoryPackageObligationSources(owner: PostgresDatabase, lock: PackageSettlementSourceLock) {
@@ -21,11 +20,7 @@ export async function pmsInventoryPackageObligations(owner: PostgresDatabase, da
     throw new Error("PMS_INVENTORY_PACKAGE_OBLIGATION_SCOPE_REQUIRED");
   // Keep Company stock foundation work reachable, including work from another
   // owner using the same foundation. Shared attribution is conservative here.
-  const facts = (await database.prepare(`${packageObligationCountHeadSql} FROM inventory_counts c,scope WHERE c.company_id=scope.company_id AND c.status NOT IN ('posted','cancelled','rejected')
-${packageObligationDocumentRowsSql('')}
-    UNION ALL ${stockObligationHeadSql}s.version,'invalid',s.quantity_milli FROM commerce_stock s,scope
-      WHERE (s.quantity_milli<0 OR s.value_minor<0) AND EXISTS(SELECT 1 FROM (${pms.stockMoves}) m WHERE m.company_id=scope.company_id AND m.warehouse_id=s.warehouse_id AND m.product_id=s.product_id)
-    ORDER BY kind,id`).bind(input.companyId).all()).results;
+  const facts = (await nativeInventoryReadAll<Record<string,unknown>>(INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS,[input.companyId],database)).results;
   return { companyId: input.companyId, packageId: input.packageId, moduleId: "inventory", observedAt: input.now,
     revision: createHash("sha256").update(JSON.stringify({ companyId: input.companyId, packageVersion: input.packageVersion, facts })).digest("hex"), outstanding: facts.length };
 }

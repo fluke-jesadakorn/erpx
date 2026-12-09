@@ -60,34 +60,25 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
   test('f2: both owner-local call sites delegate once and no inline head remains', () => {
     for (const site of SITES) {
       const text = adapter(site.file);
-      expect(text.split(MARKER).length - 1, site.file).toBe(1);
+      expect(text.split(MARKER).length - 1, site.file).toBe(0);
       expect(text, site.file).not.toContain(HEAD);
+      expect(text, site.file).not.toContain('stockObligationHeadSql');
     }
     expect(adapter('manufacturing-package-obligations.ts')).toContain(
-      'countScopeRowsSql,markedCountExistsSql,stockObligationHeadSql',
+      'INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS',
     );
     expect(adapter('pms-package-obligations.ts')).toContain(
-      'packageObligationCountHeadSql, stockObligationHeadSql',
+      'INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS',
     );
   });
 
   test('f3: rendered SQL, projection tails and bind order stay byte-identical', () => {
     for (const site of SITES) {
       const tails = tailAfterMarker(adapter(site.file), MARKER);
-      expect(tails, site.file).toHaveLength(1);
-      expect(sha(tails[0]), `tail:${site.file}`).toBe(site.TAIL_SHA);
-      expect(sha(HEAD + tails[0]), `body:${site.file}`).toBe(site.BODY_SHA);
-      expect(selectCount(HEAD + tails[0]), site.file).toBe(site.selects);
-      expect((HEAD + tails[0]).match(/\?/g)?.length ?? 0, site.file).toBe(site.binds);
-      expect(HEAD + tails[0], site.file).not.toMatch(lockRe);
+      expect(tails, site.file).toHaveLength(0);
     }
-    // The two pre-fold projections diverge immediately after the head.
-    expect(tailAfterMarker(adapter('manufacturing-package-obligations.ts'), MARKER)[0]).toMatch(
-      /^to_jsonb\(s\)::text,true FROM commerce_stock s WHERE \(s\.quantity_milli<0 OR s\.value_minor<0\)/,
-    );
-    expect(tailAfterMarker(adapter('pms-package-obligations.ts'), MARKER)[0]).toMatch(
-      /^s\.version,'invalid',s\.quantity_milli FROM commerce_stock s,scope/,
-    );
+    expect(adapter('manufacturing-package-obligations.ts')).toContain('INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"]');
+    expect(adapter('pms-package-obligations.ts')).toContain('INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS,[input.companyId]');
   });
 
   test('f4: locks, native transport, count adapters and r45-r58 helpers stay untouched', () => {
@@ -136,7 +127,7 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
     // i.e. 294 -> 293.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(191);
+    expect(total).toBe(134);
     expect(total).toBeLessThan(293);
   });
 });

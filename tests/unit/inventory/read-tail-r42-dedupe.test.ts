@@ -56,24 +56,21 @@ describe('Inventory read-tail r42 package-obligation dedupe', () => {
     expect(pms).not.toContain(HEAD);
     expect(pos).not.toContain(scopeRows(POS_ROWS));
     expect(mfg).not.toContain(scopeRows(MFG_ROWS));
-    expect(pos).toContain(
-      '${packageObligationCountHeadSql},true pending FROM inventory_counts c,scope WHERE${countScopeRowsSql(`${posInitialPhysicalStockMarkedRows} UNION ALL ${serviceInitialPhysicalStockMarkedRows}`)}',
-    );
-    expect(pms).toContain(
-      "${packageObligationCountHeadSql} FROM inventory_counts c,scope WHERE c.company_id=scope.company_id AND c.status NOT IN ('posted','cancelled','rejected')",
-    );
-    expect(mfg).toContain(
-      'WHERE scope.full AND${countScopeRowsSql(`${manufacturingInitialPhysicalStockMarkedRows} UNION ALL ${posInitialPhysicalStockMarkedRows} UNION ALL ${serviceInitialPhysicalStockMarkedRows}`)}',
-    );
+    expect(pos).not.toContain('packageObligationCountHeadSql');
+    expect(pms).not.toContain('packageObligationCountHeadSql');
+    expect(mfg).not.toContain('countScopeRowsSql(');
+    expect(pos).toContain('INVENTORY_RD_POS_PACKAGE_FACTS');
+    expect(pms).toContain('INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS');
+    expect(mfg).toContain('INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS');
   });
 
   test('statement tails, binds and read-only scope remain unchanged', () => {
-    expect(src('pos-package-obligations.ts')).toContain("${packageObligationDocumentRowsSql(',true')}");
-    expect(src('pos-package-obligations.ts')).toContain('.bind(input.companyId).all()).results');
-    expect(src('pms-package-obligations.ts')).toContain("${packageObligationDocumentRowsSql('')}");
-    expect(src('pms-package-obligations.ts')).toContain('.bind(input.companyId).all()).results');
+    expect(src('pos-package-obligations.ts')).not.toContain('packageObligationDocumentRowsSql(');
+    expect(src('pos-package-obligations.ts')).toContain('INVENTORY_RD_POS_PACKAGE_FACTS,[input.companyId]');
+    expect(src('pms-package-obligations.ts')).not.toContain('packageObligationDocumentRowsSql(');
+    expect(src('pms-package-obligations.ts')).toContain('INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS,[input.companyId]');
     expect(src('manufacturing-package-obligations.ts')).toContain(
-      '.bind(input.companyId,input.packageId==="manufacturing").all<{kind:string;id:string;fact:string;pending:boolean}>()).results',
+      'INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"]',
     );
     expect(src('pos-package-obligations.ts')).toContain('INVENTORY_LOCK_POS_PACKAGE_OBLIGATIONS');
     expect(src('pms-package-obligations.ts')).toContain('INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS');

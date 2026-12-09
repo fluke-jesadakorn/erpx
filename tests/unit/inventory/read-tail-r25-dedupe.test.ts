@@ -58,9 +58,12 @@ describe('Inventory read-tail r25 two-predicate EXISTS / journal account-line de
       expect(sales).not.toContain(expected);
       expect(supply).not.toContain(expected);
     }
-    expect(mfg.match(/scopeExistsSql\(/g) ?? []).toHaveLength(1);
-    expect(sales.match(/scopeExistsSql\(/g) ?? []).toHaveLength(1);
-    expect(supply.match(/scopeExistsSql\(/g) ?? []).toHaveLength(2);
+    expect(mfg.match(/scopeExistsSql\(/g) ?? []).toHaveLength(0);
+    expect(sales.match(/scopeExistsSql\(/g) ?? []).toHaveLength(0);
+    expect(supply.match(/scopeExistsSql\(/g) ?? []).toHaveLength(0);
+    expect(mfg).toContain('INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS');
+    expect(sales).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
+    expect(supply).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS');
   });
 
   test('journal account-line EXISTS guards are composed, never inlined, in finance-record-sources', () => {

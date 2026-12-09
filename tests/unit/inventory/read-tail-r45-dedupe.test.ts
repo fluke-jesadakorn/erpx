@@ -41,19 +41,18 @@ describe('Inventory read-tail r45 parameterized transit-event sum dedupe', () =>
     expect(block).not.toMatch(lockRe);
     const site = adapter('supply-package-obligations.ts');
     for (const kind of SUM_KINDS) {
-      expect(site, kind).toContain(`\${transitEventQuantitySumSql('${kind}')}`);
+      expect(site, kind).not.toContain(`transitEventQuantitySumSql('${kind}')`);
     }
-    expect(site.split('transitEventQuantitySumSql(').length - 1).toBe(2);
+    expect(site.split('transitEventQuantitySumSql(').length - 1).toBe(0);
     expect(site).not.toContain(`COALESCE((${SUM_HEAD}`);
+    expect(site).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS');
   });
 
   test('f3: the enclosing completed-transit guard, binds and independent statements stay unchanged', () => {
     const site = adapter('supply-package-obligations.ts');
-    expect(site).toContain("OR line.received_milli<>COALESCE((${transitEventQuantitySumSql('receipt')}),0)");
-    expect(site).toContain("OR line.lost_milli<>COALESCE((${transitEventQuantitySumSql('loss_approved')}),0)))");
-    expect(site).toContain("OR(t.status='completed' AND EXISTS(SELECT 1 FROM inventory_transit_lines line WHERE line.transit_id=t.id)");
-    expect(site).toContain('AND NOT EXISTS(SELECT 1 FROM inventory_transit_events proposal WHERE proposal.transit_id=t.id AND proposal.kind=\'loss_requested\'');
-    expect(site).toContain('${transitLossDecisionPendingSql(\'decision\',\'proposal.id\')}');
+    expect(site).not.toContain("OR line.received_milli<>COALESCE((${transitEventQuantitySumSql('receipt')}),0)");
+    expect(site).not.toContain('transitLossDecisionPendingSql(');
+    expect(site).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="supply",input.packageId==="supply-quality",input.packageId==="supply-advanced"]');
     expect(site).toContain('INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS');
   });
 
@@ -108,7 +107,7 @@ describe('Inventory read-tail r45 parameterized transit-event sum dedupe', () =>
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(191);
+    expect(total).toBe(134);
     expect(total).toBeLessThan(299);
   });
 });

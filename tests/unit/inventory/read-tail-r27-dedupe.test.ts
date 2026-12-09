@@ -34,11 +34,16 @@ describe('Inventory read-tail r27 package-obligation document row dedupe', () =>
   });
 
   test('document rows are composed, never inlined, in their adapters', () => {
+    const kinds: Record<string, string> = {
+      'pos-package-obligations.ts': 'INVENTORY_RD_POS_PACKAGE_FACTS',
+      'pms-package-obligations.ts': 'INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS',
+    };
     for (const [file, pending] of docCases) {
       const text = src(file);
       for (const inline of docRows(pending).split('\n')) expect(text).not.toContain(inline);
-      expect(text).toContain(`packageObligationDocumentRowsSql('${pending}')`);
-      expect(text.match(/packageObligationDocumentRowsSql\(/g) ?? []).toHaveLength(1);
+      expect(text).not.toContain('packageObligationDocumentRowsSql(');
+      expect(text.match(/packageObligationDocumentRowsSql\(/g) ?? []).toHaveLength(0);
+      expect(text).toContain(kinds[file]);
     }
   });
 

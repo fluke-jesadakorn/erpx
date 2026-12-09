@@ -39,15 +39,17 @@ describe('Inventory read-tail r26 source-row scope projection dedupe', () => {
     const quality = src('quality-product-entry.ts');
     const [, , landedInline] = scopeCases[0]!;
     const [, , qualityInline] = scopeCases[1]!;
-    for (const file of [landedRecord, landedAttachment]) {
-      expect(file).not.toContain(landedInline);
-      expect(file).toContain("sourceScopeRowsSql(landedCostPurchaseSourceRows,'s')");
-    }
+    expect(landedRecord).not.toContain(landedInline);
+    expect(landedRecord).toContain("sourceScopeRowsSql(landedCostPurchaseSourceRows,'s')");
+    expect(landedAttachment).not.toContain(landedInline);
+    expect(landedAttachment).not.toContain('sourceScopeRowsSql(');
+    expect(landedAttachment).toContain('INVENTORY_RD_LANDED_ATTACHMENT_IMAGE');
+    expect(landedAttachment).toContain('INVENTORY_RD_LANDED_ATTACHMENT_FILE_SCOPE');
     expect(quality).not.toContain(qualityInline);
     expect(quality).not.toContain('sourceScopeRowsSql');
     expect(quality).toContain('INVENTORY_RD_QUALITY_PRODUCT_ENTRY');
     expect(landedRecord.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(1);
-    expect(landedAttachment.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(2);
+    expect(landedAttachment.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(0);
     expect(quality.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(0);
   });
 
