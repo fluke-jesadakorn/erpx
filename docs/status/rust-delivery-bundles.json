@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32803,
+    "revision": 32809,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:34:28.517Z",
-      "expiresAt": "2026-12-09T11:04:28.517Z",
+      "heartbeatAt": "2026-12-09T10:40:58.606Z",
+      "expiresAt": "2026-12-09T11:10:58.606Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353164,6 +353164,81 @@
         "nextAction": "billing-test-finance UPDATE + attachments-service-facts 4 UPDATE shapes need owner-write kind_sql additions (owner_write_postgres.rs, outside read scope); metric remaining branches (10) + prod scheduled shapes + dynamic recent-customer source need follow-up census/slices.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.subdir-sites",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal subdir destruction enrollment knowledge reads",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/destruction-worker.ts",
+          "modules/legal/server/src/adapters/legal/enrollment.ts",
+          "modules/legal/server/src/adapters/enrollment-continuation.ts",
+          "modules/legal/server/src/adapters/legal/knowledge.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T10:42:06.474Z",
+          "heartbeatAt": "2026-12-09T10:42:06.474Z",
+          "expiresAt": "2026-12-09T11:12:06.474Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.guard-write-sites",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal guard and law-corpus write sites",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/destruction-worker.ts",
+          "modules/legal/server/src/adapters/legal/enrollment.ts",
+          "modules/legal/server/src/adapters/enrollment-continuation.ts",
+          "modules/legal/server/src/adapters/legal/knowledge.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "5 guard assertion sites need legal-guard-plan-sources.json claim (1 kind each censused); law-corpus 2 write shapes need write registry claim; operations (168) + metric (112) exploding spaces census-only; knowledge prod/eng purchase shapes (8) fallback.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -353172,13 +353247,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3194,
+      "totalPackets": 3196,
       "migratedPackets": 2728,
       "statusCounts": {
-        "pending": 36,
+        "pending": 37,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2728,
         "blocked": 421,
         "deferred": 0,
@@ -353186,7 +353261,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:34:28.527Z",
+    "updatedAt": "2026-12-09T10:42:08.329Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
