@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32918,
+    "revision": 32925,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:08:09.202Z",
-      "expiresAt": "2026-12-09T11:38:09.202Z",
+      "heartbeatAt": "2026-12-09T11:11:11.918Z",
+      "expiresAt": "2026-12-09T11:41:11.918Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -354689,6 +354689,92 @@
         "nextAction": "operations (168 shapes) + metric (112) exploding spaces need fragment/composition design; knowledge prod/eng purchase shapes (8); record-purchases + work-purchases unclaimed adapters census; write kinds public/legal_read_plan.rs re-export follow-up (crate-visible only today, consumer is in-crate bridge).",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-evidence-noassign",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations exec-evidence TRUE noassign fragment routing",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "95a9e3c646e67d03443ddf2538adde99fa95dd44",
+        "implementedCommit": "f8883fac9ff78ed92525f743676bee443f51d9a7",
+        "lastPushedSha": "f8883fac9ff78ed92525f743676bee443f51d9a7",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f8883fac9ff78ed92525f743676bee443f51d9a7",
+            "before": 30,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.scheduled-parameterized",
+                "removalCondition": "Parameterized scheduled plan for prod/eng forms; empty/semicolon/marker/mismatch classes stay fail-closed fallback."
+              }
+            ],
+            "note": "No new kinds (READS 519 unchanged): TRUE fragment now assembles via existing FRAG_NA templates when flat assignment gate declines; 30/30 combos sha256-equal census re-verified. r53 oracle redesigned equivalence-preserving (fetch stub splices runtimePredicate into parsed FRAG_NA templates; retired-literal sha assertions unchanged). Counting: 30 combos -> 2 retained gated sites (search/read)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "f8883fac9ff78ed92525f743676bee443f51d9a7",
+            "note": "149 passed (lead re-verified, no Rust change)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f8883fac9ff78ed92525f743676bee443f51d9a7",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; scheduled forms tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.scheduled-parameterized",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations parameterized scheduled plan",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Prod/engineering scheduled forms across ops sites (record, people-eval, exec-evidence, work-task/staff-task, alert production gate) need dim-flag/validated-scheduled-fragment parameterized plan (legal ENG precedent); until then gated fragment classes (empty/semicolon/scheduled-marker/mismatch) stay fail-closed TS fallback. Supersedes prod part of retire.operations.gated-remainders.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -354697,21 +354783,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3220,
-      "migratedPackets": 2745,
+      "totalPackets": 3222,
+      "migratedPackets": 2746,
       "statusCounts": {
-        "pending": 45,
+        "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2745,
+        "migrated": 2746,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:08:49.812Z",
+    "updatedAt": "2026-12-09T11:11:29.759Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
