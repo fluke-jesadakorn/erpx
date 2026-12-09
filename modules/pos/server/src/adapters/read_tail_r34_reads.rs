@@ -28,6 +28,31 @@ pub const RECORD_SOURCE_SALE_GUARD: &str = "pos_record_source_sale_guard";
 /// the fixed `assignmentReadSql("metric_scope", "pos.reports")` EXISTS probe
 /// over the closed three-column scope head. Binds stay in the retired order.
 pub const METRIC_HISTORY_SCOPE: &str = "pos_read_metric_history_scope";
+/// POS startup-entry scope probe retired from `startup-entry.ts`: the fixed
+/// non-production (`TRUE AND TRUE AND TRUE` scheduled segment) renderings of
+/// the branch (`FALSE` finance) and non-branch (finance permission) shapes.
+/// The production scheduled segment embeds deployment attestation literals,
+/// so that shape keeps its retained TypeScript builder. Binds stay retired.
+pub const STARTUP_ENTRY_BRANCH: &str = "pos_read_startup_entry_branch";
+pub const STARTUP_ENTRY_NONBRANCH: &str = "pos_read_startup_entry_nonbranch";
+/// POS product-image source lock retired from `pos-image-source.ts`: the
+/// `FOR SHARE OF image,source,link,set_row` lease with its file-owner
+/// projection joins rendered byte-identical. Binds stay retired.
+pub const PRODUCT_IMAGE_SOURCE_LOCK: &str = "pos_lock_product_image_source";
+/// PMS rollout POS facts probe retired from `pms-rollout-facts.ts`.
+pub const PMS_ROLLOUT_FACTS: &str = "pos_read_pms_rollout_facts";
+/// POS executive metric projections retired from
+/// `executive-metric-projections.ts`: one kind per collapsed breakdown label
+/// (pos-sales status/branch/month, net branch/month, payment-mix
+/// branch/month/default). Binds stay in the retired order.
+pub const EXEC_POS_SALES_STATUS: &str = "pos_read_exec_metric_pos_sales_status";
+pub const EXEC_POS_SALES_BRANCH: &str = "pos_read_exec_metric_pos_sales_branch";
+pub const EXEC_POS_SALES_MONTH: &str = "pos_read_exec_metric_pos_sales_month";
+pub const EXEC_NET_POS_SALES_BRANCH: &str = "pos_read_exec_metric_net_pos_sales_branch";
+pub const EXEC_NET_POS_SALES_MONTH: &str = "pos_read_exec_metric_net_pos_sales_month";
+pub const EXEC_POS_PAYMENT_MIX_BRANCH: &str = "pos_read_exec_metric_pos_payment_mix_branch";
+pub const EXEC_POS_PAYMENT_MIX_MONTH: &str = "pos_read_exec_metric_pos_payment_mix_month";
+pub const EXEC_POS_PAYMENT_MIX_DEFAULT: &str = "pos_read_exec_metric_pos_payment_mix_default";
 
 pub const KINDS: &[&str] = &[
     ATTACH_OWNER_SALE,
@@ -47,6 +72,18 @@ pub const KINDS: &[&str] = &[
     RECORD_SOURCE_SALE_READ,
     RECORD_SOURCE_SALE_GUARD,
     METRIC_HISTORY_SCOPE,
+    STARTUP_ENTRY_BRANCH,
+    STARTUP_ENTRY_NONBRANCH,
+    PRODUCT_IMAGE_SOURCE_LOCK,
+    PMS_ROLLOUT_FACTS,
+    EXEC_POS_SALES_STATUS,
+    EXEC_POS_SALES_BRANCH,
+    EXEC_POS_SALES_MONTH,
+    EXEC_NET_POS_SALES_BRANCH,
+    EXEC_NET_POS_SALES_MONTH,
+    EXEC_POS_PAYMENT_MIX_BRANCH,
+    EXEC_POS_PAYMENT_MIX_MONTH,
+    EXEC_POS_PAYMENT_MIX_DEFAULT,
 ];
 
 pub fn supported(kind: &str) -> bool {
@@ -109,6 +146,126 @@ pub fn sql(kind: &str) -> Option<&'static str> {
         METRIC_HISTORY_SCOPE => {
             "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=metric_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.reports')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=metric_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=metric_scope.department_id)) allowed\n    FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) metric_scope"
         }
+        STARTUP_ENTRY_BRANCH => r#"WITH pos_startup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) pos_startup_scope CROSS JOIN pos_startup_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=pos_startup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind IN ('holding','branch')
+  AND (FALSE OR (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id))))
+  AND TRUE AND TRUE AND TRUE
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)))"#,
+        STARTUP_ENTRY_NONBRANCH => r#"WITH pos_startup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) pos_startup_scope CROSS JOIN pos_startup_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=pos_startup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind IN ('holding','branch')
+  AND ((EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)))) OR (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id))))
+  AND TRUE AND TRUE AND TRUE
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)))"#,
+        PRODUCT_IMAGE_SOURCE_LOCK => r#"SELECT image.*,set_row.state set_state,link.state link_state,
+      set_row.expected_target_version,set_row.component_ref
+    FROM pos_product_images image
+    JOIN (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) source ON source.id=image.attachment_source_id AND source.company_id=image.company_id
+      AND source.owner_type='product' AND source.owner_id=image.product_id AND source.source_state='available'
+      AND source.checksum_sha256=image.sha256 AND source.object_key=image.object_key
+    JOIN (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) link ON link.id=image.attachment_link_id AND link.attachment_id=source.id
+    JOIN (SELECT "id","company_id","branch_id","department_id","target_type","target_id","component_kind","component_ref","purpose_key","expected_target_version","policy_version","classification","audience_json","retention_policy_key","retention_policy_version","retain_until","destruction_mode","required_count","max_files","state","created_by","created_at","updated_at","bound_at","bound_command_id" FROM attachment_sets) set_row ON set_row.id=image.attachment_set_id AND link.set_id=set_row.id
+      AND set_row.company_id=image.company_id AND set_row.target_type='product' AND set_row.target_id=image.product_id
+      AND set_row.purpose_key='product_image' AND set_row.component_kind='record'
+    WHERE image.id=? AND image.company_id=? AND (?::text IS NULL OR image.product_id=?)
+    FOR SHARE OF image,source,link,set_row"#,
+        PMS_ROLLOUT_FACTS => r#"SELECT 1 FROM pos_settings s WHERE s.company_id=? AND s.enabled=true
+      AND EXISTS(SELECT 1 FROM pos_registers r WHERE r.company_id=s.company_id AND r.active=true)
+      AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p WHERE p.company_id=s.company_id AND p.status='active')"#,
+        EXEC_POS_SALES_STATUS => r#"SELECT s.state label,sum(s.total_minor)::text value FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ? AND s.state='completed' GROUP BY 1 ORDER BY 1"#,
+        EXEC_POS_SALES_BRANCH => r#"SELECT COALESCE((SELECT display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=s.branch_id AND company_id=s.company_id),'Company-wide') label,sum(s.total_minor)::text value FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ? AND s.state='completed' GROUP BY 1 ORDER BY 1"#,
+        EXEC_POS_SALES_MONTH => r#"SELECT substring(s.business_date,1,7) label,sum(s.total_minor)::text value FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ? AND s.state='completed' GROUP BY 1 ORDER BY 1"#,
+        EXEC_NET_POS_SALES_BRANCH => r#"WITH sales AS (
+        SELECT s.id,s.id sale_id,s.company_id,s.branch_id,s.business_date event_date,s.total_minor amount_minor
+        FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=?
+          AND s.business_date BETWEEN ? AND ? AND s.state='completed'
+      ), refunds AS (
+        SELECT r.id,s.id sale_id,s.company_id,s.branch_id,r.accounting_date event_date,-r.amount_minor amount_minor
+        FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id AND s.company_id=r.company_id
+        WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND s.currency=?
+          AND r.accounting_date BETWEEN ? AND ? AND r.kind='sale' AND r.state='completed'
+      ), net_events AS (SELECT * FROM sales UNION ALL SELECT * FROM refunds)
+      SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=x.branch_id AND n.company_id=x.company_id),'Company-wide') label,COALESCE(sum(x.amount_minor),0)::text value FROM net_events x GROUP BY 1 ORDER BY 1"#,
+        EXEC_NET_POS_SALES_MONTH => r#"WITH sales AS (
+        SELECT s.id,s.id sale_id,s.company_id,s.branch_id,s.business_date event_date,s.total_minor amount_minor
+        FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=?
+          AND s.business_date BETWEEN ? AND ? AND s.state='completed'
+      ), refunds AS (
+        SELECT r.id,s.id sale_id,s.company_id,s.branch_id,r.accounting_date event_date,-r.amount_minor amount_minor
+        FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id AND s.company_id=r.company_id
+        WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND s.currency=?
+          AND r.accounting_date BETWEEN ? AND ? AND r.kind='sale' AND r.state='completed'
+      ), net_events AS (SELECT * FROM sales UNION ALL SELECT * FROM refunds)
+      SELECT substring(x.event_date,1,7) label,COALESCE(sum(x.amount_minor),0)::text value FROM net_events x GROUP BY 1 ORDER BY 1"#,
+        EXEC_POS_PAYMENT_MIX_BRANCH => r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=s.branch_id AND n.company_id=s.company_id),'Company-wide') label,COALESCE(sum(p.amount_minor-COALESCE((SELECT sum(rp.amount_minor) FROM pos_refund_payments rp
+        JOIN pos_refunds r ON r.id=rp.refund_id AND r.company_id=p.company_id
+        WHERE rp.payment_id=p.id AND rp.state='succeeded' AND r.kind='sale'),0)),0)::text value
+      FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id AND s.company_id=p.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ?
+        AND s.state='completed' AND p.state='succeeded' GROUP BY 1 ORDER BY 1"#,
+        EXEC_POS_PAYMENT_MIX_MONTH => r#"SELECT substring(s.business_date,1,7) label,COALESCE(sum(p.amount_minor-COALESCE((SELECT sum(rp.amount_minor) FROM pos_refund_payments rp
+        JOIN pos_refunds r ON r.id=rp.refund_id AND r.company_id=p.company_id
+        WHERE rp.payment_id=p.id AND rp.state='succeeded' AND r.kind='sale'),0)),0)::text value
+      FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id AND s.company_id=p.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ?
+        AND s.state='completed' AND p.state='succeeded' GROUP BY 1 ORDER BY 1"#,
+        EXEC_POS_PAYMENT_MIX_DEFAULT => r#"SELECT p.method label,COALESCE(sum(p.amount_minor-COALESCE((SELECT sum(rp.amount_minor) FROM pos_refund_payments rp
+        JOIN pos_refunds r ON r.id=rp.refund_id AND r.company_id=p.company_id
+        WHERE rp.payment_id=p.id AND rp.state='succeeded' AND r.kind='sale'),0)),0)::text value
+      FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id AND s.company_id=p.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ?
+        AND s.state='completed' AND p.state='succeeded' GROUP BY 1 ORDER BY 1"#,
         _ => return None,
     })
 }
@@ -135,12 +292,121 @@ mod tests {
         (RECORD_SOURCE_SALE_READ, "SELECT s.id,s.company_id,s.branch_id,NULL::text department_id,s.version,s.number title,s.state status FROM pos_sales s WHERE s.id=? AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text))", 9),
         (RECORD_SOURCE_SALE_GUARD, "EXISTS(SELECT 1 FROM pos_sales s WHERE s.id=? AND s.company_id=? AND s.version=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text)))", 10),
         (METRIC_HISTORY_SCOPE, "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=metric_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.reports')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=metric_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=metric_scope.department_id)) allowed\n    FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) metric_scope", 6),
+        (STARTUP_ENTRY_BRANCH, r#"WITH pos_startup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) pos_startup_scope CROSS JOIN pos_startup_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=pos_startup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind IN ('holding','branch')
+  AND (FALSE OR (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id))))
+  AND TRUE AND TRUE AND TRUE
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)))"#, 12),        (STARTUP_ENTRY_NONBRANCH, r#"WITH pos_startup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) pos_startup_scope CROSS JOIN pos_startup_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=pos_startup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind IN ('holding','branch')
+  AND ((EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)))) OR (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id))))
+  AND TRUE AND TRUE AND TRUE
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)))"#, 21),        (PRODUCT_IMAGE_SOURCE_LOCK, r#"SELECT image.*,set_row.state set_state,link.state link_state,
+      set_row.expected_target_version,set_row.component_ref
+    FROM pos_product_images image
+    JOIN (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) source ON source.id=image.attachment_source_id AND source.company_id=image.company_id
+      AND source.owner_type='product' AND source.owner_id=image.product_id AND source.source_state='available'
+      AND source.checksum_sha256=image.sha256 AND source.object_key=image.object_key
+    JOIN (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) link ON link.id=image.attachment_link_id AND link.attachment_id=source.id
+    JOIN (SELECT "id","company_id","branch_id","department_id","target_type","target_id","component_kind","component_ref","purpose_key","expected_target_version","policy_version","classification","audience_json","retention_policy_key","retention_policy_version","retain_until","destruction_mode","required_count","max_files","state","created_by","created_at","updated_at","bound_at","bound_command_id" FROM attachment_sets) set_row ON set_row.id=image.attachment_set_id AND link.set_id=set_row.id
+      AND set_row.company_id=image.company_id AND set_row.target_type='product' AND set_row.target_id=image.product_id
+      AND set_row.purpose_key='product_image' AND set_row.component_kind='record'
+    WHERE image.id=? AND image.company_id=? AND (?::text IS NULL OR image.product_id=?)
+    FOR SHARE OF image,source,link,set_row"#, 4),        (PMS_ROLLOUT_FACTS, r#"SELECT 1 FROM pos_settings s WHERE s.company_id=? AND s.enabled=true
+      AND EXISTS(SELECT 1 FROM pos_registers r WHERE r.company_id=s.company_id AND r.active=true)
+      AND EXISTS(SELECT 1 FROM (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p WHERE p.company_id=s.company_id AND p.status='active')"#, 1),        (EXEC_POS_SALES_STATUS, r#"SELECT s.state label,sum(s.total_minor)::text value FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ? AND s.state='completed' GROUP BY 1 ORDER BY 1"#, 6),        (EXEC_POS_SALES_BRANCH, r#"SELECT COALESCE((SELECT display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=s.branch_id AND company_id=s.company_id),'Company-wide') label,sum(s.total_minor)::text value FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ? AND s.state='completed' GROUP BY 1 ORDER BY 1"#, 6),        (EXEC_POS_SALES_MONTH, r#"SELECT substring(s.business_date,1,7) label,sum(s.total_minor)::text value FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ? AND s.state='completed' GROUP BY 1 ORDER BY 1"#, 6),        (EXEC_NET_POS_SALES_BRANCH, r#"WITH sales AS (
+        SELECT s.id,s.id sale_id,s.company_id,s.branch_id,s.business_date event_date,s.total_minor amount_minor
+        FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=?
+          AND s.business_date BETWEEN ? AND ? AND s.state='completed'
+      ), refunds AS (
+        SELECT r.id,s.id sale_id,s.company_id,s.branch_id,r.accounting_date event_date,-r.amount_minor amount_minor
+        FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id AND s.company_id=r.company_id
+        WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND s.currency=?
+          AND r.accounting_date BETWEEN ? AND ? AND r.kind='sale' AND r.state='completed'
+      ), net_events AS (SELECT * FROM sales UNION ALL SELECT * FROM refunds)
+      SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=x.branch_id AND n.company_id=x.company_id),'Company-wide') label,COALESCE(sum(x.amount_minor),0)::text value FROM net_events x GROUP BY 1 ORDER BY 1"#, 12),        (EXEC_NET_POS_SALES_MONTH, r#"WITH sales AS (
+        SELECT s.id,s.id sale_id,s.company_id,s.branch_id,s.business_date event_date,s.total_minor amount_minor
+        FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=?
+          AND s.business_date BETWEEN ? AND ? AND s.state='completed'
+      ), refunds AS (
+        SELECT r.id,s.id sale_id,s.company_id,s.branch_id,r.accounting_date event_date,-r.amount_minor amount_minor
+        FROM pos_refunds r JOIN pos_sales s ON s.id=r.sale_id AND s.company_id=r.company_id
+        WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND s.currency=?
+          AND r.accounting_date BETWEEN ? AND ? AND r.kind='sale' AND r.state='completed'
+      ), net_events AS (SELECT * FROM sales UNION ALL SELECT * FROM refunds)
+      SELECT substring(x.event_date,1,7) label,COALESCE(sum(x.amount_minor),0)::text value FROM net_events x GROUP BY 1 ORDER BY 1"#, 12),        (EXEC_POS_PAYMENT_MIX_BRANCH, r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=s.branch_id AND n.company_id=s.company_id),'Company-wide') label,COALESCE(sum(p.amount_minor-COALESCE((SELECT sum(rp.amount_minor) FROM pos_refund_payments rp
+        JOIN pos_refunds r ON r.id=rp.refund_id AND r.company_id=p.company_id
+        WHERE rp.payment_id=p.id AND rp.state='succeeded' AND r.kind='sale'),0)),0)::text value
+      FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id AND s.company_id=p.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ?
+        AND s.state='completed' AND p.state='succeeded' GROUP BY 1 ORDER BY 1"#, 6),        (EXEC_POS_PAYMENT_MIX_MONTH, r#"SELECT substring(s.business_date,1,7) label,COALESCE(sum(p.amount_minor-COALESCE((SELECT sum(rp.amount_minor) FROM pos_refund_payments rp
+        JOIN pos_refunds r ON r.id=rp.refund_id AND r.company_id=p.company_id
+        WHERE rp.payment_id=p.id AND rp.state='succeeded' AND r.kind='sale'),0)),0)::text value
+      FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id AND s.company_id=p.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ?
+        AND s.state='completed' AND p.state='succeeded' GROUP BY 1 ORDER BY 1"#, 6),        (EXEC_POS_PAYMENT_MIX_DEFAULT, r#"SELECT p.method label,COALESCE(sum(p.amount_minor-COALESCE((SELECT sum(rp.amount_minor) FROM pos_refund_payments rp
+        JOIN pos_refunds r ON r.id=rp.refund_id AND r.company_id=p.company_id
+        WHERE rp.payment_id=p.id AND rp.state='succeeded' AND r.kind='sale'),0)),0)::text value
+      FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id AND s.company_id=p.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ?
+        AND s.state='completed' AND p.state='succeeded' GROUP BY 1 ORDER BY 1"#, 6),
     ];
 
     #[test]
     fn r34_sql_is_byte_identical_with_expected_binds() {
-        assert_eq!(KINDS.len(), 17);
-        assert_eq!(EXPECTED.len(), 17);
+        assert_eq!(KINDS.len(), 29);
+        assert_eq!(EXPECTED.len(), 29);
         for (kind, expected, binds) in EXPECTED {
             assert!(supported(kind), "r34 kind must be allow listed: {kind}");
             let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
@@ -163,6 +429,13 @@ mod tests {
             STARTUP_SOURCE_STATE,
             RECORD_SOURCE_SALE_READ,
             METRIC_HISTORY_SCOPE,
+            PMS_ROLLOUT_FACTS,
+            EXEC_POS_SALES_STATUS,
+            EXEC_POS_SALES_BRANCH,
+            EXEC_POS_SALES_MONTH,
+            EXEC_POS_PAYMENT_MIX_BRANCH,
+            EXEC_POS_PAYMENT_MIX_MONTH,
+            EXEC_POS_PAYMENT_MIX_DEFAULT,
         ] {
             let stmt = sql(kind).expect("read kind");
             assert!(
@@ -203,6 +476,9 @@ mod tests {
                 .count(),
             1
         );
+        assert!(sql(PRODUCT_IMAGE_SOURCE_LOCK)
+            .unwrap()
+            .ends_with(" FOR SHARE OF image,source,link,set_row"));
     }
 
     #[test]

@@ -512,6 +512,22 @@ pub const KINDS: &[&str] = &[
     // POS metric-history scope probe (read-tail r34 registry, appended):
     // closed owner statement for the retired metric-purchases literal.
     crate::adapters::read_tail_r34_reads::METRIC_HISTORY_SCOPE,
+    // POS four-site read tail (read-tail r34 registry, appended): closed
+    // owner statements for the retired startup-entry (non-production shape),
+    // product-image source lock, PMS rollout facts and executive metric
+    // projection literals. Binds stay in the retired order.
+    crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_BRANCH,
+    crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_NONBRANCH,
+    crate::adapters::read_tail_r34_reads::PRODUCT_IMAGE_SOURCE_LOCK,
+    crate::adapters::read_tail_r34_reads::PMS_ROLLOUT_FACTS,
+    crate::adapters::read_tail_r34_reads::EXEC_POS_SALES_STATUS,
+    crate::adapters::read_tail_r34_reads::EXEC_POS_SALES_BRANCH,
+    crate::adapters::read_tail_r34_reads::EXEC_POS_SALES_MONTH,
+    crate::adapters::read_tail_r34_reads::EXEC_NET_POS_SALES_BRANCH,
+    crate::adapters::read_tail_r34_reads::EXEC_NET_POS_SALES_MONTH,
+    crate::adapters::read_tail_r34_reads::EXEC_POS_PAYMENT_MIX_BRANCH,
+    crate::adapters::read_tail_r34_reads::EXEC_POS_PAYMENT_MIX_MONTH,
+    crate::adapters::read_tail_r34_reads::EXEC_POS_PAYMENT_MIX_DEFAULT,
 ];
 
 pub fn supported(kind: &str) -> bool { KINDS.contains(&kind) }
@@ -739,7 +755,7 @@ mod tests {
     use super::*;
     #[test]
     fn every_kind_is_allow_listed_with_parameterized_owner_sql() {
-        assert_eq!(KINDS.len(), 225);
+        assert_eq!(KINDS.len(), 237);
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
@@ -1250,7 +1266,7 @@ mod tests {
             assert!(supported(kind), "r34 kind must be mounted: {kind}");
             assert!(sql(kind).is_some(), "r34 kind must carry SQL: {kind}");
         }
-        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 17);
+        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 29);
     }
 
     /// The five synchronous POS lock plans are mounted through the same owner

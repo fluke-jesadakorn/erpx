@@ -821,3 +821,87 @@ export async function nativePosMetricHistoryScopeStatement<T = SqlValueRow>(
     facts.assignmentId, facts.userId, facts.role, facts.companyId, facts.branchId, facts.departmentId,
   ]);
 }
+
+export type PosStartupEntryFacts = {
+  companyId: string;
+  branchId: string | null;
+  assignmentId: string;
+  userId: string;
+  role: string;
+  assignmentVersion: number;
+  permissionArgs: (string | number | null)[];
+};
+
+/**
+ * Owner-issued POS startup-entry scope probe. The SQL lives in the native
+ * POS owner registry (`read_tail_r34_reads`, branch/non-branch kinds) and is
+ * byte-identical to the fixed non-production renderings retired from
+ * `startup-entry.ts`; the caller dispatches only when the rendered scheduled
+ * segment is exactly the fixed shape and keeps its retained builder for the
+ * production segment. Caller-transaction read; binds stay in retired order.
+ */
+export async function nativePosStartupEntryStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  facts: PosStartupEntryFacts,
+): Promise<T | null> {
+  const kind = facts.branchId ? 'pos_read_startup_entry_branch' : 'pos_read_startup_entry_nonbranch';
+  return nativePosOne<T>(db, facts.companyId, kind, [
+    facts.companyId, facts.branchId, facts.assignmentId, facts.userId, facts.role,
+    facts.assignmentVersion, ...facts.permissionArgs,
+  ]);
+}
+
+/**
+ * Owner-issued POS product-image source lock read. The SQL lives in the
+ * native POS owner registry (`read_tail_r34_reads`, kind
+ * `pos_lock_product_image_source`) and is byte-identical to the retired
+ * `pos-image-source.ts` literal, keeping the `FOR SHARE OF` lease on the
+ * caller's unit. Binds stay in the retired order.
+ */
+export async function nativePosProductImageSourceStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  facts: { imageId: string; companyId: string; fact2: string | null; fact3: string | null },
+): Promise<T | null> {
+  return nativePosOne<T>(db, facts.companyId, 'pos_lock_product_image_source', [
+    facts.imageId, facts.companyId, facts.fact2, facts.fact3,
+  ]);
+}
+
+/**
+ * Owner-issued PMS rollout POS facts probe. The SQL lives in the native POS
+ * owner registry (`read_tail_r34_reads`, kind `pos_read_pms_rollout_facts`)
+ * and is byte-identical to the retired `pms-rollout-facts.ts` literal.
+ * Caller-transaction read scoped by Company.
+ */
+export async function nativePosPmsRolloutFactsStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  companyId: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, companyId, 'pos_read_pms_rollout_facts', [companyId]);
+}
+
+/**
+ * Owner-issued POS executive metric plan. The SQL lives in the native POS
+ * owner registry (`read_tail_r34_reads`, one kind per collapsed breakdown
+ * label) and is byte-identical to the retired `executive-metric-projections.ts`
+ * literals. The planned SQL text and values are returned unchanged for the
+ * metric source drilldown, as the retired builder composed them.
+ */
+export async function nativePosExecutiveMetricPlan(
+  company: string,
+  kind: string,
+  values: unknown[],
+): Promise<{ sql: string; values: unknown[] }> {
+  return nativePosPlan(company, kind, values);
+}
+
+import { nativePosPlan } from './native-owner-write';
+
+export const POS_EXEC_POS_SALES_STATUS_KIND = 'pos_read_exec_metric_pos_sales_status';
+export const POS_EXEC_POS_SALES_BRANCH_KIND = 'pos_read_exec_metric_pos_sales_branch';
+export const POS_EXEC_POS_SALES_MONTH_KIND = 'pos_read_exec_metric_pos_sales_month';
+export const POS_EXEC_NET_POS_SALES_BRANCH_KIND = 'pos_read_exec_metric_net_pos_sales_branch';
+export const POS_EXEC_NET_POS_SALES_MONTH_KIND = 'pos_read_exec_metric_net_pos_sales_month';
+export const POS_EXEC_POS_PAYMENT_MIX_BRANCH_KIND = 'pos_read_exec_metric_pos_payment_mix_branch';
+export const POS_EXEC_POS_PAYMENT_MIX_MONTH_KIND = 'pos_read_exec_metric_pos_payment_mix_month';
+export const POS_EXEC_POS_PAYMENT_MIX_DEFAULT_KIND = 'pos_read_exec_metric_pos_payment_mix_default';

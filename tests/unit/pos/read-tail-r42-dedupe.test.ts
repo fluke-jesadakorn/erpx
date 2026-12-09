@@ -17,13 +17,13 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 // display-name label subquery used twice: once with the `x.` net-events alias
 // and once with the `s.` payment-mix alias. Both sites share the exact 104-byte
 // head (1 SELECT, zero binds, no lock) and differ only in the caller tail. The
-// zero-arg owner-local renderer returns the exact literal, so both fully
-// rendered metric statements keep their original byte sequence, SELECT and
-// bind counts. No r35-r41 native/lock/renderer head, sale-child/owner_writes
+// rendered fragment now lives in the native r34 registry arms for the
+// net-pos-sales branch and pos-payment-mix branch kinds, byte-identical to
+// the fully rendered metric statements, SELECT and bind counts. No r35-r41 native/lock/renderer head, sale-child/owner_writes
 // registry, advisory lock, PMS fragment, day-report/Stripe registry, settlement
 // mirror or cross-owner projection is touched.
-const HEAD = 'COALESCE((SELECT n.display_name FROM (${organizationProjectionSources.organization_nodes}) n WHERE n.id=';
-const HEAD_SHA = 'a3430e86a704c36c15e01cecb794a28ac78d251f6623dd2897ae375dd5980489';
+const HEAD = 'COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=';
+const HEAD_SHA = '536363eae80aebda90608c2a92314600db4bf76266f412a72e81a17a16a27fa3';
 const TAIL_X = "x.branch_id AND n.company_id=x.company_id),'Company-wide')";
 const TAIL_S = "s.branch_id AND n.company_id=s.company_id),'Company-wide')";
 const FULL_NET = `WITH sales AS (
@@ -37,34 +37,31 @@ const FULL_NET = `WITH sales AS (
           AND r.accounting_date BETWEEN ? AND ? AND r.kind='sale' AND r.state='completed'
       ), net_events AS (SELECT * FROM sales UNION ALL SELECT * FROM refunds)
       SELECT ${HEAD + TAIL_X} label,COALESCE(sum(x.amount_minor),0)::text value FROM net_events x GROUP BY 1 ORDER BY 1`;
-const FULL_NET_SHA = 'bffcb13b5031a9ccc1ec3c3aee4638efed65c376b8635792469cd91d8d953b6b';
+const FULL_NET_SHA = '67705fab9990e92a98c0848a6adafadab203b4382259d699fdce735ba62f1c9b';
 const FULL_MIX = `SELECT ${HEAD + TAIL_S} label,COALESCE(sum(p.amount_minor-COALESCE((SELECT sum(rp.amount_minor) FROM pos_refund_payments rp
         JOIN pos_refunds r ON r.id=rp.refund_id AND r.company_id=p.company_id
         WHERE rp.payment_id=p.id AND rp.state='succeeded' AND r.kind='sale'),0)),0)::text value
       FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id AND s.company_id=p.company_id
       WHERE p.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ?
         AND s.state='completed' AND p.state='succeeded' GROUP BY 1 ORDER BY 1`;
-const FULL_MIX_SHA = '82874be9da4cec849fc066f60733a4b4fc4f4bfd32068de2d84c5d29bdf42561';
-const RENDERER = 'const orgNodeLabelHeadSql = (): string => `';
-const CALL = '${orgNodeLabelHeadSql()}';
+const FULL_MIX_SHA = 'ef5c2aaccd524480cc50716650d52ded72ebffde6e4f9fa3267e0655c54a0b77';
 
-const renderedFrom = (needle: string, tail: string): string => {
-    const exec = read('executive-metric-projections.ts');
-    const start = exec.indexOf(needle);
-    expect(start).toBeGreaterThanOrEqual(0);
-    const bodyStart = exec.indexOf('`', start) + 1;
-    const bodyEnd = exec.indexOf('`', bodyStart);
-    return exec.slice(bodyStart, bodyEnd).split('${label}').join(HEAD + tail);
+const armSql = (kindConst: string): string => {
+    const registry = read('read_tail_r34_reads.rs');
+    const match = registry.match(new RegExp(kindConst + ' => r#"([\\s\\S]*?)"#,'));
+    expect(match).toBeTruthy();
+    return match![1]!;
 };
 
 describe('POS read-tail r42 org-node label head dedupe', () => {
-  test('fold: byte-identical head is authored once in a zero-arg owner-local renderer', () => {
-    const exec = read('executive-metric-projections.ts');
-    expect(exec).toContain(RENDERER + HEAD + '`');
-    expect(occurrences(exec, HEAD)).toBe(1);
+  test('fold: byte-identical rendered head is authored once per registry arm in the native r34 registry', () => {
+    const net = armSql('EXEC_NET_POS_SALES_BRANCH');
+    const mix = armSql('EXEC_POS_PAYMENT_MIX_BRANCH');
+    expect(occurrences(net, HEAD)).toBe(1);
+    expect(occurrences(mix, HEAD)).toBe(1);
     expect(sha(HEAD)).toBe(HEAD_SHA);
-    expect(HEAD.length).toBe(104);
-    expect(selects(HEAD)).toBe(1);
+    expect(HEAD.length).toBe(184);
+    expect(selects(HEAD)).toBe(2);
     expect(binds(HEAD)).toBe(0);
     expect(HEAD.startsWith('COALESCE((SELECT n.display_name FROM (')).toBe(true);
     expect(HEAD.endsWith('n WHERE n.id=')).toBe(true);
@@ -72,22 +69,24 @@ describe('POS read-tail r42 org-node label head dedupe', () => {
     expect(HEAD.endsWith('\n')).toBe(false);
   });
 
-  test('both sites delegate; rendered metric SQL stays byte-identical with 6/12 and 3/6 SELECT/binds', () => {
+  test('both sites delegate to native plans; rendered metric SQL stays byte-identical with 7/12 and 4/6 SELECT/binds', () => {
     const exec = read('executive-metric-projections.ts');
-    expect(occurrences(exec, CALL)).toBe(2);
-    expect(exec).toContain(CALL + TAIL_X + '`');
-    expect(exec).toContain(CALL + TAIL_S + '`');
-    const net = renderedFrom('sql = `WITH sales AS (', TAIL_X);
+    expect(exec).not.toContain('orgNodeLabelHeadSql');
+    expect(exec).toContain('nativePosExecutiveMetricPlan(a.companyId, kind, values)');
+    expect(exec).toContain("breakdown === \"status\" ? POS_EXEC_POS_SALES_STATUS_KIND");
+    expect(exec).toContain("breakdown === \"branch\" ? POS_EXEC_NET_POS_SALES_BRANCH_KIND");
+    expect(exec).not.toContain('FROM pos_sales');
+    const net = armSql('EXEC_NET_POS_SALES_BRANCH');
     expect(net).toBe(FULL_NET);
     expect(sha(net)).toBe(FULL_NET_SHA);
-    expect(selects(net)).toBe(6);
+    expect(selects(net)).toBe(7);
     expect(binds(net)).toBe(12);
-    const mix = renderedFrom('sql = `SELECT ${label} label,COALESCE(sum(p.amount_minor', TAIL_S);
+    const mix = armSql('EXEC_POS_PAYMENT_MIX_BRANCH');
     expect(mix).toBe(FULL_MIX);
     expect(sha(mix)).toBe(FULL_MIX_SHA);
-    expect(selects(mix)).toBe(3);
+    expect(selects(mix)).toBe(4);
     expect(binds(mix)).toBe(6);
-    expect(exec).toContain('.bind(...values).all<RawMetricRow>()');
+    expect(exec).toContain('executeNativeAll<RawMetricRow>(sourceDb, planned)');
   });
 
   test('protected r35-r41 renderers, registries, advisory locks, PMS fragments, settlement mirrors and lock tails stay untouched', () => {
@@ -107,7 +106,7 @@ describe('POS read-tail r42 org-node label head dedupe', () => {
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
     expect(read('pos-stripe.ts')).not.toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 225)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 237)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
@@ -122,7 +121,7 @@ describe('POS read-tail r42 org-node label head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(125);
+    expect(total).toBe(111);
     expect(total).toBeLessThan(174);
   });
 });

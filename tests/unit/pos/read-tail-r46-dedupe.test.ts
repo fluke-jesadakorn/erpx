@@ -107,7 +107,7 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
     expect(read('executive-evidence-sources.ts')).toContain('nativePosEvidenceRows');
     expect(read('executive-evidence-sources.ts')).not.toMatch(/\bSELECT\b/);
     expect(read('native_lane_25/postgres.rs')).toContain('LEG_POS_SALES');
-    expect(read('executive-metric-projections.ts')).toContain('const orgNodeLabelHeadSql = (): string => `');
+    expect(read('executive-metric-projections.ts')).toContain('nativePosExecutiveMetricPlan(a.companyId, kind, values)');
     expect(read('pos.ts')).toContain('const allocatedTotalsHeadSql = (): string => `WITH allocated AS (');
     expect(read('pos.ts')).toContain('nativePosEvidenceDetail');
     expect(read('native_lane_25/postgres.rs')).toContain('PAYMENT_DETAIL_SQL');
@@ -117,7 +117,7 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
     expect(read('read-tail-r45-finance-record-payment-head-sql.ts')).toContain("export const posFinanceRecordPaymentHeadSql = (): string => 'SELECT company_id,finance_payment_id id';");
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 225)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 237)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
@@ -132,7 +132,7 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(125);
+    expect(total).toBe(111);
     expect(total).toBeLessThan(170);
   });
 });
