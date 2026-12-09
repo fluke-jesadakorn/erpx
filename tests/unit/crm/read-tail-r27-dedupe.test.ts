@@ -80,10 +80,12 @@ describe('crm read-tail r27 byte-identical read families', () => {
     expect(purchases).toContain('crmCreatorLeadScopeSql');
     expect(policy).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY');
     expect(service).toContain('nativeCrmGuard(');
-    for (const token of ['crmLeadProjectionScope', 'crmClockCteSql']) {
+    for (const token of ['crmLeadProjectionScope']) {
       expect(analytics).toContain(token);
     }
+    expect(analytics).not.toContain('crmClockCteSql');
     expect(purchases).toContain('crmAssignmentScopeExistsSql');
+    expect(purchases).toContain('crmClockCteSql');
     expect(src('read-tail-r24-sql.ts')).toContain('export const crmCreatorLeadScopeSql');
     expect(src('read-tail-r25-sql.ts')).toContain('export const crmPurchaseRowProjection');
     expect(src('read-tail-r26-sql.ts')).toContain('export const crmGuestLinkReservationSourceSql');

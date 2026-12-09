@@ -637,6 +637,8 @@ describe('native CRM analytics scope read registry', () => {
     expect(analytics).toContain('CRM_RD_ANALYTICS_CANDIDATES_ENFORCED');
     expect(analytics).toContain('CRM_RD_ANALYTICS_TOUCHES_ENFORCED_PMS_DENIED');
     expect(analytics).toContain('CRM_RD_ANALYTICS_COSTS_SHADOW');
+    expect(analytics).toContain('CRM_RD_ANALYTICS_BASE_ROWS_SCOPED');
+    expect(analytics).not.toContain('crmClockedReadSql');
     expect(analytics).not.toContain('crmCampaignOptionsSql');
     expect(analytics).not.toContain('crmRevenueJournalHeadSql');
     expect(analytics).not.toContain('crmScopedDescListSql');
@@ -647,13 +649,12 @@ describe('native CRM analytics scope read registry', () => {
 
   it('leaves only the closed dynamic cross-owner residuals', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/crm/'));
-    expect(findings).toHaveLength(6);
+    expect(findings).toHaveLength(5);
     const counts = Object.fromEntries([...new Set(findings.map(finding => finding.path))].sort().map(path => [
       path.replace('modules/crm/server/src/adapters/', ''),
       findings.filter(finding => finding.path === path).length,
     ]));
     expect(counts).toEqual({
-      'analytics.ts': 1,
       'attachment-read.ts': 1,
       'attachments-service-facts.ts': 1,
       'executive-metric-projections.ts': 1,

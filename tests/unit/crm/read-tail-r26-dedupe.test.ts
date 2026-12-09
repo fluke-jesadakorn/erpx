@@ -74,10 +74,12 @@ describe('crm read-tail r26 byte-identical read families', () => {
     expect(leads).toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
     expect(leads).not.toContain('leadOwnerNameSql');
     expect(src('purchases.ts')).toContain('crmCreatorLeadScopeSql');
-    for (const token of ['crmLeadProjectionScope', 'crmClockCteSql']) {
+    for (const token of ['crmLeadProjectionScope']) {
       expect(analytics).toContain(token);
     }
+    expect(analytics).not.toContain('crmClockCteSql');
     expect(src('purchases.ts')).toContain('crmAssignmentScopeExistsSql');
+    expect(src('purchases.ts')).toContain('crmClockCteSql');
     expect(src('read-tail-r24-sql.ts')).toContain('export const crmCreatorLeadScopeSql');
     expect(src('read-tail-r25-sql.ts')).toContain('export const crmPurchaseRowProjection');
     expect(src('purchases.ts')).toContain('crmPurchaseRowProjection(');
@@ -98,7 +100,7 @@ describe('crm read-tail r26 byte-identical read families', () => {
   });
 
   test('retirement:ts-statements folds both r26 heads (25 -> 23)', () => {
-    expect(totalSelects()).toBe(15);
+    expect(totalSelects()).toBe(14);
     expect(totalSelects()).toBeLessThanOrEqual(132);
     expect(totalSelects()).toBeLessThan(136);
   });

@@ -121,6 +121,15 @@ export const CRM_RD_ANALYTICS_TOUCHES_ENFORCED_PMS_DENIED = 'crm_rd_analytics_to
 export const CRM_RD_ANALYTICS_COSTS = 'crm_rd_analytics_costs';
 export const CRM_RD_ANALYTICS_COSTS_SHADOW = 'crm_rd_analytics_costs_shadow';
 export const CRM_RD_ANALYTICS_COSTS_ENFORCED = 'crm_rd_analytics_costs_enforced';
+export const CRM_RD_ANALYTICS_BASE_ROWS = 'crm_rd_analytics_base_rows';
+export const CRM_RD_ANALYTICS_BASE_ROWS_SHADOW_HOTEL_DENIED = 'crm_rd_analytics_base_rows_shadow_hotel_denied';
+export const CRM_RD_ANALYTICS_BASE_ROWS_SHADOW = 'crm_rd_analytics_base_rows_shadow';
+export const CRM_RD_ANALYTICS_BASE_ROWS_SCOPED_RECORDS_DENIED_PMS_DENIED = 'crm_rd_analytics_base_rows_scoped_records_denied_pms_denied';
+export const CRM_RD_ANALYTICS_BASE_ROWS_SCOPED_PMS_DENIED = 'crm_rd_analytics_base_rows_scoped_pms_denied';
+export const CRM_RD_ANALYTICS_BASE_ROWS_SCOPED_RECORDS_DENIED_HOTEL_DENIED = 'crm_rd_analytics_base_rows_scoped_records_denied_hotel_denied';
+export const CRM_RD_ANALYTICS_BASE_ROWS_SCOPED_HOTEL_DENIED = 'crm_rd_analytics_base_rows_scoped_hotel_denied';
+export const CRM_RD_ANALYTICS_BASE_ROWS_SCOPED_RECORDS_DENIED = 'crm_rd_analytics_base_rows_scoped_records_denied';
+export const CRM_RD_ANALYTICS_BASE_ROWS_SCOPED = 'crm_rd_analytics_base_rows_scoped';
 
 /** Lock-kind ids shared with the Rust lock registry in `native_lock_sql.rs`. */
 export const CRM_LOCK_PURCHASE_SOURCES = 'crm_lock_purchase_sources';

@@ -81,7 +81,7 @@ describe('crm read-tail r31 byte-identical SELECT-head family', () => {
   });
 
   test('retirement:ts-statements folds the revenue-journal head (28 -> 27)', () => {
-    expect(totalSelects()).toBe(15);
+    expect(totalSelects()).toBe(14);
     expect(totalSelects()).toBeLessThan(123);
   });
 });

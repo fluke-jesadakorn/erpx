@@ -121,7 +121,8 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
     expect(p).toContain('export const crmCaseEventReceiptWitnessSql=crmSelectOneSql(`crm_case_events event JOIN command_receipts receipt ON');
     expect(src('record-purchases.ts')).toContain('const nativeIds=[crmNativeIdSql(');
     expect(src('attachment-purchases.ts')).toContain('await nativeClearCommandAssertions(database, actor.companyId, key)');
-    expect(src('analytics.ts')).toContain('(SELECT MIN(stay.checked_in_at) FROM (${crmHotelAnalyticsStays}) stay');
+    expect(src('analytics.ts')).not.toContain('(SELECT MIN(stay.checked_in_at) FROM (${crmHotelAnalyticsStays}) stay');
+    expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_BASE_ROWS_SCOPED');
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
       ['read-tail-r25-sql.ts', 'export const crmPurchaseRowProjection'],
@@ -155,7 +156,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   });
 
   test('retirement:ts-statements folds the scalar-subquery head (33 -> 32)', () => {
-    expect(totalSelects()).toBe(15);
+    expect(totalSelects()).toBe(14);
     expect(totalSelects()).toBeLessThan(33);
   });
 });

@@ -107,7 +107,7 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
     for (const [file, count] of [
       ['purchases.ts', 6],
       ['record-purchases.ts', 2],
-      ['analytics.ts', 2],
+      ['analytics.ts', 1],
     ] as const) {
       const text = src(file);
       expect(text).toContain("read-tail-r42-sql");
@@ -164,7 +164,7 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
     expect(r).toContain('nativeCrmReadFirst<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>(CRM_RD_WORKSPACE_RECORD_SOURCE,[id,actor.companyId],database)');
     expect(r).not.toContain('`)}`).bind(id).first())');
     expect(r).toContain('nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database)');
-    expect(a).toContain('.bind(...sales.args,...hotel.args,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,f.branchId??null,f.branchId??null,f.ownerId??null,f.ownerId??null,f.propertyId??null,f.propertyId??null,f.campaignId??null,...touch.args,f.campaignId??null,...crm.args)');
+    expect(a).toContain('[...sales.args,...hotel.args,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,f.branchId??null,f.branchId??null,f.ownerId??null,f.ownerId??null,f.propertyId??null,f.propertyId??null,f.campaignId??null,...touch.args,f.campaignId??null,...crm.args]');
     expect(s).toContain('[targetId, companyId, version, actor.userId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId]');
     expect(s).toContain('[targetId, companyId, version, actor.branchId, actor.userId, actor.branchId, actor.departmentId, actor.departmentId]');
     expect(m).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(CRM_RD_MARKETING_PACKAGE_OBLIGATIONS,[input.companyId],database)');
@@ -202,7 +202,7 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
   });
 
   test('retirement:ts-statements drops from the r42 AFTER=61 to 57 (r45)', () => {
-    expect(totalSelects()).toBe(15);
+    expect(totalSelects()).toBe(14);
     expect(totalSelects()).toBeLessThan(61);
   });
 });
