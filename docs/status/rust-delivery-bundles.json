@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32612,
+    "revision": 32618,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:28:13.074Z",
-      "expiresAt": "2026-12-09T09:58:13.074Z",
+      "heartbeatAt": "2026-12-09T09:28:45.096Z",
+      "expiresAt": "2026-12-09T09:58:45.096Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -351155,6 +351155,66 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.integrations-tasks-enf-prod",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal integrations tasks prod-enforced reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/integrations.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "fefcf3e52691706b8c91b9ac6c500ed9478a61c8",
+        "implementedCommit": "213a8dfd73dfc890c46030b4ad995bc1ffad0910",
+        "lastPushedSha": "213a8dfd73dfc890c46030b4ad995bc1ffad0910",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "213a8dfd73dfc890c46030b4ad995bc1ffad0910",
+            "before": 20,
+            "after": 4,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/legal/integrations.ts",
+                "writes": 4,
+                "removalTaskId": "retire.legal.integrations-fallback",
+                "removalCondition": "Register mgrProd tasks kinds (20, next slice) and parameterized engineering-context plans (dim-flag staged design), then remove retained TS builders."
+              }
+            ],
+            "note": "20 kinds native (tasks enfProd 10 categories x n/r; kinds 357 -> 377). Gate replicates renderer branch (prod + engineering probe FALSE + scheduled form)."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "213a8dfd73dfc890c46030b4ad995bc1ffad0910",
+            "note": "176 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "213a8dfd73dfc890c46030b4ad995bc1ffad0910",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -351163,21 +351223,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3160,
-      "migratedPackets": 2698,
+      "totalPackets": 3161,
+      "migratedPackets": 2699,
       "statusCounts": {
         "pending": 32,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2698,
+        "migrated": 2699,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:28:30.209Z",
+    "updatedAt": "2026-12-09T09:28:55.968Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
