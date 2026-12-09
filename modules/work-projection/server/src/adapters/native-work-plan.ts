@@ -42,6 +42,9 @@ export const WP_RD_PAGE_LAYOUT_RECEIPT = 'wp_rd_page_layout_receipt';
 export const WP_LOCK_CALENDAR_MANUAL_SOURCES = 'wp_lock_calendar_manual_sources';
 export const WP_LOCK_CALENDAR_SETTLEMENT_SOURCES = 'wp_lock_calendar_settlement_sources';
 export const WP_LOCK_PAGE_LAYOUT = 'wp_lock_page_layout';
+export const WP_RD_CALENDAR_REMINDER_CANDIDATES = 'wp_rd_calendar_reminder_candidates';
+export const WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED = 'wp_rd_calendar_reminder_candidates_enforced';
+export const WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD = 'wp_rd_calendar_reminder_candidates_enforced_prod';
 
 export type NativeWorkPlan = Readonly<{ sql: string; values: unknown[] }>;
 

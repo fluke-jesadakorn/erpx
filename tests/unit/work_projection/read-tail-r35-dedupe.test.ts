@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
@@ -78,6 +79,43 @@ describe('work_projection read-tail r35 fixed caller-unit reads', () => {
       }
     })().trim().split('\n').filter(Boolean);
     expect(calls).toEqual([]);
+  });
+
+  it('keeps the three reminder-candidate variants byte-identical in the native registry', async () => {
+    const registry = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
+    );
+    const expected = [
+      ['CALENDAR_REMINDER_CANDIDATES', 'wp_rd_calendar_reminder_candidates', 590, 'ab4a77c410386914c8bd4d5b3bbe769dc478b2ecaafe4f71e5b0362621d25b9f'],
+      ['CALENDAR_REMINDER_CANDIDATES_ENFORCED', 'wp_rd_calendar_reminder_candidates_enforced', 2222, '4ac83a103af6ed7755b6a0772f2990bc877ca3e5e13009fa27ad0bb0d99a527b'],
+      ['CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD', 'wp_rd_calendar_reminder_candidates_enforced_prod', 2497, '0cced6a9ea89e3bce7c161f2dfcfc7637ede4aa8311962040dfde2039dedb2cd'],
+    ] as const;
+    const sqls: string[] = [];
+    for (const [name, kind, len, sha] of expected) {
+      const match = registry.match(new RegExp(`const ${name}: &str = r#"([\\s\\S]*?)"#;`));
+      if (!match) throw new Error(`missing ${name}`);
+      const sql = match[1];
+      sqls.push(sql);
+      expect(sql.length).toBe(len);
+      expect(sql.match(/\?/g)).toHaveLength(3);
+      expect(createHash('sha256').update(sql).digest('hex')).toBe(sha);
+      expect(registry).toContain(kind);
+      expect(await readFile(src('native-work-plan.ts'), 'utf8')).toContain(kind);
+    }
+    expect(new Set(sqls).size).toBe(3);
+    expect(sqls[0]).toContain('AND TRUE ORDER BY a.id,t.user_id LIMIT 200');
+    expect(sqls[1]).toContain('calendar_reminder_execution_authorizations reminder_authority');
+    expect(sqls[2]).toContain("f.module_id='operations'");
+    const facts = await readFile(src('calendar-reminders-facts.ts'), 'utf8');
+    expect(facts).not.toContain('appointmentAttendeeSeriesSql(');
+    expect(facts).not.toContain('calendarReminderCandidateScope(');
+    expect(facts).not.toContain('db.prepare(');
+    expect(facts).toContain("await appsPackageEnforcementMode()!=='enforced'");
+    expect(facts).toContain('nativeWorkAll<Row>(WP_RD_CALENDAR_REMINDER_CANDIDATES,[facts.value1,facts.value2,facts.value3],db)');
+    expect(facts).toContain("process.env.NODE_ENV==='production'?WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD:WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED");
+    const listPage = await readFile(src('list-page.ts'), 'utf8');
+    expect(listPage).toContain('WITH list AS (${options.sql})');
   });
 
   it('keeps the owner SELECT statement count unchanged at 17', () => {

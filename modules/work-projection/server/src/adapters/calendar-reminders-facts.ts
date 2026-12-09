@@ -2,14 +2,13 @@ import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {Row} from "@erpx/work-projection-server/public/calendar/reminders";
 import {appsPackageEnforcementMode} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {calendarReminderCandidateScope} from '@erpx/work-projection-server/adapters/calendar/reminder-authority';
 import {readOccurrenceResponse,readOccurrenceException,readMovedOccurrences} from "./calendar-availability-facts";
 import {nativeOwnerWrite,nativeOwnerWriteRow} from "./native-owner-write";
-import {appointmentAttendeeSeriesSql} from "./read-tail-sql";
-export function calendarRemindersWorkProjectionFacts(db:SqlDatabase){return {read1:async(facts:{value1:number;value2:number;value3:string;})=>db.prepare(appointmentAttendeeSeriesSql(
-      'a.id,a.company_id,a.title,a.version,a.starts_at,a.ends_at,a.timezone,s.frequency,s.interval_count,s.weekdays,s.end_kind,s.occurrence_count,s.until_date,t.user_id,t.reminder_minutes,t.response',
-      `a.status='scheduled' AND a.starts_at<? AND t.reminder_minutes IS NOT NULL AND t.response!='declined' AND (s.appointment_id IS NOT NULL OR a.ends_at>?) AND (a.id||':'||t.user_id)>? AND ${await appsPackageEnforcementMode()==='enforced'?calendarReminderCandidateScope():'TRUE'} ORDER BY a.id,t.user_id LIMIT 200`
-      )).bind(facts.value1,facts.value2,facts.value3).all<Row>(),
+import {nativeWorkAll,WP_RD_CALENDAR_REMINDER_CANDIDATES,WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED,WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD} from "./native-work-plan";
+export function calendarRemindersWorkProjectionFacts(db:SqlDatabase){return {read1:async(facts:{value1:number;value2:number;value3:string;})=>{
+      if(await appsPackageEnforcementMode()!=='enforced')return nativeWorkAll<Row>(WP_RD_CALENDAR_REMINDER_CANDIDATES,[facts.value1,facts.value2,facts.value3],db);
+      return nativeWorkAll<Row>(process.env.NODE_ENV==='production'?WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD:WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED,[facts.value1,facts.value2,facts.value3],db);
+      },
 read2:(facts:{value1:string;value2:string;})=>readMovedOccurrences(db,facts),
 read3:(facts:{value1:string;value2:string;value3:string;})=>readOccurrenceException(db,facts),
 read4:(facts:{value1:string;value2:string;value3:string;value4:string;})=>readOccurrenceResponse(facts),

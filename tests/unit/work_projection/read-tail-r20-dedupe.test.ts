@@ -52,7 +52,8 @@ describe('work_projection read-tail r20 dedupe', () => {
     expect(norm(reminders)).not.toContain(norm(inlineJoin));
     // Lane 29 cutover: the availability series read delegates to the native client.
     expect(availability).toContain('nativeAvailabilitySources(');
-    expect(reminders).toContain('appointmentAttendeeSeriesSql(');
+    expect(reminders).not.toContain('appointmentAttendeeSeriesSql(');
+    expect(reminders).toContain('WP_RD_CALENDAR_REMINDER_CANDIDATES');
   });
 
   it('emits the original SQL for both parameterized callers', async () => {

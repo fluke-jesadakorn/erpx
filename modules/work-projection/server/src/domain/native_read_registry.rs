@@ -38,6 +38,11 @@ pub const WP_RD_PAGE_LAYOUT_RECEIPT: &str = "wp_rd_page_layout_receipt";
 pub const WP_LOCK_CALENDAR_MANUAL_SOURCES: &str = "wp_lock_calendar_manual_sources";
 pub const WP_LOCK_CALENDAR_SETTLEMENT_SOURCES: &str = "wp_lock_calendar_settlement_sources";
 pub const WP_LOCK_PAGE_LAYOUT: &str = "wp_lock_page_layout";
+pub const WP_RD_CALENDAR_REMINDER_CANDIDATES: &str = "wp_rd_calendar_reminder_candidates";
+pub const WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED: &str =
+    "wp_rd_calendar_reminder_candidates_enforced";
+pub const WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD: &str =
+    "wp_rd_calendar_reminder_candidates_enforced_prod";
 
 pub struct Plan {
     pub sql: String,
@@ -108,6 +113,9 @@ const LOCK_CALENDAR_MANUAL_SOURCES: &str =
 const LOCK_CALENDAR_SETTLEMENT_SOURCES: &str =
     "LOCK TABLE calendar_announcements,calendar_appointments,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history IN SHARE MODE";
 const LOCK_PAGE_LAYOUT: &str = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))";
+const CALENDAR_REMINDER_CANDIDATES: &str = r#"SELECT a.id,a.company_id,a.title,a.version,a.starts_at,a.ends_at,a.timezone,s.frequency,s.interval_count,s.weekdays,s.end_kind,s.occurrence_count,s.until_date,t.user_id,t.reminder_minutes,t.response FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id LEFT JOIN calendar_series s ON s.appointment_id=a.id WHERE a.status='scheduled' AND a.starts_at<? AND t.reminder_minutes IS NOT NULL AND t.response!='declined' AND (s.appointment_id IS NOT NULL OR a.ends_at>?) AND (a.id||':'||t.user_id)>? AND TRUE ORDER BY a.id,t.user_id LIMIT 200"#;
+const CALENDAR_REMINDER_CANDIDATES_ENFORCED: &str = r#"SELECT a.id,a.company_id,a.title,a.version,a.starts_at,a.ends_at,a.timezone,s.frequency,s.interval_count,s.weekdays,s.end_kind,s.occurrence_count,s.until_date,t.user_id,t.reminder_minutes,t.response FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id LEFT JOIN calendar_series s ON s.appointment_id=a.id WHERE a.status='scheduled' AND a.starts_at<? AND t.reminder_minutes IS NOT NULL AND t.response!='declined' AND (s.appointment_id IS NOT NULL OR a.ends_at>?) AND (a.id||':'||t.user_id)>? AND EXISTS(SELECT 1 FROM calendar_reminder_execution_authorizations reminder_authority JOIN command_receipts receipt ON receipt.command_id=reminder_authority.command_id AND receipt.actor_id=reminder_authority.actor_id AND receipt.operation='calendar.'||reminder_authority.action AND receipt.authority_json::jsonb->>'companyId'=a.company_id WHERE reminder_authority.appointment_id=a.id AND reminder_authority.company_id=a.company_id AND reminder_authority.recipient_id=t.user_id AND reminder_authority.source_hash=encode(sha256(convert_to(jsonb_build_object('record',to_jsonb(a)-ARRAY['version','updated_at'],'attendee',to_jsonb(t)-ARRAY['response','response_at'],'series',(SELECT to_jsonb(s)-'version' FROM calendar_series s WHERE s.appointment_id=a.id AND s.company_id=a.company_id),'exceptions',(SELECT jsonb_agg(to_jsonb(e)-'version' ORDER BY e.occurrence_key) FROM calendar_occurrence_exceptions e WHERE e.appointment_id=a.id AND e.company_id=a.company_id))::text,'UTF8')),'hex') AND (receipt.result_json::jsonb->>'id'=a.id OR receipt.record_id=a.id OR a.id='calendar-'||receipt.command_id AND receipt.operation='calendar.appointment.reschedule') AND (receipt.result_json::jsonb->>'version')::bigint>=reminder_authority.source_version) AND EXISTS(WITH reminder_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM reminder_clock WHERE ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=a.company_id AND purchase.package_id='work' AND purchase.package_version=1 AND purchase.starts_at<=reminder_clock.now_ms AND purchase.state<>'inactive'))) AND TRUE) ORDER BY a.id,t.user_id LIMIT 200"#;
+const CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD: &str = r#"SELECT a.id,a.company_id,a.title,a.version,a.starts_at,a.ends_at,a.timezone,s.frequency,s.interval_count,s.weekdays,s.end_kind,s.occurrence_count,s.until_date,t.user_id,t.reminder_minutes,t.response FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id LEFT JOIN calendar_series s ON s.appointment_id=a.id WHERE a.status='scheduled' AND a.starts_at<? AND t.reminder_minutes IS NOT NULL AND t.response!='declined' AND (s.appointment_id IS NOT NULL OR a.ends_at>?) AND (a.id||':'||t.user_id)>? AND EXISTS(SELECT 1 FROM calendar_reminder_execution_authorizations reminder_authority JOIN command_receipts receipt ON receipt.command_id=reminder_authority.command_id AND receipt.actor_id=reminder_authority.actor_id AND receipt.operation='calendar.'||reminder_authority.action AND receipt.authority_json::jsonb->>'companyId'=a.company_id WHERE reminder_authority.appointment_id=a.id AND reminder_authority.company_id=a.company_id AND reminder_authority.recipient_id=t.user_id AND reminder_authority.source_hash=encode(sha256(convert_to(jsonb_build_object('record',to_jsonb(a)-ARRAY['version','updated_at'],'attendee',to_jsonb(t)-ARRAY['response','response_at'],'series',(SELECT to_jsonb(s)-'version' FROM calendar_series s WHERE s.appointment_id=a.id AND s.company_id=a.company_id),'exceptions',(SELECT jsonb_agg(to_jsonb(e)-'version' ORDER BY e.occurrence_key) FROM calendar_occurrence_exceptions e WHERE e.appointment_id=a.id AND e.company_id=a.company_id))::text,'UTF8')),'hex') AND (receipt.result_json::jsonb->>'id'=a.id OR receipt.record_id=a.id OR a.id='calendar-'||receipt.command_id AND receipt.operation='calendar.appointment.reschedule') AND (receipt.result_json::jsonb->>'version')::bigint>=reminder_authority.source_version) AND EXISTS(WITH reminder_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM reminder_clock WHERE ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=a.company_id AND purchase.package_id='work' AND purchase.package_version=1 AND purchase.starts_at<=reminder_clock.now_ms AND purchase.state<>'inactive'))) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=a.company_id AND f.module_id='operations' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))) ORDER BY a.id,t.user_id LIMIT 200"#;
 
 pub fn is_plan(kind: &str) -> bool {
     kind.starts_with("wp_rd_") || kind.starts_with("wp_lock_")
@@ -137,7 +145,10 @@ pub fn validate(kind: &str, value_count: usize) -> Option<bool> {
         | WP_RD_CALENDAR_REMINDER_RECIPIENT
         | WP_RD_CALENDAR_REMINDER_SOURCE
         | WP_RD_CALENDAR_OCCURRENCE_EXCEPTION
-        | WP_RD_CALENDAR_ORGANIZER_PERSON => 3,
+        | WP_RD_CALENDAR_ORGANIZER_PERSON
+        | WP_RD_CALENDAR_REMINDER_CANDIDATES
+        | WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED
+        | WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD => 3,
         WP_RD_CALENDAR_COMMAND_RECEIPT => 5,
         WP_RD_COLLABORATION_CALENDAR_RECIPIENT | WP_RD_PAGE_LAYOUT => 6,
         WP_RD_PAGE_LAYOUT_RECEIPT | WP_LOCK_PAGE_LAYOUT => 1,
@@ -193,6 +204,10 @@ pub fn plan(kind: &str, values: &[Value]) -> Option<Plan> {
         WP_RD_CALENDAR_ACTOR_SCOPE => WP_RD_CALENDAR_ACTOR_SCOPE_SQL,
         WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT => WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT_SQL,
         WP_RD_CALENDAR_MANUAL_RELEASE => WP_RD_CALENDAR_MANUAL_RELEASE_SQL,
+        WP_RD_CALENDAR_REMINDER_CANDIDATES => CALENDAR_REMINDER_CANDIDATES,
+        WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED => CALENDAR_REMINDER_CANDIDATES_ENFORCED,
+        WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD =>
+            CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD,
         _ => return None,
     };
     Some(Plan {
@@ -252,5 +267,29 @@ mod tests {
         let lock = plan(WP_LOCK_CALENDAR_MANUAL_SOURCES, &[]).expect("lock");
         assert!(lock.sql.starts_with("LOCK TABLE calendar_appointments"));
         assert!(lock.values.is_empty());
+    }
+
+    #[test]
+    fn reminder_candidate_plans_keep_fixed_sql_and_binds() {
+        for (kind, len) in [
+            (WP_RD_CALENDAR_REMINDER_CANDIDATES, 590),
+            (WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED, 2222),
+            (WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD, 2497),
+        ] {
+            assert_eq!(validate(kind, 3), Some(true));
+            assert_eq!(validate(kind, 2), Some(false));
+            let planned = plan(kind, &[json!(111), json!(222), json!("appt1:user1")]).expect("plan");
+            assert_eq!(planned.sql.len(), len);
+            assert_eq!(planned.sql.matches('?').count(), 3);
+            assert_eq!(planned.values, vec![json!(111), json!(222), json!("appt1:user1")]);
+            assert!(planned.sql.contains("ORDER BY a.id,t.user_id LIMIT 200"));
+        }
+        let open = plan(WP_RD_CALENDAR_REMINDER_CANDIDATES, &[json!(1), json!(2), json!("x")]).expect("open");
+        assert!(open.sql.contains("AND TRUE ORDER BY"));
+        let enforced = plan(WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED, &[json!(1), json!(2), json!("x")]).expect("enforced");
+        assert!(enforced.sql.contains("calendar_reminder_execution_authorizations reminder_authority"));
+        assert!(enforced.sql.contains("AND TRUE ORDER BY") == false);
+        let prod = plan(WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD, &[json!(1), json!(2), json!("x")]).expect("prod");
+        assert!(prod.sql.contains("f.module_id='operations'"));
     }
 }
