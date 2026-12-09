@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31869,
+    "revision": 31875,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T04:43:40.461Z",
-      "expiresAt": "2026-12-09T05:13:40.461Z",
+      "heartbeatAt": "2026-12-09T04:47:55.920Z",
+      "expiresAt": "2026-12-09T05:17:55.920Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -343967,8 +343967,8 @@
           "runId": "run-20261209-g5-lead-r2",
           "agentId": "g5-qwen-worker",
           "claimedAt": "2026-12-09T04:31:12.815Z",
-          "heartbeatAt": "2026-12-09T04:43:40.461Z",
-          "expiresAt": "2026-12-09T05:13:40.461Z",
+          "heartbeatAt": "2026-12-09T04:47:55.920Z",
+          "expiresAt": "2026-12-09T05:17:55.920Z",
           "generation": 334
         },
         "baseSha": null,
@@ -344190,6 +344190,63 @@
         "nextAction": "Register the 9-bind product-entry record read as a native Projects read and switch projectTaskProductRecord; run projects tests plus audit/typecheck, then stop and hand off.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.citation-available",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal citation evidence availability read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/citations.ts",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "8f805e48098a0772ca18feb0abf07b9dd4b284f4",
+        "implementedCommit": "7925c1f651c9ea02a2a6c85a50569442cf71a99d",
+        "lastPushedSha": "7925c1f651c9ea02a2a6c85a50569442cf71a99d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7925c1f651c9ea02a2a6c85a50569442cf71a99d",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.legal.citation-available: citation availability is native Legal read legal_rd_evidence_document_available (1 bind). Legal read kinds 180 -> 181."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "7925c1f651c9ea02a2a6c85a50569442cf71a99d",
+            "note": "176 passed."
+          },
+          {
+            "command": "legal.package-obligations-native.unit and legal.application.unit",
+            "result": "passed",
+            "sourceSha": "7925c1f651c9ea02a2a6c85a50569442cf71a99d",
+            "note": "Worker-verified; lead re-ran lib + typecheck."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7925c1f651c9ea02a2a6c85a50569442cf71a99d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at citation availability commit.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -344198,21 +344255,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3022,
-      "migratedPackets": 2577,
+      "totalPackets": 3023,
+      "migratedPackets": 2578,
       "statusCounts": {
         "pending": 14,
         "in_progress": 1,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2577,
+        "migrated": 2578,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T04:43:52.160Z",
+    "updatedAt": "2026-12-09T04:48:05.107Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "12045485d424de27ed10182d5302a9953eef7bf9",
