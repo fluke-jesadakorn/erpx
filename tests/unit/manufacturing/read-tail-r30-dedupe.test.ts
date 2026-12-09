@@ -63,7 +63,7 @@ describe('manufacturing read-tail r30 scope CTE family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(30); // r29 left 56; r30 parameterizes the scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
+    expect(total).toBe(28); // r29 left 56; r30 parameterizes the scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
     expect(total).toBeLessThan(56);
   });
 });

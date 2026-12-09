@@ -311,7 +311,7 @@ describe('Manufacturing read-tail text-only fragment dedupe', () => {
     expect(fragment).not.toMatch(/^import /m);
     expect(fragment).not.toMatch(/compositionRoot|registerRead|readPlanRegistry/);
     for (const [name, old, helper] of [
-      ['attachment-read-sources.ts', [opSpec, opEvents, lineSpec, prodSpec.replaceAll(src, '${manufacturingProductSources}')], 'manufacturingOperationAggSql'],
+      ['attachment-read-sources.ts', [opSpec, opEvents, lineSpec, prodSpec.replaceAll(src, '${manufacturingProductSources}')], 'MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE'],
       ['purchases.ts', [opProd, lineS, prodS.replaceAll(src, '${manufacturingProductSources}')], 'manufacturingOperationAggSql'],
       ['attachment-purchases.ts', [asFile], 'manufacturingSelectedAssignmentExists'],
       ['record-purchases.ts', [asSource], 'manufacturingSelectedAssignmentExists'],
@@ -328,7 +328,6 @@ describe('Manufacturing read-tail text-only fragment dedupe', () => {
       expect(text).toContain(helper);
     }
     for (const helper of ['manufacturingSpecificationLineAggSql', 'manufacturingSpecificationProductsAggSql']) {
-      expect(adapter('attachment-read-sources.ts')).toContain(helper);
       expect(adapter('purchases.ts')).toContain(helper);
     }
     const registry = nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs', import.meta.url), 'utf8');

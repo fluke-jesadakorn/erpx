@@ -41,8 +41,13 @@ describe('manufacturing read-tail r21 attachment-image select family', () => {
     expect(helper.match(/export const manufacturingAttachmentImageSelect/g) ?? []).toHaveLength(1);
     expect(helper).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
     const caller = src('attachment-read-sources.ts');
-    expect(caller.split('manufacturingAttachmentImageSelect(').length - 1).toBe(3);
-    expect(caller).toContain("from './manufacturing-read-tail-r21-sql'");
+    // Retired to the native owner registry: the caller plans one exact
+    // RD_ATTACHMENT_*_IMAGE kind per target and executes only the image column.
+    expect(caller.split('manufacturingAttachmentImageSelect(').length - 1).toBe(0);
+    expect(caller).not.toContain("from './manufacturing-read-tail-r21-sql'");
+    expect(caller).toContain('nativeManufacturingPlan');
+    expect(caller).toContain("executeNativeFirst<string>(database,await nativeManufacturingPlan(kind,{id,companyId}),'image')");
+    for (const kind of ['MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_IMAGE', 'MANUFACTURING_RD_ATTACHMENT_SCENARIO_IMAGE', 'MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE']) expect(caller).toContain(kind);
     for (const { original } of FAMILY) expect(caller).not.toContain(original);
   });
 

@@ -48,6 +48,9 @@ export const MANUFACTURING_RD_PRODUCTION_MODULE_CURRENT = 'production-module-cur
 export const MANUFACTURING_RD_COMMAND_RECEIPT = 'command-receipt';
 export const MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE = 'native-production-probe';
 export const MANUFACTURING_RD_SCOPED_ORDER = 'scoped-order';
+export const MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_IMAGE = 'attachment-specification-image';
+export const MANUFACTURING_RD_ATTACHMENT_SCENARIO_IMAGE = 'attachment-scenario-image';
+export const MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE = 'attachment-order-image';
 
 /** Caller-unit guard kinds. Each plans one exact read-only assertion condition
  * through the owner registry and hands it to the Workflow assertion writer. */
@@ -135,6 +138,9 @@ const KINDS = new Set<string>([
   MANUFACTURING_RD_COMMAND_RECEIPT,
   MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE,
   MANUFACTURING_RD_SCOPED_ORDER,
+  MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_IMAGE,
+  MANUFACTURING_RD_ATTACHMENT_SCENARIO_IMAGE,
+  MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE,
 ]);
 
 const GUARDS = new Set<string>([

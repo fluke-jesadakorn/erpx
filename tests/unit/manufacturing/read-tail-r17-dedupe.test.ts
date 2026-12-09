@@ -72,7 +72,7 @@ describe('manufacturing read-tail r17 parameterized family dedupe', () => {
     const helper = await src('manufacturing-read-tail-r17-sql.ts');
     expect(helper).toContain('export const manufacturingSettlementFactSelect');
     expect(helper).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
-    expect(await src('attachment-read-sources.ts')).toContain('manufacturingOrderLineageAgg');
+    expect(await src('attachment-read-sources.ts')).not.toContain('manufacturingOrderLineageAgg'); // retired to the native RD_ATTACHMENT_*_IMAGE plans
     expect(await src('finance-record-sources.ts')).toContain('manufacturingJournalLineSum');
     const command = await src('production-command-sources.ts');
     expect(command).toContain('MANUFACTURING_GUARD_APPROVED_SPECIFICATION');

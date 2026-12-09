@@ -73,6 +73,9 @@ pub const RD_PRODUCTION_MODULE_CURRENT: &str = "production-module-current";
 pub const RD_COMMAND_RECEIPT: &str = "command-receipt";
 pub const RD_NATIVE_PRODUCTION_PROBE: &str = "native-production-probe";
 pub const RD_SCOPED_ORDER: &str = "scoped-order";
+pub const RD_ATTACHMENT_SPECIFICATION_IMAGE: &str = "attachment-specification-image";
+pub const RD_ATTACHMENT_SCENARIO_IMAGE: &str = "attachment-scenario-image";
+pub const RD_ATTACHMENT_ORDER_IMAGE: &str = "attachment-order-image";
 
 // Closed caller-unit guard kinds. A guard plans one exact read-only condition
 // that the Workflow assertion writer records and executes on the caller's unit.
@@ -885,6 +888,65 @@ pub const PLAN_SCOPED_ORDER: ReadPlan = ReadPlan {
     cross_owner: &["JOIN commerce_products p ON p.id=s.output_product_id"],
 };
 
+/// Exact attachment-source image for the manufacturing_spec target.
+pub const PLAN_ATTACHMENT_SPECIFICATION_IMAGE: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_SPECIFICATION_IMAGE,
+    caller: "files.attachments|manufacturing.files",
+    sql: "SELECT record.image::text image FROM (SELECT specification.id,specification.company_id,\n jsonb_build_object('specification',to_jsonb(specification),'lines',\n (SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM manufacturing_specification_lines line WHERE line.specification_id=specification.id),\n 'operations',(SELECT jsonb_agg(to_jsonb(operation) ORDER BY operation.id) FROM manufacturing_specification_operations operation WHERE operation.specification_id=specification.id),\n 'products',(SELECT jsonb_agg(to_jsonb(product) ORDER BY product.id) FROM (SELECT id,company_id,status,item_type FROM commerce_products) product WHERE product.company_id=specification.company_id AND (product.id=specification.output_product_id OR product.id IN(SELECT product_id FROM manufacturing_specification_lines WHERE specification_id=specification.id))))) image\n FROM manufacturing_specifications specification) record WHERE record.id=? AND record.company_id=?",
+    binds: &[BindField::Id, BindField::CompanyId],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &["(SELECT id,company_id,status,item_type FROM commerce_products) product"],
+};
+
+/// Exact attachment-source image for the planning_scenario target.
+pub const PLAN_ATTACHMENT_SCENARIO_IMAGE: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_SCENARIO_IMAGE,
+    caller: "files.attachments|manufacturing.files",
+    sql: "SELECT jsonb_build_object('native',record.image,'specification',specification.image,'warehouse',to_jsonb(warehouse))::text image\n FROM (SELECT scenario.id,scenario.company_id,scenario.specification_id,scenario.warehouse_id,\n jsonb_build_object('scenario',to_jsonb(scenario),\n 'comparison',(SELECT to_jsonb(comparison) FROM planning_scenarios comparison WHERE comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id),\n 'recommendation',(SELECT to_jsonb(recommendation) FROM planning_recommendations recommendation WHERE recommendation.scenario_id=scenario.id),\n 'resources',(SELECT jsonb_agg(jsonb_build_object('allocation',to_jsonb(allocation),'resource',to_jsonb(resource),\n 'calendar',(SELECT jsonb_agg(to_jsonb(calendar) ORDER BY calendar.work_date) FROM production_resource_calendar calendar WHERE calendar.resource_id=resource.id)) ORDER BY allocation.id)\n FROM planning_resource_allocations allocation LEFT JOIN production_resources resource ON resource.id=allocation.resource_id AND resource.company_id=scenario.company_id WHERE allocation.scenario_id=scenario.id)) image\n FROM planning_scenarios scenario) record LEFT JOIN (SELECT specification.id,specification.company_id,\n jsonb_build_object('specification',to_jsonb(specification),'lines',\n (SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM manufacturing_specification_lines line WHERE line.specification_id=specification.id),\n 'operations',(SELECT jsonb_agg(to_jsonb(operation) ORDER BY operation.id) FROM manufacturing_specification_operations operation WHERE operation.specification_id=specification.id),\n 'products',(SELECT jsonb_agg(to_jsonb(product) ORDER BY product.id) FROM (SELECT id,company_id,status,item_type FROM commerce_products) product WHERE product.company_id=specification.company_id AND (product.id=specification.output_product_id OR product.id IN(SELECT product_id FROM manufacturing_specification_lines WHERE specification_id=specification.id))))) image\n FROM manufacturing_specifications specification) specification ON specification.id=record.specification_id AND specification.company_id=record.company_id LEFT JOIN (SELECT id,company_id,branch_id,status FROM commerce_warehouses) warehouse ON warehouse.id=record.warehouse_id AND warehouse.company_id=record.company_id WHERE record.id=? AND record.company_id=?",
+    binds: &[BindField::Id, BindField::CompanyId],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[
+        "(SELECT id,company_id,status,item_type FROM commerce_products) product",
+        "FROM planning_scenarios scenario",
+        "LEFT JOIN (SELECT id,company_id,branch_id,status FROM commerce_warehouses) warehouse",
+    ],
+};
+
+/// Exact attachment-source image for the production_run target.
+pub const PLAN_ATTACHMENT_ORDER_IMAGE: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ORDER_IMAGE,
+    caller: "files.attachments|manufacturing.files",
+    sql: "SELECT jsonb_build_object('order',to_jsonb(record),'specification',specification.image,'recommendation',recommendation.image,'warehouse',to_jsonb(warehouse),\n 'reservations',(SELECT jsonb_agg(to_jsonb(reservation) ORDER BY reservation.id) FROM manufacturing_material_reservations reservation WHERE reservation.order_id=record.id),\n 'genealogy',(SELECT jsonb_agg(to_jsonb(genealogy) ORDER BY genealogy.id) FROM manufacturing_genealogy genealogy WHERE genealogy.order_id=record.id),\n 'costSnapshot',(SELECT to_jsonb(snapshot) FROM manufacturing_cost_snapshots snapshot WHERE snapshot.order_id=record.id),\n 'costMovements',(SELECT jsonb_agg(to_jsonb(movement) ORDER BY movement.id) FROM manufacturing_cost_movements movement WHERE movement.order_id=record.id AND movement.company_id=record.company_id),\n 'postings',(SELECT jsonb_agg(jsonb_build_object('posting',to_jsonb(posting),'profile',to_jsonb(profile)) ORDER BY posting.id) FROM manufacturing_order_postings posting LEFT JOIN manufacturing_accounting_profiles profile ON profile.id=posting.profile_id AND profile.company_id=posting.company_id WHERE posting.order_id=record.id AND posting.company_id=record.company_id),\n 'operations',(SELECT jsonb_agg(to_jsonb(operation) ORDER BY operation.id) FROM manufacturing_operation_events operation WHERE operation.order_id=record.id))::text image\n FROM manufacturing_orders record LEFT JOIN (SELECT specification.id,specification.company_id,\n jsonb_build_object('specification',to_jsonb(specification),'lines',\n (SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM manufacturing_specification_lines line WHERE line.specification_id=specification.id),\n 'operations',(SELECT jsonb_agg(to_jsonb(operation) ORDER BY operation.id) FROM manufacturing_specification_operations operation WHERE operation.specification_id=specification.id),\n 'products',(SELECT jsonb_agg(to_jsonb(product) ORDER BY product.id) FROM (SELECT id,company_id,status,item_type FROM commerce_products) product WHERE product.company_id=specification.company_id AND (product.id=specification.output_product_id OR product.id IN(SELECT product_id FROM manufacturing_specification_lines WHERE specification_id=specification.id))))) image\n FROM manufacturing_specifications specification) specification ON specification.id=record.specification_id AND specification.company_id=record.company_id\n LEFT JOIN (SELECT recommendation.id,recommendation.scenario_id,scenario.company_id,\n jsonb_build_object('recommendation',to_jsonb(recommendation),'scenario',scenario.image) image\n FROM planning_recommendations recommendation LEFT JOIN (SELECT scenario.id,scenario.company_id,scenario.specification_id,scenario.warehouse_id,\n jsonb_build_object('scenario',to_jsonb(scenario),\n 'comparison',(SELECT to_jsonb(comparison) FROM planning_scenarios comparison WHERE comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id),\n 'recommendation',(SELECT to_jsonb(recommendation) FROM planning_recommendations recommendation WHERE recommendation.scenario_id=scenario.id),\n 'resources',(SELECT jsonb_agg(jsonb_build_object('allocation',to_jsonb(allocation),'resource',to_jsonb(resource),\n 'calendar',(SELECT jsonb_agg(to_jsonb(calendar) ORDER BY calendar.work_date) FROM production_resource_calendar calendar WHERE calendar.resource_id=resource.id)) ORDER BY allocation.id)\n FROM planning_resource_allocations allocation LEFT JOIN production_resources resource ON resource.id=allocation.resource_id AND resource.company_id=scenario.company_id WHERE allocation.scenario_id=scenario.id)) image\n FROM planning_scenarios scenario) scenario ON scenario.id=recommendation.scenario_id) recommendation ON recommendation.id=record.recommendation_id AND recommendation.company_id=record.company_id LEFT JOIN (SELECT id,company_id,branch_id,status FROM commerce_warehouses) warehouse ON warehouse.id=record.warehouse_id AND warehouse.company_id=record.company_id WHERE record.id=? AND record.company_id=?",
+    binds: &[BindField::Id, BindField::CompanyId],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[
+        "(SELECT id,company_id,status,item_type FROM commerce_products) product",
+        "FROM planning_scenarios scenario",
+        "LEFT JOIN (SELECT id,company_id,branch_id,status FROM commerce_warehouses) warehouse",
+    ],
+};
+
 /// The closed registry, in stable wire order.
 pub const PLANS: &[ReadPlan] = &[
     PLAN_SPECIFICATION,
@@ -917,6 +979,9 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_COMMAND_RECEIPT,
     PLAN_NATIVE_PRODUCTION_PROBE,
     PLAN_SCOPED_ORDER,
+    PLAN_ATTACHMENT_SPECIFICATION_IMAGE,
+    PLAN_ATTACHMENT_SCENARIO_IMAGE,
+    PLAN_ATTACHMENT_ORDER_IMAGE,
 ];
 
 /// Exact assertion condition for the attachment order version witness.
@@ -1020,8 +1085,8 @@ mod tests {
 
     #[test]
     fn closed_registry_of_caller_unit_reads_and_guards() {
-        assert_eq!(PLANS.len(), 30);
-        assert_eq!(kinds().count(), 30);
+        assert_eq!(PLANS.len(), 33);
+        assert_eq!(kinds().count(), 33);
         assert_eq!(GUARDS.len(), 9);
         assert_eq!(guard_kinds().count(), 9);
         assert_eq!(LOCKS.len(), 8);
@@ -1040,7 +1105,7 @@ mod tests {
         }
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            30,
+            33,
             "read kinds must be unique"
         );
         assert_eq!(
@@ -1332,5 +1397,48 @@ mod tests {
                 .sql,
             "EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=?)"
         );
+    }
+
+    #[test]
+    fn attachment_image_plans_keep_the_rendered_image_statements() {
+        let specification = plan(RD_ATTACHMENT_SPECIFICATION_IMAGE).unwrap();
+        assert_eq!(specification.kind, "attachment-specification-image");
+        assert_eq!(specification.sql.len(), 947);
+        assert_eq!(specification.sql.matches('?').count(), 2);
+        assert_eq!(specification.binds.len(), 2);
+        assert_eq!(specification.binds[0], BindField::Id);
+        assert_eq!(specification.binds[1], BindField::CompanyId);
+        assert!(specification
+            .sql
+            .starts_with("SELECT record.image::text image FROM (SELECT specification.id,specification.company_id,"));
+        assert!(specification.sql.ends_with(
+            "FROM manufacturing_specifications specification) record WHERE record.id=? AND record.company_id=?"
+        ));
+        let scenario = plan(RD_ATTACHMENT_SCENARIO_IMAGE).unwrap();
+        assert_eq!(scenario.kind, "attachment-scenario-image");
+        assert_eq!(scenario.sql.len(), 2417);
+        assert_eq!(scenario.sql.matches('?').count(), 2);
+        assert_eq!(scenario.binds.len(), 2);
+        assert_eq!(scenario.binds[0], BindField::Id);
+        assert_eq!(scenario.binds[1], BindField::CompanyId);
+        assert!(scenario.sql.starts_with(
+            "SELECT jsonb_build_object('native',record.image,'specification',specification.image,"
+        ));
+        assert!(scenario.sql.ends_with(
+            "AND warehouse.company_id=record.company_id WHERE record.id=? AND record.company_id=?"
+        ));
+        let order = plan(RD_ATTACHMENT_ORDER_IMAGE).unwrap();
+        assert_eq!(order.kind, "attachment-order-image");
+        assert_eq!(order.sql.len(), 4048);
+        assert_eq!(order.sql.matches('?').count(), 2);
+        assert_eq!(order.binds.len(), 2);
+        assert_eq!(order.binds[0], BindField::Id);
+        assert_eq!(order.binds[1], BindField::CompanyId);
+        assert!(order
+            .sql
+            .starts_with("SELECT jsonb_build_object('order',to_jsonb(record),'specification',specification.image,"));
+        assert!(order.sql.ends_with(
+            "AND warehouse.company_id=record.company_id WHERE record.id=? AND record.company_id=?"
+        ));
     }
 }

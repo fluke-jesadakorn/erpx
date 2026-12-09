@@ -103,9 +103,9 @@ describe('manufacturing read-tail r25 jsonb_agg helper unification', () => {
     expect(fragments.match(/\bSELECT\b/g)).toHaveLength(8);
     expect(fragments).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
     const attachment = src('attachment-read-sources.ts');
-    expect(attachment).toContain('manufacturingJsonbAggSql,');
-    expect(attachment.split('manufacturingJsonbAggSql(').length - 1).toBe(2);
-    expect(attachment).toContain('const manufacturingOrderLineageAgg=');
+    // Retired to the native RD_ATTACHMENT_*_IMAGE plans: no fragment SQL remains.
+    expect(attachment).not.toContain('manufacturingJsonbAggSql');
+    expect(attachment).not.toContain('const manufacturingOrderLineageAgg=');
     const postings = src('posting-setup-sources.ts');
     expect(postings).toContain('MANUFACTURING_RD_POSTING_SOURCE_STATE');
     expect(postings).not.toContain('manufacturingJsonbAggSql');
@@ -142,7 +142,7 @@ describe('manufacturing read-tail r25 jsonb_agg helper unification', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(30); // r24 left 70; r25 70->65; r26 EXISTS guards -> 60; r27 journal projection family 60->58; r28 cost-allocation probe 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
+    expect(total).toBe(28); // r24 left 70; r25 70->65; r26 EXISTS guards -> 60; r27 journal projection family 60->58; r28 cost-allocation probe 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
     expect(total).toBeLessThan(60);
   });
 });

@@ -61,7 +61,7 @@ describe('manufacturing read-tail r15 order-join family retirement', () => {
     const files = await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url));
     let count = 0;
     for (const file of files) count += (await readFile(file, 'utf8')).split('SELECT').length - 1;
-    expect(count).toBe(30);
+    expect(count).toBe(28); // attachment-image native cut 30->28
     expect(count).toBeLessThan(99);
   });
 });
