@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32833,
+    "revision": 32839,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:50:59.517Z",
-      "expiresAt": "2026-12-09T11:20:59.517Z",
+      "heartbeatAt": "2026-12-09T10:54:37.880Z",
+      "expiresAt": "2026-12-09T11:24:37.880Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353672,6 +353672,83 @@
         "nextAction": "marketing exec metric (16, BindField channels), assets exec (12) + attachment probe (numeric BindFields), identity iam-db generic proxy (caller-level design), c360/learning engineering shapes fallback.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.benefits.dependent-election-guards",
+        "goalId": "G4",
+        "owner": "benefits",
+        "title": "Benefits dependent and election document guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/benefits/server/src/adapters/attachment-purchases.ts",
+          "modules/benefits/server/src/adapters/native_owner_read_sql.rs",
+          "modules/benefits/server/src/adapters/native-benefit-read.ts",
+          "tests/unit/benefits/**"
+        ],
+        "resources": [
+          "owner:benefits"
+        ],
+        "claim": null,
+        "baseSha": "8d214400d216edc3e9a331c5b607872a58ba6c95",
+        "implementedCommit": "6eaa46c3179b15904015e0c552cfa29da2e21dfc",
+        "lastPushedSha": "6eaa46c3179b15904015e0c552cfa29da2e21dfc",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6eaa46c3179b15904015e0c552cfa29da2e21dfc",
+            "before": 16,
+            "after": 4,
+            "residual": [
+              {
+                "path": "modules/benefits/server/src/adapters/attachment-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.benefits.remaining-sites",
+                "removalCondition": "election_manage_other: restore self form (Option A) then register 8 guard kinds; versionStep writes need sync descriptor; engineering shapes fallback."
+              },
+              {
+                "path": "modules/benefits/server/src/adapters/record-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.benefits.remaining-sites",
+                "removalCondition": "Engineering shapes fallback by precedent."
+              },
+              {
+                "path": "modules/benefits/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.benefits.remaining-sites",
+                "removalCondition": "Prod-engineering metric shapes parameterized plan."
+              },
+              {
+                "path": "modules/benefits/server/src/adapters/attachments-sensitive-facts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.benefits.remaining-sites",
+                "removalCondition": "Sync write descriptor for 3 versionStep UPDATE kinds."
+              }
+            ],
+            "note": "16 kinds native (dependent_manage 8 + election_manage_document 8; STATEMENTS 85 -> 101). election_manage_other census-only: dangling userId bind makes it always 422 today (placeholder-exactness) - Option A fix approved as follow-up."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "6eaa46c3179b15904015e0c552cfa29da2e21dfc",
+            "note": "44 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6eaa46c3179b15904015e0c552cfa29da2e21dfc",
+            "note": "worker exit 0; lead re-run no benefits error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -353680,21 +353757,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3202,
-      "migratedPackets": 2732,
+      "totalPackets": 3203,
+      "migratedPackets": 2733,
       "statusCounts": {
         "pending": 40,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2732,
+        "migrated": 2733,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:50:59.525Z",
+    "updatedAt": "2026-12-09T10:54:48.910Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
