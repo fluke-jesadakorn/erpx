@@ -567,7 +567,64 @@ async fn guard_plan(
     let result = async {
         let target = target(&state, &headers, &slug)?;
         let key = mutation_key(&headers)?;
-        let command = bounded_body(request).await?;
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        // Workforce flow-source guards resolve owner-locally from the read
+        // registry conditions. Their assembled arity can exceed the
+        // write-envelope MAX_VALUES cap (65 binds), so this branch parses
+        // the envelope directly under the same kind/value bounds and the
+        // exact registered arity check; the bounded body caps total size.
+        if let Some(kind) = value.get("kind").and_then(serde_json::Value::as_str) {
+            if let Some(guard) = crate::adapters::native_read_sql::flow_source_guard_statement(kind) {
+                let step = value
+                    .get("operation")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|step| !step.is_empty() && step.len() <= 180)
+                    .ok_or_else(invalid)?;
+                if let Some(now) = value.get("now") {
+                    match now {
+                        serde_json::Value::Null => {}
+                        serde_json::Value::Number(number) => {
+                            if !number.as_i64().is_some_and(|now| now >= 0) {
+                                return Err(invalid());
+                            }
+                        }
+                        _ => return Err(invalid()),
+                    }
+                }
+                let values = value
+                    .get("values")
+                    .and_then(serde_json::Value::as_array)
+                    .cloned()
+                    .ok_or_else(invalid)?;
+                if values.len() != guard.bind_count
+                    || values.iter().any(|item| item.to_string().len() > 16 * 1024)
+                {
+                    return Err(invalid());
+                }
+                let company = headers
+                    .get("x-erpx-context-company")
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or_default()
+                    .to_owned();
+                let sql = format!(
+                    "INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN ({}) THEN 1 ELSE 0 END)",
+                    guard.sql
+                );
+                let mut planned = vec![serde_json::json!(key.as_str()), serde_json::json!(step)];
+                planned.extend(values);
+                return Ok(serde_json::json!({
+                    "data": { "sql": sql, "values": planned },
+                    "context": { "companyId": company },
+                }));
+            }
+        }
+        let command = NativeCommand::parse(&value)?;
         if !command.kind.starts_with("pp_guard_") || command.operation.is_none() {
             return Err(invalid());
         }
@@ -1047,6 +1104,60 @@ mod tests {
             .await;
             assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY, "{body}");
         }
+    }
+
+    #[tokio::test]
+    async fn guard_plan_resolves_workforce_flow_source_guards_locally() {
+        let probe = Arc::new(Probe::default());
+        let state = state(NativeCommandHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: probe.clone(),
+        });
+        let run = |state: Arc<AppState>, body: String| async move {
+            guard_plan(
+                State(state),
+                Path("acme".into()),
+                post(Some("https://acme.example.test"), Some("pp-key-0007"), &body),
+            )
+            .await
+        };
+        // 29-bind kind resolves locally without consulting the backend.
+        let body = json!({
+            "kind": "pp_guard_workforce_flow_source_noevidence_noauth_nohr",
+            "operation": "workforce-flow-source",
+            "values": vec!["v"; 29],
+            "now": 1,
+        })
+        .to_string();
+        let response = run(state.clone(), body).await;
+        assert_eq!(response.status(), Code::OK);
+        let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let text = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(text.contains("INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN (EXISTS(SELECT 1 FROM(SELECT ?::text id"), "{text}");
+        assert!(probe.seen.lock().unwrap().is_empty());
+        // The 65-bind kind is admitted by exact registered arity.
+        let body = json!({
+            "kind": "pp_guard_workforce_flow_source_evidence_auth_hr",
+            "operation": "workforce-flow-source",
+            "values": vec!["v"; 65],
+            "now": 1,
+        })
+        .to_string();
+        let response = run(state.clone(), body).await;
+        assert_eq!(response.status(), Code::OK);
+        // Arity mismatches fail closed.
+        let body = json!({
+            "kind": "pp_guard_workforce_flow_source_noevidence_noauth_nohr",
+            "operation": "workforce-flow-source",
+            "values": vec!["v"; 28],
+            "now": 1,
+        })
+        .to_string();
+        let response = run(state.clone(), body).await;
+        assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY);
+        assert!(probe.seen.lock().unwrap().is_empty());
     }
 
 }

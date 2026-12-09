@@ -5036,6 +5036,75 @@ pub fn assembled_fragment_read(kind: &str, fragment: &str) -> Option<Result<Stri
     Some(Ok(statement.sql.replace(FRAGMENT_MARKER, fragment)))
 }
 
+/// Workforce flow-source guard conditions. Each condition is byte-identical
+/// to the corresponding `RD_WORKFORCE_FLOW_SOURCE_*` read statement above;
+/// the guard-plan route wraps it in the fixed `command_assertions` INSERT so
+/// TypeScript never carries condition SQL into the workflow assertion.
+pub const PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_NOHR: &str =
+    "pp_guard_workforce_flow_source_noevidence_noauth_nohr";
+pub const PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_HR: &str =
+    "pp_guard_workforce_flow_source_noevidence_noauth_hr";
+pub const PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_NOHR: &str =
+    "pp_guard_workforce_flow_source_noevidence_auth_nohr";
+pub const PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_HR: &str =
+    "pp_guard_workforce_flow_source_noevidence_auth_hr";
+pub const PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_NOHR: &str =
+    "pp_guard_workforce_flow_source_evidence_noauth_nohr";
+pub const PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR: &str =
+    "pp_guard_workforce_flow_source_evidence_noauth_hr";
+pub const PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR: &str =
+    "pp_guard_workforce_flow_source_evidence_auth_nohr";
+pub const PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR: &str =
+    "pp_guard_workforce_flow_source_evidence_auth_hr";
+
+const FLOW_SOURCE_GUARDS: &[NativeReadStatement] = &[
+    NativeReadStatement {
+        kind: PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_NOHR,
+        sql: SQL_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_NOHR,
+        bind_count: 29,
+    },
+    NativeReadStatement {
+        kind: PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_HR,
+        sql: SQL_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_HR,
+        bind_count: 33,
+    },
+    NativeReadStatement {
+        kind: PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_NOHR,
+        sql: SQL_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_NOHR,
+        bind_count: 35,
+    },
+    NativeReadStatement {
+        kind: PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_HR,
+        sql: SQL_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_HR,
+        bind_count: 39,
+    },
+    NativeReadStatement {
+        kind: PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_NOHR,
+        sql: SQL_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_NOHR,
+        bind_count: 45,
+    },
+    NativeReadStatement {
+        kind: PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR,
+        sql: SQL_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR,
+        bind_count: 53,
+    },
+    NativeReadStatement {
+        kind: PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR,
+        sql: SQL_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR,
+        bind_count: 57,
+    },
+    NativeReadStatement {
+        kind: PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR,
+        sql: SQL_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR,
+        bind_count: 65,
+    },
+];
+
+/// Resolve a workforce flow-source guard kind to its fixed condition.
+pub fn flow_source_guard_statement(kind: &str) -> Option<&'static NativeReadStatement> {
+    FLOW_SOURCE_GUARDS.iter().find(|statement| statement.kind == kind)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5725,6 +5794,31 @@ mod tests {
             Some(Err(()))
         );
         assert!(!is_fragment_read(RD_WORKFORCE_RECORD_ACTUAL));
+    }
+
+    #[test]
+    fn workforce_flow_source_guards_match_read_conditions_and_binds() {
+        for (guard_kind, read_kind, binds) in [
+            (PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_NOHR, RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_NOHR, 29usize),
+            (PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_HR, RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_HR, 33usize),
+            (PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_NOHR, RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_NOHR, 35usize),
+            (PP_GUARD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_HR, RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_HR, 39usize),
+            (PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_NOHR, RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_NOHR, 45usize),
+            (PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR, RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR, 53usize),
+            (PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR, RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR, 57usize),
+            (PP_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR, RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR, 65usize),
+        ] {
+            let guard = flow_source_guard_statement(guard_kind).expect("guard kind");
+            let read = read_statement(read_kind).expect("read kind");
+            assert_eq!(guard.kind, guard_kind);
+            assert_eq!(guard.sql, read.sql);
+            assert_eq!(guard.bind_count, binds);
+            assert_eq!(guard.sql.matches('?').count(), binds);
+            assert!(guard.sql.to_ascii_uppercase().starts_with("EXISTS("));
+            assert!(!is_read(guard_kind));
+            assert!(is_read(read_kind));
+        }
+        assert!(flow_source_guard_statement("pp_guard_unknown_kind").is_none());
     }
 
 }
