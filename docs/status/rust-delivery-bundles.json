@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32135,
+    "revision": 32141,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:07:06.993Z",
-      "expiresAt": "2026-12-09T06:37:06.993Z",
+      "heartbeatAt": "2026-12-09T06:07:33.393Z",
+      "expiresAt": "2026-12-09T06:37:33.393Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346163,7 +346163,7 @@
         "owner": "legal",
         "title": "Legal purchases authority and witness sites",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -346178,13 +346178,42 @@
           "owner:legal"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "f06dc0c9cf0bfc051fee83773f46b127cf70dd76",
+        "implementedCommit": "925e54a67e3e1237867f4047451062ce41322773",
+        "lastPushedSha": "925e54a67e3e1237867f4047451062ce41322773",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "925e54a67e3e1237867f4047451062ce41322773",
+            "before": 23,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/purchases.ts",
+                "writes": 2,
+                "removalTaskId": "retire.legal.purchases-fallback",
+                "removalCondition": "Prove permission/kind closed at all callers or register fallback kinds, then remove retained TS builders at lines 50/76."
+              }
+            ],
+            "note": "23 kinds native (authority 11 per permission literal + witness 12 per fact table; kinds 184 -> 207). No env-dependent shapes at these sites."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "925e54a67e3e1237867f4047451062ce41322773",
+            "note": "176 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "925e54a67e3e1237867f4047451062ce41322773",
+            "note": "worker exit 0 re-run; lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Register site 47 authority (11 permission variants) + site 72 witness (12 kinds) with census from legal-purchases-census; prod/engineering scheduled variants tracked separately if needed.",
+        "nextAction": "Closed with fallback tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -346645,6 +346674,37 @@
         "nextAction": "L122 foundations loop (32 variants), L141 guards assertion (32, via assertionPlan precedent), L247/l253 product document record (59 variants); census in .scratch/dev/render/finance-doc-purchases-census.ts.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.purchases-fallback",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal purchases unknown discriminator fallbacks",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/purchases.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lines 50/76 fallbacks reachable-by-type (unknown permission/kind); prove closed callers or register generic kinds, then remove TS builders.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346653,21 +346713,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3074,
-      "migratedPackets": 2622,
+      "totalPackets": 3075,
+      "migratedPackets": 2623,
       "statusCounts": {
         "pending": 22,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2622,
+        "migrated": 2623,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:07:10.438Z",
+    "updatedAt": "2026-12-09T06:07:36.264Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
