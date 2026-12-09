@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32570,
+    "revision": 32575,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:11:32.111Z",
-      "expiresAt": "2026-12-09T09:41:32.111Z",
+      "heartbeatAt": "2026-12-09T09:14:07.065Z",
+      "expiresAt": "2026-12-09T09:44:07.065Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350692,7 +350692,7 @@
         "owner": "finance",
         "title": "Finance attachment facts fragment port",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -350704,13 +350704,34 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "dd764783457b4602a784f5d2a9671b20e5f57a6d",
+        "implementedCommit": "261c1d1960cf51963ad5612d9e17b396c2db9129",
+        "lastPushedSha": "261c1d1960cf51963ad5612d9e17b396c2db9129",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "261c1d1960cf51963ad5612d9e17b396c2db9129",
+            "before": 30,
+            "after": 0,
+            "note": "30 kinds native via concat! fragment consts (HEAD/version/status fragments + closed table literals; READS 1011 -> 1041). Full literal SQL pinned per kind in Rust test vs post-bugfix oracle. TS composition deleted; unknown target preserves legacy TypeError exactly."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "261c1d1960cf51963ad5612d9e17b396c2db9129",
+            "note": "231 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "261c1d1960cf51963ad5612d9e17b396c2db9129",
+            "note": "worker exit 0; lead re-run no finance error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "30 reachable kinds via concat! fragment consts (HEAD/version/status fragments + closed table identifiers), batches B1 14 support / B2 14 / B3 2 plain; pin full literal SQL per kind in Rust tests. Census .scratch/dev/render/finance-attach-facts-r2-census.json (post-fix oracle).",
+        "nextAction": "Closed by lead; attachments-finance-facts fully native.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -350840,20 +350861,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3155,
-      "migratedPackets": 2691,
+      "migratedPackets": 2692,
       "statusCounts": {
-        "pending": 34,
+        "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2691,
+        "migrated": 2692,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:11:56.654Z",
+    "updatedAt": "2026-12-09T09:14:17.700Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
