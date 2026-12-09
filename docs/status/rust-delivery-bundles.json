@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32373,
+    "revision": 32380,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:03:43.822Z",
-      "expiresAt": "2026-12-09T08:33:43.822Z",
+      "heartbeatAt": "2026-12-09T08:04:40.651Z",
+      "expiresAt": "2026-12-09T08:34:40.651Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348983,6 +348983,95 @@
         "nextAction": "Closed by lead; age-band/prod remain in exec-metric-rest.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-main-evidence",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations executive main evidence reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "a9ffe7ce1284a82354b0ce1ae42e32cab4a15af4",
+        "implementedCommit": "054a9ebe37d1784110c1d271e912db15aeb7313f",
+        "lastPushedSha": "054a9ebe37d1784110c1d271e912db15aeb7313f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "054a9ebe37d1784110c1d271e912db15aeb7313f",
+            "before": 30,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.exec-evidence-purchase-shapes",
+                "removalCondition": "Register non-TRUE purchase shapes via fragment port or multi-slice budget, plus assignment-absent variants, then remove retained TS templates."
+              }
+            ],
+            "note": "30 kinds native (search 24 + read 6, open-purchase assign-present shapes; READS 178 -> 208). Production open-class byte-identical (no scheduled fragment in chain). Counting: 30 distinct variants -> 2 retained fallback sites."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "054a9ebe37d1784110c1d271e912db15aeb7313f",
+            "note": "129 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "054a9ebe37d1784110c1d271e912db15aeb7313f",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with purchase-shape residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-evidence-purchase-shapes",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations evidence non-TRUE purchase shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Shadow/enforced purchase shapes (18 web variants x vis/metric/query/cursor) and assignment-absent shapes remain TS fallback at lines 106/125; needs purchase-scope fragment port or multi-slice registration.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348991,21 +349080,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3122,
-      "migratedPackets": 2660,
+      "totalPackets": 3124,
+      "migratedPackets": 2661,
       "statusCounts": {
-        "pending": 32,
+        "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2660,
+        "migrated": 2661,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:03:57.764Z",
+    "updatedAt": "2026-12-09T08:04:53.156Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
