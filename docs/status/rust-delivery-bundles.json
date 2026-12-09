@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31629,
+    "revision": 31630,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T01:25:53.819Z",
-      "expiresAt": "2026-12-09T01:55:53.819Z",
+      "heartbeatAt": "2026-12-09T01:33:17.301Z",
+      "expiresAt": "2026-12-09T02:03:17.301Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -341418,12 +341418,12 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T01:33:05.602Z",
+    "updatedAt": "2026-12-09T01:33:17.309Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "99377c1e8cfdd339bc5e7b0b5e85d16e42b91b2e",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 99377c1e8cfdd339bc5e7b0b5e85d16e42b91b2e (code) with 11c6ebe49 (ledger) before the final docs commit.",
-      "summary": "Under run-20261209-g5-lead-r2, 99377c1e8 retired the Identity operations exceptions and review-authority guards into native control-plan kinds. Strict audit 374 -> 372 with executeCommand 0; identity SELECT tail 130. Identity lib 199 passed + 1 pre-existing env-dependent failure + 7 ignored; r45 8/8; runtime executive-connections 8/8; typecheck passes. Migrated 2601, blocked 453, open retire.* 340. G5/integration.final remains open because 372 static TypeScript SQL sites and 340 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f (code) with 12e09a6a3 (ledger) before the final docs commit.",
+      "summary": "Under run-20261209-g5-lead-r2, 82fa78a3c retired both Procurement supplier-bill fulfillment-line callers into one native id-list read. Strict audit 372 -> 370 with executeCommand 0; Procurement SELECT pin 55. Procurement lib 74/74; native read-plan 30/30; runtime executive-connections 8/8; typecheck passes. Migrated 2602, blocked 453, open retire.* 340. G5/integration.final remains open because 370 static TypeScript SQL sites and 340 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -341433,9 +341433,9 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:372 at 99377c1e8 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 99377c1e8.",
-        "typecheck": "bun run typecheck exit 0 at 99377c1e8.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:370 at 82fa78a3c (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 82fa78a3c.",
+        "typecheck": "bun run typecheck exit 0 at 82fa78a3c.",
         "identity_access": "cargo test -p erpx-identity-access-server --lib 199 passed + 1 pre-existing env-dependent PostgreSQL failure + 7 ignored; identity SELECT tail 130; r45 8/8; stale r36 iamServiceNodeSubquerySql oracle documented.",
         "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 158; guard kinds 31; package-obligations-native 15/15; legal application 73/73; SELECT pin 22.",
         "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; SELECT pin 391; read registry 593; lock registry 95; guard registry 204; read-plan 30/30; r21 dedupe 4/4; accounting 103/103; rust-payroll-accounting passed.",
@@ -341449,7 +341449,8 @@
         "collaboration": "Earlier checks remain: cargo test -p erpx-collaboration-server --lib 284/284; native work-social guard 13/13.",
         "work_projection": "Earlier checks remain: cargo test -p erpx-work-projection-server --lib 145/145; module SELECT pin 16.",
         "pms": "Earlier checks remain: cargo test -p erpx-pms-server --lib 164 passed + 2 pre-existing ERPX_TEST_ADMIN_URL failures.",
-        "billing": "Earlier checks remain: cargo test -p erpx-billing-server --lib 71/71."
+        "billing": "Earlier checks remain: cargo test -p erpx-billing-server --lib 71/71.",
+        "procurement": "cargo test -p erpx-procurement-server --lib 74/74; native-procurement-read-plan 30/30; SELECT pin 55; receipt-line id lists use ANY(string_to_array(?::text,chr(44)))."
       }
     },
     "lastRecovery": {
@@ -341460,7 +341461,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "99377c1e8cfdd339bc5e7b0b5e85d16e42b91b2e",
+    "lastPushedSha": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -341529,5 +341530,5 @@
       }
     ]
   },
-  "lastPushedSha": "99377c1e8cfdd339bc5e7b0b5e85d16e42b91b2e"
+  "lastPushedSha": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f"
 }
