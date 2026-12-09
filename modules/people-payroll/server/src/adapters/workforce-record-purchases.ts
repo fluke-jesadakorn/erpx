@@ -1,7 +1,8 @@
 import { PP_RD21_CLOCK_NOW_MS_SQL } from './pp-read-tail-r21-sources';
 import {nativePpLock} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {PP_LOCK_LEGAL_APPROVALS_SRE} from './pp-lock-tail-r68-native';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll,nativePeoplePayrollReadPlan,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT,PEOPLE_PAYROLL_RD_WORKFORCE_RECORD_ACTUAL,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_NOHR,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_HR,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_NOHR,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_HR,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_NOHR,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR,PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR} from './native-people-payroll-read';
+import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {rosterNotificationReadScope} from '@erpx/people-payroll-server/adapters/roster-notification-purchases';
 import 'server-only';
 import {randomUUID} from 'node:crypto';
@@ -62,7 +63,7 @@ export async function workforceSourceReadScope(database:SqlDatabase,actor:WorkCo
 async function read(database:SqlDatabase,actor:StaffActor,kind:Kind,id:string,purchased=true){const visible=queries(actor,[kind],'workforce_input.id','workforce_input.company_id',purchased);return database.prepare(`SELECT visible.* FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(${visible.sql}) visible`).bind(id,actor.companyId,...visible.args).first<{id:string;company_id:string;branch_id:string|null;department_id:string|null;state:string;can_act:boolean;image:string}>();}
 export async function requireWorkforceWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await peoplePackageEnforcementMode();if(mode==='disabled'||moduleId!=='people_payroll')return;
- const actualKind=await database.prepare(`SELECT kind FROM(${kinds.map(kind=>`SELECT '${kind}' kind FROM ${tables[kind]} WHERE id=?`).join(' UNION ALL ')})actual LIMIT 1`).bind(...kinds.map(()=>id)).first<Kind>('kind');if(!actualKind)return;
+ const actualKind=await nativePeoplePayrollReadAll<{kind:Kind}>(PEOPLE_PAYROLL_RD_WORKFORCE_RECORD_ACTUAL,[id,id,id],database).then(result=>result.results[0]?.kind??null);if(!actualKind)return;
  if(!await read(database,actor,actualKind,id,false))throw new ApiError(404,'WORKFORCE_SOURCE_NOT_FOUND','The actual Workforce source is unavailable in the current role.');
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:'people.workforce',purpose:'history'});
 }
@@ -82,6 +83,10 @@ export async function requireWorkforceFlowHistory(database:SqlDatabase,actor:Sta
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:'people.workforce',purpose:'history'});
 }
 export async function workforceDocumentFlow(database:SqlDatabase,actor:StaffActor,view:FlowView){if(await peoplePackageEnforcementMode()!=='enforced')return view;const source=await read(database,actor,'leave',view.recordId);if(!source)throw new ApiError(404,'WORKFORCE_SOURCE_NOT_FOUND','The original Leave source is unavailable in the current role.');return source.can_act?view:{...view,canAct:false,canManage:false};}
+function workforceFlowSourceKind(actor:StaffActor){
+ if(hasPermission(actor,'leave.evidence.read'))return actor.authority?actor.iam?.hrAppointmentVersion!==undefined?PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR:PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR:actor.iam?.hrAppointmentVersion!==undefined?PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR:PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_NOHR;
+ return actor.authority?actor.iam?.hrAppointmentVersion!==undefined?PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_HR:PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_AUTH_NOHR:actor.iam?.hrAppointmentVersion!==undefined?PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_HR:PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_NOEVIDENCE_NOAUTH_NOHR;
+}
 /** Only the original direct Flow-assignment pool owns this transaction. The
  * actual retained Leave source and current authority repeat after all effects. */
 export async function withWorkforceFlowAssignment<Result>(owner:SqlDatabase,actor:StaffActor,id:string,command:{key:string;stepKey:string;saveDefault:boolean},run:(database:SqlDatabase)=>Promise<Result>){
@@ -92,7 +97,7 @@ export async function withWorkforceFlowAssignment<Result>(owner:SqlDatabase,acto
   const replay=await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_ASSIGN_RECEIPT,[command.key,id,actor.userId,actor.companyId],database).then(result=>result.results[0]),purpose=replay?'history' as const:command.saveDefault||['draft','rejected'].includes(before.state)||command.stepKey==='draft'?'new-work' as const:'settle-existing' as const,scope={companyId:actor.companyId,capability:'people.workforce',purpose},key=`workforce-flow:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope)!;
   await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database, boundary.before);const result=await run(database);await flushFinanceDeferredEffects(database);
   const after=await read(database,actor,'leave',id,false);if(!after||after.image!==before.image)throw new ApiError(409,'WORKFORCE_SOURCE_CHANGED','The actual Leave source or current role changed before routing committed.');
-  const final=queries(actor,['leave'],'workforce_input.id','workforce_input.company_id',false);const observations=await executeWithNativeEffects(database,[...boundary.after,assertion(database,key,'workforce-flow-source',`EXISTS(SELECT 1 FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(${final.sql})visible WHERE visible.image=?)`,[id,actor.companyId,...final.args,before.image]),clearWorkflowCommandAssertions(database, key)],{db:database,companyId:actor.companyId,key,now:Date.now()});boundary.observe?.(observations);return result;
+   const final=queries(actor,['leave'],'workforce_input.id','workforce_input.company_id',false),plan=await nativePeoplePayrollReadPlan(workforceFlowSourceKind(actor),[id,actor.companyId,...final.args,before.image]);if(!plan)throw new ApiError(503,'PEOPLE_PAYROLL_NATIVE_READ_FAILED','The native People Payroll read was rejected.');const condition=plan.sql;const observations=await executeWithNativeEffects(database,[...boundary.after,assertion(database,key,'workforce-flow-source',condition,plan.values as (string|number|null)[]),clearWorkflowCommandAssertions(database, key)],{db:database,companyId:actor.companyId,key,now:Date.now()});boundary.observe?.(observations);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }
 
