@@ -852,6 +852,27 @@ export async function nativePosStartupEntryStatement<T = SqlValueRow>(
 }
 
 /**
+ * Owner-issued POS startup-entry scope probe, production unbuilt-artifact
+ * shape. The SQL lives in the native POS owner registry (`read_tail_r34_reads`,
+ * prod-unbuilt branch/non-branch kinds) and is byte-identical to the fixed
+ * production renderings retired from `startup-entry.ts` (release modules
+ * pos/inventory/finance, engineering FALSE, unbuilt artifact); the caller
+ * dispatches only under that exact gate and keeps its retained builder for
+ * the built-artifact and engineering-attestation shapes. Caller-transaction
+ * read; binds stay in retired order.
+ */
+export async function nativePosStartupEntryProdUnbuiltStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  facts: PosStartupEntryFacts,
+): Promise<T | null> {
+  const kind = facts.branchId ? 'pos_read_startup_entry_prod_unbuilt_branch' : 'pos_read_startup_entry_prod_unbuilt_nonbranch';
+  return nativePosOne<T>(db, facts.companyId, kind, [
+    facts.companyId, facts.branchId, facts.assignmentId, facts.userId, facts.role,
+    facts.assignmentVersion, ...facts.permissionArgs,
+  ]);
+}
+
+/**
  * Owner-issued POS product-image source lock read. The SQL lives in the
  * native POS owner registry (`read_tail_r34_reads`, kind
  * `pos_lock_product_image_source`) and is byte-identical to the retired

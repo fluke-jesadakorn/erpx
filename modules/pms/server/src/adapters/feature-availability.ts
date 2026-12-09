@@ -6,16 +6,16 @@ import {legalProductionScope} from '@erpx/platform-catalogue/production-scope';
 import artifact from '@erpx/platform-catalogue/release-artifact.json';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {assertion} from '@erpx/workflow-server/public/command-assertions';
 import {acceptedReleasePredicate} from '@erpx/platform-administration-server/public/release-predicate';
 import {engineeringVerificationPredicate,isolatedEngineeringVerification} from '@erpx/platform-administration-server/public/engineering-verification';
 import {createFeatureAvailability,type FeatureAvailabilityRepository} from '@erpx/pms-server/application/feature-availability';
-import { PMS_ROLLOUT_ACTIVE_SQL } from './pms-read-tail-r22-sql';
-import { nativePmsGuard, nativePmsLockStatement, nativePmsReadAll, nativePmsReadFirst, PMS_GUARD_FEATURE_ROLLOUT, PMS_LOCK_FEATURE_ROLLOUT, PMS_RD_ROLLOUT_ACTIVE, PMS_RD_ROLLOUT_ENABLED, PMS_RD_ROLLOUT_ENABLED_MODULES } from './native-pms-read';
-/** The native guard covers only the fixed production shape (release module,
- * no engineering context, unbuilt artifact — the exact conditions the
- * rendering below branches on). Engineering-attestation and built-artifact
- * shapes embed deployment literals and keep the retained rendering. */
+import { nativePmsFeatureGuard, nativePmsGuard, nativePmsLockStatement, nativePmsReadAll, nativePmsReadFirst, PMS_GUARD_FEATURE_ISOLATED_ENG, PMS_GUARD_FEATURE_ROLLOUT, PMS_GUARD_FEATURE_ROLLOUT_BUILT, PMS_GUARD_FEATURE_ROLLOUT_ENG, PMS_LOCK_FEATURE_ROLLOUT, PMS_RD_ROLLOUT_ACTIVE, PMS_RD_ROLLOUT_ENABLED, PMS_RD_ROLLOUT_ENABLED_MODULES } from './native-pms-read';
+/** Every production shape is planned in Rust: the fixed unbuilt guard, the
+ * built-artifact guard (release literal substituted from the same compiled
+ * artifact) and the engineering-attestation guards, whose renderer-computed
+ * `engineeringVerificationPredicate('?')` fragment is re-validated and
+ * reconstructed identity-exact by the PMS dynamic planner before use. The
+ * dispatch below is the exact gate each kind was censused under. */
 export function productionFeatureGuard(db: SqlDatabase, key: string, companyId: string, moduleId: string) {
     if (process.env.NODE_ENV !== 'production')
         return [];
@@ -23,9 +23,12 @@ export function productionFeatureGuard(db: SqlDatabase, key: string, companyId: 
     if (!isReleaseModule(moduleId)) {
         if (engineering === 'FALSE')
             throw new ApiError(403, 'FEATURE_COMING_SOON', 'This feature is outside the approved release scopes');
-        return [assertion(db, key, 'isolated-engineering', engineering, [companyId])];
+        return [nativePmsFeatureGuard(PMS_GUARD_FEATURE_ISOLATED_ENG, key, 'isolated-engineering', [companyId, engineering])];
     }
-    return [nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db), engineering === 'FALSE' && artifact.softwareVersion === 'unbuilt' ? nativePmsGuard(PMS_GUARD_FEATURE_ROLLOUT, key, 'feature-rollout', [companyId, moduleId]) : assertion(db, key, 'feature-rollout', `(EXISTS(${PMS_ROLLOUT_ACTIVE_SQL} ${activeRolloutPredicate('f')}) OR ${engineering})`, [companyId, moduleId, ...(engineering === 'FALSE' ? [] : [companyId])])];
+    const lock = nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db);
+    if (engineering === 'FALSE')
+        return artifact.softwareVersion === 'unbuilt' ? [lock, nativePmsGuard(PMS_GUARD_FEATURE_ROLLOUT, key, 'feature-rollout', [companyId, moduleId])] : [lock, nativePmsFeatureGuard(PMS_GUARD_FEATURE_ROLLOUT_BUILT, key, 'feature-rollout', [companyId, moduleId])];
+    return [lock, nativePmsFeatureGuard(PMS_GUARD_FEATURE_ROLLOUT_ENG, key, 'feature-rollout', [companyId, moduleId, companyId, engineering])];
 }
 export function scheduledFeaturePredicate(companyExpression: string, moduleId: string) {
     if (process.env.NODE_ENV !== 'production')

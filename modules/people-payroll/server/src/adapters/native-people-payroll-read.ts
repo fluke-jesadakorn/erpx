@@ -706,6 +706,25 @@ export const PEOPLE_PAYROLL_RD_CLEARANCE_DOCUMENT_PAYROLL = 'people_payroll_rd_c
 export const PEOPLE_PAYROLL_RD_CLEARANCE_DOCUMENT_EXPENSE = 'people_payroll_rd_clearance_document_expense';
 export const PEOPLE_PAYROLL_RD_CALENDAR_ABSENCE_WITNESS = 'people_payroll_rd_calendar_absence_witness';
 export const PEOPLE_PAYROLL_RD_BETA_INVITATION_EXISTING_MEMBER = 'people_payroll_rd_beta_invitation_existing_member';
+/** Native successors of the owner-local `executive-metric-projections.ts`
+ * literals: one kind per collapsed breakdown label (headcount
+ * default/branch/department/level, approved-leave-duration
+ * default/branch/department, authorized-overtime-duration
+ * default/branch/department, payroll-summary default/month). Fixed SQL with
+ * 5/13/10/4 positional binds in retired order; the planned SQL text and
+ * values are handed to the metric source drilldown unchanged. */
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_DEFAULT = 'people_payroll_rd_exec_metric_headcount_default';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_BRANCH = 'people_payroll_rd_exec_metric_headcount_branch';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_DEPARTMENT = 'people_payroll_rd_exec_metric_headcount_department';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_LEVEL = 'people_payroll_rd_exec_metric_headcount_level';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEFAULT = 'people_payroll_rd_exec_metric_approved_leave_duration_default';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_BRANCH = 'people_payroll_rd_exec_metric_approved_leave_duration_branch';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEPARTMENT = 'people_payroll_rd_exec_metric_approved_leave_duration_department';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEFAULT = 'people_payroll_rd_exec_metric_authorized_overtime_duration_default';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_BRANCH = 'people_payroll_rd_exec_metric_authorized_overtime_duration_branch';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT = 'people_payroll_rd_exec_metric_authorized_overtime_duration_department';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT = 'people_payroll_rd_exec_metric_payroll_summary_default';
+export const PEOPLE_PAYROLL_RD_EXEC_METRIC_PAYROLL_SUMMARY_MONTH = 'people_payroll_rd_exec_metric_payroll_summary_month';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

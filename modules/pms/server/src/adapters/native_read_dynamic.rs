@@ -32,6 +32,16 @@ pub const PMS_RD_EXEC_METRIC_HOTEL_GUEST_ACCOUNT_BALANCE: &str =
 pub const PMS_RD_EXEC_METRIC_HOTEL_NIGHT_AUDIT_BLOCKERS: &str =
     "pms_rd_exec_metric_hotel_night_audit_blockers";
 
+/// Dynamic production feature-guard kinds for `productionFeatureGuard`
+/// (feature-availability.ts). The planner receives
+/// `[key, step, ...conditionBinds, fragment?]` and returns the plain
+/// assertion INSERT; the built kind substitutes the release literal from
+/// the same compiled artifact and fails closed while unbuilt, and the eng
+/// kinds accept only the identity-reconstructed attestation predicate.
+pub const PMS_GUARD_FEATURE_ROLLOUT_BUILT: &str = "pms_guard_feature_rollout_built";
+pub const PMS_GUARD_FEATURE_ROLLOUT_ENG: &str = "pms_guard_feature_rollout_eng";
+pub const PMS_GUARD_FEATURE_ISOLATED_ENG: &str = "pms_guard_feature_isolated_eng";
+
 pub struct PlannedRead {
     pub sql: String,
     pub values: Vec<Value>,
@@ -239,6 +249,242 @@ fn exec_metric(kind: &str, values: &[Value]) -> Option<PlannedRead> {
     })
 }
 
+fn is_lower_hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn extract_literal<'a>(s: &'a str, marker: &str) -> Option<&'a str> {
+    let start = s.find(marker)? + marker.len();
+    let rest = &s[start..];
+    let stop = rest.find('\'')?;
+    Some(&rest[..stop])
+}
+
+fn validate_roster_identity(identity: &str) -> bool {
+    let Some(rest) = identity.strip_prefix(
+        "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=",
+    ) else {
+        return false;
+    };
+    const MS_END: &str = " AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (";
+    let Some(ms_end) = rest.find(MS_END) else {
+        return false;
+    };
+    let ms_str = &rest[..ms_end];
+    let Ok(ms) = ms_str.parse::<u64>() else {
+        return false;
+    };
+    if ms == 0 || ms > 9007199254740991 || ms.to_string() != ms_str {
+        return false;
+    }
+    let Some(entries_str) = rest[ms_end + MS_END.len()..].strip_suffix(")))") else {
+        return false;
+    };
+    let mut rest_entries = entries_str;
+    let mut count = 0;
+    let mut tokens: Vec<&str> = Vec::new();
+    let mut oids: Vec<u64> = Vec::new();
+    loop {
+        let Some(r1) = rest_entries.strip_prefix("(d.datname='erpx_dev_rust_") else {
+            return false;
+        };
+        let Some(tok_end) = r1.find("' AND d.oid=") else {
+            return false;
+        };
+        let token = &r1[..tok_end];
+        if !is_lower_hex(token, 32) || tokens.contains(&token) {
+            return false;
+        }
+        let r2 = &r1[tok_end + "' AND d.oid=".len()..];
+        const OID_END: &str =
+            "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+        let Some(oid_end) = r2.find(OID_END) else {
+            return false;
+        };
+        let oid_str = &r2[..oid_end];
+        let Ok(oid) = oid_str.parse::<u64>() else {
+            return false;
+        };
+        if oid == 0 || oid > 4294967295 || oid.to_string() != oid_str || oids.contains(&oid) {
+            return false;
+        }
+        let r3 = &r2[oid_end + OID_END.len()..];
+        let Some(tok2_end) = r3.find("')") else {
+            return false;
+        };
+        if &r3[..tok2_end] != token {
+            return false;
+        }
+        tokens.push(token);
+        oids.push(oid);
+        count += 1;
+        let after = &r3[tok2_end + 2..];
+        if after.is_empty() {
+            break;
+        }
+        let Some(next) = after.strip_prefix(" OR ") else {
+            return false;
+        };
+        rest_entries = next;
+    }
+    count == 3
+}
+
+/// Validate the renderer-computed engineering predicate for the `?` company
+/// expression (the only form `productionFeatureGuard` computes). The
+/// fragment is produced by the renderer's own
+/// `engineeringVerificationPredicate('?')` in the caller, never by caller
+/// SQL; this planner re-validates its fixed segments and literal formats
+/// and reconstructs it identity-exact before substitution (fail-closed on
+/// any mismatch). Mirrors the Legal eng-kind validation.
+fn validate_eng_predicate(fragment: &str, artifact: &str) -> bool {
+    if fragment.is_empty() || fragment.len() > 32768 {
+        return false;
+    }
+    const FENCE: &str = "/*erpx-native-engineering-fence*/";
+    if fragment.matches(FENCE).count() > 1 {
+        return false;
+    }
+    let ban_checked = fragment.replace(FENCE, "");
+    if ban_checked.contains(';')
+        || ban_checked.contains("--")
+        || ban_checked.contains("/*")
+        || ban_checked.contains("*/")
+    {
+        return false;
+    }
+    let (Some(run), Some(fingerprint), Some(version), Some(manifest)) = (
+        extract_literal(fragment, "engineering.run_id='"),
+        extract_literal(fragment, "engineering.source_fingerprint='"),
+        extract_literal(fragment, "engineering.software_version='"),
+        extract_literal(fragment, "engineering.release_manifest_sha256='"),
+    ) else {
+        return false;
+    };
+    if !is_lower_hex(run, 12) || !is_lower_hex(fingerprint, 64) || !is_lower_hex(manifest, 64) {
+        return false;
+    }
+    if version != format!("release-{fingerprint}") || version != artifact {
+        return false;
+    }
+    const ENG_MARKER: &str =
+        " AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE ";
+    let Some(eng_idx) = fragment.find(ENG_MARKER) else {
+        return false;
+    };
+    let Some(identity) = fragment.strip_prefix('(') else {
+        return false;
+    };
+    let identity = &identity[..identity.len().min(eng_idx - 1)];
+    if identity.starts_with("current_database() IN (") {
+        let expected_identity = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        if identity != expected_identity {
+            return false;
+        }
+    } else if !validate_roster_identity(identity) {
+        return false;
+    }
+    let expected = format!("({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=? AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))");
+    expected == fragment
+}
+
+fn bounded_string(value: &Value, max: usize) -> Option<String> {
+    let s = string(value)?;
+    if s.is_empty() || s.len() > max {
+        return None;
+    }
+    Some(s.to_owned())
+}
+
+fn assertion_insert(condition: &str, head: Vec<Value>, binds: Vec<Value>) -> PlannedRead {
+    let mut values = head;
+    values.extend(binds);
+    PlannedRead {
+        sql: format!(
+            "INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN ({condition}) THEN 1 ELSE 0 END)"
+        ),
+        values,
+    }
+}
+
+/// Plan one dynamic feature guard. Values are
+/// `[key, step, ...conditionBinds, fragment?]`; the returned statement is
+/// the plain assertion INSERT with `[key, step, ...conditionBinds]`.
+fn feature_guard(kind: &str, values: &[Value]) -> Option<PlannedRead> {
+    let key = bounded_string(values.first()?, 200)?;
+    let step = bounded_string(values.get(1)?, 120)?;
+    let head = vec![Value::String(key), Value::String(step)];
+    let built_active = |values: &[Value]| -> Option<String> {
+        let _ = values;
+        if release_version() == "unbuilt" {
+            None
+        } else {
+            Some(sql::ROLLOUT_ACTIVE.replace("__PMS_RELEASE__", release_version()))
+        }
+    };
+    match kind {
+        PMS_GUARD_FEATURE_ROLLOUT_BUILT => {
+            if values.len() != 4 {
+                return None;
+            }
+            let company = bounded_string(&values[2], 200)?;
+            let module = bounded_string(&values[3], 200)?;
+            let condition = format!(
+                "(EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE company_id=? AND module_id=? AND {}) OR FALSE)",
+                built_active(values)?
+            );
+            Some(assertion_insert(
+                &condition,
+                head,
+                vec![Value::String(company), Value::String(module)],
+            ))
+        }
+        PMS_GUARD_FEATURE_ROLLOUT_ENG => {
+            if values.len() != 6 {
+                return None;
+            }
+            let company = bounded_string(&values[2], 200)?;
+            let module = bounded_string(&values[3], 200)?;
+            let company_again = bounded_string(&values[4], 200)?;
+            let fragment = string(&values[5])?;
+            if !validate_eng_predicate(fragment, release_version()) {
+                return None;
+            }
+            let condition = format!(
+                "(EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE company_id=? AND module_id=? AND {}) OR {fragment})",
+                built_active(values)?
+            );
+            Some(assertion_insert(
+                &condition,
+                head,
+                vec![
+                    Value::String(company),
+                    Value::String(module),
+                    Value::String(company_again),
+                ],
+            ))
+        }
+        PMS_GUARD_FEATURE_ISOLATED_ENG => {
+            if values.len() != 4 {
+                return None;
+            }
+            let company = bounded_string(&values[2], 200)?;
+            let fragment = string(&values[3])?;
+            if !validate_eng_predicate(fragment, release_version()) {
+                return None;
+            }
+            Some(assertion_insert(
+                fragment,
+                head,
+                vec![Value::String(company)],
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// Whether a kind is an allow-listed dynamic owner read.
 pub fn is_dynamic_read(kind: &str) -> bool {
     matches!(
@@ -260,6 +506,9 @@ pub fn is_dynamic_read(kind: &str) -> bool {
             | PMS_RD_EXEC_METRIC_HOTEL_REVPAR
             | PMS_RD_EXEC_METRIC_HOTEL_GUEST_ACCOUNT_BALANCE
             | PMS_RD_EXEC_METRIC_HOTEL_NIGHT_AUDIT_BLOCKERS
+            | PMS_GUARD_FEATURE_ROLLOUT_BUILT
+            | PMS_GUARD_FEATURE_ROLLOUT_ENG
+            | PMS_GUARD_FEATURE_ISOLATED_ENG
     )
 }
 
@@ -303,6 +552,8 @@ pub fn plan_dynamic_read(kind: &str, values: &[Value]) -> Option<PlannedRead> {
         | PMS_RD_EXEC_METRIC_HOTEL_REVPAR
         | PMS_RD_EXEC_METRIC_HOTEL_GUEST_ACCOUNT_BALANCE
         | PMS_RD_EXEC_METRIC_HOTEL_NIGHT_AUDIT_BLOCKERS => exec_metric(kind, values),
+        PMS_GUARD_FEATURE_ROLLOUT_BUILT | PMS_GUARD_FEATURE_ROLLOUT_ENG
+        | PMS_GUARD_FEATURE_ISOLATED_ENG => feature_guard(kind, values),
         _ => None,
     }
 }
@@ -457,5 +708,128 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    fn eng_fragment(identity: &str, run: &str, fp: &str, version: &str, manifest: &str) -> String {
+        format!("({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=? AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))")
+    }
+
+    fn roster_identity() -> String {
+        let allowed = [
+            ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 16384u64),
+            ("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 16385u64),
+            ("cccccccccccccccccccccccccccccccc", 16386u64),
+        ]
+        .iter()
+        .map(|(token, oid)| {
+            format!("(d.datname='erpx_dev_rust_{token}' AND d.oid={oid}::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:{token}')")
+        })
+        .collect::<Vec<_>>()
+        .join(" OR ");
+        format!("/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1700000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ({allowed})))")
+    }
+
+    #[test]
+    fn feature_guard_eng_fragments_validate_identity_exact() {
+        let run = "0123456789ab";
+        let fp = "f".repeat(64);
+        let manifest = "e".repeat(64);
+        let artifact = format!("release-{fp}");
+        let noroster = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        assert!(validate_eng_predicate(
+            &eng_fragment(&noroster, run, &fp, &artifact, &manifest),
+            &artifact
+        ));
+        assert!(validate_eng_predicate(
+            &eng_fragment(&roster_identity(), run, &fp, &artifact, &manifest),
+            &artifact
+        ));
+        // Artifact mismatch, malformed run, wrong database identity and an
+        // appended statement all fail closed.
+        assert!(!validate_eng_predicate(
+            &eng_fragment(&noroster, run, &fp, &artifact, &manifest),
+            "unbuilt"
+        ));
+        assert!(!validate_eng_predicate(
+            &eng_fragment(&noroster, "0123456789", &fp, &artifact, &manifest),
+            &artifact
+        ));
+        let wrong_db = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h004_db')"
+        );
+        assert!(!validate_eng_predicate(
+            &eng_fragment(&wrong_db, run, &fp, &artifact, &manifest),
+            &artifact
+        ));
+        assert!(!validate_eng_predicate(
+            &format!("{}; DROP TABLE x", eng_fragment(&noroster, run, &fp, &artifact, &manifest)),
+            &artifact
+        ));
+        let dup_roster = roster_identity().replace(
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        );
+        assert!(!validate_eng_predicate(
+            &eng_fragment(&dup_roster, run, &fp, &artifact, &manifest),
+            &artifact
+        ));
+    }
+
+    #[test]
+    fn feature_guard_kinds_are_allow_listed_and_fail_closed_unbuilt() {
+        for kind in [
+            PMS_GUARD_FEATURE_ROLLOUT_BUILT,
+            PMS_GUARD_FEATURE_ROLLOUT_ENG,
+            PMS_GUARD_FEATURE_ISOLATED_ENG,
+        ] {
+            assert!(is_dynamic_read(kind), "{kind}");
+        }
+        assert!(!is_dynamic_read("pms_guard_feature_rollout_unknown"));
+        // The repository artifact is unbuilt: the built planner and the eng
+        // identity check (version must equal the compiled artifact) fail
+        // closed instead of substituting the unbuilt rollout condition.
+        assert_eq!(release_version(), "unbuilt");
+        assert!(plan_dynamic_read(
+            PMS_GUARD_FEATURE_ROLLOUT_BUILT,
+            &[json!("key"), json!("feature-rollout"), json!("company"), json!("pms")],
+        )
+        .is_none());
+        let fp = "f".repeat(64);
+        let fragment = eng_fragment(
+            "current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db')",
+            "0123456789ab",
+            &fp,
+            &format!("release-{fp}"),
+            &"e".repeat(64),
+        );
+        assert!(plan_dynamic_read(
+            PMS_GUARD_FEATURE_ROLLOUT_ENG,
+            &[
+                json!("key"),
+                json!("feature-rollout"),
+                json!("company"),
+                json!("pms"),
+                json!("company"),
+                json!(fragment),
+            ],
+        )
+        .is_none());
+        assert!(plan_dynamic_read(
+            PMS_GUARD_FEATURE_ISOLATED_ENG,
+            &[
+                json!("key"),
+                json!("isolated-engineering"),
+                json!("company"),
+                json!(fragment),
+            ],
+        )
+        .is_none());
+        assert!(plan_dynamic_read(
+            PMS_GUARD_FEATURE_ROLLOUT_BUILT,
+            &[json!("key"), json!("feature-rollout"), json!("company")],
+        )
+        .is_none());
     }
 }

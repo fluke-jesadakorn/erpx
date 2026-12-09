@@ -51,7 +51,12 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
       expect(text).not.toContain(ROLLOUT_ENABLED);
       expect(text).not.toContain(ROLLOUT_ACTIVE);
     }
-    expect(await src(ENABLED_CALL_SITES[0])).toContain('PMS_ROLLOUT_ACTIVE_SQL');
+    // The feature guard's rollout condition moved to the Rust dynamic
+    // planner (built/eng kinds); neither rollout reader renders it in TS.
+    expect(await src(ENABLED_CALL_SITES[0])).not.toContain('PMS_ROLLOUT_ACTIVE_SQL');
+    expect(await src(ENABLED_CALL_SITES[0])).toContain('PMS_GUARD_FEATURE_ROLLOUT_BUILT');
+    expect(await src(ENABLED_CALL_SITES[0])).toContain('PMS_GUARD_FEATURE_ROLLOUT_ENG');
+    expect(await src(ENABLED_CALL_SITES[0])).toContain('PMS_GUARD_FEATURE_ISOLATED_ENG');
     expect(await src(ENABLED_CALL_SITES[1])).not.toContain('PMS_ROLLOUT_ACTIVE_SQL');
   });
 

@@ -20,7 +20,6 @@ const displaySql = (alias: string, col: string, fallback: string) =>
   `COALESCE((SELECT display_name ${orgFrom} WHERE id=${alias}.${col} AND company_id=${alias}.company_id),${fallback})`;
 const slipSql = (ownerType: string, ownerTypeFirst: boolean) =>
   `EXISTS(SELECT 1 FROM (${attachments}) attachments WHERE id=? AND ${ownerTypeFirst ? `owner_type='${ownerType}' AND owner_id=?` : `owner_id=? AND owner_type='${ownerType}'`} AND revoked_at IS NULL)`;
-const staffLevelsSql = "`COALESCE((SELECT 'Level '||level_number||' · '||name ${organizationFinalSources.executive_metric_projections_staff_levels_from} WHERE id=e.level_id AND company_id=e.company_id),'Unmapped')`";
 
 const render = {
   ppRd50CoalesceDisplayName: (a: string[]) => ppRd50CoalesceDisplayName(a[0], a[1], a[2], orgFrom),
@@ -31,42 +30,10 @@ type Row = { file: string; sym: Sym; args: string[]; literal: string; call: stri
 
 // Each literal is copied from the pre-r50 inline call site in canonical builder form.
 // No bind was introduced, moved or reordered; the fallback strings and owner order stay exact.
+// The five executive-metric display-name call sites retired to native
+// exec-metric kinds (native_read_sql.rs RD_EXEC_METRIC_*); the builder
+// contract below is pinned through the remaining slip-owner callers.
 const oracles: Row[] = [
-  {
-    file: 'executive-metric-projections.ts',
-    sym: 'ppRd50CoalesceDisplayName',
-    args: ['e', 'branch_id', "'Unassigned'"],
-    literal: displaySql('e', 'branch_id', "'Unassigned'"),
-    call: "ppRd50CoalesceDisplayName('e', `${breakdown}_id`, \"'Unassigned'\", organizationFinalSources.executive_metric_projections_organization_nodes_from)",
-  },
-  {
-    file: 'executive-metric-projections.ts',
-    sym: 'ppRd50CoalesceDisplayName',
-    args: ['l', 'branch_id', "'Unassigned branch'"],
-    literal: displaySql('l', 'branch_id', "'Unassigned branch'"),
-    call: "ppRd50CoalesceDisplayName('l', 'branch_id', \"'Unassigned branch'\", organizationFinalSources.executive_metric_projections_organization_nodes_from)",
-  },
-  {
-    file: 'executive-metric-projections.ts',
-    sym: 'ppRd50CoalesceDisplayName',
-    args: ['l', 'department_id', "'Unassigned department'"],
-    literal: displaySql('l', 'department_id', "'Unassigned department'"),
-    call: "ppRd50CoalesceDisplayName('l', 'department_id', \"'Unassigned department'\", organizationFinalSources.executive_metric_projections_organization_nodes_from)",
-  },
-  {
-    file: 'executive-metric-projections.ts',
-    sym: 'ppRd50CoalesceDisplayName',
-    args: ['o', 'branch_id', "'Unassigned branch'"],
-    literal: displaySql('o', 'branch_id', "'Unassigned branch'"),
-    call: "ppRd50CoalesceDisplayName('o', 'branch_id', \"'Unassigned branch'\", organizationFinalSources.executive_metric_projections_organization_nodes_from)",
-  },
-  {
-    file: 'executive-metric-projections.ts',
-    sym: 'ppRd50CoalesceDisplayName',
-    args: ['o', 'department_id', "'Unassigned department'"],
-    literal: displaySql('o', 'department_id', "'Unassigned department'"),
-    call: "ppRd50CoalesceDisplayName('o', 'department_id', \"'Unassigned department'\", organizationFinalSources.executive_metric_projections_organization_nodes_from)",
-  },
   {
     file: 'expense-payments.ts',
     sym: 'ppRd50SlipOwnerGuard',
@@ -101,20 +68,19 @@ describe('People Payroll read-tail r50 two-family dedupe', () => {
         expect(o.literal).toContain('revoked_at IS NULL');
       }
     }
-    expect(oracles.length).toBe(7);
-    // Three distinct exact fallback strings, each paired with its exact alias/column.
-    expect(new Set(oracles.filter(o => o.sym === 'ppRd50CoalesceDisplayName').map(o => o.args[2]))).toEqual(
-      new Set(["'Unassigned'", "'Unassigned branch'", "'Unassigned department'"]),
-    );
-    // The L20 staff_levels variant is not folded into the display-name builder.
-    expect(src('executive-metric-projections.ts')).toContain(staffLevelsSql);
-    expect(src('executive-metric-projections.ts')).toContain('organizationFinalSources.executive_metric_projections_staff_levels_from');
+    expect(oracles.length).toBe(2);
+    // The executive-metric display-name literals (branch/department/level
+    // labels) retired byte-identically into the native exec-metric kinds;
+    // the TS file selects kinds only and carries no label SQL.
+    expect(src('executive-metric-projections.ts')).toContain('PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_LEVEL');
+    expect(src('executive-metric-projections.ts')).toContain('PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_BRANCH');
+    expect(src('executive-metric-projections.ts')).not.toContain('organizationFinalSources');
+    expect(src('executive-metric-projections.ts')).not.toContain('ppRd50CoalesceDisplayName');
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds and owner order', () => {
     expect((src('pp-read-tail-r50-sources.ts').match(/export const ppRd50/g) ?? []).length).toBe(2);
     const expectedCounts: Record<string, [Sym, number][]> = {
-      'executive-metric-projections.ts': [['ppRd50CoalesceDisplayName', 5]],
       'expense-payments.ts': [['ppRd50SlipOwnerGuard', 1]],
       'expenses.ts': [['ppRd50SlipOwnerGuard', 1]],
     };
@@ -143,7 +109,8 @@ describe('People Payroll read-tail r50 two-family dedupe', () => {
     expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
     expect(src('expenses.ts')).toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
     expect(src('pp-read-tail-r55-sources.ts')).toContain("a.owner_type='${owner}' AND a.owner_id${id}");
-    expect(src('executive-metric-projections.ts')).toContain('financeFinalSources.executive_metric_projections_finance_journals_j_join');
+    expect(src('executive-metric-projections.ts')).toContain('PEOPLE_PAYROLL_RD_EXEC_METRIC_PAYROLL_SUMMARY_MONTH');
+    expect(src('executive-metric-projections.ts')).not.toContain('financeFinalSources');
     expect(src('pp-read-tail-r49-sources.ts')).toContain('export const ppRd49ExpenseClaimReceiptV2');
     expect(src('pp-read-tail-r49-sources.ts')).toContain('hospitalityOwnerProjectionSources as filesProjectionSources');
     expect(src('pp-read-tail-r48-sources.ts')).toContain('hospitalityOwnerProjectionSources as financeProjectionSources');
@@ -165,6 +132,6 @@ describe('People Payroll read-tail r50 two-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1233);
-    expect(total).toBe(834);
+    expect(total).toBe(289);
   });
 });

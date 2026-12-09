@@ -4991,6 +4991,83 @@ pub const RD_BETA_INVITATION_EXISTING_MEMBER: &str = "people_payroll_rd_beta_inv
 const SQL_BETA_INVITATION_EXISTING_MEMBER: &str = "SELECT 1 FROM hr_people WHERE company_id=$1 AND lower(email)=$2 AND user_id IS NOT NULL";
 const READ_BETA_INVITATION_EXISTING_MEMBER: NativeReadStatement = NativeReadStatement { kind: RD_BETA_INVITATION_EXISTING_MEMBER, sql: SQL_BETA_INVITATION_EXISTING_MEMBER, bind_count: 2 };
 
+/// People Payroll executive metric projections retired from
+/// `executive-metric-projections.ts`: one kind per collapsed breakdown label
+/// (headcount default/branch/department/level, approved-leave-duration
+/// default/branch/department, authorized-overtime-duration
+/// default/branch/department, payroll-summary default/month). Binds stay in
+/// the retired order; the planned SQL text and values are returned unchanged
+/// for the metric source drilldown, as the retired builder composed them.
+pub const RD_EXEC_METRIC_HEADCOUNT_DEFAULT: &str = "people_payroll_rd_exec_metric_headcount_default";
+const SQL_EXEC_METRIC_HEADCOUNT_DEFAULT: &str = r#"WITH effective AS (SELECT DISTINCT ON (p.id) p.id effective_person_id,e.* FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) ORDER BY p.id,e.start_date DESC,e.id) SELECT 'Active people' label,count(*)::text value FROM effective e GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_HEADCOUNT_DEFAULT: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_HEADCOUNT_DEFAULT, sql: SQL_EXEC_METRIC_HEADCOUNT_DEFAULT, bind_count: 5 };
+pub const RD_EXEC_METRIC_HEADCOUNT_BRANCH: &str = "people_payroll_rd_exec_metric_headcount_branch";
+const SQL_EXEC_METRIC_HEADCOUNT_BRANCH: &str = r#"WITH effective AS (SELECT DISTINCT ON (p.id) p.id effective_person_id,e.* FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) ORDER BY p.id,e.start_date DESC,e.id) SELECT COALESCE((SELECT display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=e.branch_id AND company_id=e.company_id),'Unassigned') label,count(*)::text value FROM effective e GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_HEADCOUNT_BRANCH: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_HEADCOUNT_BRANCH, sql: SQL_EXEC_METRIC_HEADCOUNT_BRANCH, bind_count: 5 };
+pub const RD_EXEC_METRIC_HEADCOUNT_DEPARTMENT: &str = "people_payroll_rd_exec_metric_headcount_department";
+const SQL_EXEC_METRIC_HEADCOUNT_DEPARTMENT: &str = r#"WITH effective AS (SELECT DISTINCT ON (p.id) p.id effective_person_id,e.* FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) ORDER BY p.id,e.start_date DESC,e.id) SELECT COALESCE((SELECT display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=e.department_id AND company_id=e.company_id),'Unassigned') label,count(*)::text value FROM effective e GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_HEADCOUNT_DEPARTMENT: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_HEADCOUNT_DEPARTMENT, sql: SQL_EXEC_METRIC_HEADCOUNT_DEPARTMENT, bind_count: 5 };
+pub const RD_EXEC_METRIC_HEADCOUNT_LEVEL: &str = "people_payroll_rd_exec_metric_headcount_level";
+const SQL_EXEC_METRIC_HEADCOUNT_LEVEL: &str = r#"WITH effective AS (SELECT DISTINCT ON (p.id) p.id effective_person_id,e.* FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) ORDER BY p.id,e.start_date DESC,e.id) SELECT COALESCE((SELECT 'Level '||level_number||' · '||name FROM (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) staff_levels WHERE id=e.level_id AND company_id=e.company_id),'Unmapped') label,count(*)::text value FROM effective e GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_HEADCOUNT_LEVEL: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_HEADCOUNT_LEVEL, sql: SQL_EXEC_METRIC_HEADCOUNT_LEVEL, bind_count: 5 };
+pub const RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEFAULT: &str = "people_payroll_rd_exec_metric_approved_leave_duration_default";
+const SQL_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEFAULT: &str = r#"SELECT substring(l.start_date,1,7) label,'days' unit,COALESCE(sum(COALESCE(l.calculated_units::numeric,l.days::numeric)*1000)::bigint,0)::text value
+      FROM leave_requests l WHERE l.company_id=? AND l.state='approved' AND l.start_date BETWEEN ? AND ?
+        AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND (l.created_by=? OR l.decided_by=? OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='leave' AND ai.record_id=l.id AND ai.company_id=l.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))) OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='leave_cancellation' AND ai.record_id=l.id AND ai.company_id=l.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))))
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEFAULT: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEFAULT, sql: SQL_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEFAULT, bind_count: 13 };
+pub const RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_BRANCH: &str = "people_payroll_rd_exec_metric_approved_leave_duration_branch";
+const SQL_EXEC_METRIC_APPROVED_LEAVE_DURATION_BRANCH: &str = r#"SELECT COALESCE((SELECT display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=l.branch_id AND company_id=l.company_id),'Unassigned branch') label,'days' unit,COALESCE(sum(COALESCE(l.calculated_units::numeric,l.days::numeric)*1000)::bigint,0)::text value
+      FROM leave_requests l WHERE l.company_id=? AND l.state='approved' AND l.start_date BETWEEN ? AND ?
+        AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND (l.created_by=? OR l.decided_by=? OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='leave' AND ai.record_id=l.id AND ai.company_id=l.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))) OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='leave_cancellation' AND ai.record_id=l.id AND ai.company_id=l.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))))
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_APPROVED_LEAVE_DURATION_BRANCH: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_BRANCH, sql: SQL_EXEC_METRIC_APPROVED_LEAVE_DURATION_BRANCH, bind_count: 13 };
+pub const RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEPARTMENT: &str = "people_payroll_rd_exec_metric_approved_leave_duration_department";
+const SQL_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=l.department_id AND company_id=l.company_id),'Unassigned department') label,'days' unit,COALESCE(sum(COALESCE(l.calculated_units::numeric,l.days::numeric)*1000)::bigint,0)::text value
+      FROM leave_requests l WHERE l.company_id=? AND l.state='approved' AND l.start_date BETWEEN ? AND ?
+        AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND (l.created_by=? OR l.decided_by=? OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='leave' AND ai.record_id=l.id AND ai.company_id=l.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))) OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='leave_cancellation' AND ai.record_id=l.id AND ai.company_id=l.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))))
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEPARTMENT: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEPARTMENT, sql: SQL_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEPARTMENT, bind_count: 13 };
+pub const RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEFAULT: &str = "people_payroll_rd_exec_metric_authorized_overtime_duration_default";
+const SQL_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEFAULT: &str = r#"SELECT substring(h.work_date,1,7) label,sum(h.minutes::numeric*60000)::bigint::text value
+      FROM overtime_payroll_handoffs h JOIN overtime_requests o ON o.id=h.request_id AND o.company_id=h.company_id
+      WHERE o.company_id=? AND o.state='approved' AND h.work_date BETWEEN ? AND ?
+        AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND (o.created_by=? OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='overtime' AND ai.record_id=o.id AND ai.company_id=o.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))))
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEFAULT: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEFAULT, sql: SQL_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEFAULT, bind_count: 10 };
+pub const RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_BRANCH: &str = "people_payroll_rd_exec_metric_authorized_overtime_duration_branch";
+const SQL_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_BRANCH: &str = r#"SELECT COALESCE((SELECT display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=o.branch_id AND company_id=o.company_id),'Unassigned branch') label,sum(h.minutes::numeric*60000)::bigint::text value
+      FROM overtime_payroll_handoffs h JOIN overtime_requests o ON o.id=h.request_id AND o.company_id=h.company_id
+      WHERE o.company_id=? AND o.state='approved' AND h.work_date BETWEEN ? AND ?
+        AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND (o.created_by=? OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='overtime' AND ai.record_id=o.id AND ai.company_id=o.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))))
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_BRANCH: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_BRANCH, sql: SQL_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_BRANCH, bind_count: 10 };
+pub const RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT: &str = "people_payroll_rd_exec_metric_authorized_overtime_duration_department";
+const SQL_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=o.department_id AND company_id=o.company_id),'Unassigned department') label,sum(h.minutes::numeric*60000)::bigint::text value
+      FROM overtime_payroll_handoffs h JOIN overtime_requests o ON o.id=h.request_id AND o.company_id=h.company_id
+      WHERE o.company_id=? AND o.state='approved' AND h.work_date BETWEEN ? AND ?
+        AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND (o.created_by=? OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='overtime' AND ai.record_id=o.id AND ai.company_id=o.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)) AND (ast.state IN ('approved','rejected') OR ast.stage='department_approval' AND jsonb_exists(ast.route_snapshot_json::jsonb,'departmentPolicyVersion') OR ast.stage='hr_approval' AND ast.route_snapshot_json::jsonb->>'appointedPersonId' IS NOT NULL OR EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) aa WHERE aa.id=? AND iam_role_allows(aa.role,aa.company_id,'workflow.'||COALESCE(ast.required_role,CASE WHEN ast.authority IN ('named','department') THEN 'people_manager' ELSE ast.authority END)) AND aa.company_id=ai.company_id AND (aa.scope_kind='holding' OR aa.scope_kind='branch' AND aa.scope_node_id=ai.branch_id OR aa.scope_kind='department' AND aa.scope_node_id=ai.department_id)))))
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT, sql: SQL_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT, bind_count: 10 };
+pub const RD_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT: &str = "people_payroll_rd_exec_metric_payroll_summary_default";
+const SQL_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT: &str = r#"SELECT 'Posted net payroll' label,COALESCE(sum(i.net_minor::numeric),0)::text value
+      FROM hr_payroll_runs r
+      JOIN hr_payroll_items i ON i.run_id=r.id AND i.status='posted'
+      WHERE r.company_id=? AND r.currency=? AND r.period_end BETWEEN ? AND ? AND r.status='posted'
+        AND EXISTS(SELECT 1 FROM hr_payroll_postings p JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=p.journal_id
+          WHERE p.run_id=r.id AND j.company_id=r.company_id AND j.status='posted')
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT, sql: SQL_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT, bind_count: 4 };
+pub const RD_EXEC_METRIC_PAYROLL_SUMMARY_MONTH: &str = "people_payroll_rd_exec_metric_payroll_summary_month";
+const SQL_EXEC_METRIC_PAYROLL_SUMMARY_MONTH: &str = r#"SELECT substring(r.period_end,1,7) label,COALESCE(sum(i.net_minor::numeric),0)::text value
+      FROM hr_payroll_runs r
+      JOIN hr_payroll_items i ON i.run_id=r.id AND i.status='posted'
+      WHERE r.company_id=? AND r.currency=? AND r.period_end BETWEEN ? AND ? AND r.status='posted'
+        AND EXISTS(SELECT 1 FROM hr_payroll_postings p JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=p.journal_id
+          WHERE p.run_id=r.id AND j.company_id=r.company_id AND j.status='posted')
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_PAYROLL_SUMMARY_MONTH: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_PAYROLL_SUMMARY_MONTH, sql: SQL_EXEC_METRIC_PAYROLL_SUMMARY_MONTH, bind_count: 4 };
+
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
     READ_RD_LEAVE_REPORT_2,
@@ -5670,6 +5747,18 @@ const READS: &[NativeReadStatement] = &[
     READ_CLEARANCE_DOCUMENT_EXPENSE,
     READ_CALENDAR_ABSENCE_WITNESS,
     READ_BETA_INVITATION_EXISTING_MEMBER,
+    READ_EXEC_METRIC_HEADCOUNT_DEFAULT,
+    READ_EXEC_METRIC_HEADCOUNT_BRANCH,
+    READ_EXEC_METRIC_HEADCOUNT_DEPARTMENT,
+    READ_EXEC_METRIC_HEADCOUNT_LEVEL,
+    READ_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEFAULT,
+    READ_EXEC_METRIC_APPROVED_LEAVE_DURATION_BRANCH,
+    READ_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEPARTMENT,
+    READ_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEFAULT,
+    READ_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_BRANCH,
+    READ_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT,
+    READ_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT,
+    READ_EXEC_METRIC_PAYROLL_SUMMARY_MONTH,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -6109,7 +6198,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 678);
+        assert_eq!(READS.len(), 690);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -6134,7 +6223,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 678);
+        assert_eq!(READS.len(), 690);
     }
 
     #[test]
@@ -6528,7 +6617,7 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 678);
+        assert_eq!(READS.len(), 690);
     }
 
 
@@ -6578,7 +6667,7 @@ mod tests {
             assembled_fragment_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG, "TRUE; DROP TABLE t"),
             Some(Err(()))
         );
-        assert_eq!(READS.len(), 678);
+        assert_eq!(READS.len(), 690);
     }
 
     #[test]
@@ -6602,7 +6691,7 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 678);
+        assert_eq!(READS.len(), 690);
     }
     #[test]
     fn pp_g5r2_six_site_read_plans_are_ledger_free_and_bounded() {
@@ -6680,7 +6769,40 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 678);
+        assert_eq!(READS.len(), 690);
+    }
+
+    #[test]
+    fn executive_metric_kinds_are_fixed_reads_with_retired_binds() {
+        let mut distinct = std::collections::BTreeSet::new();
+        for (kind, binds, needle) in [
+            (RD_EXEC_METRIC_HEADCOUNT_DEFAULT, 5usize, "'Active people'"),
+            (RD_EXEC_METRIC_HEADCOUNT_BRANCH, 5usize, "'Unassigned'"),
+            (RD_EXEC_METRIC_HEADCOUNT_DEPARTMENT, 5usize, "'Unassigned'"),
+            (RD_EXEC_METRIC_HEADCOUNT_LEVEL, 5usize, "'Unmapped'"),
+            (RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEFAULT, 13usize, "substring(l.start_date,1,7)"),
+            (RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_BRANCH, 13usize, "'Unassigned branch'"),
+            (RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEPARTMENT, 13usize, "'Unassigned department'"),
+            (RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEFAULT, 10usize, "substring(h.work_date,1,7)"),
+            (RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_BRANCH, 10usize, "'Unassigned branch'"),
+            (RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT, 10usize, "'Unassigned department'"),
+            (RD_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT, 4usize, "'Posted net payroll'"),
+            (RD_EXEC_METRIC_PAYROLL_SUMMARY_MONTH, 4usize, "substring(r.period_end,1,7)"),
+        ] {
+            let read = read_statement(kind).expect("exec metric read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert!(read.sql.contains(needle), "{kind} missing {needle}");
+            let upper = read.sql.trim_start().to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT") || upper.starts_with("WITH"), "{kind}");
+            assert!(!upper.contains("INSERT"), "{kind}");
+            assert!(!upper.contains("FOR UPDATE"), "{kind}");
+            assert!(is_read(kind), "{kind}");
+            assert!(distinct.insert(read.sql), "{kind} duplicates another exec metric SQL");
+        }
+        assert_eq!(distinct.len(), 12);
+        assert!(!is_read("people_payroll_rd_exec_metric_unknown"));
     }
 
 }

@@ -9,7 +9,11 @@ import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-com
 import {packageClockSql,purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import { posScopeHeadSql } from "./read-tail-r43-scope-sql";
-import { nativePosStartupEntryStatement } from "./native-pos-core-statement";
+import { nativePosStartupEntryProdUnbuiltStatement, nativePosStartupEntryStatement } from "./native-pos-core-statement";
+import { moduleRegistry } from '@erpx/platform-catalogue/module-registry';
+import { isReleaseModule } from '@erpx/platform-shared-ui/lib/hospitality-rollout';
+import { engineeringVerificationPredicate } from '@erpx/platform-administration-server/public/engineering-verification';
+import artifact from '@erpx/platform-catalogue/release-artifact.json';
 export type PosStartupProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string;beta?:boolean};
 const capabilities=['pos.sales','inventory.stock-core','finance.pos-posting'] as const;
 /** Exact setup eligibility before any Work role selection. A real current
@@ -24,11 +28,17 @@ export async function posStartupProductEntry(database:SqlDatabase,scope:PosStart
  const finance=scope.branchId?'FALSE':`(${permission('finance.read')} AND (${permission('finance.write')} OR ${permission('finance.approve')}))`;
  const stock=`(${permission('inventory.read')} AND ${permission('inventory.prepare')})`;
  const scheduled=['pos','inventory','finance'].map(module=>scheduledFeaturePredicate('pos_startup_scope.company_id',module)).join(' AND ');
- /** The native kinds cover only the fixed non-production scheduled segment;
-  * the production segment embeds deployment attestation literals and keeps
-  * the retained builder below byte-identical. */
+ const scheduledEngineering=(moduleId:string)=>moduleRegistry.some(module=>module.id===moduleId)?engineeringVerificationPredicate('engineering_subject.company_id'):'FALSE';
+ const prodUnbuilt=process.env.NODE_ENV==='production'&&artifact.softwareVersion==='unbuilt'&&['pos','inventory','finance'].every(moduleId=>scheduledEngineering(moduleId)==='FALSE'&&isReleaseModule(moduleId));
+ /** The native kinds cover the fixed non-production scheduled segment and
+  * the fixed production unbuilt-artifact segment (release modules,
+  * engineering FALSE); the built-artifact and engineering-attestation
+  * segments embed deployment literals and keep the retained builder below
+  * byte-identical. */
+ const startupFacts={companyId:scope.companyId,branchId:scope.branchId,assignmentId:scope.assignmentId,userId:scope.userId,role:scope.role,assignmentVersion:scope.assignmentVersion,permissionArgs};
  const current=scheduled==='TRUE AND TRUE AND TRUE'
- ?await nativePosStartupEntryStatement(database,{companyId:scope.companyId,branchId:scope.branchId,assignmentId:scope.assignmentId,userId:scope.userId,role:scope.role,assignmentVersion:scope.assignmentVersion,permissionArgs})
+ ?await nativePosStartupEntryStatement(database,startupFacts)
+ :prodUnbuilt?await nativePosStartupEntryProdUnbuiltStatement(database,startupFacts)
  :await database.prepare(`WITH pos_startup_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms) SELECT a.id FROM (${identitySources.assignments}) a CROSS JOIN ${posScopeHeadSql()}NULL::text department_id) pos_startup_scope CROSS JOIN pos_startup_clock
  WHERE a.id=? AND a.user_id=? AND a.company_id=pos_startup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind IN ('holding','branch')
  AND (${finance} OR ${stock})

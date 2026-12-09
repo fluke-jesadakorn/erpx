@@ -518,6 +518,8 @@ pub const KINDS: &[&str] = &[
     // projection literals. Binds stay in the retired order.
     crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_BRANCH,
     crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_NONBRANCH,
+    crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_UNBUILT_BRANCH,
+    crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_UNBUILT_NONBRANCH,
     crate::adapters::read_tail_r34_reads::PRODUCT_IMAGE_SOURCE_LOCK,
     crate::adapters::read_tail_r34_reads::PMS_ROLLOUT_FACTS,
     crate::adapters::read_tail_r34_reads::EXEC_POS_SALES_STATUS,
@@ -760,7 +762,7 @@ mod tests {
     use super::*;
     #[test]
     fn every_kind_is_allow_listed_with_parameterized_owner_sql() {
-        assert_eq!(KINDS.len(), 239);
+        assert_eq!(KINDS.len(), 241);
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
@@ -1273,7 +1275,7 @@ mod tests {
             assert!(supported(kind), "r34 kind must be mounted: {kind}");
             assert!(sql(kind).is_some(), "r34 kind must carry SQL: {kind}");
         }
-        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 31);
+        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 33);
     }
 
     /// The five synchronous POS lock plans are mounted through the same owner

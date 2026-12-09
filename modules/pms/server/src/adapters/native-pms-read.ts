@@ -339,6 +339,17 @@ export const PMS_GUARD_COLLABORATION_SOURCE = 'pms_guard_collaboration_source';
  * engineering context, unbuilt artifact). Attestation- and built-artifact
  * shapes keep the retained TypeScript rendering in `feature-availability.ts`. */
 export const PMS_GUARD_FEATURE_ROLLOUT = 'pms_guard_feature_rollout';
+/** Dynamic production feature-guard conditions planned in
+ * `native_read_dynamic.rs`: the built-artifact rollout condition (release
+ * literal substituted from the same compiled artifact, engineering FALSE)
+ * and the engineering-attestation conditions (release and isolated shapes),
+ * whose renderer-computed predicate fragment is re-validated and
+ * reconstructed identity-exact in Rust before use. Values carry
+ * `[key, step, ...conditionBinds, fragment?]`; the planner returns the
+ * plain assertion INSERT for the caller's open unit. */
+export const PMS_GUARD_FEATURE_ROLLOUT_BUILT = 'pms_guard_feature_rollout_built';
+export const PMS_GUARD_FEATURE_ROLLOUT_ENG = 'pms_guard_feature_rollout_eng';
+export const PMS_GUARD_FEATURE_ISOLATED_ENG = 'pms_guard_feature_isolated_eng';
 
 /** Fixed caller-unit lock kinds shared by the PMS lock-plan route and the
  * synchronous contract bridge used by cross-owner `batch([...])` consumers.
@@ -544,6 +555,40 @@ export function nativePmsGuard(
   const run = async (): Promise<SqlResult> => {
     if (!context.db) return unavailable();
     return executeNativeRun(context.db, await plan(kind, bound, step, context.key ?? key));
+  };
+  const descriptor: PmsGuard = {
+    __nativeWrite: true,
+    withContext(next: GuardContext) { Object.assign(context, next); return descriptor; },
+    bind(...extra: unknown[]) { bound = [...bound, ...extra]; return descriptor; },
+    async run<T = Record<string, unknown>>() { return await run() as SqlResult<T>; },
+    async first<T = Record<string, unknown>>(): Promise<T | null> { await run(); return null; },
+    async all<T = Record<string, unknown>>() { const result = await run(); return { ...result, results: [] as T[] }; },
+    async raw<T = unknown[]>() { await run(); return [] as T[]; },
+  };
+  return descriptor;
+}
+
+const FEATURE_GUARD_KINDS = new Set([PMS_GUARD_FEATURE_ROLLOUT_BUILT, PMS_GUARD_FEATURE_ROLLOUT_ENG, PMS_GUARD_FEATURE_ISOLATED_ENG]);
+
+/** Plan one dynamic feature guard in Rust and run its assertion insert on
+ * the caller's open unit. The command id and step travel as the first two
+ * planned values (the dynamic planner returns the plain INSERT); an
+ * engineering fragment, when present, is the trailing value and is
+ * re-validated/reconstructed by the Rust planner. This bridge accepts no
+ * SQL from a caller and has no TypeScript fallback. */
+export function nativePmsFeatureGuard(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+): PmsGuard {
+  if (!FEATURE_GUARD_KINDS.has(kind)) return unavailable();
+  const context: GuardContext = {};
+  let bound = [...values];
+  const run = async (): Promise<SqlResult> => {
+    if (!context.db) return unavailable();
+    const effectiveKey = context.key ?? key;
+    return executeNativeRun(context.db, await plan(kind, [effectiveKey, step, ...bound], step, effectiveKey));
   };
   const descriptor: PmsGuard = {
     __nativeWrite: true,
