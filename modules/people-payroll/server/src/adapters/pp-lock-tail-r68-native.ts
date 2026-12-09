@@ -10,6 +10,7 @@ export const PP_LOCK_LEAVE_REQUEST_ROW = 'pp_lock_leave_request_row';
 export const PP_LOCK_EXPENSE_ROW = 'pp_lock_expense_row';
 export const PP_LOCK_EXPENSE_POSTING_SETUP = 'pp_lock_expense_posting_setup';
 export const PP_LOCK_PROJECT_WORKER_REFERENCES = 'pp_lock_project_worker_references';
+export const PP_LOCK_ATTACHMENT_READ_SOURCES = 'pp_lock_attachment_read_sources';
 export const PP_LOCK_EXPENSE_PAYMENT_DRAFT_ROW = 'pp_lock_expense_payment_draft_row';
 export const PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_RUN = 'pp_lock_attachment_source_payroll_run';
 export const PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_ADVANCE = 'pp_lock_attachment_source_payroll_advance';

@@ -91,6 +91,7 @@ pub const PP_LOCK_HIRE_COMMAND_RECEIPTS_SRE: &str = "pp_lock_hire_command_receip
 pub const PP_LOCK_EXPENSE_AI_POLICY_ROW: &str = "pp_lock_expense_ai_policy_row";
 pub const PP_LOCK_EXPENSE_POSTING_SETUP: &str = "pp_lock_expense_posting_setup";
 pub const PP_LOCK_PROJECT_WORKER_REFERENCES: &str = "pp_lock_project_worker_references";
+pub const PP_LOCK_ATTACHMENT_READ_SOURCES: &str = "pp_lock_attachment_read_sources";
 pub const PP_LOCK_WORKFORCE_SOURCES_SRE: &str = "pp_lock_workforce_sources_sre";
 pub const PP_LOCK_HR_PEOPLE_SHARE: &str = "pp_lock_hr_people_share";
 pub const PP_LOCK_TABLE_BENEFITS_PEOPLE_SOURCE: &str = "pp_lock_table_benefits_people_source";
@@ -293,6 +294,11 @@ const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
         kind: PP_LOCK_PROJECT_WORKER_REFERENCES,
         sql: "LOCK TABLE hr_people,hr_engagements IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_ATTACHMENT_READ_SOURCES,
+        sql: r#"LOCK TABLE hr_people,hr_evaluation_assessments,people_lifecycle_cases,people_preparation_tasks,hr_payroll_runs,hr_payroll_advances,hr_payroll_final_pay_preparations,overtime_requests,hr_time_entries,people_provision_operations,hr_engagements,people_lifecycle_grants,people_applied_packages,people_provision_grants,hr_pay_groups,hr_payroll_items,hr_payroll_postings,hr_payroll_corrections,hr_payroll_advance_repayments,hr_payroll_advance_events,hr_payroll_final_pay_events,hr_evaluation_definitions,hr_evaluation_definition_history,hr_evaluation_assessment_history,hr_evaluation_evidence,approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE"#,
         bind_count: 0,
     },
     NativeLockStatement {
@@ -533,7 +539,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 92);
+        assert_eq!(LOCKS.len(), 93);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")

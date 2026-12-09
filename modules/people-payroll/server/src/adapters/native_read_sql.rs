@@ -3712,7 +3712,49 @@ pub const RD_LEGACY_ATTACHMENT_PAYMENT: &str = "people_payroll_rd_legacy_attachm
 const SQL_RD_LEGACY_ATTACHMENT_PAYMENT: &str = r#"SELECT e.company_id,e.branch_id,e.department_id,d.version FROM expense_payment_drafts d JOIN finance_expenses e ON e.id=d.expense_id WHERE d.id=?"#;
 const READ_RD_LEGACY_ATTACHMENT_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_LEGACY_ATTACHMENT_PAYMENT, sql: SQL_RD_LEGACY_ATTACHMENT_PAYMENT, bind_count: 1 };
 
+/// Native successors of the attachment read source images.
+pub const RD_ATTACHMENT_READ_HR_PERSON: &str = "people_payroll_rd_attachment_read_hr_person";
+const SQL_RD_ATTACHMENT_READ_HR_PERSON: &str = r#"SELECT jsonb_build_object('person',to_jsonb(d),'engagements',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM hr_engagements child WHERE child.person_id=d.id AND child.company_id=d.company_id))::text image FROM hr_people d WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_HR_PERSON: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_HR_PERSON, sql: SQL_RD_ATTACHMENT_READ_HR_PERSON, bind_count: 2 };
+pub const RD_ATTACHMENT_READ_HR_EVALUATION_ASSESSMENT: &str = "people_payroll_rd_attachment_read_hr_evaluation_assessment";
+const SQL_RD_ATTACHMENT_READ_HR_EVALUATION_ASSESSMENT: &str = r#"SELECT jsonb_build_object('owner',to_jsonb(d),'engagement',to_jsonb(e),'person',to_jsonb(p),'cycle',to_jsonb(cycle),'role',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM hr_evaluation_definition_history child WHERE child.id=d.role_id AND child.version=d.role_version AND child.company_id=d.company_id),'history',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM hr_evaluation_assessment_history child WHERE child.id=d.id AND child.company_id=d.company_id),'evidence',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM hr_evaluation_evidence child WHERE child.assessment_id=d.id AND child.company_id=d.company_id))::text image FROM hr_evaluation_assessments d JOIN hr_engagements e ON e.id=d.engagement_id AND e.company_id=d.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=d.company_id JOIN hr_evaluation_definitions cycle ON cycle.id=d.cycle_id AND cycle.company_id=d.company_id WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_HR_EVALUATION_ASSESSMENT: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_HR_EVALUATION_ASSESSMENT, sql: SQL_RD_ATTACHMENT_READ_HR_EVALUATION_ASSESSMENT, bind_count: 2 };
+pub const RD_ATTACHMENT_READ_PEOPLE_LIFECYCLE_CASE: &str = "people_payroll_rd_attachment_read_people_lifecycle_case";
+const SQL_RD_ATTACHMENT_READ_PEOPLE_LIFECYCLE_CASE: &str = r#"SELECT jsonb_build_object('case',to_jsonb(c),'engagement',to_jsonb(e),'person',to_jsonb(p),'tasks',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM people_preparation_tasks child WHERE child.case_id=c.id AND child.company_id=c.company_id),'grants',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM people_lifecycle_grants child WHERE child.case_id=c.id AND child.company_id=c.company_id))::text image FROM people_lifecycle_cases d JOIN people_lifecycle_cases c ON c.id=d.id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id LEFT JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_PEOPLE_LIFECYCLE_CASE: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_PEOPLE_LIFECYCLE_CASE, sql: SQL_RD_ATTACHMENT_READ_PEOPLE_LIFECYCLE_CASE, bind_count: 2 };
+pub const RD_ATTACHMENT_READ_PEOPLE_CLEARANCE_TASK: &str = "people_payroll_rd_attachment_read_people_clearance_task";
+const SQL_RD_ATTACHMENT_READ_PEOPLE_CLEARANCE_TASK: &str = r#"SELECT jsonb_build_object('case',to_jsonb(c),'engagement',to_jsonb(e),'person',to_jsonb(p),'task',to_jsonb(d),'tasks',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM people_preparation_tasks child WHERE child.case_id=c.id AND child.company_id=c.company_id),'grants',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM people_lifecycle_grants child WHERE child.case_id=c.id AND child.company_id=c.company_id))::text image FROM people_preparation_tasks d JOIN people_lifecycle_cases c ON c.id=d.case_id AND c.company_id=d.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id LEFT JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_PEOPLE_CLEARANCE_TASK: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_PEOPLE_CLEARANCE_TASK, sql: SQL_RD_ATTACHMENT_READ_PEOPLE_CLEARANCE_TASK, bind_count: 2 };
+pub const RD_ATTACHMENT_READ_PAYROLL_RUN: &str = "people_payroll_rd_attachment_read_payroll_run";
+const SQL_RD_ATTACHMENT_READ_PAYROLL_RUN: &str = r#"SELECT jsonb_build_object('run',to_jsonb(d),'group',to_jsonb(g),'items',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM hr_payroll_items child WHERE child.run_id=d.id),'postings',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM hr_payroll_postings child WHERE child.run_id=d.id),'corrections',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM hr_payroll_corrections child WHERE child.run_id=d.id AND child.company_id=d.company_id))::text image FROM hr_payroll_runs d LEFT JOIN hr_pay_groups g ON g.id=d.pay_group_id AND g.company_id=d.company_id WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_PAYROLL_RUN: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_PAYROLL_RUN, sql: SQL_RD_ATTACHMENT_READ_PAYROLL_RUN, bind_count: 2 };
+pub const RD_ATTACHMENT_READ_PAYROLL_ADVANCE: &str = "people_payroll_rd_attachment_read_payroll_advance";
+const SQL_RD_ATTACHMENT_READ_PAYROLL_ADVANCE: &str = r#"SELECT jsonb_build_object('owner',to_jsonb(d),'engagement',to_jsonb(e),'person',to_jsonb(p),'repayments',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM hr_payroll_advance_repayments child WHERE child.advance_id=d.id AND child.company_id=d.company_id),'events',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM hr_payroll_advance_events child WHERE child.advance_id=d.id AND child.company_id=d.company_id))::text image FROM hr_payroll_advances d JOIN hr_engagements e ON e.id=d.engagement_id AND e.company_id=d.company_id JOIN hr_people p ON p.id=d.person_id AND p.company_id=d.company_id WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_PAYROLL_ADVANCE: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_PAYROLL_ADVANCE, sql: SQL_RD_ATTACHMENT_READ_PAYROLL_ADVANCE, bind_count: 2 };
+pub const RD_ATTACHMENT_READ_PAYROLL_FINAL_PAY: &str = "people_payroll_rd_attachment_read_payroll_final_pay";
+const SQL_RD_ATTACHMENT_READ_PAYROLL_FINAL_PAY: &str = r#"SELECT jsonb_build_object('owner',to_jsonb(d),'engagement',to_jsonb(e),'person',to_jsonb(p),'task',to_jsonb(task),'case',to_jsonb(c),'events',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM hr_payroll_final_pay_events child WHERE child.preparation_id=d.id AND child.company_id=d.company_id))::text image FROM hr_payroll_final_pay_preparations d JOIN hr_engagements e ON e.id=d.engagement_id AND e.company_id=d.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=d.company_id JOIN people_preparation_tasks task ON task.id=d.task_id AND task.company_id=d.company_id LEFT JOIN people_lifecycle_cases c ON c.id=task.case_id AND c.company_id=d.company_id WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_PAYROLL_FINAL_PAY: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_PAYROLL_FINAL_PAY, sql: SQL_RD_ATTACHMENT_READ_PAYROLL_FINAL_PAY, bind_count: 2 };
+pub const RD_ATTACHMENT_READ_OVERTIME_REQUEST: &str = "people_payroll_rd_attachment_read_overtime_request";
+const SQL_RD_ATTACHMENT_READ_OVERTIME_REQUEST: &str = r#"SELECT jsonb_build_object('owner',to_jsonb(d),'engagement',to_jsonb(e),'person',to_jsonb(p),'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(instance),'steps',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM approval_steps child WHERE child.instance_id=instance.id),'decisions',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM approval_decisions child WHERE child.instance_id=instance.id)) ORDER BY instance.id) FROM approval_instances instance WHERE instance.record_id=d.id AND instance.company_id=d.company_id))::text image FROM overtime_requests d JOIN hr_engagements e ON e.id=d.engagement_id AND e.company_id=d.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=d.company_id WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_OVERTIME_REQUEST: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_OVERTIME_REQUEST, sql: SQL_RD_ATTACHMENT_READ_OVERTIME_REQUEST, bind_count: 2 };
+pub const RD_ATTACHMENT_READ_TIME_ENTRY: &str = "people_payroll_rd_attachment_read_time_entry";
+const SQL_RD_ATTACHMENT_READ_TIME_ENTRY: &str = r#"SELECT jsonb_build_object('owner',to_jsonb(d),'engagement',to_jsonb(e),'person',to_jsonb(p),'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(instance),'steps',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM approval_steps child WHERE child.instance_id=instance.id),'decisions',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM approval_decisions child WHERE child.instance_id=instance.id)) ORDER BY instance.id) FROM approval_instances instance WHERE instance.record_id=d.id AND instance.company_id=d.company_id))::text image FROM hr_time_entries d JOIN hr_engagements e ON e.id=d.engagement_id AND e.company_id=d.company_id JOIN hr_people p ON p.id=e.person_id AND p.company_id=d.company_id WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_TIME_ENTRY: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_TIME_ENTRY, sql: SQL_RD_ATTACHMENT_READ_TIME_ENTRY, bind_count: 2 };
+pub const RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION: &str = "people_payroll_rd_attachment_read_people_provision_operation";
+const SQL_RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION: &str = r#"SELECT jsonb_build_object('operation',to_jsonb(d),'applications',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM people_applied_packages child WHERE child.operation_id=d.id AND child.company_id=d.company_id),'grants',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM people_provision_grants child WHERE child.operation_id=d.id))::text image FROM people_provision_operations d WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION, sql: SQL_RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION, bind_count: 2 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_ATTACHMENT_READ_HR_PERSON,
+    READ_RD_ATTACHMENT_READ_HR_EVALUATION_ASSESSMENT,
+    READ_RD_ATTACHMENT_READ_PEOPLE_LIFECYCLE_CASE,
+    READ_RD_ATTACHMENT_READ_PEOPLE_CLEARANCE_TASK,
+    READ_RD_ATTACHMENT_READ_PAYROLL_RUN,
+    READ_RD_ATTACHMENT_READ_PAYROLL_ADVANCE,
+    READ_RD_ATTACHMENT_READ_PAYROLL_FINAL_PAY,
+    READ_RD_ATTACHMENT_READ_OVERTIME_REQUEST,
+    READ_RD_ATTACHMENT_READ_TIME_ENTRY,
+    READ_RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION,
     READ_RD_LEGACY_ATTACHMENT_LEAVE,
     READ_RD_LEGACY_ATTACHMENT_EXPENSE,
     READ_RD_LEGACY_ATTACHMENT_PAYMENT,
@@ -4596,7 +4638,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 544);
+        assert_eq!(READS.len(), 554);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4621,7 +4663,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 544);
+        assert_eq!(READS.len(), 554);
     }
 
     #[test]
