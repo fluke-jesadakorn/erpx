@@ -23,7 +23,7 @@ pub use domain::{
 pub use http::{LaneTarget, router, router_for_holdings, router_with_reader};
 pub use postgres::{
     PgAuthorityPersonLookup, PgLegacyPeopleClock, SQL_AUTHORITY_ACTOR, SQL_AUTHORITY_APPOINTEE,
-    SQL_LEGACY_PEOPLE_TRANSITION,
+    SQL_LEGACY_PEOPLE_TRANSITION, legacy_people_transition_plan, next_legacy_people_transition_on,
 };
 
 #[cfg(test)]

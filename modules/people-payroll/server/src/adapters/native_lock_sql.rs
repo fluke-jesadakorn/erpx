@@ -579,4 +579,20 @@ mod tests {
         }
         assert!(lock_statement("not_a_lock").is_none());
     }
+    #[test]
+    fn public_lock_accessor_matches_internal_registry_for_legacy_access() {
+        use crate::public::native_command::{
+            lock_statement as public_lock_statement, PP_LOCK_TABLE_LEGACY_ACCESS as PUBLIC_KIND,
+        };
+        assert_eq!(PUBLIC_KIND, PP_LOCK_TABLE_LEGACY_ACCESS);
+        assert_eq!(PUBLIC_KIND, "pp_lock_table_legacy_access");
+        assert_eq!(public_lock_statement(PUBLIC_KIND), lock_statement(PP_LOCK_TABLE_LEGACY_ACCESS));
+        let planned = public_lock_statement(PUBLIC_KIND).expect("legacy access lock plan");
+        assert_eq!(
+            planned.sql,
+            "LOCK TABLE hr_people,hr_engagements,people_access_cutoffs,people_lifecycle_cases,people_lifecycle_grants,\n    people_package_revisions,people_applied_packages,people_provision_operations,people_provision_grants IN SHARE MODE"
+        );
+        assert_eq!(planned.bind_count, 0);
+    }
+
 }

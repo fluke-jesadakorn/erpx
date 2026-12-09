@@ -6,7 +6,7 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
-use sqlx::Row;
+use sqlx::{PgConnection, Row};
 
 use super::application::{
     AuthorityPersonLookup, AuthorityQuery, LegacyPeopleClock, TransitionFuture, TransitionQuery,
@@ -41,6 +41,35 @@ fn unavailable() -> BusinessError {
     )
 }
 
+/** Pure plan accessor mirroring the lock-plan shape: the fixed deadline
+ * statement and its bind count (company x5, then observed_at_ms). */
+pub fn legacy_people_transition_plan() -> (&'static str, usize) {
+    (SQL_LEGACY_PEOPLE_TRANSITION, 6)
+}
+
+/// Execute the deadline read on a caller-provided connection (e.g. an
+/// already-open composition transaction) with the lane-7 binds.
+pub async fn next_legacy_people_transition_on(
+    connection: &mut PgConnection,
+    company: &str,
+    observed_at_ms: i64,
+) -> Result<LegacyPeopleTransition, BusinessError> {
+    let row = sqlx::query(SQL_LEGACY_PEOPLE_TRANSITION)
+        .bind(company)
+        .bind(company)
+        .bind(company)
+        .bind(company)
+        .bind(company)
+        .bind(observed_at_ms)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?;
+    let deadline = row
+        .try_get::<Option<i64>, _>("deadline")
+        .map_err(|_| unavailable())?;
+    Ok(LegacyPeopleTransition { deadline })
+}
+
 impl LegacyPeopleClock for PgLegacyPeopleClock {
     fn next_transition<'a>(
         &'a self,
@@ -51,21 +80,12 @@ impl LegacyPeopleClock for PgLegacyPeopleClock {
             unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                 let query = query.clone();
                 Box::pin(async move {
-                    let company = query.company.as_str();
-                    let row = sqlx::query(SQL_LEGACY_PEOPLE_TRANSITION)
-                        .bind(company)
-                        .bind(company)
-                        .bind(company)
-                        .bind(company)
-                        .bind(company)
-                        .bind(query.observed_at_ms)
-                        .fetch_one(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?;
-                    let deadline = row
-                        .try_get::<Option<i64>, _>("deadline")
-                        .map_err(|_| unavailable())?;
-                    Ok(LegacyPeopleTransition { deadline })
+                    Ok(next_legacy_people_transition_on(
+                        connection,
+                        query.company.as_str(),
+                        query.observed_at_ms,
+                    )
+                    .await?)
                 })
             })
             .await
@@ -285,4 +305,13 @@ mod tests {
             "update this oracle in Rust and in tests/unit/people_payroll/native-lane-7.test.ts"
         );
     }
+    #[test]
+    fn legacy_people_transition_plan_is_the_frozen_statement() {
+        let (sql, binds) = legacy_people_transition_plan();
+        assert_eq!(sql, SQL_LEGACY_PEOPLE_TRANSITION);
+        assert_eq!(binds, 6);
+        assert_eq!(sql.matches('$').count(), 6);
+    }
+
 }
+

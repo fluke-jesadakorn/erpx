@@ -8,5 +8,5 @@ pub use crate::application::native_command::{
     execute_native_command, plan,
 };
 pub use crate::domain::native_command::{NativeCommand, context_invalid, invalid, unavailable};
-pub use crate::adapters::native_lock_sql::{NativeLockStatement, lock_statement, PP_LOCK_ASSESSMENT, PP_LOCK_COMPENSATION_DRAFT, PP_LOCK_COMPENSATION_ENGAGEMENT, PP_LOCK_DEFINITION, PP_LOCK_ENGAGEMENT};
+pub use crate::adapters::native_lock_sql::{NativeLockStatement, lock_statement, PP_LOCK_ASSESSMENT, PP_LOCK_COMPENSATION_DRAFT, PP_LOCK_COMPENSATION_ENGAGEMENT, PP_LOCK_DEFINITION, PP_LOCK_ENGAGEMENT, PP_LOCK_TABLE_LEGACY_ACCESS};
 pub use crate::adapters::native_guard_sql::{NativeGuardStatement, guard_statement, PP_GUARD_BATCH_EXPORT_ITEM, PP_GUARD_BATCH_EXPORT_ITEMS, PP_GUARD_BATCH_EXPORT_VERSION, PP_GUARD_BATCH_PAYMENT_VERSION, PP_GUARD_BATCH_RETRY_ITEMS, PP_GUARD_BATCH_RETRY_VERSION, PP_GUARD_CONTRACTOR_BATCH_UNIQUE, PP_GUARD_POSTED_PAYROLL_SOURCE};
