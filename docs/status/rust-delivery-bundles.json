@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32309,
+    "revision": 32316,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:31:21.199Z",
-      "expiresAt": "2026-12-09T08:01:21.199Z",
+      "heartbeatAt": "2026-12-09T07:32:44.258Z",
+      "expiresAt": "2026-12-09T08:02:44.258Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348357,6 +348357,95 @@
         "nextAction": "executive-evidence-rows.ts lost all TS consumers after evidence cutover; delete file + update r42 helper pins under a claimed slice.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.collaboration-home-sources",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects collaboration home audience reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": "f0ec481b9315fcc0b759c345aaa813d9c05d270c",
+        "implementedCommit": "53801aa546e2c39a08f351983d806dc31590f014",
+        "lastPushedSha": "53801aa546e2c39a08f351983d806dc31590f014",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "53801aa546e2c39a08f351983d806dc31590f014",
+            "before": 20,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.projects.collaboration-home-fallback",
+                "removalCondition": "Register prod-FALSE variants (+16) or parameterize scheduled predicate, then remove retained TS prepares."
+              }
+            ],
+            "note": "20 kinds native (options 12 + source 8; READS 78 -> 98). Enforced requires local env => scheduled TRUE reachable; prod shapes fallback. Counting: 20 variants -> 2 fallback sites."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "53801aa546e2c39a08f351983d806dc31590f014",
+            "note": "67 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "53801aa546e2c39a08f351983d806dc31590f014",
+            "note": "worker exit 0; lead re-run no projects error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with prod fallback tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.collaboration-home-fallback",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects collaboration home prod fallback",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Prod scheduled=FALSE and engineering shapes remain TS fallback at lines 65/84 (+16 kinds would exceed cap); register prod variants or parameterize, then remove fallbacks.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348365,21 +348454,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3109,
-      "migratedPackets": 2650,
+      "totalPackets": 3111,
+      "migratedPackets": 2651,
       "statusCounts": {
-        "pending": 29,
+        "pending": 30,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2650,
+        "migrated": 2651,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:32:22.303Z",
+    "updatedAt": "2026-12-09T07:33:43.783Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
