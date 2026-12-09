@@ -1,7 +1,8 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativeTalentGuard,nativeTalentReadFirst} from "./native-talent-read";
-const sensitiveTables:Record<string,string>={talent_candidate:"talent_candidates",talent_offer:"talent_offers"};
+import {nativeTalentGuard,nativeTalentReadFirst,nativeTalentWriteStatement,TALENT_WRITE_ATTACHMENT_VERSION_CANDIDATE,TALENT_WRITE_ATTACHMENT_VERSION_OFFER} from "./native-talent-read";
+// Table selection is fixed by this allow-list; the owner write registry owns the SQL.
+const sensitiveVersionKinds:Record<string,string>={talent_candidate:TALENT_WRITE_ATTACHMENT_VERSION_CANDIDATE,talent_offer:TALENT_WRITE_ATTACHMENT_VERSION_OFFER};
 const sensitiveRecordTables = new Set([
   "hr_evaluation_assessment",
   "hr_person",
@@ -26,7 +27,7 @@ function sensitiveAttachmentTargetVersionGuard(
   version: number,
   index: number,
 ): SqlStatement | null {
-  if (!sensitiveTables[targetType]) return null;
+  if (!sensitiveVersionKinds[targetType]) return null;
   const kind = targetType === "talent_offer"
     ? "talent_gd_sensitive_offer_version"
     : "talent_gd_sensitive_candidate_version";
@@ -46,11 +47,9 @@ function sensitiveAttachmentRecordVersionStep(
   now = Date.now(),
 ): SqlStatement | null {
   if (!sensitiveRecordTables.has(targetType)) return null;
-  const table = sensitiveTables[targetType];
-  if(!table)return null;
-  return db
-    .prepare(`UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=?`)
-    .bind(now, targetId, expectedVersion);
+  const kind = sensitiveVersionKinds[targetType];
+  if(!kind)return null;
+  return nativeTalentWriteStatement(db, kind, [now, targetId, expectedVersion]);
 }
 export function SensitiveAttachmentTalentFacts(db:SqlDatabase){return {
 readTalentApplications1:(facts:{userId:string;userId2:string;userId3:string;targetId:string;companyId:string;})=>nativeTalentReadFirst<{

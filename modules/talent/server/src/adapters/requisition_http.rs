@@ -254,9 +254,10 @@ pub fn talent_requisition_http_router(
         })))
 }
 
-/// One owner read plan request. `kind` is an owner allow-listed discriminator;
+/// One owner plan request. `kind` is an owner allow-listed discriminator;
 /// `values` are positional arguments, never SQL text. `guard` selects the
-/// assertion registry instead of the read registry.
+/// assertion registry instead of the read registry; `write` selects the
+/// write registry instead of both (the two discriminators are exclusive).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct OwnerReadCommand {
@@ -264,12 +265,15 @@ struct OwnerReadCommand {
     values: Vec<Value>,
     #[serde(default)]
     guard: bool,
+    #[serde(default)]
+    write: bool,
 }
 
-/// Plan an owner-owned caller-unit read or assertion. No SQL is accepted from
-/// the wire: the allow-listed `kind` resolves to the exact statement in the
-/// native Talent registry, which the TS caller prepares and executes on its own
-/// open unit. Reads and guards carry no write ledger and never execute here.
+/// Plan an owner-owned caller-unit read, assertion or write. No SQL is accepted
+/// from the wire: the allow-listed `kind` resolves to the exact statement in
+/// the native Talent registry for the selected branch (read, guard or write),
+/// which the TS caller prepares and executes on its own open unit. Nothing
+/// executes here.
 async fn plan_read(
     State(state): State<Arc<TalentRequisitionHttpState>>,
     Path(slug): Path<String>,
@@ -283,7 +287,14 @@ async fn plan_read(
             .await
             .map_err(|_| malformed())?;
         let command: OwnerReadCommand = serde_json::from_slice(&bytes).map_err(|_| malformed())?;
-        let (sql, binds) = if command.guard {
+        let (sql, binds) = if command.write {
+            if command.guard {
+                return Err(malformed());
+            }
+            let statement = crate::adapters::native_talent_write_sql::write_statement(&command.kind)
+                .ok_or_else(malformed)?;
+            (statement.sql, statement.bind_count)
+        } else if command.guard {
             let guard = crate::adapters::native_talent_read_sql::guard_condition(&command.kind)
                 .ok_or_else(malformed)?;
             (guard.condition, guard.bind_count)

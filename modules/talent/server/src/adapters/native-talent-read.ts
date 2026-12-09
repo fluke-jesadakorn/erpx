@@ -53,10 +53,10 @@ function configuration(): Settings {
 
 type Planned = { sql: string; values: unknown[] };
 
-/** Ask the owner to plan one read or guard; only the typed kind, positional
- * values and guard discriminator cross the wire. The reply is validated to
- * carry exactly one owner statement. */
-async function plan(kind: string, values: readonly unknown[], guard = false): Promise<Planned> {
+/** Ask the owner to plan one read, guard or write; only the typed kind,
+ * positional values and guard/write discriminators cross the wire. The reply
+ * is validated to carry exactly one owner statement. */
+async function plan(kind: string, values: readonly unknown[], guard = false, write = false): Promise<Planned> {
   const config = configuration();
   const holding = config.holdings[0]!;
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/talent/command-plan`, config.privateBaseUrl);
@@ -73,7 +73,7 @@ async function plan(kind: string, values: readonly unknown[], guard = false): Pr
         'idempotency-key': randomUUID(),
         'x-erpx-context-company': holding.holdingId,
       },
-      body: JSON.stringify(guard ? { kind, values, guard: true } : { kind, values }),
+      body: JSON.stringify(write ? { kind, values, write: true } : guard ? { kind, values, guard: true } : { kind, values }),
       cache: 'no-store',
       redirect: 'error',
       signal: AbortSignal.timeout(config.timeoutMs),
@@ -228,3 +228,41 @@ export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY_CUR
  * in `native_talent_read_sql.rs`. */
 export const TALENT_RD_ATTACHMENT_READ_CANDIDATE = 'talent_rd_attachment_read_candidate';
 export const TALENT_RD_ATTACHMENT_READ_OFFER = 'talent_rd_attachment_read_offer';
+
+/** Attachment version-step write kinds shared with the Rust write registry in
+ * `native_talent_write_sql.rs`. */
+export const TALENT_WRITE_ATTACHMENT_VERSION_CANDIDATE = 'talent_write_attachment_version_candidate';
+export const TALENT_WRITE_ATTACHMENT_VERSION_OFFER = 'talent_write_attachment_version_offer';
+
+/** One owner-planned caller-unit write descriptor. Planning happens at
+ * execution time (through the route's write branch) so a retained synchronous
+ * repository contract can still hand the descriptor to its native effect
+ * runner on the caller's open unit; no SQL is composed here and row counts
+ * stay unchecked exactly as the retired literal's batch semantics. */
+export function nativeTalentWriteStatement(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const planned = await plan(kind, bound, false, true);
+    return executeNativeRun<Record<string, unknown>>(context?.db ?? db, planned);
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      return ((await execute()).results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
+}
