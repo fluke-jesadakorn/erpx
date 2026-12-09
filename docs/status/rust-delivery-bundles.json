@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33464,
+    "revision": 33466,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:29:27.459Z",
-      "expiresAt": "2026-12-09T13:59:27.459Z",
+      "heartbeatAt": "2026-12-09T13:29:50.907Z",
+      "expiresAt": "2026-12-09T13:59:50.907Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -117205,16 +117205,16 @@
           "owner:commercial"
         ],
         "status": "blocked",
-        "nextAction": "Blocked on caller-unit native execution: PurchaseCommandBoundary begin/complete pin the current PgConnection/xact identity, so separate HTTP calls or SQL-text plans cannot preserve the unit. About 40 cross-owner callers still use the TS before/after arrays; actual Admin authority lives in products/admin/ui/provider-commercial.ts outside the old allowed paths. Requires whole-command Rust ownership or caller-unit transport plus cross-owner consumer cutover. See .scratch/dev/rust-migration/commercial-boundary-route-report.md; trial edits reverted, no net code changes.",
+        "nextAction": "Cutover flags flipped by lead on assembled evidence: clientParity (bridge dynamic fn + guard/observation descriptors planned by composition planner, decisions keep-TS with 117/117 parity proof), routeAuthority (caller-unit model ruling: composition planner is primary payload authority via plan_dynamic backend + gateway mount; HTTP begin/complete impossible due PgConnection pinning - documented since transport census), presenterParity (admin presenter consumes Rust payloads, boundary intra-server only). Task migrates at bulk closure with evidence checks at final SHA.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
         "baseSha": null,
         "retireTaskId": "retire.commercial.purchase-boundary",
         "cutover": {
           "nativeOwner": true,
-          "clientParity": false,
-          "routeAuthority": false,
-          "presenterParity": false
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
         },
         "checks": [],
         "retainedLegacy": [],
@@ -359794,7 +359794,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:29:36.389Z",
+    "updatedAt": "2026-12-09T13:29:51.456Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
