@@ -5,7 +5,7 @@ import {decimalToMinor} from '@erpx/finance-ui/lib/finance-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
-import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
@@ -61,7 +61,7 @@ export async function createSalesServiceProduct(actor:WorkContext,raw:unknown,ke
  try{return await (await owner(actor)).transaction(async database=>{
   await leases(database,actor,true);const current=await authority(database,actor,true),originalReceipt=await receipt(database,actor,key,id),purpose=originalReceipt?'history' as const:'new-work' as const,guard=`sales-service:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
-  const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const finance=await salesServiceProductFinanceSource(database,actor.companyId),before=await product(database,actor,id),beforeMoney=await salesServiceProductMoneySource(database,actor.companyId,id);
   let result:{id:string;version:number};let captured:Awaited<ReturnType<typeof createSalesServiceProductInTransaction>>['money']=null;
   if(originalReceipt){const replay=await replayCommand<{id:string;version:number}>(database,actor,key,operation,id,input);if(!replay||!before||JSON.parse(before).item_type!=='service'||JSON.parse(before).tracking_mode!=='none')throw changed();result=replay;}
@@ -73,7 +73,7 @@ export async function createSalesServiceProduct(actor:WorkContext,raw:unknown,ke
   if(result.id!==id||result.version!==1)throw changed();const savedProduct=await product(database,actor,id),savedMoney=await salesServiceProductMoneySource(database,actor.companyId,id),savedReceipt=await receipt(database,actor,key,id);if(!savedReceipt)throw changed();
   const bornReplay=await replayCommand<{id:string;version:number}>(database,actor,key,operation,id,input);if(!bornReplay||bornReplay.id!==id||bornReplay.version!==1||savedReceipt!==await receipt(database,actor,key,id))throw changed();
   const native=JSON.parse(savedReceipt) as {request_hash:string;result_json:string},nativeResult=JSON.parse(native.result_json) as {id?:unknown;version?:unknown};if(!native.request_hash||nativeResult.id!==id||nativeResult.version!==1)throw changed();
-  await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));await flushFinanceDeferredEffects(database);
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));await flushFinanceDeferredEffects(database);
   if(savedProduct!==await product(database,actor,id)||savedReceipt!==await receipt(database,actor,key,id)||JSON.stringify(savedMoney)!==JSON.stringify(await salesServiceProductMoneySource(database,actor.companyId,id))||finance.image!==(await salesServiceProductFinanceSource(database,actor.companyId)).image)throw changed();
   if(originalReceipt&&(before!==savedProduct||JSON.stringify(beforeMoney)!==JSON.stringify(savedMoney)))throw changed();
   if(!originalReceipt&&(!matches(savedProduct,actor,input,id)||!captured||!salesServiceProductMoneyMatches(savedMoney,actor.companyId,id,captured)))throw changed();

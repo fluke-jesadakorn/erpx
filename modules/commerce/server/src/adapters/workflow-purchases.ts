@@ -4,7 +4,7 @@ import type {FlowView} from "@erpx/platform-shared-ui/lib/flow";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {checkPurchasedCapability,companyPurchaseReadLocks,commercePackageEnforcementMode,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {checkPurchasedCapability,companyPurchaseReadLocks,commercePackageEnforcementMode,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {commerceKindCapability,commercePurchaseSource,requireCommerceCurrentAuthority,type CommercePurchaseActor} from "@erpx/commerce-server/adapters/purchase-boundary";
@@ -50,7 +50,7 @@ export async function withCommerceFlowAssignment<Result>(owner:SqlDatabase,actor
   const key=`commerce-flow:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope)!;
   await checkPurchasedCapability(database,mode,scope);
   await requireCommerceCurrentAuthority(database,actor,["commerce.read"],before,key);
-  await database.batch(boundary.before);
+  await runPurchaseBoundary(database,boundary.before);
   const result=await run(database);
   await flushFinanceDeferredEffects(database);
   const after=await commercePurchaseSource(database,actor,{type:"order",id});
@@ -58,7 +58,7 @@ export async function withCommerceFlowAssignment<Result>(owner:SqlDatabase,actor
   if(!after||!current||order?.state!==current.state||order.version!==current.version||Object.keys(before).some(field=>before[field as keyof typeof before]!==after[field as keyof typeof after]))
    throw new ApiError(409,"COMMERCE_SOURCE_CHANGED","The original Commerce source or workspace changed. Review it again.");
   await requireCommerceCurrentAuthority(database,actor,["commerce.read"],after,key);
-  const observations=await database.batch([...boundary.after,clearWorkflowCommandAssertions(database, key)]);
+  const observations=await runPurchaseBoundary(database,[...boundary.after,clearWorkflowCommandAssertions(database, key)]);
   boundary.observe?.(observations);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }

@@ -11,7 +11,7 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtim
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
-import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
@@ -74,7 +74,7 @@ export async function confirmExistingManufacturingPostingSetup(actor:WorkContext
   const prior=await receiptImage(database,actor.companyId,key),purpose=prior?'history' as const:'new-work' as const;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const guard=`manufacturing-existing-posting:${randomUUID()}`,boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
-  await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const before=await snapshot(database,actor),confirmation=await receiptImage(database,actor.companyId);let result:StoredResult;
   if(prior){const replay=await replayCommand<StoredResult>(database,actor,key,operation,actor.companyId,input);if(!replay)throw changed();result=replay;}
   else{
@@ -88,7 +88,7 @@ export async function confirmExistingManufacturingPostingSetup(actor:WorkContext
   }
   const expectedReceipt=await receiptImage(database,actor.companyId,key),expectedNative=await nativeImage(database,actor.companyId);
   if(!expectedReceipt||!expectedNative||result.id!==actor.companyId||result.status!=='confirmed-existing'||result.version!==1)throw changed();
-  await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));await flushFinanceDeferredEffects(database);
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));await flushFinanceDeferredEffects(database);
   if(authorityImage(authority)!==authorityImage(await requireManufacturingPostingFinanceAuthority(database,actor))||before.image!==(await snapshot(database,actor)).image||expectedReceipt!==await receiptImage(database,actor.companyId,key)||expectedNative!==await nativeImage(database,actor.companyId))throw changed();
   if(!prior)await validateManufacturingExistingPostingFinanceState(database,actor,before.configuration!);
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});

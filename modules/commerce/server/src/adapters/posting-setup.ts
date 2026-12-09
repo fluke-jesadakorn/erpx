@@ -14,7 +14,7 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {requireCommercePostingFinanceAuthority,commercePostingFinanceSourceReadLocks,commercePostingFinanceReferences,validateCommercePostingFinanceReferences} from '@erpx/finance-server/public/commerce-posting-setup';
@@ -68,7 +68,7 @@ export async function initializeCommercePostingSetup(actor:WorkContext,raw:unkno
   const purpose=receipt?'history' as const:'new-work' as const,boundaryKey=`commerce-posting-setup:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${boundaryKey}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${boundaryKey}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
-  await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const references=await commercePostingFinanceReferences(database,actor);
   let applied:CommercePostingSetupInput|undefined;
   const run=createCommercePostingSetup({
@@ -84,7 +84,7 @@ export async function initializeCommercePostingSetup(actor:WorkContext,raw:unkno
   if(contextKey(finalAuthority,'')!==contextKey(authority,''))throw new ApiError(409,'COMMERCE_POSTING_CONTEXT_CHANGED','The selected Finance authority changed before configuration completed.');
   if(!sameMapping(await current(database,actor.companyId),mapping(input)))throw new ApiError(409,'COMMERCE_POSTING_SOURCE_CHANGED','The original Company posting mapping changed before completion.');
   if(applied){const after=await validateCommercePostingFinanceReferences(database,actor,input);if(after.image!==references.image)throw new ApiError(409,'COMMERCE_POSTING_SOURCE_CHANGED','The original accounting references changed before completion.');await assertNoHistory(database,actor.companyId);}
-  await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
   return result;
  });}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }

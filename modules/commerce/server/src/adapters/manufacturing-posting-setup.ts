@@ -14,7 +14,7 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {manufacturingPostingCommerceReadLocks} from '@erpx/commerce-server/adapters/manufacturing-posting-setup-sources';
-import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
@@ -68,7 +68,7 @@ export async function initializeManufacturingPostingSetup(actor:WorkContext,raw:
   await leases(database,actor.companyId,true);const authority=await requireManufacturingPostingFinanceAuthority(database,actor),receipt=await nativeCommerceReadFirst(RD_POSTING_RECEIPT_RECORD,[key,operation,actor.companyId,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const guard=`manufacturing-posting:${randomUUID()}`,boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
-  await database.batch(boundaries.flatMap(item=>item.boundary.before));const configuration=await current(database,actor.companyId),before=await sources(database,actor);let applied=false;
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));const configuration=await current(database,actor.companyId),before=await sources(database,actor);let applied=false;
   const run=createManufacturingPostingSetup({
    replay:(body,command)=>replayCommand<ManufacturingPostingSetupResult>(database,actor,command,operation,actor.companyId,body),configured:async()=>!!configuration,contextKey:()=>contextKey(authority,before,configuration),
    assertNoEconomics:async()=>{if(refusal(before)==='history-requires-review')throw new ApiError(409,'MANUFACTURING_POSTING_HISTORY_REQUIRES_REVIEW','Original Stock/production economics or invalid financial lineage require their original owner reconciliation. Initial setup cannot rebind them.');},
@@ -81,7 +81,7 @@ export async function initializeManufacturingPostingSetup(actor:WorkContext,raw:
   const result=await run(input,key);
   // Original boundary effects/cleanup and every deferred owner write finish
   // before the final source/current-authority/purchase reads; no later writes.
-  await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));await flushFinanceDeferredEffects(database);
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));await flushFinanceDeferredEffects(database);
   if(authorityImage(authority)!==authorityImage(await requireManufacturingPostingFinanceAuthority(database,actor)))throw new ApiError(409,'MANUFACTURING_POSTING_CONTEXT_CHANGED','Current Company Finance authority changed before initial posting setup completed.');
   if(JSON.stringify(await current(database,actor.companyId))!==JSON.stringify(mapping(input)))throw new ApiError(409,'MANUFACTURING_POSTING_SOURCE_CHANGED','The original Company posting mapping changed before completion.');
   if(applied){const after=await sources(database,actor);if(after.image!==before.image||refusal(after)==='history-requires-review')throw new ApiError(409,'MANUFACTURING_POSTING_SOURCE_CHANGED','Original production/Stock/Finance sources changed after initial setup effects.');await validateManufacturingPostingFinanceState(database,actor,input,before.documents.history);

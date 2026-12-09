@@ -5,7 +5,7 @@ import {decimalToMinor} from '@erpx/finance-ui/lib/finance-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
-import {companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
@@ -78,7 +78,7 @@ async function create(actor:WorkContext,kind:Kind,raw:unknown,key:string):Promis
   const purpose=receipt?'history' as const:'new-work' as const,guard=`pos-startup-master:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
-  await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const mapping=await posStartupMappingState(database,actor.companyId);
   if(!mapping)throw new ApiError(409,'POS_STARTUP_SETUP_REQUIRED','Configure the original POS posting mapping first.');
   const finance=await posStartupMasterFinanceSource(database,actor.companyId,String(mapping.chartId),String(mapping.currency)),before=await master(database,actor,kind,id),beforeMoney=kind==='products'?await posStartupProductMoneySource(database,actor.companyId,id):null;
@@ -97,7 +97,7 @@ async function create(actor:WorkContext,kind:Kind,raw:unknown,key:string):Promis
   if(!expectedReceipt)throw changed();
   const saved=JSON.parse(expectedReceipt) as {result_json:string;request_hash:string},savedResult=JSON.parse(saved.result_json) as {id?:unknown;version?:unknown};
   if(!saved.request_hash||savedResult.id!==id||savedResult.version!==1)throw changed();
-  await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
   await flushFinanceDeferredEffects(database);
   if(expectedReceipt!==await ownReceipt(database,actor,operation,key,id)||JSON.stringify(mapping)!==JSON.stringify(await posStartupMappingState(database,actor.companyId))||finance.image!==(await posStartupMasterFinanceSource(database,actor.companyId,String(mapping.chartId),String(mapping.currency))).image||expectedMaster!==await master(database,actor,kind,id)||JSON.stringify(expectedMoney)!==JSON.stringify(kind==='products'?await posStartupProductMoneySource(database,actor.companyId,id):null))throw changed();
   if(receipt&&(before!==expectedMaster||JSON.stringify(beforeMoney)!==JSON.stringify(expectedMoney)))throw changed();

@@ -8,7 +8,7 @@ import {holdingResources} from "../../../../../platform/runtime/server/src/publi
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
-import {checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure,commercePackageEnforcementMode,type PackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure,commercePackageEnforcementMode,type PackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/adapters/owner-source-locks";
 import {ecommerceCommerceSourceReadLocks} from "@erpx/ecommerce-server/public/commerce-source-locks";
@@ -158,14 +158,14 @@ export async function withCommercePurchasedCommand<Result>(actor:WorkContext,com
   const key=`commerce-purchase:${randomUUID()}`,boundaries=scopes.map((scope,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,mode,`${key}:${index}`,scope)!}));
   for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);
   await requireCurrent(database,actor,permissions,record,key);
-  await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const result=await run(database),finalTarget=sourceTarget(target),after=await source(database,actor,finalTarget);
   if(!after||after.kind!==kind)throw new ApiError(409,"COMMERCE_SOURCE_CHANGED","The actual Commerce owner changed.");
   const check=async()=>{
    const current=await currentSource(database,actor,finalTarget,after);
    await requireCurrent(database,actor,permissions,current,key);
    if(command.convert&&!receipt)await database.batch([nativeCommerceGuard(database,key,"commerce-conversion-source",RD_GUARD_SALES_SOURCE_ORDER,[`order-${command.key}`,actor.companyId,current.id]),clearWorkflowCommandAssertions(database, key)]);
-   const observed=await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));boundaries[0]?.boundary.observe?.(observed);
+   const observed=await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));boundaries[0]?.boundary.observe?.(observed);
   };
   // Check now, and repeat after the outer owner's complete deferred effects.
   await check();composition.checks.push(check);return result;
