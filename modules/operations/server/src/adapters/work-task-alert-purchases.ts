@@ -13,7 +13,7 @@ import {finalRootOwnerProjectionSources as people} from '@erpx/people-payroll-se
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {withProjectTaskAlert} from '@erpx/projects-server/public/scheduled-tasks';
 import {appsPackageEnforcementMode,projectsPackageEnforcementMode,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {purchasedCapabilityPredicate,packageClockSql} from '@erpx/commercial-server/public/purchased-capability-sql';
+import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {projectSocialSourceReadLocks} from '@erpx/projects-server/public/social-purchase-sources';
@@ -46,7 +46,6 @@ export async function workTaskAlertReadScope(now:number,deadline=now+86400000){
  * literal; the caller runs it on its open unit with the unchanged `[id, company]`
  * bind, and `first('image')` becomes the first row's `image` column. */
 const taskImage=(database:SqlDatabase,id:string,companyId:string)=>nativeOperationsReadFirst<{image:string}>(OPERATIONS_RD_WORK_TASK_ALERT_IMAGE,[id,companyId],database).then(row=>row?.image??null);
-const recipientSql=(social:string)=>`SELECT assignment.id,assignment.version FROM assignments assignment ${workAlertViewerColumns}${packageClockSql} now_ms) work_alert_viewer JOIN staff_tasks t ON t.company_id=assignment.company_id WHERE assignment.user_id=? AND assignment.company_id=? AND t.id=? AND ${authority('work_alert_viewer',social)} ORDER BY assignment.id`;
 type Target={id:string;companyId:string;userId:string;version:number};
 /** Pin a real current recipient assignment, never fabricate a role/session for
  * a system delivery. The private source lease precedes the first snapshot. */
@@ -77,7 +76,7 @@ export async function withWorkTaskAlert<Result>(owner:SqlDatabase,selected:TaskA
    * [...socialPolicy.args, userId, companyId, id]. */
   const recipientKind=socialPolicy.args.length===2&&process.env.NODE_ENV!=='production'?(await projectsPackageEnforcementMode()==='enforced'?OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_PROJECT:OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT):'';
   const scheduled=scheduledFeaturePredicate('t.company_id','operations'),fragmentPlaceholders=(text:string)=>(text.match(/\?/g)??[]).length,fragments=[socialPolicy.prefix,scheduled,socialPolicy.where],recipientFrag2Kind=!recipientKind&&fragments.every(text=>text&&!text.includes(';'))&&fragments.reduce((total,text)=>total+fragmentPlaceholders(text),0)===socialPolicy.args.length&&(!fragments.some(text=>text.includes('engineering_subject'))||(process.env.NODE_ENV==='production'&&engineeringVerificationContext()))?OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2:'';
-  const recipientRows=async()=>(recipientKind?(await nativeOperationsReadAll<{id:string;version:number}>(recipientKind,[...socialPolicy.args,target.userId,target.companyId,target.id],database)).results:recipientFrag2Kind?(await nativeOperationsFragment2ReadAll<{id:string;version:number}>(recipientFrag2Kind,[...socialPolicy.args,target.userId,target.companyId,target.id],socialPolicy.where,socialPolicy.prefix,scheduled,database)).results:(await database.prepare(`${socialPolicy.prefix}${recipientSql(socialPolicy.where)}`).bind(...socialPolicy.args,target.userId,target.companyId,target.id).all<{id:string;version:number}>()).results);
+  const recipientRows=async()=>(recipientKind?(await nativeOperationsReadAll<{id:string;version:number}>(recipientKind,[...socialPolicy.args,target.userId,target.companyId,target.id],database)).results:recipientFrag2Kind?(await nativeOperationsFragment2ReadAll<{id:string;version:number}>(recipientFrag2Kind,[...socialPolicy.args,target.userId,target.companyId,target.id],socialPolicy.where,socialPolicy.prefix,scheduled,database)).results:(await nativeOperationsFragment2ReadAll<{id:string;version:number}>('',[...socialPolicy.args,target.userId,target.companyId,target.id],socialPolicy.where,socialPolicy.prefix,scheduled,database)).results);
   let assignment:{id:string;version:number}|undefined;
   const fences:{key:string;boundary:NonNullable<ReturnType<typeof purchaseCommandBoundary>>}[]=[];
   if(codes.length){

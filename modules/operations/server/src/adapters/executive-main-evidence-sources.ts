@@ -1,6 +1,4 @@
 import {workTaskProjectionReadScope} from "@erpx/operations-server/adapters/record-purchases";
-import {operationsOverdueAlertSql} from './executive-task-cohort';
-import {OPERATIONS_TASK_LIST_HEAD} from './read-tail-r53-sources';
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -8,13 +6,6 @@ import { operationsTaskCohort, operationsTaskVisibility } from "@erpx/platform-r
 import { OperationsEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
 import { nativeOperationsReadAll, nativeOperationsReadFirst, nativeOperationsFragmentReadAll, nativeOperationsFragmentReadFirst, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG_NA } from './native-operations-read';
 import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
-const overdueAlert = `(${operationsOverdueAlertSql('min(n.created_at)', 't')})`;
-/** Canonical Operations evidence projection shared by the search and read
- * readers; one fixed text keeps the two SELECTs from drifting. Binds unchanged. */
-const evidenceSelect = (metric: string, alertSelect: string, extra = '') =>
-    `${OPERATIONS_TASK_LIST_HEAD}due_at,t.created_at,t.updated_at,t.version,t.branch_id,t.department_id,
-      ${metric === "exception-resolution-time" ? "(t.updated_at-t.due_at)::text" : "NULL::text"} exception_duration_ms,
-      ${alertSelect} alert_created_at${extra}`;
 const SEARCH_KINDS = new Map<string, string>([
     ['DEPT_OPEN_Q0C0', OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0],
     ['DEPT_OPEN_Q0C1', OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1],
@@ -193,17 +184,12 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
                 conditions.push(`(t.${sortColumn},t.id)<(?,?)`);
                 values.push(cursor.sortAt, cursor.id);
             }
-            const alertSelect = metric === "operations-escalations"
-                ? overdueAlert
-                : "NULL::bigint";
             const queryValues = metric === "operations-escalations" ? [actor.userId, ...values] : values;
             const kind = purchase.where === 'TRUE' && purchase.args.length === 0 ? openEvidenceKind(SEARCH_KINDS, actor, metric, `_Q${input.query ? 1 : 0}C${cursor ? 1 : 0}`, visibility.sql + cohort.sql + purchase.where) : '';
             if (kind) return { rows: (await nativeOperationsReadAll<OperationsEvidenceRow>(kind, [...queryValues, input.limit + 1], db)).results };
             const fragKind = evidenceFragmentKind(SEARCH_FRAG_KINDS, SEARCH_FRAG_NA_KINDS, actor, metric, `_Q${input.query ? 1 : 0}C${cursor ? 1 : 0}`, visibility.sql + cohort.sql + purchase.where, purchase);
             if (fragKind) return { rows: (await nativeOperationsFragmentReadAll<OperationsEvidenceRow>(fragKind, [...queryValues, input.limit + 1], purchase.where, db)).results };
-            const rows = (await db.prepare(`${evidenceSelect(metric, alertSelect, `,t.${sortColumn} sort_at`)}
-    FROM staff_tasks t WHERE ${conditions.join(" AND ")} ORDER BY t.${sortColumn} DESC,t.id DESC LIMIT ?`)
-                .bind(...queryValues, input.limit + 1).all<OperationsEvidenceRow>()).results;
+            const rows = (await nativeOperationsFragmentReadAll<OperationsEvidenceRow>('', [...queryValues, input.limit + 1], purchase.where, db)).results;
             return { rows };
         }, async factsReadOperationsEvidence(actor: WorkContext, referenceAt: number, metric: "open-operations-exceptions" | "exception-resolution-time" | "operations-escalations", filters: {
             from: string;
@@ -214,17 +200,12 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }> {
             const visibility = operationsTaskVisibility(actor, referenceAt),purchase=await workTaskProjectionReadScope(db,actor);
             const cohort = operationsTaskCohort(metric, "t", actor, filters, referenceAt);
-            const alertSelect = metric === "operations-escalations"
-                ? overdueAlert
-                : "NULL::bigint";
             const queryValues = metric === "operations-escalations" ? [actor.userId, ...visibility.values, ...cohort.values,...purchase.args, taskId] : [...visibility.values, ...cohort.values,...purchase.args, taskId];
             const kind = purchase.where === 'TRUE' && purchase.args.length === 0 ? openEvidenceKind(READ_KINDS, actor, metric, '', visibility.sql + cohort.sql + purchase.where) : '';
             if (kind) return { row: await nativeOperationsReadFirst<OperationsEvidenceRow>(kind, queryValues, db) };
             const fragKind = evidenceFragmentKind(READ_FRAG_KINDS, READ_FRAG_NA_KINDS, actor, metric, '', visibility.sql + cohort.sql + purchase.where, purchase);
             if (fragKind) return { row: await nativeOperationsFragmentReadFirst<OperationsEvidenceRow>(fragKind, queryValues, purchase.where, db) };
-            const row = await db.prepare(`${evidenceSelect(metric, alertSelect)}
-    FROM staff_tasks t WHERE ${visibility.sql} AND ${cohort.sql} AND ${purchase.where} AND t.id=? LIMIT 1`)
-                .bind(...queryValues).first<OperationsEvidenceRow>();
+            const row = await nativeOperationsFragmentReadFirst<OperationsEvidenceRow>('', queryValues, purchase.where, db);
             return { row };
         } };
 }

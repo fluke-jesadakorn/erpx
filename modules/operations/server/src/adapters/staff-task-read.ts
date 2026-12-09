@@ -49,9 +49,8 @@ export function nativeTaskReadRepository(database:SqlDatabase,projectReadWhere='
                 const planned = await nativeOperationsFragmentReadSql(kind, [id, companyId, userId, userId2, userId3, userId4, userId5, userId6, userId7, userId8, ...workReadArgs], projectReadWhere);
                 return (await executeNativeAll<TaskRow>(database, planned)).results[0] ?? null;
             }
-            return database.prepare(`${taskSelect()} WHERE t.id=? AND t.company_id=? AND ${taskAccess()} AND (${projectReadWhere})`)
-                .bind(id, companyId, userId, userId2, userId3, userId4, userId5, userId6, userId7, userId8,...workReadArgs)
-                .first<TaskRow>();
+            const planned = await nativeOperationsFragmentReadSql('', [id, companyId, userId, userId2, userId3, userId4, userId5, userId6, userId7, userId8, ...workReadArgs], projectReadWhere);
+            return (await executeNativeAll<TaskRow>(database, planned)).results[0] ?? null;
         },guard3(key: string, step: string, id: string, version: number, companyId: string, value: string[]) {
             return nativeOperationsGuard(database,key,step,OPERATIONS_RD_GUARD_TASK_SOURCE_READ,[id,version,companyId,...value]);
         }};}

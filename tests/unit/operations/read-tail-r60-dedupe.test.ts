@@ -89,7 +89,7 @@ describe('operations read-tail r60 routine point-read head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(39);
+    expect(total).toBe(33);
     expect(total).toBeLessThan(64);
   });
 });

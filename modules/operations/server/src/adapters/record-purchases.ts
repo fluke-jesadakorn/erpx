@@ -151,7 +151,7 @@ export async function requireWorkWorkspaceRecordRead(database:SqlDatabase,actor:
  }
  if(workKind){const row=await nativeOperationsReadFirst<{allowed:unknown}>(workKind,[...args,id,actor.companyId],database);if(!row?.allowed)throw new ApiError(404,'WORK_SOURCE_NOT_FOUND','The original Work source is unavailable to this current assignment.');}
  else if(probeFragmentKind(where,args,OPERATIONS_RD_RECORD_WORK_PROBE_FRAG)){const row=await nativeOperationsFragmentReadFirst<{allowed:unknown}>(OPERATIONS_RD_RECORD_WORK_PROBE_FRAG,[...args,id,actor.companyId],where,database);if(!row?.allowed)throw new ApiError(404,'WORK_SOURCE_NOT_FOUND','The original Work source is unavailable to this current assignment.');}
- else if(!await database.prepare(`SELECT ${where} allowed FROM(SELECT ?::text id,?::text company_id)work_record_input`).bind(...args,id,actor.companyId).first('allowed'))throw new ApiError(404,'WORK_SOURCE_NOT_FOUND','The original Work source is unavailable to this current assignment.');
+ else if(!(await nativeOperationsFragmentReadFirst<{allowed:unknown}>('',[...args,id,actor.companyId],where,database))?.allowed)throw new ApiError(404,'WORK_SOURCE_NOT_FOUND','The original Work source is unavailable to this current assignment.');
 }
 export async function filterWorkTaskWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){
  if(await appsPackageEnforcementMode()==='disabled'||!items.some(item=>item.type==='staff_task'))return items;
@@ -278,7 +278,7 @@ export async function workMetricHistoryAccess(database:SqlDatabase,actor:WorkCon
    :mode==='enforced'&&pEnf&&!mEnf&&(n===83||n===99)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_BASE)
    :mode==='enforced'&&pEnf&&mEnf&&(n===83||n===99)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_BASE):'';
  }
- const projectTask=project.history&&!!(taskKind?await nativeOperationsReadFirst(taskKind,[actor.companyId,...source.args],database):probeFragmentKind(source.where,source.args,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_FRAG)?await nativeOperationsFragmentReadFirst(OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_FRAG,[actor.companyId,...source.args],source.where,database):await database.prepare(projectSourceProbe('staff_tasks',source.where)).bind(actor.companyId,...source.args).first());
+ const projectTask=project.history&&!!(taskKind?await nativeOperationsReadFirst(taskKind,[actor.companyId,...source.args],database):probeFragmentKind(source.where,source.args,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_FRAG)?await nativeOperationsFragmentReadFirst(OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_FRAG,[actor.companyId,...source.args],source.where,database):await nativeOperationsFragmentReadFirst('',[actor.companyId,...source.args],source.where,database));
  const routineScope=await routineSourceReadScope(database,actor);
  /** Exact native dispatch for the routine project probe (13 census statements:
   * literal TRUE scope reaches every actor shape; the other twelve are keyed by
@@ -300,7 +300,7 @@ export async function workMetricHistoryAccess(database:SqlDatabase,actor:WorkCon
   :routineScope.args.length===26&&mode!=='enforced'&&projectMode==='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_HR
   :routineScope.args.length===22&&mode==='enforced'&&projectMode==='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_BASE
   :routineScope.args.length===26&&mode==='enforced'&&projectMode==='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_HR:'';
- const projectRoutine=project.history&&!!(routineKind?await nativeOperationsReadFirst(routineKind,[actor.companyId,...routineScope.args],database):probeFragmentKind(routineScope.where,routineScope.args,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG)?await nativeOperationsFragmentReadFirst(OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG,[actor.companyId,...routineScope.args],routineScope.where,database):await database.prepare(projectSourceProbe('routine_templates',routineScope.where)).bind(actor.companyId,...routineScope.args).first());
+ const projectRoutine=project.history&&!!(routineKind?await nativeOperationsReadFirst(routineKind,[actor.companyId,...routineScope.args],database):probeFragmentKind(routineScope.where,routineScope.args,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG)?await nativeOperationsFragmentReadFirst(OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG,[actor.companyId,...routineScope.args],routineScope.where,database):await nativeOperationsFragmentReadFirst('',[actor.companyId,...routineScope.args],routineScope.where,database));
  const tasks=live&&(work['work.actions'].history||projectTask),routines=live&&(work['work.actions'].history&&work['work.advanced-routines'].history||projectRoutine);
  return result(tasks,routines);
 }

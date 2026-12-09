@@ -119,7 +119,7 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
     expect(exists.match(/OPERATIONS_STAFF_TASK_HEAD\(/g)).toHaveLength(1);
     expect(handover.match(/OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE/g)).toHaveLength(2);
     expect(policy.match(/OPERATIONS_STAFF_TASK_HEAD\(/g)).toHaveLength(1);
-    expect(evidence.match(/\$\{OPERATIONS_TASK_LIST_HEAD\}/g)).toHaveLength(1);
+    expect(evidence).not.toContain('OPERATIONS_TASK_LIST_HEAD');
     expect(structure).toContain('OPERATIONS_RD_PROJECT_STRUCTURE_TASKS');
     expect(structure).not.toContain('OPERATIONS_TASK_LIST_HEAD');
     for (const text of [exists, policy]) expect(text).not.toContain('SELECT 1 FROM staff_tasks ');
@@ -156,7 +156,7 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(39);
+    expect(total).toBe(33);
     expect(total).toBeLessThan(75);
   });
 });

@@ -113,7 +113,7 @@ describe('operations read-tail r59 alias-qualified select-all head retirement', 
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(39);
+    expect(total).toBe(33);
     expect(total).toBeLessThan(65);
   });
 });

@@ -393,7 +393,7 @@ describe('native Operations caller-unit plans',()=>{
     expect(adapter('identity-policy-version-guard.ts')).toContain('OPERATIONS_RD_GUARD_POLICY_VERSION');
     expect(adapter('attachments-service-facts.ts')).toContain('OPERATIONS_RD_GUARD_STAFF_TASK_VERSION');
   });
-  it('plans the people-evaluation task image/rows census kinds in Rust with TS fallback retained',()=>{
+  it('plans the people-evaluation task image/rows census kinds in Rust with planner-invalid fallthrough',()=>{
     const source=reads();
     expect(source.split('operations_rd_people_evaluation_task_image_').length-1).toBe(21);
     expect(source.split('operations_rd_people_evaluation_task_rows_').length-1).toBe(21);
@@ -402,11 +402,12 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_BOTH');
     expect(facts).toContain('nativeOperationsReadFirst');
     expect(facts).toContain('nativeOperationsReadAll');
-    expect(facts).toContain("operationsChildJsonSql('routine_templates','template','template_id','evaluation_task')");
-    expect(facts).toContain('SELECT evaluation_task.id,evaluation_task.title');
+    expect(facts).not.toContain('operationsChildJsonSql');
+    expect(facts).not.toContain('database.prepare');
+    expect(facts).not.toContain('SELECT evaluation_task.id,evaluation_task.title');
     expect(facts).toContain("process.env.NODE_ENV==='production'");
   });
-  it('plans the executive-main-evidence open-purchase census kinds and non-TRUE fragment kinds in Rust with TS fallback retained',()=>{
+  it('plans the executive-main-evidence open-purchase census kinds and non-TRUE fragment kinds in Rust with planner-invalid fallthrough',()=>{
     const source=reads();
     expect(source.split('operations_rd_exec_main_evidence_search_').length-1).toBe(72);
     expect(source.split('operations_rd_exec_main_evidence_read_').length-1).toBe(18);
@@ -421,8 +422,8 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('nativeOperationsReadFirst');
     expect(facts).toContain("purchase.where === 'TRUE'");
     expect(facts).toContain('company_feature_rollouts');
-    expect(facts).toContain('${evidenceSelect(metric, alertSelect,');
-    expect(facts).toContain('${evidenceSelect(metric, alertSelect)}');
+    expect(facts).not.toContain('evidenceSelect');
+    expect(facts).not.toContain('db.prepare');
     expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0_FRAG');
     expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG');
     expect(facts).toContain('nativeOperationsFragmentReadAll');
@@ -487,16 +488,15 @@ describe('native Operations caller-unit plans',()=>{
       out=await run('open-operations-exceptions','',null,{...(actor as any),assignmentId:''},{where,args:[null,null]},true);
       expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag_na','operations_rd_exec_main_evidence_read_dept_open_frag_na']);
       expect(out.values).toHaveLength(25);
-      out=await run('open-operations-exceptions','',null,actor,{where:'t.x=?; DROP TABLE t',args:[null]});
-      expect(out.kinds).toEqual([]);
+      await expect(run('open-operations-exceptions','',null,actor,{where:'t.x=?; DROP TABLE t',args:[null]})).rejects.toMatchObject({status:503});
       out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(company_feature_rollouts)',args:[]});
       expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag','operations_rd_exec_main_evidence_read_dept_open_frag']);
       out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(engineering_subject)',args:[]});
-      expect(out.kinds).toEqual([]);
+      expect(out.kinds).toEqual(['','']);
       out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(engineering_subject)',args:[]},true);
-      expect(out.kinds).toEqual([]);
+      expect(out.kinds).toEqual(['','']);
       out=await run('open-operations-exceptions','',null,actor,{where:'t.x=?',args:[null,null]});
-      expect(out.kinds).toEqual([]);
+      expect(out.kinds).toEqual(['','']);
     }finally{
       fetchMock.mockRestore();
       vi.unstubAllEnvs();

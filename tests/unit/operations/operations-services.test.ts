@@ -696,8 +696,9 @@ describe('Operations project-source history probe dedupe',()=>{
  });
  test('both metric gates compose the canonical probe and keep no local literal',()=>{
   const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8');
-  expect(source).toContain("projectSourceProbe('staff_tasks',source.where)");
-  expect(source).toContain("projectSourceProbe('routine_templates',routineScope.where)");
+  expect(source).not.toContain("projectSourceProbe('staff_tasks',source.where)");
+  expect(source).not.toContain("projectSourceProbe('routine_templates',routineScope.where)");
+  expect(source).not.toContain('database.prepare');
   expect(source).not.toContain('SELECT 1 FROM staff_tasks t WHERE t.company_id=? AND t.project_id IS NOT NULL AND');
   expect(source).not.toContain('SELECT 1 FROM routine_templates t WHERE t.company_id=? AND t.project_id IS NOT NULL AND');
  });
@@ -718,9 +719,8 @@ describe('Operations task-image child JSON projection dedupe',()=>{
  });
  test('the image readers compose the canonical projections and keep no local literal',()=>{
   const evalSrc=readFileSync(new URL('../../../modules/operations/server/src/adapters/people-evaluation-work-facts.ts',import.meta.url),'utf8');
-  expect(evalSrc).toContain("operationsChildJsonSql('routine_templates','template','template_id','evaluation_task')");
-  expect(evalSrc).toContain("operationsChildJsonSql('routine_schedules','schedule','schedule_id','evaluation_task')");
-  expect(evalSrc).toContain("operationsChildAggJsonSql('staff_task_delegations','d','evaluation_task')");
+  expect(evalSrc).not.toContain('operationsChildJsonSql');
+  expect(evalSrc).not.toContain('operationsChildAggJsonSql');
   expect(evalSrc).not.toContain('(SELECT to_jsonb(template) FROM routine_templates template WHERE template.id=evaluation_task');
   expect(evalSrc).not.toContain('(SELECT to_jsonb(schedule) FROM routine_schedules schedule WHERE schedule.id=evaluation_task');
   expect(evalSrc).not.toContain('(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM staff_task_delegations d WHERE d.task_id=evaluation_task');
@@ -876,7 +876,7 @@ describe('Operations read-tail r40 retirement',()=>{
   });
   test('both readers compose the canonical alert and keep no local literal',()=>{
     const evidence=source('executive-main-evidence-sources.ts');
-    expect(evidence).toContain("operationsOverdueAlertSql('min(n.created_at)', 't')");
+    expect(evidence).not.toContain('operationsOverdueAlertSql');
     expect(evidence).not.toContain('(SELECT min(n.created_at) FROM (');
     const cohort=source('executive-task-cohort.ts');
     expect(cohort).toContain("operationsOverdueAlertSql('1', alias, '\\n        ', '\\n          ')");
@@ -941,7 +941,7 @@ describe('Operations read-tail r41 retirement',()=>{
     walk(root);
     // r42 deduped the social task-origin EXISTS family and r43 deduped the
     // command-receipt version guard; the r41 BEFORE=110 baseline is unchanged.
-    expect(space).toBe(39);
+    expect(space).toBe(33);
     expect(space).toBeLessThan(110);
   });
 });
@@ -981,7 +981,7 @@ describe('Operations read-tail r42 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(39);
+    expect(space).toBe(33);
     expect(space).toBeLessThan(110);
   });
 });
@@ -1017,7 +1017,7 @@ describe('Operations read-tail r43 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(39);
+    expect(space).toBe(33);
     expect(space).toBeLessThan(109);
   });
 });
@@ -1061,7 +1061,7 @@ describe('Operations read-tail r44 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(39);
+    expect(space).toBe(33);
     expect(space).toBeLessThan(108);
   });
 });
@@ -1109,7 +1109,7 @@ describe('Operations read-tail r45 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(39);
+    expect(space).toBe(33);
     expect(space).toBeLessThan(107);
   });
 });
@@ -1156,7 +1156,7 @@ describe('Operations read-tail r46 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(39);
+    expect(space).toBe(33);
     expect(space).toBeLessThan(106);
   });
 });
