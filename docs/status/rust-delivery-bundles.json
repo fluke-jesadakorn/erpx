@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33352,
+    "revision": 33358,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:43:09.104Z",
-      "expiresAt": "2026-12-09T13:13:09.104Z",
+      "heartbeatAt": "2026-12-09T12:44:38.553Z",
+      "expiresAt": "2026-12-09T13:14:38.553Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358819,6 +358819,60 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.inventory.boundary-consumers-runner",
+        "goalId": "G4",
+        "owner": "inventory",
+        "title": "Inventory purchase boundary consumer runner cutover",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/inventory/server/src/adapters/count-purchases.ts",
+          "modules/inventory/server/src/adapters/initial-physical-stock-count-source.ts",
+          "modules/inventory/server/src/adapters/landed-cost-purchases.ts",
+          "modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source.ts",
+          "modules/inventory/server/src/adapters/pos-initial-physical-stock-count-source.ts",
+          "modules/inventory/server/src/adapters/transfer-purchases.ts",
+          "tests/unit/inventory/**"
+        ],
+        "resources": [
+          "owner:inventory"
+        ],
+        "claim": null,
+        "baseSha": "95463d9db1aca4fce97883e8ac01b5536d6917ca",
+        "implementedCommit": "ae28f6ef121bd6153678f884117e28371a276b33",
+        "lastPushedSha": "ae28f6ef121bd6153678f884117e28371a276b33",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ae28f6ef121bd6153678f884117e28371a276b33",
+            "before": 12,
+            "after": 0,
+            "note": "Form R swaps at 12 sites/6 files (byte-identical exprs incl interleaved clears; conditional readOnly guards preserved verbatim). Retained plain batches carry only lock statements with real SQL. Latent note: 3 files plain-batch iamMutationGuards descriptors pre-existing (outside boundary scope, unchanged)."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "ae28f6ef121bd6153678f884117e28371a276b33",
+            "note": "120 passed (lead re-verified; no Rust touched)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ae28f6ef121bd6153678f884117e28371a276b33",
+            "note": "worker full-tree exit 0; lead re-run no inventory error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358827,21 +358881,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3293,
-      "migratedPackets": 2816,
+      "totalPackets": 3294,
+      "migratedPackets": 2817,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2816,
+        "migrated": 2817,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:43:09.695Z",
+    "updatedAt": "2026-12-09T12:44:50.417Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
