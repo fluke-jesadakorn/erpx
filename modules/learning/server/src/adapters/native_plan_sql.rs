@@ -139,6 +139,14 @@ pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH: &str = "learning
 pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT: &str = "learning_rd_exec_metric_overdue_enforced_prod_department";
 pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE: &str = "learning_rd_exec_metric_overdue_enforced_prod_title";
 
+// People-evaluation enforced production renders: the fixed FALSE scheduled
+// segment (production, no engineering context, learning outside the pilot
+// release scope). Dynamic engineering/rollout renders keep the TS fallback.
+pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_PERMITTED: &str = "learning_rd_people_evaluation_image_enforced_prod_permitted";
+pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_DENIED: &str = "learning_rd_people_evaluation_image_enforced_prod_denied";
+pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_PERMITTED: &str = "learning_rd_people_evaluation_rows_enforced_prod_permitted";
+pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_DENIED: &str = "learning_rd_people_evaluation_rows_enforced_prod_denied";
+
 const KINDS: &[&str] = &[
     LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE,
     LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE,
@@ -212,6 +220,10 @@ const KINDS: &[&str] = &[
     LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH,
     LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT,
     LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_DENIED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_DENIED,
 ];
 
 /// Every allow-listed owner plan kind in registry order.
@@ -230,7 +242,7 @@ mod tests {
 
     #[test]
     fn registry_has_exactly_the_retired_owner_kinds() {
-        assert_eq!(kinds().len(), 72);
+        assert_eq!(kinds().len(), 76);
         assert_eq!(sources().statements.len(), kinds().len());
         for kind in kinds() {
             assert!(statement(kind).is_some(), "{kind}");
@@ -400,6 +412,10 @@ mod tests {
             (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH, 2615usize, 8usize, "1fd216db3421dfde78181242dd8ee44306c05c8347ebe9cbad6644aa50081f66"),
             (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT, 2623usize, 8usize, "e6d445563766aecf774f9714014385580e861107b4a04012291e44c98fab38ed"),
             (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE, 2378usize, 8usize, "62e2f3a3cde889a26b92ca288cd6249d9a94bc3aeb805e6df232388af5736524"),
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_PERMITTED, 2104usize, 12usize, "f2f53addc4bf76d32fefb3a5159bd7140d426351fdd405df8db93b13b75d7484"),
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_DENIED, 2105usize, 12usize, "da3e760c9cf5c9e9b033efcb99fa7f6e08d40224e7880672078d3d3db332c3bf"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_PERMITTED, 2198usize, 18usize, "38249d75ffca2dc8dae8cc035aaf5522277f426e3b9063409da76ce8ca9549e0"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_DENIED, 2199usize, 18usize, "913564373e95c5cf16aa777924cb7f35b0be0eb53dc0e75fb7307d1cd519d3c8"),
         ] {
             let sql = statement(kind).expect("kind");
             assert_eq!(sql.len(), bytes, "{kind}");
@@ -440,7 +456,7 @@ mod tests {
         // purchase read witness carried one. Every kind now balances.
         assert_eq!(
             digest(LEARNING_PLAN_SOURCES_JSON),
-            "a66bbde66f3d285bda6e728d0f30215ee3e9b91047a2706555edcf1894530363"
+            "7358a22b46855f60071b244487713261d45f27ae676eb9f82e0645d80f2ce332"
         );
     }
 }
