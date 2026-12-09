@@ -352,6 +352,19 @@ async fn plan_read(
         if crate::adapters::native_read_sql::is_fragment_read(&command.kind) {
             return Err(invalid());
         }
+        // Dynamic startup/financial entry kinds (built/eng production
+        // shapes) are planned from the stamped/validated segment in the
+        // owner registry; a dynamic kind that does not plan fails closed
+        // here and never falls through to the static template statement.
+        // Fragment kinds above keep the assembled_fragment_read guards.
+        if crate::adapters::native_read_sql::is_dynamic_read(&command.kind) {
+            let (sql, values) =
+                crate::adapters::native_read_sql::dynamic_statement(&command.kind, &command.values)
+                    .ok_or_else(invalid)?;
+            return Ok(serde_json::json!({
+                "statements": [{ "sql": sql, "values": values }]
+            }));
+        }
         let statement = crate::adapters::native_read_sql::read_statement(&command.kind)
             .ok_or_else(invalid)?;
         if command.values.len() != statement.bind_count {

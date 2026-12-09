@@ -5068,6 +5068,490 @@ const SQL_EXEC_METRIC_PAYROLL_SUMMARY_MONTH: &str = r#"SELECT substring(r.period
       GROUP BY 1 ORDER BY 1"#;
 const READ_EXEC_METRIC_PAYROLL_SUMMARY_MONTH: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_PAYROLL_SUMMARY_MONTH, sql: SQL_EXEC_METRIC_PAYROLL_SUMMARY_MONTH, bind_count: 4 };
 
+/// Dynamic production templates for the project-worker startup entry and
+/// financial product entry (see `dynamic_statement` below): one template
+/// per dev shape carrying a single `__PP_SCHEDULED__` slot. Built and eng
+/// kinds share each template and are registered below with the template's
+/// retired bind count; the plan route intercepts dynamic kinds before the
+/// static arity check.
+pub const RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_PROJECTS: &str = "people_payroll_rd_project_worker_startup_entry_prod_built_projects";
+const SQL_PROJECT_WORKER_STARTUP_ENTRY_TEMPLATE_PROJECTS: &str = r#"WITH project_worker_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.id FROM assignments a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) project_worker_scope CROSS JOIN project_worker_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=project_worker_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding' AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.company_id=a.company_id AND revoked.user_id=a.user_id AND revoked.session_id=?)
+  AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'organization.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id))
+  AND __PP_SCHEDULED__
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_people person WHERE person.id=? AND person.company_id=project_worker_scope.company_id AND person.merged_into_id IS NULL AND (NOT EXISTS(SELECT 1 FROM (SELECT record_id person_id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerStartup') UNION ALL SELECT r.record_id person_id,COALESCE(p.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN hr_people p ON p.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')) marked WHERE marked.person_id=person.id) OR EXISTS(SELECT 1 FROM (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_projectWorkerStartup' proof,r.result_json::jsonb->'_projectWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_projectWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_project_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_projectWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_projectWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_projectWorkerStartup'->>'kind'='project-worker-startup' AND r.result_json::jsonb->'_projectWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_projectWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='link'))) source WHERE source.person_id=person.id AND source.company_id=person.company_id))))"#;
+const READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_PROJECTS: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_PROJECTS, sql: SQL_PROJECT_WORKER_STARTUP_ENTRY_TEMPLATE_PROJECTS, bind_count: 14 };
+pub const RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_LEARN: &str = "people_payroll_rd_project_worker_startup_entry_prod_built_learn";
+const SQL_PROJECT_WORKER_STARTUP_ENTRY_TEMPLATE_LEARN: &str = r#"WITH project_worker_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.id FROM assignments a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) project_worker_scope CROSS JOIN project_worker_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=project_worker_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding' AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.company_id=a.company_id AND revoked.user_id=a.user_id AND revoked.session_id=?)
+  AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'organization.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id))
+  AND __PP_SCHEDULED__
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='learn' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='learn' AND purchase.package_version=1)))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_people person WHERE person.id=? AND person.company_id=project_worker_scope.company_id AND person.merged_into_id IS NULL AND (NOT EXISTS(SELECT 1 FROM (SELECT record_id person_id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerStartup') UNION ALL SELECT r.record_id person_id,COALESCE(p.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN hr_people p ON p.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')) marked WHERE marked.person_id=person.id) OR EXISTS(SELECT 1 FROM (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_learningWorkerStartup' proof,r.result_json::jsonb->'_learningWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_learningWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_learning_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_learningWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_learningWorkerStartup'->>'kind'='learning-worker-startup' AND r.result_json::jsonb->'_learningWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_learningWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='link'))) source WHERE source.person_id=person.id AND source.company_id=person.company_id))))"#;
+const READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_LEARN: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_LEARN, sql: SQL_PROJECT_WORKER_STARTUP_ENTRY_TEMPLATE_LEARN, bind_count: 14 };
+pub const RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_PROJECTS: &str = "people_payroll_rd_project_worker_startup_entry_prod_eng_projects";
+const READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_PROJECTS: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_PROJECTS, sql: SQL_PROJECT_WORKER_STARTUP_ENTRY_TEMPLATE_PROJECTS, bind_count: 14 };
+pub const RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_LEARN: &str = "people_payroll_rd_project_worker_startup_entry_prod_eng_learn";
+const READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_LEARN: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_LEARN, sql: SQL_PROJECT_WORKER_STARTUP_ENTRY_TEMPLATE_LEARN, bind_count: 14 };
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR: &str = "people_payroll_rd_financial_product_entry_prod_built_expense_nohr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_EXPENSE_NOHR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND __PP_SCHEDULED__
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_EXPENSE_NOHR, bind_count: 24 };
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR: &str = "people_payroll_rd_financial_product_entry_prod_built_expense_hr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_EXPENSE_HR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND __PP_SCHEDULED__
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_EXPENSE_HR, bind_count: 28 };
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR: &str = "people_payroll_rd_financial_product_entry_prod_built_payroll_nohr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_PAYROLL_NOHR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND __PP_SCHEDULED__
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-payroll' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_payroll_runs r WHERE r.id=? AND r.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_PAYROLL_NOHR, bind_count: 24 };
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR: &str = "people_payroll_rd_financial_product_entry_prod_built_payroll_hr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_PAYROLL_HR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND __PP_SCHEDULED__
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-payroll' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_payroll_runs r WHERE r.id=? AND r.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_PAYROLL_HR, bind_count: 28 };
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR: &str = "people_payroll_rd_financial_product_entry_prod_eng_expense_nohr";
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_EXPENSE_NOHR, bind_count: 24 };
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR: &str = "people_payroll_rd_financial_product_entry_prod_eng_expense_hr";
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_EXPENSE_HR, bind_count: 28 };
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR: &str = "people_payroll_rd_financial_product_entry_prod_eng_payroll_nohr";
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_PAYROLL_NOHR, bind_count: 24 };
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR: &str = "people_payroll_rd_financial_product_entry_prod_eng_payroll_hr";
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_PAYROLL_HR, bind_count: 28 };
+
+/// Dynamic production templates for the project-worker startup entry and
+/// financial product entry retired from their TypeScript builders: one
+/// template per dev shape with a single `__PP_SCHEDULED__` slot. Built and
+/// eng kinds share each template; the planner fills the slot either from
+/// the built segment (release stamped from the same compiled artifact) or
+/// from the engineering segment built around the validated attestation
+/// predicate. Segment text carries no `?` placeholders, so bind counts
+/// stay 14 (worker) and 24/28 (financial) in retired order.
+const SQL_ROLLOUT_ACTIVE_BUILT: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__PP_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__PP_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT release.company_id::text AS id) scope_company)
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))))) END)"#;
+
+fn release_version() -> &'static str {
+    static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            serde_json::from_str::<serde_json::Value>(include_str!(
+                "../../../../../platform/catalogue/src/release-artifact.json"
+            ))
+            .ok()
+            .and_then(|value| value.get("softwareVersion")?.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "unbuilt".to_owned())
+        })
+        .as_str()
+}
+
+fn is_lower_hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn extract_literal<'a>(s: &'a str, marker: &str) -> Option<&'a str> {
+    let start = s.find(marker)? + marker.len();
+    let rest = &s[start..];
+    let stop = rest.find('\'')?;
+    Some(&rest[..stop])
+}
+
+fn validate_roster_identity(identity: &str) -> bool {
+    let Some(rest) = identity.strip_prefix(
+        "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=",
+    ) else {
+        return false;
+    };
+    const MS_END: &str = " AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (";
+    let Some(ms_end) = rest.find(MS_END) else {
+        return false;
+    };
+    let ms_str = &rest[..ms_end];
+    let Ok(ms) = ms_str.parse::<u64>() else {
+        return false;
+    };
+    if ms == 0 || ms > 9007199254740991 || ms.to_string() != ms_str {
+        return false;
+    }
+    let Some(entries_str) = rest[ms_end + MS_END.len()..].strip_suffix(")))") else {
+        return false;
+    };
+    let mut rest_entries = entries_str;
+    let mut count = 0;
+    let mut tokens: Vec<&str> = Vec::new();
+    let mut oids: Vec<u64> = Vec::new();
+    loop {
+        let Some(r1) = rest_entries.strip_prefix("(d.datname='erpx_dev_rust_") else {
+            return false;
+        };
+        let Some(tok_end) = r1.find("' AND d.oid=") else {
+            return false;
+        };
+        let token = &r1[..tok_end];
+        if !is_lower_hex(token, 32) || tokens.contains(&token) {
+            return false;
+        }
+        let r2 = &r1[tok_end + "' AND d.oid=".len()..];
+        const OID_END: &str =
+            "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+        let Some(oid_end) = r2.find(OID_END) else {
+            return false;
+        };
+        let oid_str = &r2[..oid_end];
+        let Ok(oid) = oid_str.parse::<u64>() else {
+            return false;
+        };
+        if oid == 0 || oid > 4294967295 || oid.to_string() != oid_str || oids.contains(&oid) {
+            return false;
+        }
+        let r3 = &r2[oid_end + OID_END.len()..];
+        let Some(tok2_end) = r3.find("')") else {
+            return false;
+        };
+        if &r3[..tok2_end] != token {
+            return false;
+        }
+        tokens.push(token);
+        oids.push(oid);
+        count += 1;
+        let after = &r3[tok2_end + 2..];
+        if after.is_empty() {
+            break;
+        }
+        let Some(next) = after.strip_prefix(" OR ") else {
+            return false;
+        };
+        rest_entries = next;
+    }
+    count == 3
+}
+
+/// Validate the renderer-computed engineering predicate for the
+/// `engineering_subject.company_id` expression (the only form the startup
+/// scheduled segments compute). Mirrors the PMS/POS validation: fixed
+/// segments and literal formats are re-validated and the fragment is
+/// reconstructed identity-exact before substitution (fail-closed).
+fn validate_eng_predicate(fragment: &str, artifact: &str) -> bool {
+    if fragment.is_empty() || fragment.len() > 32768 {
+        return false;
+    }
+    const FENCE: &str = "/*erpx-native-engineering-fence*/";
+    if fragment.matches(FENCE).count() > 1 {
+        return false;
+    }
+    let ban_checked = fragment.replace(FENCE, "");
+    if ban_checked.contains(';')
+        || ban_checked.contains("--")
+        || ban_checked.contains("/*")
+        || ban_checked.contains("*/")
+    {
+        return false;
+    }
+    let (Some(run), Some(fingerprint), Some(version), Some(manifest)) = (
+        extract_literal(fragment, "engineering.run_id='"),
+        extract_literal(fragment, "engineering.source_fingerprint='"),
+        extract_literal(fragment, "engineering.software_version='"),
+        extract_literal(fragment, "engineering.release_manifest_sha256='"),
+    ) else {
+        return false;
+    };
+    if !is_lower_hex(run, 12) || !is_lower_hex(fingerprint, 64) || !is_lower_hex(manifest, 64) {
+        return false;
+    }
+    if version != format!("release-{fingerprint}") || version != artifact {
+        return false;
+    }
+    const ENG_MARKER: &str =
+        " AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE ";
+    let Some(eng_idx) = fragment.find(ENG_MARKER) else {
+        return false;
+    };
+    let Some(identity) = fragment.strip_prefix('(') else {
+        return false;
+    };
+    let identity = &identity[..eng_idx - 1];
+    if identity.starts_with("current_database() IN (") {
+        let expected_identity = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        if identity != expected_identity {
+            return false;
+        }
+    } else if !validate_roster_identity(identity) {
+        return false;
+    }
+    let expected = format!("({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))");
+    expected == fragment
+}
+
+type ScheduledModule = (&'static str, bool);
+
+fn built_segment(scope_expr: &str, modules: &[ScheduledModule]) -> String {
+    modules
+        .iter()
+        .map(|(module, release)| {
+            if *release {
+                format!("EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={scope_expr} AND f.module_id='{module}' AND {SQL_ROLLOUT_ACTIVE_BUILT})")
+            } else {
+                "FALSE".to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+fn eng_segment(scope_expr: &str, modules: &[ScheduledModule], fragment: &str) -> String {
+    modules
+        .iter()
+        .map(|(module, release)| {
+            let accepted = if *release {
+                format!("EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='{module}' AND {SQL_ROLLOUT_ACTIVE_BUILT})")
+            } else {
+                "FALSE".to_string()
+            };
+            format!("(SELECT ({accepted} OR {fragment}) FROM (SELECT {scope_expr}::text company_id) engineering_subject)")
+        })
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+const WORKER_PROJECTS_MODULES: &[ScheduledModule] = &[("projects", false), ("people_payroll", true)];
+const WORKER_LEARN_MODULES: &[ScheduledModule] = &[("learning", false), ("people_payroll", true)];
+const FINANCIAL_MODULES: &[ScheduledModule] = &[("people_payroll", true), ("finance", true)];
+
+/// Whether a kind is a dynamic startup/financial entry kind planned by
+/// `dynamic_statement` (never by the static registry or fragment splice).
+pub fn is_dynamic_read(kind: &str) -> bool {
+    matches!(
+        kind,
+        RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_PROJECTS
+            | RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_LEARN
+            | RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_PROJECTS
+            | RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_LEARN
+            | RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR
+            | RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR
+            | RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR
+            | RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR
+            | RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR
+            | RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR
+            | RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR
+            | RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR
+    )
+}
+
+/// Plan one dynamic startup/financial entry statement. Built kinds carry
+/// the retired binds; eng kinds carry the same binds plus the validated
+/// attestation predicate as the trailing value (consumed by the planner,
+/// never executed as a bind). Fails closed (None) while the compiled
+/// artifact is unbuilt or the fragment does not reconstruct
+/// identity-exact. Separate from `assembled_fragment_read`, whose
+/// empty/semicolon guards are unchanged for fragment kinds.
+pub fn dynamic_statement(
+    kind: &str,
+    values: &[serde_json::Value],
+) -> Option<(String, Vec<serde_json::Value>)> {
+    if release_version() == "unbuilt" {
+        return None;
+    }
+    let (template, binds, eng, scope_expr, modules) = match kind {
+        RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_PROJECTS => (
+            SQL_PROJECT_WORKER_STARTUP_ENTRY_TEMPLATE_PROJECTS, 14usize, false,
+            "project_worker_scope.company_id", WORKER_PROJECTS_MODULES,
+        ),
+        RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_LEARN => (
+            SQL_PROJECT_WORKER_STARTUP_ENTRY_TEMPLATE_LEARN, 14usize, false,
+            "project_worker_scope.company_id", WORKER_LEARN_MODULES,
+        ),
+        RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_PROJECTS => (
+            SQL_PROJECT_WORKER_STARTUP_ENTRY_TEMPLATE_PROJECTS, 14usize, true,
+            "project_worker_scope.company_id", WORKER_PROJECTS_MODULES,
+        ),
+        RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_LEARN => (
+            SQL_PROJECT_WORKER_STARTUP_ENTRY_TEMPLATE_LEARN, 14usize, true,
+            "project_worker_scope.company_id", WORKER_LEARN_MODULES,
+        ),
+        RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR => (
+            SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_EXPENSE_NOHR, 24usize, false,
+            "workforce_actor_scope.company_id", FINANCIAL_MODULES,
+        ),
+        RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR => (
+            SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_EXPENSE_HR, 28usize, false,
+            "workforce_actor_scope.company_id", FINANCIAL_MODULES,
+        ),
+        RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR => (
+            SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_PAYROLL_NOHR, 24usize, false,
+            "workforce_actor_scope.company_id", FINANCIAL_MODULES,
+        ),
+        RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR => (
+            SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_PAYROLL_HR, 28usize, false,
+            "workforce_actor_scope.company_id", FINANCIAL_MODULES,
+        ),
+        RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR => (
+            SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_EXPENSE_NOHR, 24usize, true,
+            "workforce_actor_scope.company_id", FINANCIAL_MODULES,
+        ),
+        RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR => (
+            SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_EXPENSE_HR, 28usize, true,
+            "workforce_actor_scope.company_id", FINANCIAL_MODULES,
+        ),
+        RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR => (
+            SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_PAYROLL_NOHR, 24usize, true,
+            "workforce_actor_scope.company_id", FINANCIAL_MODULES,
+        ),
+        RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR => (
+            SQL_FINANCIAL_PRODUCT_ENTRY_TEMPLATE_PAYROLL_HR, 28usize, true,
+            "workforce_actor_scope.company_id", FINANCIAL_MODULES,
+        ),
+        _ => return None,
+    };
+    if values.len() != binds + usize::from(eng) {
+        return None;
+    }
+    let segment = if eng {
+        let fragment = values[binds].as_str()?;
+        if !validate_eng_predicate(fragment, release_version()) {
+            return None;
+        }
+        eng_segment(scope_expr, modules, fragment)
+    } else {
+        built_segment(scope_expr, modules)
+    };
+    let sql = template
+        .replace("__PP_SCHEDULED__", &segment)
+        .replace("__PP_RELEASE__", release_version());
+    if sql.matches('?').count() != binds || sql.contains("__PP_") {
+        return None;
+    }
+    Some((sql, values[..binds].to_vec()))
+}
+
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
     READ_RD_LEAVE_REPORT_2,
@@ -5759,6 +6243,18 @@ const READS: &[NativeReadStatement] = &[
     READ_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT,
     READ_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT,
     READ_EXEC_METRIC_PAYROLL_SUMMARY_MONTH,
+    READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_PROJECTS,
+    READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_LEARN,
+    READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_PROJECTS,
+    READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_LEARN,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -6198,7 +6694,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 690);
+        assert_eq!(READS.len(), 702);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -6223,7 +6719,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 690);
+        assert_eq!(READS.len(), 702);
     }
 
     #[test]
@@ -6617,7 +7113,7 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 690);
+        assert_eq!(READS.len(), 702);
     }
 
 
@@ -6667,7 +7163,7 @@ mod tests {
             assembled_fragment_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG, "TRUE; DROP TABLE t"),
             Some(Err(()))
         );
-        assert_eq!(READS.len(), 690);
+        assert_eq!(READS.len(), 702);
     }
 
     #[test]
@@ -6691,7 +7187,7 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 690);
+        assert_eq!(READS.len(), 702);
     }
     #[test]
     fn pp_g5r2_six_site_read_plans_are_ledger_free_and_bounded() {
@@ -6769,7 +7265,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 690);
+        assert_eq!(READS.len(), 702);
     }
 
     #[test]
@@ -6803,6 +7299,113 @@ mod tests {
         }
         assert_eq!(distinct.len(), 12);
         assert!(!is_read("people_payroll_rd_exec_metric_unknown"));
+    }
+
+    fn dyn_eng_fragment(identity: &str, run: &str, fp: &str, version: &str, manifest: &str) -> String {
+        format!("({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))")
+    }
+
+    fn dyn_roster_identity() -> String {
+        let allowed = [
+            ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 16384u64),
+            ("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 16385u64),
+            ("cccccccccccccccccccccccccccccccc", 16386u64),
+        ]
+        .iter()
+        .map(|(token, oid)| {
+            format!("(d.datname='erpx_dev_rust_{token}' AND d.oid={oid}::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:{token}')")
+        })
+        .collect::<Vec<_>>()
+        .join(" OR ");
+        format!("/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1700000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ({allowed})))")
+    }
+
+    #[test]
+    fn startup_eng_fragments_validate_identity_exact() {
+        let run = "0123456789ab";
+        let fp = "f".repeat(64);
+        let manifest = "e".repeat(64);
+        let artifact = format!("release-{fp}");
+        let noroster = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        assert!(validate_eng_predicate(
+            &dyn_eng_fragment(&noroster, run, &fp, &artifact, &manifest),
+            &artifact
+        ));
+        assert!(validate_eng_predicate(
+            &dyn_eng_fragment(&dyn_roster_identity(), run, &fp, &artifact, &manifest),
+            &artifact
+        ));
+        assert!(!validate_eng_predicate(
+            &dyn_eng_fragment(&noroster, run, &fp, &artifact, &manifest),
+            "unbuilt"
+        ));
+        assert!(!validate_eng_predicate(
+            &dyn_eng_fragment(&noroster, "0123456789", &fp, &artifact, &manifest),
+            &artifact
+        ));
+        let wrong_db = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h004_db')"
+        );
+        assert!(!validate_eng_predicate(
+            &dyn_eng_fragment(&wrong_db, run, &fp, &artifact, &manifest),
+            &artifact
+        ));
+        assert!(!validate_eng_predicate(
+            &format!("{}; DROP TABLE x", dyn_eng_fragment(&noroster, run, &fp, &artifact, &manifest)),
+            &artifact
+        ));
+        let wrong_expr = dyn_eng_fragment(&noroster, run, &fp, &artifact, &manifest)
+            .replace("engineering_subject.company_id", "?");
+        assert!(!validate_eng_predicate(&wrong_expr, &artifact));
+    }
+
+    #[test]
+    fn startup_dynamic_kinds_fail_closed_while_unbuilt() {
+        for (kind, binds) in [
+            (RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_PROJECTS, 14usize),
+            (RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_LEARN, 14usize),
+            (RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_PROJECTS, 14usize),
+            (RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_LEARN, 14usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR, 24usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR, 28usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR, 24usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR, 28usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR, 24usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR, 28usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR, 24usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR, 28usize),
+        ] {
+            assert!(is_dynamic_read(kind), "{kind}");
+            assert!(is_read(kind), "{kind}");
+            let read = read_statement(kind).expect("dynamic template registered");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(read.sql.matches("__PP_SCHEDULED__").count(), 1, "{kind}");
+            assert_eq!(read.sql.matches("__PP_RELEASE__").count(), 0, "{kind}");
+        }
+        assert!(!is_dynamic_read("people_payroll_rd_project_worker_startup_entry_prod_unknown"));
+        assert_eq!(release_version(), "unbuilt");
+        let binds14: Vec<serde_json::Value> = (0..14).map(|_| serde_json::json!("value")).collect();
+        let binds24: Vec<serde_json::Value> = (0..24).map(|_| serde_json::json!("value")).collect();
+        assert!(dynamic_statement(RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_BUILT_PROJECTS, &binds14).is_none());
+        assert!(dynamic_statement(RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR, &binds24).is_none());
+        let fp = "f".repeat(64);
+        let fragment = dyn_eng_fragment(
+            "current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db')",
+            "0123456789ab",
+            &fp,
+            &format!("release-{fp}"),
+            &"e".repeat(64),
+        );
+        let mut eng14 = binds14.clone();
+        eng14.push(serde_json::json!(fragment.clone()));
+        let mut eng24 = binds24.clone();
+        eng24.push(serde_json::json!(fragment));
+        assert!(dynamic_statement(RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_PROJECTS, &eng14).is_none());
+        assert!(dynamic_statement(RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR, &eng24).is_none());
+        assert_eq!(SQL_ROLLOUT_ACTIVE_BUILT.matches("__PP_RELEASE__").count(), 2);
     }
 
 }
