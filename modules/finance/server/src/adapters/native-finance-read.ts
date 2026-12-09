@@ -1226,3 +1226,4 @@ export const FINANCE_RD_TAX_SIGNATURE_APPROVAL = 'finance_rd_tax_signature_appro
 /** Customer 360 prerequisite kinds. */
 export const FINANCE_RD_CUSTOMER_PARTY_DIRECTORY = 'finance_rd_customer_party_directory';
 export const FINANCE_RD_CUSTOMER_PARTY = 'finance_rd_customer_party';
+export const FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE = 'finance_rd_attachment_purchase_scope';

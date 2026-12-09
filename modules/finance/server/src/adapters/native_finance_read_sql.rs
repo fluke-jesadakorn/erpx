@@ -7538,6 +7538,13 @@ pub const FINANCE_RD_PAYROLL_OTHER_JOURNAL_SOURCE: &str = "finance_rd_payroll_ot
 const SQL_FINANCE_RD_PAYROLL_OTHER_JOURNAL_SOURCE: &str = r#"SELECT to_jsonb(j)::text image FROM finance_journals j WHERE j.id=? AND j.company_id=?"#;
 const READ_PAYROLL_OTHER_JOURNAL_SOURCE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_JOURNAL_SOURCE, sql: SQL_FINANCE_RD_PAYROLL_OTHER_JOURNAL_SOURCE, bind_count: 2, scope: "holding" };
 
+/// Native successor of the finance-file assignment scope assertion. Same
+/// literal and `[assignmentId, userId, role, companyId, branchId, departmentId]`
+/// binds, in textual order.
+pub const FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE: &str = "finance_rd_attachment_purchase_scope";
+const SQL_FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE: &str = "(SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=finance_file_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'finance.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=finance_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=finance_file_scope.department_id)) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) finance_file_scope)";
+const READ_ATTACHMENT_PURCHASE_SCOPE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE, sql: SQL_FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE, bind_count: 6, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_OTHER_CHARTS,
     READ_PAYROLL_OTHER_ACCOUNTS,
@@ -8350,6 +8357,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_DOCUMENT_POS_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_SALES_STOCK_GUARD,
+    READ_ATTACHMENT_PURCHASE_SCOPE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -9493,7 +9501,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 811);
+        assert_eq!(READS.len(), 812);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
