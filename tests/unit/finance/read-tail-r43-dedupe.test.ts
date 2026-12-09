@@ -81,11 +81,11 @@ describe('Finance read-tail r43 byte-identical NEW families', () => {
     expect(childBillingRunExistsSql('finance_business_billing_runs.id')).toBe(`${CHILD_HEAD}finance_business_billing_runs.id`);
     expect(childBillingRunExistsSql('b.id')).toBe(`${CHILD_HEAD}b.id`);
     expect(childBillingRunExistsSql('r.id')).toBe(`${CHILD_HEAD}r.id`);
-    expect(attachments.split('${childBillingRunExistsSql(').length - 1).toBe(1);
+    expect(attachments.split('${childBillingRunExistsSql(').length - 1).toBe(0);
     expect(contracts.split('${childBillingRunExistsSql(').length - 1).toBe(0);
     expect(expansion.split('${childBillingRunExistsSql(').length - 1).toBe(1);
     expect(obligations.split('${childBillingRunExistsSql(').length - 1).toBe(1);
-    expect(attachments).toContain("CASE WHEN EXISTS(${childBillingRunExistsSql('finance_business_billing_runs.id')}) THEN 'superseded' ELSE no_charge_status END AS status");
+    expect(attachments).not.toContain("CASE WHEN EXISTS(${childBillingRunExistsSql('finance_business_billing_runs.id')}) THEN 'superseded' ELSE no_charge_status END AS status");
     expect(obligations).toContain("`r.no_charge_status='draft' AND NOT EXISTS(${childBillingRunExistsSql('r.id')})`");
     for (const src of [attachments, contracts, expansion, obligations]) {
       expect(src).not.toContain(CHILD_HEAD);

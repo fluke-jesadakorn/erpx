@@ -352,7 +352,7 @@ describe('finance native books read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/"/g, '\\"')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all 18 reads while keeping the row lock, advisory lock and native period guard', async () => {
@@ -1161,7 +1161,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -1367,7 +1367,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -1411,7 +1411,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -1454,7 +1454,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -1499,7 +1499,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -1576,7 +1576,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -1631,7 +1631,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -1711,7 +1711,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -1766,7 +1766,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -1868,7 +1868,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -1983,7 +1983,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -2103,7 +2103,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(581);
+    expect(total).toBe(580);
   });
 });
 
@@ -2119,7 +2119,7 @@ describe('finance native bank-automation imported-file read-port cutover', () =>
     expect(rust).toContain('pub const RD_BANK_IMPORTED_FILE: &str = "finance_rd_bank_imported_file"');
     expect(rust).toContain(`const SQL_RD_BANK_IMPORTED_FILE: &str = "${SQL}"`);
     expect(rust).toContain('READ_BANK_IMPORTED_FILE,');
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates the duplicate probe to the native plan with no TypeScript SQL', async () => {
@@ -2159,7 +2159,7 @@ describe('finance native tax-identity read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('removes all six literals from the TS adapter and delegates its command guards', async () => {
@@ -2207,7 +2207,7 @@ describe('finance native assets point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all eight reads while keeping locks and command guards in TS', async () => {
@@ -2252,7 +2252,7 @@ describe('finance native reporting point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all eight reads while keeping locks, guards and other owners in TS', async () => {
@@ -2301,7 +2301,7 @@ describe('finance native withholding point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all eight reads while keeping guards and larger projections in TS', async () => {
@@ -2346,7 +2346,7 @@ describe('finance native withholding-remittance point/list read family cutover',
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all eight reads while keeping assertions and row locks in TS', async () => {
@@ -2392,7 +2392,7 @@ describe('finance native planning point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all eight reads while keeping dynamic ledger projections in TS', async () => {
@@ -2459,7 +2459,7 @@ describe('finance native business-contracts point/list read family cutover', () 
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all 32 reads while keeping guards and dynamic projections in TS', async () => {
@@ -2500,7 +2500,7 @@ describe('finance native invoice-read point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/\n/g, '\\n')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates the remaining first-family reads while the field-invoice page stays native', async () => {
@@ -2542,7 +2542,7 @@ describe('finance native invoice-read second point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/\n/g, '\\n')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates the remaining reads while ownership helpers stay native', async () => {
@@ -2587,7 +2587,7 @@ describe('finance native AI point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all nine reads while keeping owner writes and quota helpers in TS', async () => {
@@ -2641,7 +2641,7 @@ describe('finance native asset-policy point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all twenty reads and two guards while keeping owner writes in TS', async () => {
@@ -2686,7 +2686,7 @@ describe('finance native finance.ts point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all eight reads while keeping owner writes and locks in TS', async () => {
@@ -2727,7 +2727,7 @@ describe('finance native finance.ts second point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all eight reads while keeping owner writes and locks in TS', async () => {
@@ -2767,7 +2767,7 @@ describe('finance native finance.ts third point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/\n/g, '\\n')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates all eight reads while keeping owner writes and locks in TS', async () => {
@@ -2846,7 +2846,7 @@ describe('finance native retirement batch read cutover', () => {
         expect(rust).toContain(`GUARD_${kind},`);
       }
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('removes every retired literal while keeping dynamic fragments and locks in TS', async () => {
@@ -2907,7 +2907,7 @@ describe('finance native collection, payroll, commerce, refund and document read
       expect(rust).toContain(`GUARD_${kind},`);
       expect(rust).toContain(condition);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates the fixed collection reads without leaving their literals in TS', async () => {
@@ -3063,7 +3063,7 @@ describe('finance customer 360 prerequisites', () => {
     expect(rust).toContain('pub const FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES: &str = "finance_rd_customer_authority_duplicates"');
     expect(bridge).toContain("export const FINANCE_RD_CUSTOMER_AUTHORITY_IDENTITY = 'finance_rd_customer_authority_identity'");
     expect(bridge).toContain("export const FINANCE_RD_CUSTOMER_AUTHORITY_DUPLICATES = 'finance_rd_customer_authority_duplicates'");
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('publishes public wrappers and the fixed visibility composition', async () => {
@@ -3558,7 +3558,7 @@ describe('finance attachment read source images', () => {
   it('registers all 29 closed per-target image reads with [id, companyId] binds', async () => {
     const targets = ['finance_billing_correction','finance_business_bill','finance_plan_edition','finance_book_rule','finance_book_adjustment','finance_bank_match_group','finance_collection_case','finance_business_contract','finance_recognition_run','finance_instrument','finance_instrument_run','finance_asset_policy','finance_asset_policy_run','finance_group_report','finance_ownership_interest','finance_acquisition','finance_intercompany_pair','finance_journal','finance_bank_statement','finance_bank_transaction','finance_period','finance_accrual_schedule','finance_asset','finance_lease','finance_loan','finance_revenue_contract','finance_payment','finance_refund_obligation','finance_supplier_batch'];
     const rust = await readFile(new URL('../../../modules/finance/server/src/adapters/native_finance_read_sql.rs', import.meta.url), 'utf8');
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
     for (const target of targets) {
       const upper = target.toUpperCase();
       expect(rust).toContain(`pub const FINANCE_RD_ATTACHMENT_IMAGE_${upper}: &str = "finance_rd_attachment_image_${target}"`);
@@ -3804,7 +3804,7 @@ describe('finance document post-source existence read cutover', () => {
       expect(rust).toContain(`pub const ${kind}: &str = "${kind.toLowerCase()}"`);
       expect(rust).toContain(`READ_${kind},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates commercePostSource to the native plan with exact dispatch and binds', async () => {
@@ -3843,7 +3843,7 @@ describe('finance document owner assertion read cutover', () => {
       expect(rust).toContain(`pub const ${kind}: &str = "${kind.toLowerCase()}"`);
       expect(rust).toContain(`READ_${kind},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates the finance-document-owner assertion to the native plan with exact dispatch and binds', async () => {
@@ -3884,7 +3884,7 @@ describe('finance document history foundation read cutover', () => {
       expect(rust).toContain(`pub const ${kind}: &str = "${kind.toLowerCase()}"`);
       expect(rust).toContain(`READ_${kind},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates the foundations loop to the native plan with exact dispatch, order and binds', async () => {
@@ -3938,7 +3938,7 @@ describe('finance document product-record read cutover', () => {
       expect(rust).toContain(`pub const ${kind}: &str = "${kind.toLowerCase()}"`);
       expect(rust).toContain(`READ_${kind},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 1011);');
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
   });
 
   it('delegates the product-record row to the native plan with exact dispatch and binds', async () => {
@@ -3947,5 +3947,62 @@ describe('finance document product-record read cutover', () => {
     expect(adapter).toContain('nativeFinanceReadFirst<{id:string;number?:string;date?:string;status?:string;version?:number}>(documentProductKind(target.kind,capability,proof,mode),[scope.companyId,scope.branchId,scope.departmentId,target.id,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion],database)');
     expect(adapter).not.toContain('database.prepare(');
     expect(adapter).not.toContain('finance_entry_clock AS MATERIALIZED(SELECT');
+  });
+});
+
+describe('finance attachment owner facts (readOwner1)', () => {
+  const FAMILY = [
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_BILLING_CORRECTION', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_billing_corrections WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_BILL', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,CASE WHEN EXISTS(SELECT 1 FROM finance_business_billing_runs child WHERE child.parent_run_id=finance_business_billing_runs.id) THEN 'superseded' ELSE no_charge_status END AS status FROM finance_business_billing_runs WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_PLAN_EDITION', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_plan_editions WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_RULE', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_book_rules WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_ADJUSTMENT', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_book_adjustments WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_MATCH_GROUP', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_bank_match_groups WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_COLLECTION_CASE', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_collection_cases WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_CONTRACT', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_business_contracts WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_RECOGNITION_RUN', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_recognition_runs WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_instrument_editions WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT_RUN', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_instrument_runs WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_asset_policy_editions WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY_RUN', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_asset_policy_runs WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_GROUP_REPORT', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_group_report_editions WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_OWNERSHIP_INTEREST', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_ownership_interests WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACQUISITION', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_acquisitions WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_INTERCOMPANY_PAIR', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_intercompany_document_pairs WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_JOURNAL', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_journals WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_STATEMENT', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_bank_statements WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_TRANSACTION', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_bank_transactions WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_PERIOD', "SELECT company_id,NULL::text branch_id,NULL::text department_id,close_version AS version FROM finance_periods WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACCRUAL_SCHEDULE', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_accrual_schedules WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_assets WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_TAX_IDENTITY', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,party_id,status FROM finance_tax_identities WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_LEASE', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_leases WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_LOAN', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_loans WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_REVENUE_CONTRACT', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_revenue_contracts WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_PAYMENT', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_payments WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_REFUND_OBLIGATION', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_refund_obligations WHERE id=? AND company_id=?"],
+    ['FINANCE_RD_ATTACHMENT_FACT_FINANCE_SUPPLIER_BATCH', "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_supplier_batches WHERE id=? AND company_id=?"],
+  ];
+
+  it('registers every kind in the TS bridge, the Rust fragment registry and the TS dispatch', async () => {
+    const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
+    for (const [kind] of FAMILY)
+      expect(bridge).toContain(`export const ${kind} = '${kind.replace(/^FINANCE_RD_/, 'finance_rd_').toLowerCase()}'`);
+    const rust = await readFile(new URL('../../../modules/finance/server/src/adapters/native_finance_read_sql.rs', import.meta.url), 'utf8');
+    expect(rust).toContain('macro_rules! attach_fact_head { () => { "SELECT company_id,NULL::text branch_id,NULL::text department_id," }; }');
+    expect(rust).toContain('macro_rules! attach_fact_status_bill { () => { ",CASE WHEN EXISTS(SELECT 1 FROM finance_business_billing_runs child WHERE child.parent_run_id=finance_business_billing_runs.id) THEN \'superseded\' ELSE no_charge_status END AS status" }; }');
+    for (const [kind] of FAMILY) {
+      expect(rust).toContain(`pub const ${kind}: &str = "${kind.replace(/^FINANCE_RD_/, 'finance_rd_').toLowerCase()}"`);
+      expect(rust).toContain(`READ_${kind},`);
+    }
+    expect(rust).toContain('assert_eq!(READS.len(), 1041);');
+    const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/attachments-finance-facts.ts', import.meta.url), 'utf8');
+    expect(adapter).toContain('from "./native-finance-read"');
+    expect(adapter).toContain('nativeFinanceReadFirst');
+    expect(adapter).toContain('finance.version');
+    for (const [kind] of FAMILY) expect(adapter).toContain(kind);
+    for (const [, sql] of FAMILY) expect(adapter.split(sql).length - 1).toBe(0);
+    expect(adapter.split('SELECT').length - 1).toBe(0);
+    expect(adapter.match(/\.prepare\(["'`]/g)?.length ?? 0).toBe(0);
   });
 });

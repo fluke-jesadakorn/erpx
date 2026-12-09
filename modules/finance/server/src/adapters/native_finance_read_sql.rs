@@ -13379,6 +13379,110 @@ pub const FINANCE_RD_SUPPLIER_MONEY_RECEIPTS: &str = "finance_rd_supplier_money_
 const SQL_FINANCE_RD_SUPPLIER_MONEY_RECEIPTS: &str = r#"SELECT to_jsonb(r)::text source FROM command_receipts r WHERE r.command_id<>? AND r.record_id = ANY(string_to_array(?::text,',')) AND r.authority_json::jsonb->>'companyId'=? ORDER BY r.command_id"#;
 const READ_FINANCE_RD_SUPPLIER_MONEY_RECEIPTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_RECEIPTS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_RECEIPTS, bind_count: 3, scope: "holding" };
 
+/// Attachment owner-fact reads (`attachments-finance-facts` `readOwner1`).
+/// One fixed skeleton composed from a closed version fragment, a closed
+/// status fragment and the target's closed table identifier; every kind is
+/// planned byte-identically to the retired TypeScript composition with the
+/// caller's `[targetId, companyId]` binds.
+macro_rules! attach_fact_head { () => { "SELECT company_id,NULL::text branch_id,NULL::text department_id," }; }
+macro_rules! attach_fact_version { () => { "version AS version" }; }
+macro_rules! attach_fact_close_version { () => { "close_version AS version" }; }
+macro_rules! attach_fact_status_support { () => { ",status" }; }
+macro_rules! attach_fact_status_tax { () => { ",party_id,status" }; }
+macro_rules! attach_fact_status_bill { () => { ",CASE WHEN EXISTS(SELECT 1 FROM finance_business_billing_runs child WHERE child.parent_run_id=finance_business_billing_runs.id) THEN 'superseded' ELSE no_charge_status END AS status" }; }
+macro_rules! attach_fact_tail { () => { " WHERE id=? AND company_id=?" }; }
+
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_BILLING_CORRECTION: &str = "finance_rd_attachment_fact_finance_billing_correction";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BILLING_CORRECTION: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_billing_corrections", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BILLING_CORRECTION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_BILLING_CORRECTION, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BILLING_CORRECTION, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_BILL: &str = "finance_rd_attachment_fact_finance_business_bill";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_BILL: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_bill!(), " FROM finance_business_billing_runs", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_BILL: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_BILL, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_BILL, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_PLAN_EDITION: &str = "finance_rd_attachment_fact_finance_plan_edition";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PLAN_EDITION: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_plan_editions", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PLAN_EDITION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_PLAN_EDITION, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PLAN_EDITION, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_RULE: &str = "finance_rd_attachment_fact_finance_book_rule";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_RULE: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_book_rules", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_RULE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_RULE, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_RULE, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_ADJUSTMENT: &str = "finance_rd_attachment_fact_finance_book_adjustment";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_ADJUSTMENT: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_book_adjustments", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_ADJUSTMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_ADJUSTMENT, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_ADJUSTMENT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_MATCH_GROUP: &str = "finance_rd_attachment_fact_finance_bank_match_group";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_MATCH_GROUP: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_bank_match_groups", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_MATCH_GROUP: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_MATCH_GROUP, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_MATCH_GROUP, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_COLLECTION_CASE: &str = "finance_rd_attachment_fact_finance_collection_case";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_COLLECTION_CASE: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_collection_cases", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_COLLECTION_CASE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_COLLECTION_CASE, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_COLLECTION_CASE, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_CONTRACT: &str = "finance_rd_attachment_fact_finance_business_contract";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_CONTRACT: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_business_contracts", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_CONTRACT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_CONTRACT, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_CONTRACT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_RECOGNITION_RUN: &str = "finance_rd_attachment_fact_finance_recognition_run";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_RECOGNITION_RUN: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_recognition_runs", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_RECOGNITION_RUN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_RECOGNITION_RUN, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_RECOGNITION_RUN, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT: &str = "finance_rd_attachment_fact_finance_instrument";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_instrument_editions", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT_RUN: &str = "finance_rd_attachment_fact_finance_instrument_run";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT_RUN: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_instrument_runs", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT_RUN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT_RUN, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT_RUN, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY: &str = "finance_rd_attachment_fact_finance_asset_policy";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_asset_policy_editions", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY_RUN: &str = "finance_rd_attachment_fact_finance_asset_policy_run";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY_RUN: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_asset_policy_runs", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY_RUN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY_RUN, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY_RUN, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_GROUP_REPORT: &str = "finance_rd_attachment_fact_finance_group_report";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_GROUP_REPORT: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_group_report_editions", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_GROUP_REPORT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_GROUP_REPORT, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_GROUP_REPORT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_OWNERSHIP_INTEREST: &str = "finance_rd_attachment_fact_finance_ownership_interest";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_OWNERSHIP_INTEREST: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_ownership_interests", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_OWNERSHIP_INTEREST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_OWNERSHIP_INTEREST, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_OWNERSHIP_INTEREST, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACQUISITION: &str = "finance_rd_attachment_fact_finance_acquisition";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACQUISITION: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_acquisitions", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACQUISITION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACQUISITION, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACQUISITION, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_INTERCOMPANY_PAIR: &str = "finance_rd_attachment_fact_finance_intercompany_pair";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INTERCOMPANY_PAIR: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_support!(), " FROM finance_intercompany_document_pairs", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INTERCOMPANY_PAIR: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_INTERCOMPANY_PAIR, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INTERCOMPANY_PAIR, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_JOURNAL: &str = "finance_rd_attachment_fact_finance_journal";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_JOURNAL: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_journals", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_JOURNAL: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_JOURNAL, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_JOURNAL, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_STATEMENT: &str = "finance_rd_attachment_fact_finance_bank_statement";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_STATEMENT: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_bank_statements", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_STATEMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_STATEMENT, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_STATEMENT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_TRANSACTION: &str = "finance_rd_attachment_fact_finance_bank_transaction";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_TRANSACTION: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_bank_transactions", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_TRANSACTION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_TRANSACTION, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_TRANSACTION, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_PERIOD: &str = "finance_rd_attachment_fact_finance_period";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PERIOD: &str = concat!(attach_fact_head!(), attach_fact_close_version!(), " FROM finance_periods", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PERIOD: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_PERIOD, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PERIOD, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACCRUAL_SCHEDULE: &str = "finance_rd_attachment_fact_finance_accrual_schedule";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACCRUAL_SCHEDULE: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_accrual_schedules", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACCRUAL_SCHEDULE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACCRUAL_SCHEDULE, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACCRUAL_SCHEDULE, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET: &str = "finance_rd_attachment_fact_finance_asset";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_assets", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_TAX_IDENTITY: &str = "finance_rd_attachment_fact_finance_tax_identity";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_TAX_IDENTITY: &str = concat!(attach_fact_head!(), attach_fact_version!(), attach_fact_status_tax!(), " FROM finance_tax_identities", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_TAX_IDENTITY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_TAX_IDENTITY, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_TAX_IDENTITY, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_LEASE: &str = "finance_rd_attachment_fact_finance_lease";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_LEASE: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_leases", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_LEASE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_LEASE, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_LEASE, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_LOAN: &str = "finance_rd_attachment_fact_finance_loan";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_LOAN: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_loans", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_LOAN: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_LOAN, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_LOAN, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_REVENUE_CONTRACT: &str = "finance_rd_attachment_fact_finance_revenue_contract";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_REVENUE_CONTRACT: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_revenue_contracts", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_REVENUE_CONTRACT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_REVENUE_CONTRACT, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_REVENUE_CONTRACT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_PAYMENT: &str = "finance_rd_attachment_fact_finance_payment";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PAYMENT: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_payments", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PAYMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_PAYMENT, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PAYMENT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_REFUND_OBLIGATION: &str = "finance_rd_attachment_fact_finance_refund_obligation";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_REFUND_OBLIGATION: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_refund_obligations", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_REFUND_OBLIGATION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_REFUND_OBLIGATION, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_REFUND_OBLIGATION, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_ATTACHMENT_FACT_FINANCE_SUPPLIER_BATCH: &str = "finance_rd_attachment_fact_finance_supplier_batch";
+const SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_SUPPLIER_BATCH: &str = concat!(attach_fact_head!(), attach_fact_version!(), " FROM finance_supplier_batches", attach_fact_tail!());
+const READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_SUPPLIER_BATCH: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ATTACHMENT_FACT_FINANCE_SUPPLIER_BATCH, sql: SQL_FINANCE_RD_ATTACHMENT_FACT_FINANCE_SUPPLIER_BATCH, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_OTHER_CHARTS,
     READ_PAYROLL_OTHER_ACCOUNTS,
@@ -14391,6 +14495,36 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_SUPPLIER_MONEY_EVENTS,
     READ_FINANCE_RD_SUPPLIER_MONEY_BOOKS,
     READ_FINANCE_RD_SUPPLIER_MONEY_RECEIPTS,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BILLING_CORRECTION,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_BILL,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PLAN_EDITION,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_RULE,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_ADJUSTMENT,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_MATCH_GROUP,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_COLLECTION_CASE,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_CONTRACT,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_RECOGNITION_RUN,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT_RUN,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY_RUN,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_GROUP_REPORT,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_OWNERSHIP_INTEREST,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACQUISITION,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_INTERCOMPANY_PAIR,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_JOURNAL,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_STATEMENT,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_TRANSACTION,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PERIOD,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACCRUAL_SCHEDULE,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_TAX_IDENTITY,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_LEASE,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_LOAN,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_REVENUE_CONTRACT,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_PAYMENT,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_REFUND_OBLIGATION,
+    READ_FINANCE_RD_ATTACHMENT_FACT_FINANCE_SUPPLIER_BATCH,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -15534,7 +15668,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 1011);
+        assert_eq!(READS.len(), 1041);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
@@ -17355,6 +17489,54 @@ mod tests {
             (FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS, "SELECT 'Active customers' label,count(*)::text value FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active' AND merged_into_id IS NULL", 1),
         ];
         assert_eq!(expected.len(), 10);
+        for (kind, sql, binds) in expected {
+            let read = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(read.kind, *kind, "{kind}: discriminator");
+            assert_eq!(read.sql, *sql, "{kind}: byte-identical SQL");
+            assert_eq!(read.bind_count, *binds, "{kind}: bind count");
+            assert_eq!(read.sql.matches('?').count(), *binds, "{kind}: binds");
+            assert_eq!(read.scope, "holding", "{kind}: scope");
+            assert!(is_read(kind), "{kind}");
+        }
+    }
+
+    /// Attachment owner facts: the fragment-composed kinds plan byte-identically
+    /// to the retired TypeScript composition (post-fix oracle), binds intact.
+    #[test]
+    fn attachment_facts_reads_match_retired_owner_statements() {
+        let expected: &[(&str, &str, usize)] = &[
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_BILLING_CORRECTION, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_billing_corrections WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_BILL, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,CASE WHEN EXISTS(SELECT 1 FROM finance_business_billing_runs child WHERE child.parent_run_id=finance_business_billing_runs.id) THEN 'superseded' ELSE no_charge_status END AS status FROM finance_business_billing_runs WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_PLAN_EDITION, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_plan_editions WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_RULE, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_book_rules WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_BOOK_ADJUSTMENT, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_book_adjustments WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_MATCH_GROUP, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_bank_match_groups WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_COLLECTION_CASE, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_collection_cases WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_BUSINESS_CONTRACT, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_business_contracts WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_RECOGNITION_RUN, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_recognition_runs WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_instrument_editions WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_INSTRUMENT_RUN, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_instrument_runs WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_asset_policy_editions WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET_POLICY_RUN, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_asset_policy_runs WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_GROUP_REPORT, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_group_report_editions WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_OWNERSHIP_INTEREST, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_ownership_interests WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACQUISITION, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_acquisitions WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_INTERCOMPANY_PAIR, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,status FROM finance_intercompany_document_pairs WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_JOURNAL, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_journals WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_STATEMENT, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_bank_statements WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_BANK_TRANSACTION, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_bank_transactions WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_PERIOD, "SELECT company_id,NULL::text branch_id,NULL::text department_id,close_version AS version FROM finance_periods WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_ACCRUAL_SCHEDULE, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_accrual_schedules WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_ASSET, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_assets WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_TAX_IDENTITY, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version,party_id,status FROM finance_tax_identities WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_LEASE, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_leases WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_LOAN, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_loans WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_REVENUE_CONTRACT, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_revenue_contracts WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_PAYMENT, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_payments WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_REFUND_OBLIGATION, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_refund_obligations WHERE id=? AND company_id=?", 2),
+            (FINANCE_RD_ATTACHMENT_FACT_FINANCE_SUPPLIER_BATCH, "SELECT company_id,NULL::text branch_id,NULL::text department_id,version AS version FROM finance_supplier_batches WHERE id=? AND company_id=?", 2),
+        ];
+        assert_eq!(expected.len(), 30);
         for (kind, sql, binds) in expected {
             let read = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
             assert_eq!(read.kind, *kind, "{kind}: discriminator");
