@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32349,
+    "revision": 32355,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:53:29.844Z",
-      "expiresAt": "2026-12-09T08:23:29.844Z",
+      "heartbeatAt": "2026-12-09T07:57:38.270Z",
+      "expiresAt": "2026-12-09T08:27:38.270Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348768,6 +348768,58 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.procurement.purchases-sites",
+        "goalId": "G4",
+        "owner": "procurement",
+        "title": "Procurement record and purchase scope reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/procurement/server/src/adapters/purchases.ts",
+          "modules/procurement/server/src/adapters/record-purchases.ts",
+          "modules/procurement/server/src/adapters/native_read_sql.rs",
+          "modules/procurement/server/src/adapters/native-procurement-read.ts",
+          "tests/unit/procurement/**"
+        ],
+        "resources": [
+          "owner:procurement"
+        ],
+        "claim": null,
+        "baseSha": "e6db6ee8175cfbded2f70bd34b1cbe9cf1c3604a",
+        "implementedCommit": "6fc6757917690fa8c7fa4b73f5fbced14e9cf48e",
+        "lastPushedSha": "6fc6757917690fa8c7fa4b73f5fbced14e9cf48e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6fc6757917690fa8c7fa4b73f5fbced14e9cf48e",
+            "before": 2,
+            "after": 0,
+            "note": "7 kinds native (record rfq/bill scoped+denied 4 + permission probes 3; READS 91 -> 98). Excluded rfq/composition WIP untouched."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "6fc6757917690fa8c7fa4b73f5fbced14e9cf48e",
+            "note": "75 passed (lead re-verified); 1 Postgres integration env failure pre-existing."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6fc6757917690fa8c7fa4b73f5fbced14e9cf48e",
+            "note": "worker clean; lead re-run no procurement error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348776,21 +348828,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3118,
-      "migratedPackets": 2656,
+      "totalPackets": 3119,
+      "migratedPackets": 2657,
       "statusCounts": {
         "pending": 32,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2656,
+        "migrated": 2657,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:54:11.799Z",
+    "updatedAt": "2026-12-09T07:58:06.631Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
