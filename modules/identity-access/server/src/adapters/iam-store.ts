@@ -3,7 +3,6 @@ import {identityVerifiedContextProjections as organizationFinalOwnerProjections}
 const peoplepayrollSources=peoplepayrollSnapshotSources();
 const organizationFinalSources=organizationFinalOwnerProjections();
 import { createIamAuthority, type IamAuthorityMember } from "@erpx/identity-access-server/application/authority";
-import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
 import { PC_IAM_AUTHORITY_COMPANY, PC_IAM_AUTHORITY_PLATFORM, PC_IAM_CURRENT_AUTHORITY_GUARD, PC_IAM_PUBLISHED_ROLE, PC_IAM_ROLES_JSON, PC_HR_APPOINTMENT_GUARD, planIdentityControlRead, planIdentityGuard, planIdentityStatement } from "./native-control-read-plan";
 import { iamMemberVersionProbeSql } from "./read-tail-family-r34";
@@ -114,7 +113,6 @@ export function iamMutationGuards(db: SqlDatabase, actor: PermissionActor & {
         sessionId: string;
     };
 }, key: string): SqlStatement[] {
-    db = iamDb(db);
     const iam = actor.iam;
     return [
         planIdentityGuard(db, actor.companyId, key, "iam-current-authority", PC_IAM_CURRENT_AUTHORITY_GUARD, [actor.authority?.sessionId ?? null,actor.companyId,actor.userId,iam?.queuedAssignmentVersion ?? null,actor.assignmentId,iam?.queuedAssignmentVersion ?? null,actor.assignmentId,actor.companyId,actor.userId,iam?.identityVersion ?? null,iam?.identityVersion ?? null,iam?.emergencyUntil ?? null,iam?.emergencyUntil ?? null,iam?.identityVersion ?? null,actor.companyId,actor.userId,iam?.identityVersion ?? null,actor.role,actor.companyId,iam?.roleRevision ?? null,iam?.roleRevision ?? null]),

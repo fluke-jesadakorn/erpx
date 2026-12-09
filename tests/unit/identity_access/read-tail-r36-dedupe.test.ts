@@ -151,7 +151,7 @@ describe('Identity access read-tail r36 wiring', () => {
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r36.ts', 'c2d4f046bff69a0fc400d1bc07e5361f69d2fbe9a45c98c6ec8aa8b70485d9aa'],
-      ['adapters/iam-store.ts', '850c4fe2e1a72931bdd689f1eeec3acb2bd2746e4bf71c4789737d4353770302'],
+      ['adapters/iam-store.ts', 'f5f486d8c86bf3a4a0bde7f297dd4b2fb6aac9fea6c3aa40badf19ec3f20f388'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
       ['adapters/iam-directory-refresh.ts', 'd4502e223555c00a307db68bd69b59da11ce5935dd23cc77a9cbf338b83b942f'],
       ['adapters/project-worker-startup-subject.ts', 'f2c96d34e3187dca9aea6aea5c7f4fa0805567eaf5b6abc199efec75f23a63a6'],

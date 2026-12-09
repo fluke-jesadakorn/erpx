@@ -46,7 +46,6 @@ import {nativeAccountHttp} from "@erpx/identity-access-server/public/native-acco
 import { nativeIamSessionProbe } from './native-iam-session-probe';
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { iamCommand } from "@erpx/identity-access-server/public/iam-transactions";
-import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import { runtimeEnv, activeHoldingBindings } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { iamPermission } from "@erpx/identity-access-server/public/iam-context";
@@ -329,7 +328,7 @@ export async function iamApi(
 ) {
   try {
     const { db: raw, actor } = await iamContext(holdingSlug),
-      db = iamDb(raw),
+      db = raw,
       route = path.join("/"),
       key = request.headers.get("Idempotency-Key") ?? "";
     if (request.method === "GET") {
