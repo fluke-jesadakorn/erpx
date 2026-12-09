@@ -9,6 +9,13 @@ import {
   IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
   IA_WORKFORCE_ACTOR_SCOPE_BASE,
   IA_WORKFORCE_ACTOR_SCOPE_HR,
+  PC_BETA_REVIEWED_PARENT_GUARD,
+  PC_COMMIT,
+  PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT,
+  PC_ROLLBACK,
+  PC_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT,
+  PC_SAVEPOINT_PROVIDER_CONTEXT,
+  planIdentityControlRead,
   setIdentityControlReadForTest,
 } from '../../../modules/identity-access/server/src/adapters/native-control-read-plan';
 import { identityAccessWorkforceActorScope } from '../../../modules/identity-access/server/src/public/record-source-authority';
@@ -228,5 +235,37 @@ describe('Identity access read-tail r31 retirement check', () => {
     walk(srcRoot);
     expect(total).toBeLessThan(372);
     expect(total).toBe(245);
+  });
+});
+
+describe('native-control-read-plan verified() transaction-control shapes', () => {
+  afterEach(() => setIdentityControlReadForTest(undefined));
+
+  test('accepts the pinned savepoint and transaction-control statements', async () => {
+    const accepted: Array<[string, string]> = [
+      [PC_SAVEPOINT_PROVIDER_CONTEXT, 'SAVEPOINT provider_context_schema'],
+      [PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT, 'RELEASE SAVEPOINT provider_context_schema'],
+      [PC_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT, 'ROLLBACK TO SAVEPOINT provider_context_schema'],
+      [PC_COMMIT, 'COMMIT'],
+      [PC_ROLLBACK, 'ROLLBACK'],
+    ];
+    for (const [kind, sql] of accepted) {
+      setIdentityControlReadForTest(async (_kind, values) => ({ sql, values: [...values] }));
+      await expect(planIdentityControlRead(kind, [])).resolves.toEqual({ sql, values: [] });
+    }
+  });
+
+  test('still rejects garbage prefixes and the bare beta guard fragment', async () => {
+    for (const sql of ['DROP TABLE t', '/*c*/ SELECT 1', 'ROLLBACKX', 'RELEASE SAVEPOINT', 'SAVEPOINTS x']) {
+      setIdentityControlReadForTest(async (_kind, values) => ({ sql, values: [...values] }));
+      await expect(planIdentityControlRead(PC_SAVEPOINT_PROVIDER_CONTEXT, [])).rejects.toMatchObject({ code: 'IDENTITY_CONTROL_READ_RESPONSE_INVALID' });
+    }
+    // pc_beta_reviewed_parent_guard is a PLAN_SHAS-pinned standalone fragment
+    // starting with iam_assignment_active( — deliberately NOT admitted by the
+    // first-token alternation (lead decision); its sha matches, so this
+    // rejection isolates the prefix guard. Needs a lead ruling (embed into a
+    // full statement kind, approve an explicit alternative, or retire kind).
+    setIdentityControlReadForTest(async (_kind, values) => ({ sql: 'iam_assignment_active(?,?) AND iam_principal_active(?,?,?)', values: [...values] }));
+    await expect(planIdentityControlRead(PC_BETA_REVIEWED_PARENT_GUARD, ['p', 1, 'i', 'c', 1])).rejects.toMatchObject({ code: 'IDENTITY_CONTROL_READ_RESPONSE_INVALID' });
   });
 });

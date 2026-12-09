@@ -1248,7 +1248,7 @@ function verified(plan: unknown, kind: string): ControlReadPlan {
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   if (new TextEncoder().encode(plan.sql).length > 1_048_576)
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  if (!/^\s*(?:SELECT\s|WITH\s+(?:RECURSIVE\s+)?|UPDATE\s|SET\s+LOCAL\s|LOCK\s+TABLE\s|EXISTS\(|\(SELECT\s|NOT |BEGIN\s|COMMIT$|ROLLBACK$|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
+  if (!/^\s*(?:SELECT\s|WITH\s+(?:RECURSIVE\s+)?|UPDATE\s|SET\s+LOCAL\s|LOCK\s+TABLE\s|EXISTS\(|\(SELECT\s|NOT |BEGIN\s|SAVEPOINT\s|RELEASE\s+SAVEPOINT\s|COMMIT$|ROLLBACK(?:\s+TO\s+SAVEPOINT\s|$)|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   const binds = BINDS[kind];
   if (!binds || !validBinds(binds, plan.values))
