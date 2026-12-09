@@ -629,6 +629,17 @@ export const PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_NOHR = 'peo
 export const PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR = 'people_payroll_rd_workforce_flow_source_evidence_noauth_hr';
 export const PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR = 'people_payroll_rd_workforce_flow_source_evidence_auth_nohr';
 export const PEOPLE_PAYROLL_RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR = 'people_payroll_rd_workforce_flow_source_evidence_auth_hr';
+export const PEOPLE_PAYROLL_RD_PAYROLL_RECORD_ALLOWED_READ_DENIED_FRAG = 'people_payroll_rd_payroll_record_allowed_read_denied_frag';
+export const PEOPLE_PAYROLL_RD_PAYROLL_RECORD_ALLOWED_READ_AUTH_FRAG = 'people_payroll_rd_payroll_record_allowed_read_auth_frag';
+export const PEOPLE_PAYROLL_RD_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_ENFORCED_FRAG = 'people_payroll_rd_people_record_allowed_manage_denied_enforced_frag';
+export const PEOPLE_PAYROLL_RD_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_ENFORCED_FRAG = 'people_payroll_rd_people_record_allowed_manage_auth_enforced_frag';
+export const PEOPLE_PAYROLL_RD_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_OTHER_FRAG = 'people_payroll_rd_people_record_allowed_manage_denied_other_frag';
+export const PEOPLE_PAYROLL_RD_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_OTHER_FRAG = 'people_payroll_rd_people_record_allowed_manage_auth_other_frag';
+export const PEOPLE_PAYROLL_RD_PEOPLE_CLEARANCE_NOTIFICATION_FRAG = 'people_payroll_rd_people_clearance_notification_frag';
+export const PEOPLE_PAYROLL_RD_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_DENIED_FRAG = 'people_payroll_rd_people_work_source_manage_denied_iam_denied_frag';
+export const PEOPLE_PAYROLL_RD_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_DENIED_FRAG = 'people_payroll_rd_people_work_source_manage_auth_iam_denied_frag';
+export const PEOPLE_PAYROLL_RD_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_AUTH_FRAG = 'people_payroll_rd_people_work_source_manage_denied_iam_auth_frag';
+export const PEOPLE_PAYROLL_RD_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG = 'people_payroll_rd_people_work_source_manage_auth_iam_auth_frag';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');
@@ -671,10 +682,10 @@ function configuration(): Settings {
  * the kind selects the SQL; only routing-scoped values cross the wire. */
 export type NativePeoplePayrollReadPlan = { sql: string; values: unknown[] };
 
-async function fetchReadPlans(kind: string, values: readonly unknown[]): Promise<NativePeoplePayrollReadPlan[] | null> {
+async function fetchReadPlans(kind: string, values: readonly unknown[], runtimePredicate?: string): Promise<NativePeoplePayrollReadPlan[] | null> {
   const config = configuration();
   const holding = config.holdings[0]!;
-  const key = 'pp-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+  const key = 'pp-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).update('\u0000').update(runtimePredicate ?? '').digest('hex').slice(0, 32);
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/people-payroll/command-plan`, config.privateBaseUrl);
   let response: Response;
   try {
@@ -689,7 +700,7 @@ async function fetchReadPlans(kind: string, values: readonly unknown[]): Promise
         'idempotency-key': key,
         'x-erpx-context-company': holding.companyId,
       },
-      body: JSON.stringify({ kind, values, now: Date.now() }),
+      body: JSON.stringify({ kind, values, now: Date.now(), ...(runtimePredicate !== undefined ? { runtimePredicate } : {}) }),
     }, config.timeoutMs);
   } catch { return null; }
   if (response.status !== 200) {
@@ -715,16 +726,17 @@ async function fetchReadPlans(kind: string, values: readonly unknown[]): Promise
 /** Fetch an owner-planned read without executing it. Callers that must preserve
  * a caller-unit placeholder style (for example `$n`) execute the plan on their
  * own client. */
-export async function nativePeoplePayrollReadPlan(kind: string, values: readonly unknown[]): Promise<NativePeoplePayrollReadPlan | null> {
-  return (await fetchReadPlans(kind, values))?.[0] ?? null;
+export async function nativePeoplePayrollReadPlan(kind: string, values: readonly unknown[], runtimePredicate?: string): Promise<NativePeoplePayrollReadPlan | null> {
+  return (await fetchReadPlans(kind, values, runtimePredicate))?.[0] ?? null;
 }
 
 export async function nativePeoplePayrollReadAll<T>(
   kind: string,
   values: readonly unknown[],
   db: SqlDatabase,
+  runtimePredicate?: string,
 ): Promise<SqlResult<T>> {
-  const planned = await fetchReadPlans(kind, values);
+  const planned = await fetchReadPlans(kind, values, runtimePredicate);
   if (!planned) return unavailable();
   const results = await executeNativePlan<T>(db, planned);
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };

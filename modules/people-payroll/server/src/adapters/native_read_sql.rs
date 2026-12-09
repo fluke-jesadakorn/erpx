@@ -4207,6 +4207,98 @@ const SQL_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR: &str = r#"EXISTS(SELECT 1 FROM
  AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))))) AND TRUE)visible WHERE visible.image=?)"#;
 const READ_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR, sql: SQL_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR, bind_count: 65 };
 
+pub const RD_PAYROLL_RECORD_ALLOWED_READ_DENIED_FRAG: &str = "people_payroll_rd_payroll_record_allowed_read_denied_frag";
+const SQL_PAYROLL_RECORD_ALLOWED_READ_DENIED_FRAG: &str = r#"SELECT 1 FROM (SELECT ?::text id,?::text company_id) payroll_input WHERE EXISTS(WITH payroll_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.id target_id FROM hr_payroll_runs s CROSS JOIN payroll_source_clock WHERE s.id=payroll_input.id AND s.company_id=payroll_input.company_id AND (FALSE) AND TRUE UNION ALL SELECT s.run_id target_id FROM hr_payroll_corrections s JOIN hr_payroll_runs r ON r.id=s.run_id AND r.company_id=s.company_id CROSS JOIN payroll_source_clock WHERE s.id=payroll_input.id AND s.company_id=payroll_input.company_id AND (FALSE) AND TRUE UNION ALL __ERPX_PURCHASE_FRAGMENT__)"#;
+const READ_PAYROLL_RECORD_ALLOWED_READ_DENIED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_RECORD_ALLOWED_READ_DENIED_FRAG, sql: SQL_PAYROLL_RECORD_ALLOWED_READ_DENIED_FRAG, bind_count: 2 };
+pub const RD_PAYROLL_RECORD_ALLOWED_READ_AUTH_FRAG: &str = "people_payroll_rd_payroll_record_allowed_read_auth_frag";
+const SQL_PAYROLL_RECORD_ALLOWED_READ_AUTH_FRAG: &str = r#"SELECT 1 FROM (SELECT ?::text id,?::text company_id) payroll_input WHERE EXISTS(WITH payroll_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.id target_id FROM hr_payroll_runs s CROSS JOIN payroll_source_clock WHERE s.id=payroll_input.id AND s.company_id=payroll_input.company_id AND ((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'payroll.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,NULL::text branch_id,NULL::text department_id) payroll_actor_scope) AND (?::text IS NULL OR NULL::text=?) AND (?::text IS NULL OR NULL::text=?)) AND TRUE UNION ALL SELECT s.run_id target_id FROM hr_payroll_corrections s JOIN hr_payroll_runs r ON r.id=s.run_id AND r.company_id=s.company_id CROSS JOIN payroll_source_clock WHERE s.id=payroll_input.id AND s.company_id=payroll_input.company_id AND ((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'payroll.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,NULL::text branch_id,NULL::text department_id) payroll_actor_scope) AND (?::text IS NULL OR NULL::text=?) AND (?::text IS NULL OR NULL::text=?)) AND TRUE UNION ALL __ERPX_PURCHASE_FRAGMENT__)"#;
+const READ_PAYROLL_RECORD_ALLOWED_READ_AUTH_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_RECORD_ALLOWED_READ_AUTH_FRAG, sql: SQL_PAYROLL_RECORD_ALLOWED_READ_AUTH_FRAG, bind_count: 16 };
+pub const RD_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_ENFORCED_FRAG: &str = "people_payroll_rd_people_record_allowed_manage_denied_enforced_frag";
+const SQL_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_ENFORCED_FRAG: &str = r#"SELECT 1 FROM(SELECT ?::text id,?::text company_id)people_input WHERE EXISTS(WITH people_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.id target_id FROM hr_people s LEFT JOIN LATERAL(SELECT x.branch_id,x.department_id FROM hr_engagements x WHERE x.person_id=s.id AND x.company_id=s.company_id ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) people_engagement ON TRUE CROSS JOIN people_source_clock WHERE s.id=people_input.id AND s.company_id=people_input.company_id AND (FALSE) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=people_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=people_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))) UNION ALL SELECT s.id target_id FROM hr_engagements s CROSS JOIN people_source_clock WHERE s.id=people_input.id AND s.company_id=people_input.company_id AND (FALSE) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=people_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=people_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))) UNION ALL __ERPX_PURCHASE_FRAGMENT__)"#;
+const READ_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_ENFORCED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_ENFORCED_FRAG, sql: SQL_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_ENFORCED_FRAG, bind_count: 2 };
+pub const RD_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_ENFORCED_FRAG: &str = "people_payroll_rd_people_record_allowed_manage_auth_enforced_frag";
+const SQL_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_ENFORCED_FRAG: &str = r#"SELECT 1 FROM(SELECT ?::text id,?::text company_id)people_input WHERE EXISTS(WITH people_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.id target_id FROM hr_people s LEFT JOIN LATERAL(SELECT x.branch_id,x.department_id FROM hr_engagements x WHERE x.person_id=s.id AND x.company_id=s.company_id ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) people_engagement ON TRUE CROSS JOIN people_source_clock WHERE s.id=people_input.id AND s.company_id=people_input.company_id AND ((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,people_engagement.branch_id branch_id,people_engagement.department_id department_id) payroll_actor_scope) AND (?::text IS NULL OR people_engagement.branch_id=?) AND (?::text IS NULL OR people_engagement.department_id=?)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=people_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=people_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))) UNION ALL SELECT s.id target_id FROM hr_engagements s CROSS JOIN people_source_clock WHERE s.id=people_input.id AND s.company_id=people_input.company_id AND ((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,s.branch_id branch_id,s.department_id department_id) payroll_actor_scope) AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=people_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=people_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))) UNION ALL __ERPX_PURCHASE_FRAGMENT__)"#;
+const READ_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_ENFORCED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_ENFORCED_FRAG, sql: SQL_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_ENFORCED_FRAG, bind_count: 16 };
+pub const RD_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_OTHER_FRAG: &str = "people_payroll_rd_people_record_allowed_manage_denied_other_frag";
+const SQL_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_OTHER_FRAG: &str = r#"SELECT 1 FROM(SELECT ?::text id,?::text company_id)people_input WHERE EXISTS(WITH people_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.id target_id FROM hr_people s LEFT JOIN LATERAL(SELECT x.branch_id,x.department_id FROM hr_engagements x WHERE x.person_id=s.id AND x.company_id=s.company_id ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) people_engagement ON TRUE CROSS JOIN people_source_clock WHERE s.id=people_input.id AND s.company_id=people_input.company_id AND (FALSE) AND TRUE UNION ALL SELECT s.id target_id FROM hr_engagements s CROSS JOIN people_source_clock WHERE s.id=people_input.id AND s.company_id=people_input.company_id AND (FALSE) AND TRUE UNION ALL __ERPX_PURCHASE_FRAGMENT__)"#;
+const READ_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_OTHER_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_OTHER_FRAG, sql: SQL_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_OTHER_FRAG, bind_count: 2 };
+pub const RD_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_OTHER_FRAG: &str = "people_payroll_rd_people_record_allowed_manage_auth_other_frag";
+const SQL_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_OTHER_FRAG: &str = r#"SELECT 1 FROM(SELECT ?::text id,?::text company_id)people_input WHERE EXISTS(WITH people_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.id target_id FROM hr_people s LEFT JOIN LATERAL(SELECT x.branch_id,x.department_id FROM hr_engagements x WHERE x.person_id=s.id AND x.company_id=s.company_id ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) people_engagement ON TRUE CROSS JOIN people_source_clock WHERE s.id=people_input.id AND s.company_id=people_input.company_id AND ((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,people_engagement.branch_id branch_id,people_engagement.department_id department_id) payroll_actor_scope) AND (?::text IS NULL OR people_engagement.branch_id=?) AND (?::text IS NULL OR people_engagement.department_id=?)) AND TRUE UNION ALL SELECT s.id target_id FROM hr_engagements s CROSS JOIN people_source_clock WHERE s.id=people_input.id AND s.company_id=people_input.company_id AND ((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,s.branch_id branch_id,s.department_id department_id) payroll_actor_scope) AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?)) AND TRUE UNION ALL __ERPX_PURCHASE_FRAGMENT__)"#;
+const READ_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_OTHER_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_OTHER_FRAG, sql: SQL_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_OTHER_FRAG, bind_count: 16 };
+pub const RD_PEOPLE_CLEARANCE_NOTIFICATION_FRAG: &str = "people_payroll_rd_people_clearance_notification_frag";
+const SQL_PEOPLE_CLEARANCE_NOTIFICATION_FRAG: &str = r#"SELECT 1 FROM(SELECT ?::text id,?::text company_id) people_input WHERE EXISTS(WITH people_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.id target_id FROM people_preparation_tasks s JOIN people_lifecycle_cases c ON c.id=s.case_id AND c.company_id=s.company_id JOIN hr_engagements people_engagement ON people_engagement.id=c.engagement_id AND people_engagement.company_id=c.company_id CROSS JOIN people_source_clock WHERE s.id=people_input.id AND s.company_id=people_input.company_id AND (__ERPX_PURCHASE_FRAGMENT__) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=people_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=people_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))))"#;
+const READ_PEOPLE_CLEARANCE_NOTIFICATION_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_CLEARANCE_NOTIFICATION_FRAG, sql: SQL_PEOPLE_CLEARANCE_NOTIFICATION_FRAG, bind_count: 2 };
+pub const RD_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_DENIED_FRAG: &str = "people_payroll_rd_people_work_source_manage_denied_iam_denied_frag";
+const SQL_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_DENIED_FRAG: &str = r#"WITH people_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms),people_work_input AS(SELECT jsonb_array_elements_text(?::jsonb) id,?::text company_id) SELECT permitted.target_id,bool_or(permitted.can_act) can_act FROM people_work_input JOIN LATERAL(SELECT s.id target_id,CASE WHEN s.kind IN ('offboarding','suspend') THEN ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=s.company_id AND purchase.package_id='people' AND purchase.package_version=1 AND purchase.starts_at<=people_source_clock.now_ms AND purchase.state<>'inactive'))) ELSE ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=s.company_id AND purchase.package_id='people' AND purchase.package_version=1 AND purchase.starts_at<=people_source_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>people_source_clock.now_ms)))) END can_act FROM people_lifecycle_cases s JOIN hr_engagements people_engagement ON people_engagement.id=s.engagement_id AND people_engagement.company_id=s.company_id CROSS JOIN people_source_clock WHERE s.id=people_work_input.id AND s.company_id=people_work_input.company_id AND (((FALSE) OR (FALSE))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=people_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=people_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))) UNION ALL __ERPX_PURCHASE_FRAGMENT__)permitted ON TRUE GROUP BY permitted.target_id"#;
+const READ_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_DENIED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_DENIED_FRAG, sql: SQL_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_DENIED_FRAG, bind_count: 2 };
+pub const RD_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_DENIED_FRAG: &str = "people_payroll_rd_people_work_source_manage_auth_iam_denied_frag";
+const SQL_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_DENIED_FRAG: &str = r#"WITH people_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms),people_work_input AS(SELECT jsonb_array_elements_text(?::jsonb) id,?::text company_id) SELECT permitted.target_id,bool_or(permitted.can_act) can_act FROM people_work_input JOIN LATERAL(SELECT s.id target_id,CASE WHEN s.kind IN ('offboarding','suspend') THEN ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=s.company_id AND purchase.package_id='people' AND purchase.package_version=1 AND purchase.starts_at<=people_source_clock.now_ms AND purchase.state<>'inactive'))) ELSE ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=s.company_id AND purchase.package_id='people' AND purchase.package_version=1 AND purchase.starts_at<=people_source_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>people_source_clock.now_ms)))) END can_act FROM people_lifecycle_cases s JOIN hr_engagements people_engagement ON people_engagement.id=s.engagement_id AND people_engagement.company_id=s.company_id CROSS JOIN people_source_clock WHERE s.id=people_work_input.id AND s.company_id=people_work_input.company_id AND ((((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,people_engagement.branch_id branch_id,people_engagement.department_id department_id) payroll_actor_scope) AND (?::text IS NULL OR people_engagement.branch_id=?) AND (?::text IS NULL OR people_engagement.department_id=?)) OR (FALSE))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=people_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=people_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))) UNION ALL __ERPX_PURCHASE_FRAGMENT__)permitted ON TRUE GROUP BY permitted.target_id"#;
+const READ_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_DENIED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_DENIED_FRAG, sql: SQL_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_DENIED_FRAG, bind_count: 9 };
+pub const RD_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_AUTH_FRAG: &str = "people_payroll_rd_people_work_source_manage_denied_iam_auth_frag";
+const SQL_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_AUTH_FRAG: &str = r#"WITH people_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms),people_work_input AS(SELECT jsonb_array_elements_text(?::jsonb) id,?::text company_id) SELECT permitted.target_id,bool_or(permitted.can_act) can_act FROM people_work_input JOIN LATERAL(SELECT s.id target_id,CASE WHEN s.kind IN ('offboarding','suspend') THEN ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=s.company_id AND purchase.package_id='people' AND purchase.package_version=1 AND purchase.starts_at<=people_source_clock.now_ms AND purchase.state<>'inactive'))) ELSE ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=s.company_id AND purchase.package_id='people' AND purchase.package_version=1 AND purchase.starts_at<=people_source_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>people_source_clock.now_ms)))) END can_act FROM people_lifecycle_cases s JOIN hr_engagements people_engagement ON people_engagement.id=s.engagement_id AND people_engagement.company_id=s.company_id CROSS JOIN people_source_clock WHERE s.id=people_work_input.id AND s.company_id=people_work_input.company_id AND (((FALSE) OR ((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'iam.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,people_engagement.branch_id branch_id,people_engagement.department_id department_id) payroll_actor_scope) AND (?::text IS NULL OR people_engagement.branch_id=?) AND (?::text IS NULL OR people_engagement.department_id=?)))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=people_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=people_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))) UNION ALL __ERPX_PURCHASE_FRAGMENT__)permitted ON TRUE GROUP BY permitted.target_id"#;
+const READ_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_AUTH_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_AUTH_FRAG, sql: SQL_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_AUTH_FRAG, bind_count: 9 };
+pub const RD_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG: &str = "people_payroll_rd_people_work_source_manage_auth_iam_auth_frag";
+const SQL_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG: &str = r#"WITH people_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms),people_work_input AS(SELECT jsonb_array_elements_text(?::jsonb) id,?::text company_id) SELECT permitted.target_id,bool_or(permitted.can_act) can_act FROM people_work_input JOIN LATERAL(SELECT s.id target_id,CASE WHEN s.kind IN ('offboarding','suspend') THEN ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=s.company_id AND purchase.package_id='people' AND purchase.package_version=1 AND purchase.starts_at<=people_source_clock.now_ms AND purchase.state<>'inactive'))) ELSE ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=s.company_id AND purchase.package_id='people' AND purchase.package_version=1 AND purchase.starts_at<=people_source_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>people_source_clock.now_ms)))) END can_act FROM people_lifecycle_cases s JOIN hr_engagements people_engagement ON people_engagement.id=s.engagement_id AND people_engagement.company_id=s.company_id CROSS JOIN people_source_clock WHERE s.id=people_work_input.id AND s.company_id=people_work_input.company_id AND ((((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,people_engagement.branch_id branch_id,people_engagement.department_id department_id) payroll_actor_scope) AND (?::text IS NULL OR people_engagement.branch_id=?) AND (?::text IS NULL OR people_engagement.department_id=?)) OR ((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'iam.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,people_engagement.branch_id branch_id,people_engagement.department_id department_id) payroll_actor_scope) AND (?::text IS NULL OR people_engagement.branch_id=?) AND (?::text IS NULL OR people_engagement.department_id=?)))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=people_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=people_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))) UNION ALL __ERPX_PURCHASE_FRAGMENT__)permitted ON TRUE GROUP BY permitted.target_id"#;
+const READ_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG, sql: SQL_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG, bind_count: 16 };
+
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
     READ_RD_LEAVE_REPORT_2,
@@ -4817,6 +4909,17 @@ const READS: &[NativeReadStatement] = &[
     READ_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR,
     READ_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR,
     READ_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR,
+    READ_PAYROLL_RECORD_ALLOWED_READ_DENIED_FRAG,
+    READ_PAYROLL_RECORD_ALLOWED_READ_AUTH_FRAG,
+    READ_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_ENFORCED_FRAG,
+    READ_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_ENFORCED_FRAG,
+    READ_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_OTHER_FRAG,
+    READ_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_OTHER_FRAG,
+    READ_PEOPLE_CLEARANCE_NOTIFICATION_FRAG,
+    READ_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_DENIED_FRAG,
+    READ_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_DENIED_FRAG,
+    READ_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_AUTH_FRAG,
+    READ_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -4827,6 +4930,37 @@ pub fn is_read(kind: &str) -> bool {
 /// Resolve an owner read kind to its planned statement.
 pub fn read_statement(kind: &str) -> Option<&'static NativeReadStatement> {
     READS.iter().find(|statement| statement.kind == kind)
+}
+
+/// Marker at which a validated caller-unit permission/purchase fragment is
+/// spliced into a fragment-kind template. Fragment kinds carry only their
+/// template binds in `bind_count`; the assembled statement's placeholders are
+/// the template binds followed by the fragment's own placeholders, in caller
+/// order (each fragment template places its marker after every template
+/// placeholder, so this order matches the retired caller bind order).
+pub const FRAGMENT_MARKER: &str = "__ERPX_PURCHASE_FRAGMENT__";
+
+/// Whether a kind is a fragment read whose fixed template carries exactly
+/// one fragment marker.
+pub fn is_fragment_read(kind: &str) -> bool {
+    read_statement(kind)
+        .is_some_and(|statement| statement.sql.matches(FRAGMENT_MARKER).count() == 1)
+}
+
+/// Assemble a fragment-kind statement by splicing the caller-supplied
+/// fragment at the marker. Mirrors the Operations/Collaboration planner
+/// guards: the fragment must be non-empty and contain no `;`. Unknown kinds
+/// resolve to `None`; non-fragment kinds, unsafe fragments, and templates
+/// without exactly one marker fail closed as `Err`.
+pub fn assembled_fragment_read(kind: &str, fragment: &str) -> Option<Result<String, ()>> {
+    let statement = read_statement(kind)?;
+    if fragment.is_empty()
+        || fragment.contains(';')
+        || statement.sql.matches(FRAGMENT_MARKER).count() != 1
+    {
+        return Some(Err(()));
+    }
+    Some(Ok(statement.sql.replace(FRAGMENT_MARKER, fragment)))
 }
 
 #[cfg(test)]
@@ -5156,7 +5290,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 609);
+        assert_eq!(READS.len(), 620);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -5181,7 +5315,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 609);
+        assert_eq!(READS.len(), 620);
     }
 
     #[test]
@@ -5426,6 +5560,60 @@ mod tests {
         }
         let actual = read_statement(RD_WORKFORCE_RECORD_ACTUAL).expect("read kind");
         assert!(actual.sql.starts_with("SELECT"));
+    }
+
+    #[test]
+    fn record_purchase_fragment_templates_are_bounded_and_splice_under_guards() {
+        for (kind, binds) in [
+            (RD_PAYROLL_RECORD_ALLOWED_READ_DENIED_FRAG, 2usize),
+            (RD_PAYROLL_RECORD_ALLOWED_READ_AUTH_FRAG, 16usize),
+            (RD_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_ENFORCED_FRAG, 2usize),
+            (RD_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_ENFORCED_FRAG, 16usize),
+            (RD_PEOPLE_RECORD_ALLOWED_MANAGE_DENIED_OTHER_FRAG, 2usize),
+            (RD_PEOPLE_RECORD_ALLOWED_MANAGE_AUTH_OTHER_FRAG, 16usize),
+            (RD_PEOPLE_CLEARANCE_NOTIFICATION_FRAG, 2usize),
+            (RD_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_DENIED_FRAG, 2usize),
+            (RD_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_DENIED_FRAG, 9usize),
+            (RD_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_AUTH_FRAG, 9usize),
+            (RD_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG, 16usize),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(
+                upper.starts_with("SELECT") || upper.starts_with("WITH"),
+                "{}",
+                read.kind
+            );
+            assert!(!upper.contains("INSERT"), "{}", read.kind);
+            assert!(!upper.contains("UPDATE "), "{}", read.kind);
+            assert!(!upper.contains("DELETE"), "{}", read.kind);
+            assert!(!upper.contains("FOR UPDATE"), "{}", read.kind);
+            assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
+            assert_eq!(read.bind_count, binds, "{}", read.kind);
+            assert_eq!(read.sql.matches('?').count(), binds, "{}", read.kind);
+            assert!(is_fragment_read(kind), "{}", read.kind);
+            assert!(is_read(kind), "{}", read.kind);
+            let assembled = assembled_fragment_read(kind, "TRUE")
+                .expect("fragment kind")
+                .expect("safe fragment");
+            assert!(!assembled.contains(FRAGMENT_MARKER), "{}", read.kind);
+            assert!(assembled.contains("TRUE"), "{}", read.kind);
+        }
+        assert_eq!(
+            assembled_fragment_read(RD_PEOPLE_CLEARANCE_NOTIFICATION_FRAG, ""),
+            Some(Err(()))
+        );
+        assert_eq!(
+            assembled_fragment_read(RD_PEOPLE_CLEARANCE_NOTIFICATION_FRAG, "TRUE; DROP TABLE t"),
+            Some(Err(()))
+        );
+        assert!(assembled_fragment_read("people_payroll_rd_unknown_kind", "TRUE").is_none());
+        assert_eq!(
+            assembled_fragment_read(RD_PEOPLE_RECORD_ACTUAL, "TRUE"),
+            Some(Err(()))
+        );
+        assert!(!is_fragment_read(RD_PEOPLE_RECORD_ACTUAL));
+        assert!(is_fragment_read(RD_PEOPLE_CLEARANCE_NOTIFICATION_FRAG));
     }
 
 }

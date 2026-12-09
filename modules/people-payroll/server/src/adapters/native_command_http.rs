@@ -304,8 +304,52 @@ async fn plan_read(
             .await
             .map_err(|_| invalid())?;
         let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        // Fragment kinds carry a validated caller-unit permission/purchase
+        // fragment spliced at the template marker (Operations/Collaboration
+        // precedent). Their assembled arity can exceed the write-envelope
+        // MAX_VALUES cap, so this branch parses the read envelope directly
+        // under the same kind/value bounds and the exact assembled arity
+        // check below; the bounded body caps total size.
+        if let Some(runtime_predicate) = value.get("runtimePredicate") {
+            let fragment = runtime_predicate.as_str().ok_or_else(invalid)?;
+            let kind = value.get("kind").and_then(serde_json::Value::as_str).ok_or_else(invalid)?;
+            if kind.is_empty()
+                || kind.len() > 120
+                || !kind.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+            {
+                return Err(invalid());
+            }
+            if let Some(now) = value.get("now") {
+                match now {
+                    serde_json::Value::Null => {}
+                    serde_json::Value::Number(number) => {
+                        if !number.as_i64().is_some_and(|now| now >= 0) {
+                            return Err(invalid());
+                        }
+                    }
+                    _ => return Err(invalid()),
+                }
+            }
+            let values = value.get("values").and_then(serde_json::Value::as_array).cloned().ok_or_else(invalid)?;
+            if values.iter().any(|item| item.to_string().len() > 16 * 1024) {
+                return Err(invalid());
+            }
+            let statement = crate::adapters::native_read_sql::read_statement(kind).ok_or_else(invalid)?;
+            let sql = crate::adapters::native_read_sql::assembled_fragment_read(kind, fragment)
+                .and_then(|result| result.ok())
+                .ok_or_else(invalid)?;
+            if values.len() != statement.bind_count + fragment.matches('?').count() {
+                return Err(invalid());
+            }
+            return Ok(serde_json::json!({
+                "statements": [{ "sql": sql, "values": values }]
+            }));
+        }
         let command = NativeCommand::parse_read(&value)?;
         if !crate::adapters::native_read_sql::is_read(&command.kind) {
+            return Err(invalid());
+        }
+        if crate::adapters::native_read_sql::is_fragment_read(&command.kind) {
             return Err(invalid());
         }
         let statement = crate::adapters::native_read_sql::read_statement(&command.kind)
@@ -963,4 +1007,46 @@ mod tests {
         assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY);
         assert!(probe.seen.lock().unwrap().is_empty());
     }
+    #[tokio::test]
+    async fn fragment_read_plan_splices_fragment_and_checks_assembled_arity() {
+        let probe = Arc::new(Probe::default());
+        let state = state(NativeCommandHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: probe.clone(),
+        });
+        let response = plan_read(
+            State(state.clone()),
+            Path("acme".into()),
+            post(
+                Some("https://acme.example.test"),
+                Some("pp-key-0006"),
+                r#"{"kind":"people_payroll_rd_people_clearance_notification_frag","values":["id-1","company-1"],"now":1,"runtimePredicate":"FALSE"}"#,
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::OK);
+        let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let text = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(text.contains("(FALSE)"), "{text}");
+        assert!(!text.contains("__ERPX_PURCHASE_FRAGMENT__"), "{text}");
+        // Fragment kinds without a fragment, with unsafe fragments, or with
+        // assembled-arity mismatches fail closed.
+        for body in [
+            r#"{"kind":"people_payroll_rd_people_clearance_notification_frag","values":["id-1","company-1"],"now":1}"#,
+            r#"{"kind":"people_payroll_rd_people_clearance_notification_frag","values":["id-1","company-1"],"now":1,"runtimePredicate":"TRUE; DROP TABLE t"}"#,
+            r#"{"kind":"people_payroll_rd_people_clearance_notification_frag","values":["id-1","company-1","extra"],"now":1,"runtimePredicate":"FALSE"}"#,
+            r#"{"kind":"people_payroll_rd_payroll_record_actual","values":["id-1"],"now":1,"runtimePredicate":"TRUE"}"#,
+        ] {
+            let response = plan_read(
+                State(state.clone()),
+                Path("acme".into()),
+                post(Some("https://acme.example.test"), Some("pp-key-0006"), body),
+            )
+            .await;
+            assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY, "{body}");
+        }
+    }
+
 }
