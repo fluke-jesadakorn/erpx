@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33493,
+    "revision": 33499,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:37:41.966Z",
-      "expiresAt": "2026-12-09T14:07:41.966Z",
+      "heartbeatAt": "2026-12-09T13:53:27.192Z",
+      "expiresAt": "2026-12-09T14:23:27.192Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359956,6 +359956,53 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commercial.legacy-lease-routes",
+        "goalId": "G4",
+        "owner": "commercial",
+        "title": "Commercial legacy lease composition and routes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/commercial.rs",
+          "modules/commercial/server/src/adapters/package_grants_http.rs",
+          "modules/commercial/server/src/adapters/package_review.rs",
+          "modules/commercial/server/src/public/package_review.rs",
+          "modules/commercial/server/src/public/purchases.rs",
+          "tests/unit/commercial/**"
+        ],
+        "resources": [
+          "owner:commercial"
+        ],
+        "claim": null,
+        "baseSha": "c9aee6b2ebf5460649288850494e0befd941c35c",
+        "implementedCommit": "fedd2e9eb73cb0778e75e5675a64ebf65438a35b",
+        "lastPushedSha": "fedd2e9eb73cb0778e75e5675a64ebf65438a35b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "fedd2e9eb73cb0778e75e5675a64ebf65438a35b",
+            "before": 1,
+            "after": 0,
+            "note": "Lease composition landed in composition commercial.rs backend (locks-first exact TS order identity/org/people/manage/operations, deadline-min across owners with safe-integer bounds, in-tx people transition via public helper, canonical revision sha256 byte-equal TS oracle cd5d4bd1, assertCurrent witness+revision recheck) + legacy preview/apply routes with TS-matching payloads and LegacyReview hook (evidence INSERT in-tx, atomically stronger than TS separate-tx). 0 new kinds (all sources EXISTS-KIND via public facades). TS dispatch unchanged and service NOT deleted: DB-backed byte-parity needs seeded lease schema PG verification (next slice) - routes live-but-unwired by design."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib -p erpx-platform-composition --lib",
+            "result": "passed",
+            "sourceSha": "fedd2e9eb73cb0778e75e5675a64ebf65438a35b",
+            "note": "commercial 48 + composition lib green incl 2 new lease unit tests (lead re-verified commercial; composition per worker 51 existing-business)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359964,21 +360011,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3314,
-      "migratedPackets": 2838,
+      "totalPackets": 3315,
+      "migratedPackets": 2839,
       "statusCounts": {
         "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2838,
+        "migrated": 2839,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:37:45.088Z",
+    "updatedAt": "2026-12-09T13:53:49.615Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
