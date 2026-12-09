@@ -116,6 +116,8 @@ export const SUPPORT_RD_INCIDENT_WORKSPACE = 'support_rd_incident_workspace';
 export const SUPPORT_RD_SALES_TICKET_WORKSPACE = 'support_rd_sales_ticket_workspace';
 export const SUPPORT_RD_TICKET_SOURCE_POS_IDS = 'support_rd_ticket_source_pos_ids';
 export const SUPPORT_RD_TICKET_SOURCE_POS_IDS_ENFORCED = 'support_rd_ticket_source_pos_ids_enforced';
+export const SUPPORT_RD_TICKET_SOURCE_PMS_IDS = 'support_rd_ticket_source_pms_ids';
+export const SUPPORT_RD_TICKET_SOURCE_PMS_IDS_ENFORCED = 'support_rd_ticket_source_pms_ids_enforced';
 
 /** Fixed arity of every registered kind, mirrored from the Rust read registry.
  * The command-plan route re-validates it; rejecting a mismatch here avoids an
@@ -185,6 +187,8 @@ const BIND_COUNTS: Readonly<Record<string, number>> = {
   [SUPPORT_RD_TICKET_PORTAL_WORKSPACE]: 9,
   [SUPPORT_RD_TICKET_SOURCE_POS_IDS]: 8,
   [SUPPORT_RD_TICKET_SOURCE_POS_IDS_ENFORCED]: 8,
+  [SUPPORT_RD_TICKET_SOURCE_PMS_IDS]: 13,
+  [SUPPORT_RD_TICKET_SOURCE_PMS_IDS_ENFORCED]: 13,
 };
 
 /** Fixed arity of every registered caller-unit lock kind, mirrored from the

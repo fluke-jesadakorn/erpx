@@ -1082,6 +1082,95 @@ const READ_TICKET_SOURCE_POS_IDS_ENFORCED: NativeSupportReadStatement = NativeSu
     bind_count: 8,
 };
 
+/// Native successors of the PMS `readablePmsSourceIds` set projection
+/// (`pms/source.ts`), consumed by Support's ticket-source id sets. The PMS
+/// producer renders exactly these two fixed shapes: the snapshot permission
+/// groups cross as scalar binds (allow flags for the room/stay/guest/night
+/// groups and none/open/cashier-scoped range binds for refund/transfer/shift
+/// with the owner-match CASE), the assignment bind is always present as a
+/// duplicated null-or-id pair, and the enforced form carries the materialized
+/// purchase-clock CTE and the frozen `pms.front-desk` history probe. Caller
+/// binds are `[user_id, company_id, branch_id, branch_id, room_flag,
+/// stay_flag, guest_flag, refund_mode, transfer_mode, shift_mode, night_flag,
+/// assignment_id, assignment_id]`. The FALSE gate shape is not registered:
+/// the caller keeps skipping it without preparing, as before. The kinds live
+/// in the Support registry because the Support caller already plans through
+/// the Support command-plan route, while the PMS bridge is internal to PMS
+/// with its own configuration and no cross-owner public export.
+pub const RD_TICKET_SOURCE_PMS_IDS: &str = "support_rd_ticket_source_pms_ids";
+const SQL_TICKET_SOURCE_PMS_IDS: &str = r#"SELECT pr.id FROM (SELECT ?::text user_id) recipient CROSS JOIN (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr WHERE pr.company_id=? AND TRUE
+      AND (?::text IS NULL OR pr.branch_id=?) AND ((?=1 AND pr.kind IN ('room','task','block')) OR (?=1 AND pr.kind IN ('stay','reservation')) OR (?=1 AND pr.kind='guest_account') OR (pr.kind IN ('refund','correction') AND (CASE ? WHEN 1 THEN TRUE WHEN 2 THEN pr.data->>'requestedBy'=recipient.user_id ELSE FALSE END)) OR (pr.kind='transfer' AND (CASE ? WHEN 1 THEN TRUE WHEN 2 THEN pr.data->>'recordedBy'=recipient.user_id ELSE FALSE END)) OR (pr.kind='shift' AND (CASE ? WHEN 1 THEN TRUE WHEN 2 THEN pr.data->>'userId'=recipient.user_id ELSE FALSE END)) OR (?=1 AND pr.kind='night'))
+      AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=recipient.user_id AND pa.company_id=pr.company_id
+    AND (?::text IS NULL OR pa.id=?::text)
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))"#;
+const READ_TICKET_SOURCE_PMS_IDS: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_SOURCE_PMS_IDS,
+    sql: SQL_TICKET_SOURCE_PMS_IDS,
+    bind_count: 13,
+};
+
+pub const RD_TICKET_SOURCE_PMS_IDS_ENFORCED: &str = "support_rd_ticket_source_pms_ids_enforced";
+const SQL_TICKET_SOURCE_PMS_IDS_ENFORCED: &str = r#"WITH purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint observed_at) SELECT pr.id FROM (SELECT ?::text user_id) recipient CROSS JOIN (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) pr CROSS JOIN purchase_clock WHERE pr.company_id=? AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pr.company_id AND starts_at<=purchase_clock.observed_at AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pr.company_id AND retained_at<=purchase_clock.observed_at
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)))
+      AND (?::text IS NULL OR pr.branch_id=?) AND ((?=1 AND pr.kind IN ('room','task','block')) OR (?=1 AND pr.kind IN ('stay','reservation')) OR (?=1 AND pr.kind='guest_account') OR (pr.kind IN ('refund','correction') AND (CASE ? WHEN 1 THEN TRUE WHEN 2 THEN pr.data->>'requestedBy'=recipient.user_id ELSE FALSE END)) OR (pr.kind='transfer' AND (CASE ? WHEN 1 THEN TRUE WHEN 2 THEN pr.data->>'recordedBy'=recipient.user_id ELSE FALSE END)) OR (pr.kind='shift' AND (CASE ? WHEN 1 THEN TRUE WHEN 2 THEN pr.data->>'userId'=recipient.user_id ELSE FALSE END)) OR (?=1 AND pr.kind='night'))
+      AND EXISTS(SELECT 1 FROM assignments pa WHERE pa.user_id=recipient.user_id AND pa.company_id=pr.company_id
+    AND (?::text IS NULL OR pa.id=?::text)
+    AND pa.revoked_at IS NULL AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+    AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=pr.branch_id))
+    AND EXISTS(SELECT 1 FROM organization_nodes pn WHERE pn.id=pr.branch_id AND pn.company_id=pr.company_id AND pn.status='active')
+    AND (iam_role_allows(pa.role,pa.company_id,'pms.read') OR (iam_role_allows(pa.role,pa.company_id,'finance.read') AND pr.kind IN ('guest_account','transfer'))) AND (
+      (pr.kind IN ('room','task','block') AND (iam_role_allows(pa.role,pa.company_id,'pms.housekeeping') OR iam_role_allows(pa.role,pa.company_id,'pms.inspect') OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')))
+      OR (pr.kind IN ('stay','reservation') AND (iam_role_allows(pa.role,pa.company_id,'pms.frontdesk') OR iam_role_allows(pa.role,pa.company_id,'pms.reservations') OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')))
+      OR (pr.kind='guest_account' AND (iam_role_allows(pa.role,pa.company_id,'pms.cashier') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+      OR (pr.kind IN ('refund','correction') AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'requestedBy'=pa.user_id)))
+      OR (pr.kind='transfer' AND (iam_role_allows(pa.role,pa.company_id,'finance.approve') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'recordedBy'=pa.user_id)))
+      OR (pr.kind='shift' AND (iam_role_allows(pa.role,pa.company_id,'pms.approve') OR iam_role_allows(pa.role,pa.company_id,'pms.audit') OR (iam_role_allows(pa.role,pa.company_id,'pms.cashier') AND pr.data->>'userId'=pa.user_id)))
+      OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
+    ))"#;
+const READ_TICKET_SOURCE_PMS_IDS_ENFORCED: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_SOURCE_PMS_IDS_ENFORCED,
+    sql: SQL_TICKET_SOURCE_PMS_IDS_ENFORCED,
+    bind_count: 13,
+};
+
 const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_SERVICE_TEAM_SNAPSHOT,
     READ_SERVICE_COVERAGE_HISTORY,
@@ -1149,6 +1238,8 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_TICKET_PORTAL_WORKSPACE,
     READ_TICKET_SOURCE_POS_IDS,
     READ_TICKET_SOURCE_POS_IDS_ENFORCED,
+    READ_TICKET_SOURCE_PMS_IDS,
+    READ_TICKET_SOURCE_PMS_IDS_ENFORCED,
 ];
 
 /// A planned owner read fragment. Unlike [`NativeSupportReadStatement`], a
@@ -1544,7 +1635,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), binds);
         }
-        assert_eq!(STATEMENTS.len(), 66);
+        assert_eq!(STATEMENTS.len(), 68);
     }
 
     #[test]
@@ -1970,5 +2061,37 @@ mod tests {
         assert!(enforced.sql.ends_with("g.scope_node_id=NULL::text))"));
         assert!(!enforced.sql.contains(';'));
         assert!(read_statement("support_rd_ticket_source_pos_ids_select").is_none());
+    }
+
+    #[test]
+    fn ticket_source_pms_id_reads_render_the_parameterized_producer_byte_for_byte() {
+        let plain = read_statement(RD_TICKET_SOURCE_PMS_IDS).expect("plain PMS source ids read");
+        assert_eq!(plain.sql, SQL_TICKET_SOURCE_PMS_IDS);
+        assert_eq!(plain.bind_count, 13);
+        assert_eq!(plain.sql.len(), 3880);
+        assert_eq!(plain.sql.matches('?').count(), 13);
+        assert!(plain.sql.starts_with("SELECT pr.id FROM (SELECT ?::text user_id) recipient CROSS JOIN ("));
+        assert!(plain.sql.contains("pr.company_id=? AND TRUE\n      AND (?::text IS NULL OR pr.branch_id=?)"));
+        assert!(plain.sql.contains("(CASE ? WHEN 1 THEN TRUE WHEN 2 THEN pr.data->>'requestedBy'=recipient.user_id ELSE FALSE END)"));
+        assert!(plain.sql.contains("(CASE ? WHEN 1 THEN TRUE WHEN 2 THEN pr.data->>'recordedBy'=recipient.user_id ELSE FALSE END)"));
+        assert!(plain.sql.contains("(CASE ? WHEN 1 THEN TRUE WHEN 2 THEN pr.data->>'userId'=recipient.user_id ELSE FALSE END)"));
+        assert!(plain.sql.contains("AND (?::text IS NULL OR pa.id=?::text)"));
+        assert!(plain.sql.contains("FROM pms_records r JOIN pms_properties p"));
+        assert!(plain.sql.contains("FROM assignments pa WHERE pa.user_id=recipient.user_id"));
+        assert!(!plain.sql.contains(';'));
+
+        let enforced =
+            read_statement(RD_TICKET_SOURCE_PMS_IDS_ENFORCED).expect("enforced PMS source ids read");
+        assert_eq!(enforced.sql, SQL_TICKET_SOURCE_PMS_IDS_ENFORCED);
+        assert_eq!(enforced.bind_count, 13);
+        assert_eq!(enforced.sql.len(), 4542);
+        assert_eq!(enforced.sql.matches('?').count(), 13);
+        assert!(enforced.sql.starts_with("WITH purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint observed_at) SELECT pr.id FROM (SELECT ?::text user_id) recipient CROSS JOIN ("));
+        assert!(enforced.sql.contains("purchase.package_id='pms'"));
+        assert!(enforced.sql.contains(" CROSS JOIN purchase_clock WHERE pr.company_id=?"));
+        assert!(enforced.sql.contains("(CASE ? WHEN 1 THEN TRUE WHEN 2 THEN pr.data->>'userId'=recipient.user_id ELSE FALSE END)"));
+        assert!(enforced.sql.contains("AND (?::text IS NULL OR pa.id=?::text)"));
+        assert!(!enforced.sql.contains(';'));
+        assert!(read_statement("support_rd_ticket_source_pms_ids_select").is_none());
     }
 }

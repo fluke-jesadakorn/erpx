@@ -125,6 +125,6 @@ describe('Support SLA policy workspace/work native read family (r39)', () => {
         expect(selectCount()).toBe(8);
         expect(selectCount()).toBeLessThanOrEqual(20);
         expect(selectCount()).toBeLessThan(38);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 66);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
     });
 });

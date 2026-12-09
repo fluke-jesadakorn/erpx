@@ -110,6 +110,6 @@ describe('Support read-tail r40 by-id native family', () => {
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
         expect(selectCount()).toBe(8);
         expect(selectCount()).toBeLessThan(37);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 66);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
     });
 });
