@@ -55,7 +55,10 @@ describe('native Sales followup purchase projection', () => {
     expect(purchases).toContain('args:[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId,actor.assignmentId,actor.userId,actor.role]');
     expect(purchases).not.toContain('WITH followup_clock AS MATERIALIZED');
     expect(purchases).not.toContain('purchasedCapabilityPredicate');
-    expect(purchases).toContain("assignmentReadSql('native','commerce.sales')");
+    // The follow-up filter read is native-owned now (assignment + eligibility
+    // fragments inlined in the registry kinds); dispatch selects by permission.
+    expect(purchases).not.toContain("assignmentReadSql('native','commerce.sales')");
+    expect(purchases).toContain('SALES_RD_FOLLOWUP_FILTER_PURCHASE_READ_SALES:SALES_RD_FOLLOWUP_FILTER_PURCHASE_READ_NOSALES');
   });
 
   test('r7-r17 generators and source locks stay untouched', () => {

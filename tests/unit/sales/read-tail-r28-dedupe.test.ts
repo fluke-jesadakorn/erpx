@@ -54,7 +54,7 @@ describe('Sales read-tail r28 assignment-authority family retired', () => {
     expect(pricing).toContain('SALES_RD_PRICING_SCOPE_SALES');
     expect(purchases).toContain('SALES_RD_FOLLOWUP_AUTHORITY');
     expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
-    expect(purchases).toContain('assignmentReadSql('); // retained dynamic filter only
+    expect(purchases).not.toContain('assignmentReadSql('); // filter kinds inline it
   });
 
   test('binds stay in assignment, scope, then optional guard order', () => {

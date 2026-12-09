@@ -89,8 +89,9 @@ describe('Sales read-tail r22 parameterized delivery-fulfillment existence famil
     // lane 30 retired both customer-note SELECT literals from TypeScript.
     expect(notes).not.toContain('SELECT');
     expect(notes).toContain("from './native-lane-30/client'");
-    // assignmentReadSql remains only for the retained dynamic follow-up filter
-    expect(purchases).toContain('assignmentReadSql(');
+    // The follow-up filter read is native-owned now; assignmentReadSql is
+    // inlined in the registry filter kinds.
+    expect(purchases).not.toContain('assignmentReadSql(');
     expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
     expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');

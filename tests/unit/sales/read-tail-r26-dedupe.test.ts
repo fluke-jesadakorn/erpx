@@ -110,7 +110,7 @@ describe('Sales read-tail r26 parameterized presence-guard families', () => {
     // lane 30 retired both customer-note SELECT literals from TypeScript.
     expect(notes).not.toContain('SELECT');
     expect(notes).toContain("from './native-lane-30/client'");
-    expect(purchases).toContain('assignmentReadSql(');
+    expect(purchases).not.toContain('assignmentReadSql('); // filter kinds inline it
     expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
     expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
@@ -118,7 +118,7 @@ describe('Sales read-tail r26 parameterized presence-guard families', () => {
     expect(native).toContain('export const SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
     expect(native).toContain('export const SALES_RD_NOTIFICATION_ATTEMPT');
     expect(native).toContain('export const SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
-    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(44);
+    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(54);
     expect((commercial.match(/SELECT/g) ?? []).length).toBe(0);
   });
 });

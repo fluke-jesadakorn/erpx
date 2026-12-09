@@ -44,13 +44,16 @@ describe('native Sales calendar membership fragments', () => {
     expect(sql.toUpperCase()).not.toMatch(/INSERT|UPDATE |DELETE|LOCK TABLE/);
   });
 
-  test('TS facts compose the planned fragments with the fixed expression', () => {
+  test('TS facts dispatch the native calendar statement with the fixed expression inlined', () => {
     expect(transport).toContain(`export const SALES_RD_CALENDAR_JSONB_MEMBER = '${SALES_RD_CALENDAR_JSONB_MEMBER}';`);
     expect(transport).toContain(`export const SALES_RD_CALENDAR_OWNER_MEMBER = '${SALES_RD_CALENDAR_OWNER_MEMBER}';`);
-    expect(facts).toContain('nativeSalesPlan(SALES_RD_CALENDAR_JSONB_MEMBER,[])');
-    expect(facts).toContain('nativeSalesPlan(SALES_RD_CALENDAR_OWNER_MEMBER,[])');
-    expect(facts).toContain('coalesce(o.department_id,o.branch_id,o.company_id) ${jsonbMember}');
-    expect(facts).toContain('c.owner_id ${ownerMember}');
+    // The calendar facts read is native-owned now (fragments inlined in the
+    // registry); the fragment kinds stay registered for their other callers.
+    expect(facts).toContain('SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_READ:SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_DENY');
+    expect(facts).toContain('SALES_RD_CALENDAR_FOLLOWUPS_TRUE');
+    expect(facts).toContain('nativeSalesReadAll<{');
+    expect(facts).not.toContain('nativeSalesPlan(SALES_RD_CALENDAR_JSONB_MEMBER,[])');
+    expect(facts).not.toContain('followupCustomerOrderTailRead(');
     expect(facts).not.toContain('jsonb_array_elements_text');
     expect(facts).not.toContain('people_payrollProjectionSources');
     expect(facts).not.toContain('const inList');

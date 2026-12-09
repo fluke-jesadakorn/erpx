@@ -1,8 +1,7 @@
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {followupProjectionScope} from "@erpx/sales-server/adapters/followup-purchases";
-import {followupCustomerOrderTailRead} from './followup-customer-order-tail-read';
-import {nativeSalesPlan,SALES_RD_CALENDAR_JSONB_MEMBER,SALES_RD_CALENDAR_OWNER_MEMBER,SALES_RD_OWNER_NAME_PROJECTION} from './native-sales-read';
-import { commercialOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/commercial-owner-projection-sources";
+import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {nativeSalesReadAll,SALES_RD_CALENDAR_FOLLOWUPS_TRUE,SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_READ,SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_DENY} from './native-sales-read';
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 export function calendarCustomerFollowupsSalesFacts(db: SqlDatabase,actor:WorkContext) { return { read1: async (facts: {
@@ -17,7 +16,7 @@ export function calendarCustomerFollowupsSalesFacts(db: SqlDatabase,actor:WorkCo
         value9: string | null;
         value10: string;
         value11: number;
-    }) => { const purchase=await followupProjectionScope(db,actor,"c"),jsonbMember=(await nativeSalesPlan(SALES_RD_CALENDAR_JSONB_MEMBER,[])).sql,ownerMember=(await nativeSalesPlan(SALES_RD_CALENDAR_OWNER_MEMBER,[])).sql,ownerName=(await nativeSalesPlan(SALES_RD_OWNER_NAME_PROJECTION,[])).sql;return db.prepare(followupCustomerOrderTailRead(commerceProjectionSources.commerce_orders,`c.*,o.branch_id,o.department_id,${ownerName}`,`c.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)`,`coalesce(o.department_id,o.branch_id,o.company_id) ${jsonbMember} AND c.status='open' AND c.due_date>=? AND c.due_date<? AND (?='team' OR c.owner_id=? OR c.created_by=?) AND (?::text IS NULL OR c.owner_id ${ownerMember}) AND (?='' OR c.next_action ILIKE '%'||?||'%')`,purchase.where,'ORDER BY c.due_date,c.id LIMIT ?')).bind(facts.value1, facts.value2, facts.value2, facts.value3, facts.value3, facts.value4, facts.value5, facts.value6, facts.value7, facts.value8, facts.value8, facts.value9, facts.value9, facts.value10, facts.value10,...purchase.args, facts.value11).all<{
+    }) => { const purchase=await followupProjectionScope(db,actor,"c"),kind=purchase.args.length?(hasPermission(actor,'commerce.read')?SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_READ:SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_DENY):SALES_RD_CALENDAR_FOLLOWUPS_TRUE;return nativeSalesReadAll<{
         id: string;
         next_action: string;
         due_date: string;
@@ -27,4 +26,4 @@ export function calendarCustomerFollowupsSalesFacts(db: SqlDatabase,actor:WorkCo
         department_id: string | null;
         owner_id: string;
         owner_name: string | null;
-    }>().then(result => result.results); } }; }
+    }>(kind,[facts.value1, facts.value2, facts.value2, facts.value3, facts.value3, facts.value4, facts.value5, facts.value6, facts.value7, facts.value8, facts.value8, facts.value9, facts.value9, facts.value10, facts.value10,...purchase.args, facts.value11],db).then(result => result.results); } }; }

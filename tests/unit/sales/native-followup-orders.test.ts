@@ -41,8 +41,11 @@ describe('native Sales followup orders source', () => {
     expect(transport).toContain(`export const SALES_RD_FOLLOWUP_ORDERS = '${SALES_RD_FOLLOWUP_ORDERS}';`);
     expect(purchases).toContain('const followupOrders=async()=>(await nativeSalesPlan(SALES_RD_FOLLOWUP_ORDERS,[])).sql;');
     expect(purchases).toContain('export const followupPurchaseRows=async()=');
-    expect((purchases.match(/await followupOrders\(\)/g) ?? []).length).toBe(2);
-    expect((purchases.match(/await followupPurchaseRows\(\)/g) ?? []).length).toBe(1);
+    // The follow-up filter read is native-owned now; followupPurchaseRows
+    // (retained export) is the sole remaining followupOrders caller.
+    expect((purchases.match(/await followupOrders\(\)/g) ?? []).length).toBe(1);
+    expect((purchases.match(/await followupPurchaseRows\(\)/g) ?? []).length).toBe(0);
+    expect(purchases).toContain('SALES_RD_FOLLOWUP_FILTER_PURCHASE_READ_SALES');
     expect(purchases).not.toContain('const orders=`SELECT');
     expect(purchases).not.toContain('crmCommerceOrderSources');
     expect(purchases).not.toContain('crmFinanceCustomerSources');

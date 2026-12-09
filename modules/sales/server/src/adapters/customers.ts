@@ -1,7 +1,6 @@
 import { oasisDemoStagingEnabled } from "@erpx/platform-contracts/holding-hosts";
 import {followupProjectionScope,followupPurchasedAccess} from "@erpx/sales-server/adapters/followup-purchases";
 import {supportWorkspacePurchaseAccess} from '@erpx/support-server/public/support';
-import { commercialOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/commercial-owner-projection-sources";
 import {salesOrderCounts,salesCustomerOpenOrders,salesSupportOrderSource,salesOrderWorkRows} from "@erpx/commerce-server/public/sales-order-sources";
 import {salesCustomerProfile,salesCustomerDirectory} from "@erpx/finance-server/public/sales-customer-sources";
 import "server-only";
@@ -18,8 +17,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import { crmWork } from "@erpx/crm-server/public/crm";
 import { customerFollowupWorkspace, customerFollowupWork } from "@erpx/sales-server/adapters/followups";
-import { followupCustomerOrderRead } from "./followup-customer-order-read";
-import {nativeSalesReadAll,SALES_RD_CUSTOMER_FOLLOWUPS_TRUE,SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ,SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY} from './native-sales-read';
+import {nativeSalesReadAll,SALES_RD_CUSTOMER_FOLLOWUPS_TRUE,SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ,SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY,SALES_RD_CUSTOMER_FOLLOWUP_HEADS_TRUE,SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_READ,SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_DENY} from './native-sales-read';
 
 import { nativeCustomerNotes } from "@erpx/customer-360-server/public/customer-notes";
 import { customerNotesForCustomer } from "@erpx/sales-server/public/customer-notes";
@@ -55,7 +53,7 @@ async function salesOrderWork(actor: WorkContext): Promise<WorkItem[]> {
 async function application(actor:WorkContext){const current = await accessContext(actor);let resource:Promise<SqlDatabase>|null=null;const database=()=>resource??=holdingResources(actor.holdingId).then(x=>x.write),followup=await followupPurchasedAccess(await database(),actor);return createSalesCustomerApplication({authorize:()=>{requirePermission(actor,'commerce.read');},access:async()=>current.access,canReadSupport:hasPermission(actor,'support.read')&&current.purchase.history,canCreateSupport:hasPermission(actor,'support.create')&&current.purchase.newWork,canSell:hasPermission(actor,'commerce.sales')&&(!followup||followup.newWork),clock:{now:()=>Date.now()},repository:async()=>repository(await database(),actor)});}
 function repository(write:SqlDatabase,actor:WorkContext):SalesCustomerRepository{const s=orderScope(actor),reader={...actor,pageRequest:undefined};return {
  orderCounts:ids=>salesOrderCounts(write,actor,ids),
- followupHeads:async ids=>{if(!ids.length)return [];const purchase=await followupProjectionScope(write,actor,'c'),placeholders=ids.map(()=>'?').join(',');return (await write.prepare(followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'DISTINCT ON (o.party_id) o.party_id,c.id,c.due_date,c.next_action,c.order_id',s.sql,purchase.where,`o.party_id IN (${placeholders}) AND c.status='open'`,'ORDER BY o.party_id,c.due_date,c.id')).bind(...s.args,...purchase.args, ...ids).all<{ party_id: string; id: string; due_date: string; next_action: string; order_id: string }>()).results;},
+ followupHeads:async ids=>{if(!ids.length)return [];const purchase=await followupProjectionScope(write,actor,'c'),kind=purchase.args.length?(hasPermission(actor,'commerce.read')?SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_READ:SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_DENY):SALES_RD_CUSTOMER_FOLLOWUP_HEADS_TRUE;return (await nativeSalesReadAll<{ party_id: string; id: string; due_date: string; next_action: string; order_id: string }>(kind,[...s.args,...purchase.args,ids.join(',')],write)).results;},
  opportunityCounts:ids=>salesOpportunityCounts(write,actor,ids),supportCounts:ids=>salesSupportCounts(write,actor,ids),
  async directory(search,status,cursor){const page=await salesCustomerDirectory(write,actor,search,status,cursor);return {items:page.items.map(row=>({...row,id:row.id as string,page_key:row.page_key as string})),nextCursor:page.nextCursor,previousCursor:page.previousCursor,hasMore:page.hasMore};},
  customer:async id=>salesCustomerProfile(write,actor,id),orders:async id=>salesCustomerOpenOrders(write,actor,id),followups:async id=>{const purchase=await followupProjectionScope(write,actor,'c'),kind=purchase.args.length?(hasPermission(actor,'commerce.read')?SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ:SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY):SALES_RD_CUSTOMER_FOLLOWUPS_TRUE;return (await nativeSalesReadAll<Row>(kind,[...s.args,...purchase.args,id],write)).results;},opportunities:id=>salesOpenOpportunities(write,actor,id),cases:id=>salesOpenSupportCases(write,actor,id),supportSource:id=>salesSupportOrderSource(write,actor,id),

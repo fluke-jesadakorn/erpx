@@ -50,10 +50,14 @@ describe('Sales read-tail r21 parameterized followup/customer order join family'
     },
   );
 
-  test('the family is one generator literal with the heads caller, the native followups caller and no inlining', () => {
+  test('the family is one generator literal with native heads and followups callers and no inlining', () => {
     expect(helper.match(/const followupCustomerOrderRead\s*=/g) ?? []).toHaveLength(1);
     expect((helper.match(/SELECT/g) ?? []).length).toBe(1);
-    expect(customers).toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'DISTINCT ON (o.party_id)");
+    // heads site is native-owned now (3 ANY variants); generator call retired there too.
+    expect(customers).toContain('SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_READ:SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_DENY');
+    expect(customers).toContain('SALES_RD_CUSTOMER_FOLLOWUP_HEADS_TRUE');
+    expect(customers).toContain("ids.join(',')");
+    expect(customers).not.toContain('followupCustomerOrderRead(');
     // followups site is native-owned now (3 fixed variants); generator call retired there.
     expect(customers).toContain('nativeSalesReadAll<Row>(kind,[...s.args,...purchase.args,id],write)');
     expect(customers).not.toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number'");
@@ -81,8 +85,9 @@ describe('Sales read-tail r21 parameterized followup/customer order join family'
     expect(followupSource).toContain('export const tableRead='); // r15
     expect(purchases).toContain('const followupExists='); // r17
     expect(metric).toContain('SALES_RD_METRIC_AUTHORITY'); // r18 authority cutover
-    // assignmentReadSql remains only for the retained dynamic follow-up filter
-    expect(purchases).toContain('assignmentReadSql(');
+    // The follow-up filter read is native-owned now; assignmentReadSql is
+    // inlined in the registry filter kinds.
+    expect(purchases).not.toContain('assignmentReadSql(');
     expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
     expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');

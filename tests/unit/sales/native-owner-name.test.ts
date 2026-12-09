@@ -33,11 +33,11 @@ describe('native Sales owner-name projection', () => {
 
   test('TS callers compose the planned fragment with no SQL mirror', () => {
     expect(shared).not.toContain('export const ownerNameProjection=');
-    // Calendar still composes the planned fragment; the followups list read is
-    // native-owned (owner_name inlined in the registry), while its evidence
-    // read still plans the fragment.
-    expect(calendar).toContain('nativeSalesPlan(SALES_RD_OWNER_NAME_PROJECTION,[])');
-    expect(calendar).toContain('${ownerName}');
+    // Calendar and followups list reads are native-owned (owner_name inlined
+    // in the registry), while the followups evidence read still plans the fragment.
+    expect(calendar).not.toContain('nativeSalesPlan(SALES_RD_OWNER_NAME_PROJECTION,[])');
+    expect(calendar).toContain('SALES_RD_CALENDAR_FOLLOWUPS_TRUE');
+    expect(calendar).not.toContain('${ownerName}');
     expect(calendar).not.toContain('${ownerNameProjection}');
     expect(followups).toContain('nativeSalesPlan(SALES_RD_OWNER_NAME_PROJECTION,[])');
     expect(followups).not.toContain('${ownerName}');

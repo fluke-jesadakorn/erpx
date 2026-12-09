@@ -65,6 +65,16 @@ export const SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY = 'sales_rd_followup_list_purc
 export const SALES_RD_CUSTOMER_FOLLOWUPS_TRUE = 'sales_rd_customer_followups_true';
 export const SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ = 'sales_rd_customer_followups_purchase_read';
 export const SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY = 'sales_rd_customer_followups_purchase_deny';
+export const SALES_RD_CUSTOMER_FOLLOWUP_HEADS_TRUE = 'sales_rd_customer_followup_heads_true';
+export const SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_READ = 'sales_rd_customer_followup_heads_purchase_read';
+export const SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_DENY = 'sales_rd_customer_followup_heads_purchase_deny';
+export const SALES_RD_FOLLOWUP_FILTER_PURCHASE_READ_SALES = 'sales_rd_followup_filter_purchase_read_sales';
+export const SALES_RD_FOLLOWUP_FILTER_PURCHASE_READ_NOSALES = 'sales_rd_followup_filter_purchase_read_nosales';
+export const SALES_RD_FOLLOWUP_FILTER_PURCHASE_DENY_SALES = 'sales_rd_followup_filter_purchase_deny_sales';
+export const SALES_RD_FOLLOWUP_FILTER_PURCHASE_DENY_NOSALES = 'sales_rd_followup_filter_purchase_deny_nosales';
+export const SALES_RD_CALENDAR_FOLLOWUPS_TRUE = 'sales_rd_calendar_followups_true';
+export const SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_READ = 'sales_rd_calendar_followups_purchase_read';
+export const SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_DENY = 'sales_rd_calendar_followups_purchase_deny';
 
 /** Guard-kind ids shared with the Rust guard registry in `native_sales_guard_sql.rs`. */
 export const SALES_GUARD_PRICE_LIST_ACTIVE = 'sales_guard_price_list_active';
