@@ -8,10 +8,10 @@ const src = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 // Cross-owner dynamic builders stay in TypeScript because their inputs are
 // owner-owned fragments or environment-dependent predicates. This round keeps
 // them intact while the fixed application projections move to the native
-// registry.
+// registry. The attachment-read jsonb sibling builders retired with their
+// sole caller: the hired-people subquery was a fixed const, so both target
+// variants are now fixed native plans.
 const RETAINED = [
-  ['attachment-read-sources.ts', 'jsonbAgg'],
-  ['attachment-read-sources.ts', 'applicationImages'],
   ['metric-purchases.ts', 'purchasedCapabilityPredicate'],
 ] as const;
 
@@ -23,8 +23,12 @@ describe('Talent read-tail r39 straggler projection-head family', () => {
       expect(text, name).toContain('selectProjection(');
       expect(text, name).toMatch(/from ['"]\.\/talent-read-tail-r37-sources['"]/);
     }
-    expect(src('attachment-read-sources.ts')).toContain('existsSourceWitness(');
+    expect(src('attachment-read-sources.ts')).not.toContain('existsSourceWitness(');
+    expect(src('attachment-read-sources.ts')).not.toContain('jsonbAgg');
     expect(src('attachment-read-sources.ts')).not.toContain('EXISTS(SELECT 1 FROM talent_offers selected');
+    expect(src('attachment-read-sources.ts')).toContain('TALENT_RD_ATTACHMENT_READ_CANDIDATE');
+    expect(src('attachment-read-sources.ts')).toContain('TALENT_RD_ATTACHMENT_READ_OFFER');
+    expect(src('native_talent_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM talent_offers selected JOIN talent_applications a ON a.id=selected.application_id AND a.company_id=selected.company_id WHERE selected.id=? AND selected.company_id=c.company_id AND a.candidate_id=c.id)');
     // The closed current-actor scope variants moved to the native registry.
     expect(src('attachment-read.ts')).toContain('nativeTalentActorScopeExists(database,actor)');
     expect(src('attachment-read.ts')).not.toContain('currentScope.where');

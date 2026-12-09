@@ -224,3 +224,7 @@ export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT =
 export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_CURSOR = 'talent_rd_exec_evidence_application_stage_counts_enforced_cursor';
 export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY = 'talent_rd_exec_evidence_application_stage_counts_enforced_query';
 export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY_CURSOR = 'talent_rd_exec_evidence_application_stage_counts_enforced_query_cursor';
+/** Attachment-read source-image kinds shared with the Rust read registry
+ * in `native_talent_read_sql.rs`. */
+export const TALENT_RD_ATTACHMENT_READ_CANDIDATE = 'talent_rd_attachment_read_candidate';
+export const TALENT_RD_ATTACHMENT_READ_OFFER = 'talent_rd_attachment_read_offer';

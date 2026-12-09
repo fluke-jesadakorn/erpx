@@ -1012,6 +1012,35 @@ const SQL_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY_CURSOR: &str 
       ORDER BY a.updated_at DESC,a.id DESC LIMIT ?"#;
 const READ_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY_CURSOR: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY_CURSOR, sql: SQL_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY_CURSOR, bind_count: 20 };
 
+/// Native successors of the TypeScript `talentAttachmentReadSourceImage`
+/// read in `adapters/attachment-read-sources.ts`. The candidate variant
+/// predicates on `c.id=?`; the offer variant predicates through the
+/// EXISTS offer-to-application witness. Both bind `[id, company_id]`
+/// and project the same candidate/privacy/applications `image` text,
+/// including the fixed hired-people receipt subquery. The caller-unit
+/// `talent_rd_attachment_source_locks` fence stays with the caller.
+pub const RD_ATTACHMENT_READ_CANDIDATE: &str = "talent_rd_attachment_read_candidate";
+const SQL_RD_ATTACHMENT_READ_CANDIDATE: &str = r#"SELECT jsonb_build_object('candidate',to_jsonb(c),
+ 'privacy',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM talent_candidate_privacy_events event WHERE event.candidate_id=c.id AND event.company_id=c.company_id),
+ 'applications',(SELECT jsonb_agg(a.image ORDER BY a.id) FROM (SELECT a.id,a.candidate_id,a.company_id,jsonb_build_object('application',to_jsonb(a),'requisition',to_jsonb(r),
+ 'proposals',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM talent_proposals p WHERE p.application_id=a.id),
+ 'offers',(SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id) FROM talent_offers o WHERE o.application_id=a.id AND o.company_id=a.company_id),
+ 'handoffs',(SELECT jsonb_agg(jsonb_build_object('handoff',to_jsonb(h),'receipt',to_jsonb(receipt),'people',hired.image) ORDER BY h.id) FROM talent_hire_handoffs h JOIN talent_offers o ON o.id=h.offer_id AND o.company_id=h.company_id LEFT JOIN talent_hire_consumption_receipts receipt ON receipt.handoff_id=h.id AND receipt.company_id=h.company_id LEFT JOIN (SELECT receipt.company_id,receipt.handoff_id,jsonb_build_object('person',to_jsonb(person),'engagement',to_jsonb(engagement),'compensation',to_jsonb(compensation),'payGroup',to_jsonb(pay_group)) image FROM talent_hire_consumption_receipts receipt JOIN hr_people person ON person.id=receipt.person_id AND person.company_id=receipt.company_id JOIN hr_engagements engagement ON engagement.id=receipt.engagement_id AND engagement.person_id=person.id AND engagement.company_id=receipt.company_id JOIN hr_compensation_revisions compensation ON compensation.id=receipt.compensation_id AND compensation.engagement_id=engagement.id JOIN hr_pay_groups pay_group ON pay_group.id=engagement.pay_group_id AND pay_group.company_id=receipt.company_id) hired ON hired.handoff_id=h.id AND hired.company_id=h.company_id WHERE o.application_id=a.id AND o.company_id=a.company_id)) image
+ FROM talent_applications a LEFT JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id) a WHERE a.candidate_id=c.id AND a.company_id=c.company_id))::text image
+ FROM talent_candidates c WHERE c.id=? AND c.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_CANDIDATE: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_ATTACHMENT_READ_CANDIDATE, sql: SQL_RD_ATTACHMENT_READ_CANDIDATE, bind_count: 2 };
+
+pub const RD_ATTACHMENT_READ_OFFER: &str = "talent_rd_attachment_read_offer";
+const SQL_RD_ATTACHMENT_READ_OFFER: &str = r#"SELECT jsonb_build_object('candidate',to_jsonb(c),
+ 'privacy',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM talent_candidate_privacy_events event WHERE event.candidate_id=c.id AND event.company_id=c.company_id),
+ 'applications',(SELECT jsonb_agg(a.image ORDER BY a.id) FROM (SELECT a.id,a.candidate_id,a.company_id,jsonb_build_object('application',to_jsonb(a),'requisition',to_jsonb(r),
+ 'proposals',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM talent_proposals p WHERE p.application_id=a.id),
+ 'offers',(SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id) FROM talent_offers o WHERE o.application_id=a.id AND o.company_id=a.company_id),
+ 'handoffs',(SELECT jsonb_agg(jsonb_build_object('handoff',to_jsonb(h),'receipt',to_jsonb(receipt),'people',hired.image) ORDER BY h.id) FROM talent_hire_handoffs h JOIN talent_offers o ON o.id=h.offer_id AND o.company_id=h.company_id LEFT JOIN talent_hire_consumption_receipts receipt ON receipt.handoff_id=h.id AND receipt.company_id=h.company_id LEFT JOIN (SELECT receipt.company_id,receipt.handoff_id,jsonb_build_object('person',to_jsonb(person),'engagement',to_jsonb(engagement),'compensation',to_jsonb(compensation),'payGroup',to_jsonb(pay_group)) image FROM talent_hire_consumption_receipts receipt JOIN hr_people person ON person.id=receipt.person_id AND person.company_id=receipt.company_id JOIN hr_engagements engagement ON engagement.id=receipt.engagement_id AND engagement.person_id=person.id AND engagement.company_id=receipt.company_id JOIN hr_compensation_revisions compensation ON compensation.id=receipt.compensation_id AND compensation.engagement_id=engagement.id JOIN hr_pay_groups pay_group ON pay_group.id=engagement.pay_group_id AND pay_group.company_id=receipt.company_id) hired ON hired.handoff_id=h.id AND hired.company_id=h.company_id WHERE o.application_id=a.id AND o.company_id=a.company_id)) image
+ FROM talent_applications a LEFT JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id) a WHERE a.candidate_id=c.id AND a.company_id=c.company_id))::text image
+ FROM talent_candidates c WHERE EXISTS(SELECT 1 FROM talent_offers selected JOIN talent_applications a ON a.id=selected.application_id AND a.company_id=selected.company_id WHERE selected.id=? AND selected.company_id=c.company_id AND a.candidate_id=c.id) AND c.company_id=?"#;
+const READ_RD_ATTACHMENT_READ_OFFER: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_ATTACHMENT_READ_OFFER, sql: SQL_RD_ATTACHMENT_READ_OFFER, bind_count: 2 };
+
 const STATEMENTS: &[NativeTalentReadStatement] = &[
     READ_PRODUCT_HIRE_ENTRY,
     READ_PRODUCT_CANDIDATE_PRIVACY,
@@ -1100,6 +1129,8 @@ READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT,
     READ_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_CURSOR,
     READ_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY,
     READ_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY_CURSOR,
+    READ_RD_ATTACHMENT_READ_CANDIDATE,
+    READ_RD_ATTACHMENT_READ_OFFER,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -1200,7 +1231,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), 1);
         }
-        assert_eq!(STATEMENTS.len(), 87);
+        assert_eq!(STATEMENTS.len(), 89);
     }
 
     #[test]
@@ -1759,7 +1790,7 @@ mod tests {
                 "cutover kind must resolve to exactly one statement: {kind}"
             );
         }
-        assert_eq!(STATEMENTS.len(), 87);
+        assert_eq!(STATEMENTS.len(), 89);
         // A SQL literal, a case variant and a truncated kind never resolve.
         for forged in [
             "SELECT * FROM talent_offers",
@@ -1955,6 +1986,39 @@ mod tests {
         assert!(SQL_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_DEFAULT.contains("FROM (SELECT * FROM talent_requisitions) r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status='open'"));
         assert!(SQL_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT.contains("a.updated_at>=? AND a.updated_at<?"));
         assert!(read_statement("talent_rd_exec_evidence_open_requisitions_open_missing").is_none());
+    }
+
+
+    #[test]
+    fn attachment_read_source_image_reads_are_owner_authored_select_only() {
+        let expected = [
+            (RD_ATTACHMENT_READ_CANDIDATE, SQL_RD_ATTACHMENT_READ_CANDIDATE, 2usize),
+            (RD_ATTACHMENT_READ_OFFER, SQL_RD_ATTACHMENT_READ_OFFER, 2usize),
+        ];
+        for (kind, sql, binds) in expected {
+            let statement = read_statement(kind).expect("registered attachment read kind");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.sql, sql);
+            assert_eq!(statement.bind_count, binds);
+            assert_eq!(sql.matches('?').count(), binds);
+            assert!(sql.starts_with("SELECT "), "attachment read must be SELECT-only: {kind}");
+            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE", "FOR SHARE", "LOCK TABLE"] {
+                assert!(!sql.contains(forbidden), "attachment read must not mutate or lock: {forbidden}");
+            }
+            assert_eq!(
+                STATEMENTS.iter().filter(|entry| entry.kind == kind).count(),
+                1,
+                "attachment read kind must resolve once: {kind}"
+            );
+        }
+        assert!(SQL_RD_ATTACHMENT_READ_CANDIDATE.contains("FROM talent_candidates c WHERE c.id=? AND c.company_id=?"));
+        assert!(SQL_RD_ATTACHMENT_READ_OFFER.contains("WHERE EXISTS(SELECT 1 FROM talent_offers selected JOIN talent_applications a ON a.id=selected.application_id AND a.company_id=selected.company_id WHERE selected.id=? AND selected.company_id=c.company_id AND a.candidate_id=c.id) AND c.company_id=?"));
+        for sql in [SQL_RD_ATTACHMENT_READ_CANDIDATE, SQL_RD_ATTACHMENT_READ_OFFER] {
+            assert!(sql.contains("talent_candidate_privacy_events"));
+            assert!(sql.contains("hr_people"));
+            assert!(sql.contains(")::text image"));
+        }
+        assert!(read_statement("talent_rd_attachment_read_missing").is_none());
     }
 
     #[test]

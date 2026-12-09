@@ -54,7 +54,7 @@ describe('talent read-tail r26 evidence page family native retirement', () => {
       expect(registry, kind).toContain(`&str = "${kind}"`);
       expect(registry, kind).toContain('talent_metric_owned');
     }
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 87)');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 89)');
     // Byte-exact heads of the two open default plans.
     expect(registry).toContain('SELECT r.id,r.job_title,r.target_start_date,r.status,r.version,r.updated_at,r.branch_id,r.department_id\n      FROM (SELECT * FROM talent_requisitions) r WHERE r.company_id=?');
     expect(registry).toContain('SELECT a.id,a.requisition_id,a.status,a.version,a.updated_at,r.job_title,r.branch_id,r.department_id\n      FROM (SELECT a.*,r.branch_id,r.department_id FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id');

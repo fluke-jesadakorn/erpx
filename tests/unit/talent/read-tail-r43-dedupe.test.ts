@@ -43,19 +43,23 @@ describe('Talent read-tail r43 EXISTS source-witness head family', () => {
     readOnly(existsGuardPrefix('__SRC__'));
   });
 
-  test('one owner-local head, single call site routed, no inline witness remains', () => {
+  test('one owner-local head, call site retired to the native registry, no inline witness remains', () => {
     const head = src('talent-read-tail-r43-sources.ts');
     expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(head.match(/export const existsSourceWitness/g) ?? []).toHaveLength(1);
     expect(head).toMatch(/from ['"]\.\/talent-read-tail-r27-sources['"]/);
     expect(head).toContain('existsGuardPrefix(source)');
 
+    // The former single call site (attachment-read-sources.ts) now plans the
+    // byte-exact witness in the native registry instead of rendering it in TS.
     const callsite = src('attachment-read-sources.ts');
-    expect(callsite.match(/existsSourceWitness\(/g) ?? []).toHaveLength(1);
+    expect(callsite.match(/existsSourceWitness\(/g) ?? []).toHaveLength(0);
     expect(callsite.match(/EXISTS\(SELECT 1 FROM talent_offers/g) ?? []).toHaveLength(0);
-    expect(callsite).toMatch(/from ['"]\.\/talent-read-tail-r43-sources['"]/);
+    expect(callsite).toContain('TALENT_RD_ATTACHMENT_READ_OFFER');
+    expect(src('native_talent_read_sql.rs')).toContain(GOLDEN);
     // The sibling branch and its binds stay local.
-    expect(callsite).toContain("target==='talent_candidate'?'c.id=?'");
+    expect(callsite).toContain("target==='talent_candidate'?TALENT_RD_ATTACHMENT_READ_CANDIDATE:TALENT_RD_ATTACHMENT_READ_OFFER");
+    expect(callsite).toContain('nativeTalentReadFirst<{image:string}>(kind,[id,companyId],database)');
   });
 
   test('locks, native reads, prior families and cross-owner literals stay untouched', () => {
