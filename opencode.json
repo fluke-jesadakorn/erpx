@@ -71,7 +71,7 @@
     "g5-qwen-worker": {
       "description": "Bounded owner-local implementation and consumer-cutover worker for G5. Lead-claimed scope only; no ledger, plan, AGENTS.md, shared composition/gateway/catalogue, root Cargo or Git operations; no nested subagents.",
       "mode": "subagent",
-      "model": "sushi/Qwen4-35B-A3B-Sushi-STQ-3bpw#high",
+      "model": "sushi/Qwen4-35B-A3B-Sushi-STQ-4bpw#high",
       "permissions": [
         {
           "action": "subagent",
