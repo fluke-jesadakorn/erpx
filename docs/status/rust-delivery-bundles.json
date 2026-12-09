@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32230,
+    "revision": 32235,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -347448,6 +347448,59 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.talent.sensitive-version-step",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Talent sensitive attachment version steps",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/talent/server/src/adapters/attachments-sensitive-facts.ts",
+          "modules/talent/server/src/adapters/mod.rs",
+          "modules/talent/server/src/adapters/native-talent-read.ts",
+          "modules/talent/server/src/adapters/requisition_http.rs",
+          "modules/talent/server/src/adapters/native_talent_write_sql.rs",
+          "tests/unit/talent/**"
+        ],
+        "resources": [
+          "owner:talent"
+        ],
+        "claim": null,
+        "baseSha": "e0a4c5144099e7fbd0170875afb1fe7ed3909d56",
+        "implementedCommit": "2991dbae67e2ae43e5282b5fffe864b1489a40ea",
+        "lastPushedSha": "2991dbae67e2ae43e5282b5fffe864b1489a40ea",
+        "checks": [
+          {
+            "command": "retirement:ts-writes",
+            "result": "passed",
+            "sourceSha": "2991dbae67e2ae43e5282b5fffe864b1489a40ea",
+            "before": 1,
+            "after": 0,
+            "note": "2 write kinds native (candidate/offer UPDATEs in new native_talent_write_sql registry; write branch on existing talent command-plan route; sync deferred descriptor preserves null fallthrough + unchecked rowcount). Lead fixed versionStep body + guard allow-list check left mid-edit by worker."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "2991dbae67e2ae43e5282b5fffe864b1489a40ea",
+            "note": "37 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2991dbae67e2ae43e5282b5fffe864b1489a40ea",
+            "note": "exit 0 (lead re-verified after fixes)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347456,21 +347509,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3089,
-      "migratedPackets": 2638,
+      "totalPackets": 3090,
+      "migratedPackets": 2639,
       "statusCounts": {
         "pending": 21,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2638,
+        "migrated": 2639,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:44:49.706Z",
+    "updatedAt": "2026-12-09T06:45:05.478Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
