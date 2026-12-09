@@ -9208,6 +9208,12 @@
           "migrate.portalsession.customer-proof"
         ],
         "evidence": "Identity portal_session child-expiry parity fix (1 line): verify_audience_session now filters s.\"expiresAt\" > now in addition to the parent expiry, so an expired child session token no longer resolves. Targeted test and full identity-access lib lane pass 201/0/7 with ERPX_TEST_ADMIN_URL (201 passed, 0 failed, 7 ignored). Verification battery at ef192d615: legal 188, finance 234, operations 151, runtime 68, organization 123, composition private-development-api check 0 errors; HTTP 3100 health/ready 200, console-dev health 200, private 3101 health 200 read-only. No staging, production deployment or acceptance change."
+      },
+      {
+        "at": "2026-12-09T18:42:50.283Z",
+        "commit": "691e37c75aacc79bc24da48d5f3792dfc5d84ea3",
+        "bundles": [],
+        "evidence": "Identity Access Control read-plan pin census: 377 PC_* bridge kinds (378 Rust consts; PC_APPROVAL_DECISION_ROLE has no TS bridge const), and 24 live-planned kinds that lacked BINDS/PLAN_SHAS were pinned (+48 lines, purely additive). Each of the 24 was traced to a Rust plan() arm, a TS adapter caller and a production consumer; 11 sha values were copied from existing Rust pin tables and 13 computed from plan() SQL, with the 11 reproduced exactly in the same computed run. Self-check 377/377 BINDS/PLAN_SHAS, 0 duplicates, 0 missing, 0 orphans, all 64-hex. Identity-access lib lane 201/0/7 and identity-access/server typecheck clean; the 21 JS-suite failures are pre-existing and identical at the base file version. This closes a fail-closed 422/503 gap for live Control reads."
       }
     ],
     "historicalExecutionPlans": [
