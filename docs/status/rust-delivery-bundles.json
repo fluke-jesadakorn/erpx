@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33484,
+    "revision": 33493,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:33:06.940Z",
-      "expiresAt": "2026-12-09T14:03:06.940Z",
+      "heartbeatAt": "2026-12-09T13:37:41.966Z",
+      "expiresAt": "2026-12-09T14:07:41.966Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359912,6 +359912,50 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manage-erpx.legacy-lock-facade",
+        "goalId": "G4",
+        "owner": "manage_erpx",
+        "title": "Manage-erpx legacy lock public facade",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manage-erpx/server/src/public/mod.rs",
+          "modules/manage-erpx/server/src/adapters/native_owner_lock_sql.rs",
+          "tests/unit/manage_erpx/**"
+        ],
+        "resources": [
+          "owner:manage_erpx"
+        ],
+        "claim": null,
+        "baseSha": "5bac965b1af9915f91efd7520739b68e1b9e6698",
+        "implementedCommit": "ae81b95445127b4c80fa14786746b54b995a32fc",
+        "lastPushedSha": "ae81b95445127b4c80fa14786746b54b995a32fc",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ae81b95445127b4c80fa14786746b54b995a32fc",
+            "before": 1,
+            "after": 0,
+            "note": "Additive pub surface only: owner_lock_statement general accessor + ME_LK_BETA_POLICY_SHARE const re-exported via public mod (mirror read-registry pattern); no logic/signature changes (internal fns were already pub, just unreachable). Unblocks legacy lease composition in platform composition."
+          },
+          {
+            "command": "cargo test -p erpx-manage-erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "ae81b95445127b4c80fa14786746b54b995a32fc",
+            "note": "88 passed incl public_accessor_matches_internal_registry test (lead re-verified). Composition check clean per worker."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359920,21 +359964,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3313,
-      "migratedPackets": 2837,
+      "totalPackets": 3314,
+      "migratedPackets": 2838,
       "statusCounts": {
         "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2837,
+        "migrated": 2838,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:33:16.459Z",
+    "updatedAt": "2026-12-09T13:37:45.088Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
