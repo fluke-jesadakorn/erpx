@@ -30,17 +30,31 @@ pub enum PackageGrantHttpCommand {
     Apply(GrantChange),
     PreviewBatch(GrantBatch),
     ApplyBatch { input: GrantBatch, token: String },
+    LegacyPreview(LegacyPreviewInput),
+    LegacyApply { input: GrantBatch, token: String },
+}
+
+/// Legacy-grants preview body fields (company/reason/evidence), mirroring
+/// the TS previewSchema after holding selection.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LegacyPreviewInput {
+    pub company_id: String,
+    pub reason: String,
+    pub evidence: String,
 }
 
 impl PackageGrantHttpCommand {
     pub fn is_apply(&self) -> bool {
-        matches!(self, Self::Apply(_) | Self::ApplyBatch { .. })
+        matches!(self, Self::Apply(_) | Self::ApplyBatch { .. } | Self::LegacyApply { .. })
     }
 
     pub fn idempotency_key(&self) -> &str {
         match self {
             Self::Preview(input) | Self::Apply(input) => &input.idempotency_key,
             Self::PreviewBatch(input) | Self::ApplyBatch { input, .. } => &input.idempotency_key,
+            Self::LegacyPreview(_) => "",
+            Self::LegacyApply { input, .. } => &input.idempotency_key,
         }
     }
 
@@ -48,6 +62,8 @@ impl PackageGrantHttpCommand {
         match self {
             Self::Preview(input) | Self::Apply(input) => &input.grant.company_id,
             Self::PreviewBatch(input) | Self::ApplyBatch { input, .. } => &input.company_id,
+            Self::LegacyPreview(input) => &input.company_id,
+            Self::LegacyApply { input, .. } => &input.company_id,
         }
     }
 }
@@ -115,6 +131,15 @@ struct BatchApplyRequest {
     holding_id: String,
     request: GrantBatch,
     token: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LegacyPreviewRequest {
+    holding_id: String,
+    company_id: String,
+    reason: String,
+    evidence: String,
 }
 
 fn missing() -> BusinessError {
@@ -287,6 +312,14 @@ pub fn package_grants_router(
             "/api/v1/platform/commercial/package-grants/batches/apply",
             post(apply_batch),
         )
+        .route(
+            "/api/v1/platform/commercial/package-grants/legacy/preview",
+            post(legacy_preview),
+        )
+        .route(
+            "/api/v1/platform/commercial/package-grants/legacy/apply",
+            post(legacy_apply),
+        )
         .with_state(Arc::new(PackageGrantHttpState { targets })))
 }
 
@@ -312,17 +345,33 @@ async fn apply_batch(
     submit(state, request, Operation::ApplyBatch).await
 }
 
+async fn legacy_preview(
+    State(state): State<Arc<PackageGrantHttpState>>,
+    request: Request,
+) -> Response {
+    submit(state, request, Operation::LegacyPreview).await
+}
+
+async fn legacy_apply(
+    State(state): State<Arc<PackageGrantHttpState>>,
+    request: Request,
+) -> Response {
+    submit(state, request, Operation::LegacyApply).await
+}
+
 #[derive(Clone, Copy)]
 enum Operation {
     Preview,
     Apply,
     PreviewBatch,
     ApplyBatch,
+    LegacyPreview,
+    LegacyApply,
 }
 
 impl Operation {
     fn apply(self) -> bool {
-        matches!(self, Self::Apply | Self::ApplyBatch)
+        matches!(self, Self::Apply | Self::ApplyBatch | Self::LegacyApply)
     }
 }
 
@@ -449,6 +498,45 @@ fn decode(
             (
                 request.holding_id,
                 PackageGrantHttpCommand::ApplyBatch {
+                    input,
+                    token: request.token,
+                },
+            )
+        }
+        Operation::LegacyPreview => {
+            let request: LegacyPreviewRequest =
+                serde_json::from_value(value).map_err(|_| input_invalid())?;
+            let reason = js_trim(&request.reason).to_owned();
+            let evidence = js_trim(&request.evidence).to_owned();
+            if !valid_holding(&request.holding_id)
+                || !bounded_text(&request.company_id, 1, 100)
+                || !bounded_text(&reason, 3, 1000)
+                || !bounded_text(&evidence, 3, 1000)
+            {
+                return Err(input_invalid());
+            }
+            (
+                request.holding_id,
+                PackageGrantHttpCommand::LegacyPreview(LegacyPreviewInput {
+                    company_id: request.company_id,
+                    reason,
+                    evidence,
+                }),
+            )
+        }
+        Operation::LegacyApply => {
+            let request: BatchApplyRequest =
+                serde_json::from_value(value).map_err(|_| input_invalid())?;
+            if !valid_holding(&request.holding_id)
+                || request.token.is_empty()
+                || request.token.len() > 8192
+            {
+                return Err(input_invalid());
+            }
+            let input = normalize_lifecycle_batch(request.request)?;
+            (
+                request.holding_id,
+                PackageGrantHttpCommand::LegacyApply {
                     input,
                     token: request.token,
                 },

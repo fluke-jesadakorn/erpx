@@ -97,6 +97,15 @@ fn request_hash(
         changes: &normalized.changes,
     })?))
 }
+
+/// Public request-hash accessor for composition re-derivation checks: the
+/// exact digest the signer binds into review claims.
+pub fn package_review_request_hash(
+    catalogue: &CommercialCatalogue,
+    input: &GrantBatch,
+) -> Result<String, BusinessError> {
+    request_hash(catalogue, input)
+}
 impl PackageLifecycleReviewSigner {
     pub fn new(secret: &str) -> Result<Self, BusinessError> {
         Self::with_domain(secret, DOMAIN)
@@ -106,6 +115,14 @@ impl PackageLifecycleReviewSigner {
     /// domain string, so tokens are interoperable with the TS signer.
     pub fn new_legacy_migration(secret: &str) -> Result<Self, BusinessError> {
         Self::with_domain(secret, LEGACY_DOMAIN)
+    }
+    /// Same signing key under the legacy-migration domain, for composition
+    /// backends that already hold a lifecycle signer from configuration.
+    pub fn legacy_migration(&self) -> Result<Self, BusinessError> {
+        Ok(Self {
+            key: self.key.clone(),
+            domain: LEGACY_DOMAIN,
+        })
     }
     fn with_domain(secret: &str, domain: &'static str) -> Result<Self, BusinessError> {
         if secret.chars().map(char::len_utf16).sum::<usize>() < 32 {

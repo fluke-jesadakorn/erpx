@@ -675,6 +675,713 @@ fn review_actor(authority: &CurrentPlatformCommercialAuthority) -> PackageReview
     }
 }
 
+// ---------- Legacy module-access lease (TS withLegacyModuleAccessLease port) ----------
+use sha2::Digest as _;
+// Locks precede every source read inside the caller's Holding transaction;
+// deadline is the minimum owner transition boundary; assertCurrent rechecks
+// witness validity and the snapshot revision before commit.
+const PC_LEGACY_LOCK_TIMEOUT: &str = "pc_legacy_lock_timeout";
+const PC_LEGACY_TABLE_LOCK: &str = "pc_legacy_table_lock";
+const PC_LEGACY_DIRECTORY_STALE: &str = "pc_legacy_directory_stale";
+const PC_LEGACY_TRANSITION_DEADLINE: &str = "pc_legacy_transition_deadline";
+const PC_LEGACY_COMPANY_EXISTS: &str = "pc_legacy_company_exists";
+const PC_LEGACY_ASSIGNMENTS_ROWS: &str = "pc_legacy_assignments_rows";
+const PC_LEGACY_WITNESS_VALID: &str = "pc_legacy_witness_valid";
+const PC_BETA_ACCESS_POLICY: &str = "pc_beta_access_policy";
+const PC_IAM_AUTHORITY_COMPANY: &str = "pc_iam_authority_company";
+const PC_STAFF_ACTIVE_PERSON: &str = "pc_staff_active_person";
+const PC_STAFF_COMPANY_AUTHORITY: &str = "pc_staff_company_authority";
+const SAFE_MAX_I64: i64 = 9_007_199_254_740_991;
+
+fn legacy_stale(message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::Conflict, "STALE_LEGACY_PREVIEW", message)
+}
+
+fn legacy_company_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "COMPANY_NOT_FOUND",
+        "Select an active Company.",
+    )
+}
+
+fn bind_plan_value<'q>(
+    query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
+    value: &'q Value,
+) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+    match value {
+        Value::String(text) => query.bind(text.as_str()),
+        Value::Number(number) => {
+            if let Some(i) = number.as_i64() {
+                query.bind(i)
+            } else {
+                query.bind(number.as_f64().unwrap_or(0.0))
+            }
+        }
+        Value::Bool(flag) => query.bind(*flag),
+        _ => query.bind(Option::<String>::None),
+    }
+}
+
+async fn identity_rows(
+    connection: &mut PgConnection,
+    kind: &str,
+    values: &[Value],
+) -> Result<Vec<sqlx::postgres::PgRow>, Error> {
+    let plan = erpx_identity_access_server::public::control_read_plan::plan(kind, values)
+        .map_err(PgTransactionError::from)?;
+    let mut query = sqlx::query(plan.sql);
+    for value in &plan.values {
+        query = bind_plan_value(query, value);
+    }
+    Ok(query.fetch_all(&mut *connection).await?)
+}
+
+async fn identity_first(
+    connection: &mut PgConnection,
+    kind: &str,
+    values: &[Value],
+) -> Result<Option<sqlx::postgres::PgRow>, Error> {
+    Ok(identity_rows(connection, kind, values).await?.into_iter().next())
+}
+
+async fn lock_legacy_module_access(connection: &mut PgConnection) -> Result<(), Error> {
+    for kind in [PC_LEGACY_LOCK_TIMEOUT, PC_LEGACY_TABLE_LOCK] {
+        identity_rows(connection, kind, &[]).await?;
+    }
+    let org_lock = erpx_organization_server::public::organization_owner_write::lock_statement(
+        "org_lock_legacy_authority",
+    )
+    .ok_or_else(|| unavailable())?;
+    sqlx::query(org_lock.sql).execute(&mut *connection).await?;
+    let people_lock = erpx_people_payroll_server::public::native_command::lock_statement(
+        erpx_people_payroll_server::public::native_command::PP_LOCK_TABLE_LEGACY_ACCESS,
+    )
+    .ok_or_else(|| unavailable())?;
+    sqlx::query(people_lock.sql).execute(&mut *connection).await?;
+    let beta_lock = erpx_manage_erpx_server::public::owner_lock_statement(
+        erpx_manage_erpx_server::public::ME_LK_BETA_POLICY_SHARE,
+    )
+    .ok_or_else(|| unavailable())?;
+    sqlx::query(beta_lock.sql).execute(&mut *connection).await?;
+    let routine_lock = erpx_operations_server::public::native_operations_plan::lock_plan(
+        "operations_lock_legacy_routine_sources",
+    )
+    .ok_or_else(|| unavailable())?;
+    sqlx::query(routine_lock).execute(&mut *connection).await?;
+    Ok(())
+}
+
+#[derive(serde::Deserialize)]
+struct IamRoleRow {
+    permissions: Vec<String>,
+    scopes: Vec<String>,
+    revision: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct IamVersionRow {
+    version: i64,
+}
+
+struct IamAuthorityFacts {
+    role: Option<IamRoleRow>,
+    member_version: i64,
+    hr_version: Option<i64>,
+}
+
+fn decode_fact<T: serde::de::DeserializeOwned>(value: &Value) -> Option<T> {
+    match value {
+        Value::String(text) => serde_json::from_str(text).ok(),
+        Value::Null => None,
+        other => serde_json::from_value(other.clone()).ok(),
+    }
+}
+
+async fn read_iam_authority_facts(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    role_id: &str,
+    now: i64,
+) -> Result<IamAuthorityFacts, Error> {
+    let values = vec![
+        Value::String(company_id.to_owned()),
+        Value::String(user_id.to_owned()),
+        Value::String(role_id.to_owned()),
+        Value::String(String::new()),
+        Value::Number(now.into()),
+    ];
+    let row = identity_first(connection, PC_IAM_AUTHORITY_COMPANY, &values)
+        .await?
+        .ok_or_else(|| {
+            BusinessError::new(
+                FailureKind::Unavailable,
+                "IAM_AUTHORITY_UNAVAILABLE",
+                "Unable to read current authority.",
+            )
+        })?;
+    use sqlx::Row as _;
+    let role_value: Value = row.try_get("role").unwrap_or(Value::Null);
+    let member_value: Value = row.try_get("member").unwrap_or(Value::Null);
+    let hr_value: Value = row.try_get("hr_appointment").unwrap_or(Value::Null);
+    Ok(IamAuthorityFacts {
+        role: decode_fact::<IamRoleRow>(&role_value),
+        member_version: decode_fact::<IamVersionRow>(&member_value).map(|member| member.version).unwrap_or(0),
+        hr_version: decode_fact::<IamVersionRow>(&hr_value).map(|hr| hr.version),
+    })
+}
+
+fn row_column_value(row: &sqlx::postgres::PgRow, name: &str) -> Value {
+    use sqlx::Row as _;
+    if let Ok(value) = row.try_get::<Value, _>(name) {
+        return value;
+    }
+    if let Ok(value) = row.try_get::<String, _>(name) {
+        return Value::String(value);
+    }
+    if let Ok(value) = row.try_get::<i64, _>(name) {
+        return Value::Number(value.into());
+    }
+    if let Ok(value) = row.try_get::<bool, _>(name) {
+        return Value::Bool(value);
+    }
+    if let Ok(value) = row.try_get::<Option<String>, _>(name) {
+        return value.map_or(Value::Null, Value::String);
+    }
+    Value::Null
+}
+
+fn holding_owner_permission() -> String {
+    static PERMISSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PERMISSION
+        .get_or_init(|| {
+            let document: Value = serde_json::from_str(include_str!(
+                "../../../platform/contracts/src/permission-catalog.generated.json"
+            ))
+            .expect("permission catalogue contract must be valid JSON");
+            document
+                .as_array()
+                .expect("permission catalogue array")
+                .iter()
+                .find(|entry| {
+                    entry.get("namespace").and_then(Value::as_str) == Some("customer")
+                        && entry
+                            .get("roles")
+                            .and_then(Value::as_array)
+                            .is_some_and(|roles| {
+                                let mut unique: Vec<&str> = roles
+                                    .iter()
+                                    .filter_map(Value::as_str)
+                                    .collect();
+                                unique.sort();
+                                unique.dedup();
+                                unique == ["holding_owner"]
+                            })
+                })
+                .and_then(|entry| entry.get("id").and_then(Value::as_str))
+                .unwrap_or("unavailable")
+                .to_owned()
+        })
+        .clone()
+}
+
+async fn legacy_routine_access(
+    connection: &mut PgConnection,
+    company_id: &str,
+    assignment_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<erpx_commercial_server::public::purchases::LegacyRoutineAccess, Error> {
+    use sqlx::Row as _;
+    let staff_rows = identity_rows(
+        connection,
+        PC_STAFF_ACTIVE_PERSON,
+        &[
+            Value::String(company_id.to_owned()),
+            Value::Number(now.into()),
+            Value::Number(now.into()),
+            Value::String(user_id.to_owned()),
+        ],
+    )
+    .await?;
+    let mut staff: Vec<(String, String)> = Vec::new();
+    for row in &staff_rows {
+        let get = |name: &str| row_column_value(row, name);
+        let engagement_id = get("engagement_id").as_str().unwrap_or_default().to_owned();
+        let image = format!(
+            "{{\"personId\":{},\"engagementId\":{},\"version\":{},\"companyId\":{},\"branchId\":{},\"departmentId\":{},\"start\":{},\"end\":{}}}",
+            serde_json::to_string(get("person_id").as_str().unwrap_or_default()).unwrap(),
+            serde_json::to_string(&engagement_id).unwrap(),
+            serde_json::to_string(&get("engagement_version")).unwrap(),
+            serde_json::to_string(get("company_id").as_str().unwrap_or_default()).unwrap(),
+            serde_json::to_string(get("branch_id").as_str().unwrap_or_default()).unwrap(),
+            serde_json::to_string(get("department_id").as_str().unwrap_or_default()).unwrap(),
+            serde_json::to_string(&get("start_date")).unwrap(),
+            serde_json::to_string(&get("end_date")).unwrap(),
+        );
+        staff.push((engagement_id, image));
+    }
+    staff.sort_by(|a, b| a.0.cmp(&b.0));
+    let owner_row = identity_first(
+        connection,
+        PC_STAFF_COMPANY_AUTHORITY,
+        &[
+            Value::String(assignment_id.to_owned()),
+            Value::String(company_id.to_owned()),
+            Value::String(holding_owner_permission()),
+            Value::Number(now.into()),
+            Value::Number(now.into()),
+        ],
+    )
+    .await?;
+    let owner = owner_row.is_some();
+    let template_statement = erpx_operations_server::public::native_operations_read::read_statement(
+        erpx_operations_server::public::native_operations_read::RD_LEGACY_ROUTINE_TEMPLATES,
+    )
+    .ok_or_else(|| unavailable())?;
+    let mut query = sqlx::query(template_statement.sql);
+    let template_binds = vec![
+        Value::String(company_id.to_owned()),
+        Value::String(user_id.to_owned()),
+        Value::Number(if owner { 1.into() } else { 0.into() }),
+    ];
+    for value in &template_binds {
+        query = bind_plan_value(query, value);
+    }
+    let template_rows = query.fetch_all(&mut *connection).await?;
+    let mut templates: Vec<String> = Vec::new();
+    for row in &template_rows {
+        let mut fields = Vec::new();
+        use sqlx::Column as _;
+        for column in row.columns() {
+            fields.push(format!(
+                "{}:{}",
+                serde_json::to_string(column.name()).unwrap(),
+                serde_json::to_string(&row_column_value(row, column.name())).unwrap()
+            ));
+        }
+        templates.push(format!("{{{}}}", fields.join(",")));
+    }
+    let image = format!(
+        "{{\"staff\":[{}],\"templates\":[{}]}}",
+        staff.iter().map(|(_, entry)| entry.as_str()).collect::<Vec<_>>().join(","),
+        templates.join(",")
+    );
+    Ok(erpx_commercial_server::public::purchases::LegacyRoutineAccess {
+        source: "operations/original-routines/v1".to_owned(),
+        active_staff: staff_rows.len() == 1,
+        retained_templates: template_rows.len() as i64,
+        revision: hex::encode(sha2::Sha256::digest(image.as_bytes())),
+    })
+}
+
+fn legacy_revision_source(
+    company_id: &str,
+    beta: bool,
+    witnesses: &[erpx_commercial_server::public::purchases::LegacyModuleWitness],
+) -> String {
+    let text = |value: &str| serde_json::to_string(value).unwrap();
+    let opt_text = |value: &Option<String>| match value {
+        Some(text_value) => text(text_value),
+        None => "null".to_owned(),
+    };
+    let list = |items: &[String]| items.iter().map(|item| text(item)).collect::<Vec<_>>().join(",");
+    let witness_rows: Vec<String> = witnesses
+        .iter()
+        .map(|witness| {
+            let mut fields = vec![
+                format!("\"assignmentId\":{}", text(&witness.assignment_id)),
+                format!("\"assignmentVersion\":{}", witness.assignment_version),
+                format!("\"roleId\":{}", text(&witness.role_id)),
+                format!("\"roleRevision\":{}", witness.role_revision),
+                format!("\"scopeKind\":{}", text(&witness.scope_kind)),
+                format!("\"scopeNodeId\":{}", opt_text(&witness.scope_node_id)),
+                format!("\"modules\":[{}]", list(&witness.modules)),
+                format!("\"validUntil\":{}", witness.valid_until),
+                format!("\"identityVersion\":{}", witness.identity_version),
+                format!(
+                    "\"hrAppointmentVersion\":{}",
+                    witness.hr_appointment_version.map_or("null".to_owned(), |version| version.to_string())
+                ),
+            ];
+            if let Some(routine) = &witness.routine_access {
+                fields.push(format!(
+                    "\"routineAccess\":{{\"source\":{},\"activeStaff\":{},\"retainedTemplates\":{},\"revision\":{}}}",
+                    text(&routine.source),
+                    routine.active_staff,
+                    routine.retained_templates,
+                    text(&routine.revision)
+                ));
+            }
+            let compatibility: Vec<String> = witness
+                .compatibility
+                .iter()
+                .map(|proof| {
+                    format!(
+                        "{{\"label\":{},\"modules\":[{}],\"source\":{}}}",
+                        text(&proof.label),
+                        list(&proof.modules),
+                        text(&proof.source)
+                    )
+                })
+                .collect();
+            fields.push(format!("\"compatibility\":[{}]", compatibility.join(",")));
+            format!("{{{}}}", fields.join(","))
+        })
+        .collect();
+    format!(
+        "{{\"companyId\":{},\"beta\":{},\"witnesses\":[{}]}}",
+        text(company_id),
+        beta,
+        witness_rows.join(",")
+    )
+}
+
+async fn legacy_company_module_access(
+    connection: &mut PgConnection,
+    company_id: &str,
+    now: i64,
+) -> Result<erpx_commercial_server::public::purchases::LegacyCompanyModuleAccess, Error> {
+    use sqlx::Row as _;
+    if identity_first(connection, PC_LEGACY_COMPANY_EXISTS, &[Value::String(company_id.to_owned())])
+        .await?
+        .is_none()
+    {
+        return Err(legacy_company_not_found().into());
+    }
+    let rows = identity_rows(connection, PC_LEGACY_ASSIGNMENTS_ROWS, &[Value::String(company_id.to_owned())]).await?;
+    let beta = identity_first(connection, PC_BETA_ACCESS_POLICY, &[Value::String(company_id.to_owned())])
+        .await?
+        .is_some();
+    let mut witnesses = Vec::new();
+    for row in &rows {
+        let user_id: String = row_column_value(row, "user_id").as_str().unwrap_or_default().to_owned();
+        let role_id: String = row_column_value(row, "role").as_str().unwrap_or_default().to_owned();
+        let scope_kind: String = row_column_value(row, "scope_kind").as_str().unwrap_or_default().to_owned();
+        let facts = read_iam_authority_facts(connection, company_id, &user_id, &role_id, now).await?;
+        let Some(role) = &facts.role else { continue };
+        if !role.scopes.iter().any(|scope| scope == &scope_kind) {
+            continue;
+        }
+        let permissions = erpx_commercial_server::public::purchases::effective_authority_permissions(
+            &role_id,
+            &role.permissions,
+            facts.hr_version.is_some(),
+        );
+        let assigned: Vec<String> = match row_column_value(row, "modules_json") {
+            Value::Array(items) => items.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect(),
+            Value::String(text) => serde_json::from_str::<Vec<String>>(&text).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let mut modules = erpx_commercial_server::public::purchases::effective_work_modules(
+            &role_id,
+            &assigned,
+            &permissions,
+            beta,
+        );
+        modules.sort();
+        let routine_access = if beta {
+            None
+        } else {
+            let assignment_id: String = row_column_value(row, "id").as_str().unwrap_or_default().to_owned();
+            Some(legacy_routine_access(connection, company_id, &assignment_id, &user_id, now).await?)
+        };
+        let compatibility = if beta {
+            Vec::new()
+        } else {
+            erpx_commercial_server::public::purchases::legacy_module_compatibility(
+                &role_id,
+                Some(&permissions),
+                &scope_kind,
+                &modules,
+            )
+        };
+        witnesses.push(erpx_commercial_server::public::purchases::LegacyModuleWitness {
+            assignment_id: row_column_value(row, "id").as_str().unwrap_or_default().to_owned(),
+            assignment_version: row_column_value(row, "version").as_i64().unwrap_or(0),
+            role_id: role_id.clone(),
+            role_revision: role.revision,
+            scope_kind: scope_kind.clone(),
+            scope_node_id: row_column_value(row, "scope_node_id").as_str().map(str::to_owned),
+            modules,
+            valid_until: row_column_value(row, "valid_until").as_i64().unwrap_or(0),
+            identity_version: facts.member_version,
+            hr_appointment_version: facts.hr_version,
+            compatibility,
+            routine_access,
+        });
+    }
+    let revision = hex::encode(sha2::Sha256::digest(
+        legacy_revision_source(company_id, beta, &witnesses).as_bytes(),
+    ));
+    Ok(erpx_commercial_server::public::purchases::LegacyCompanyModuleAccess {
+        company_id: company_id.to_owned(),
+        beta,
+        observed_at: now,
+        revision,
+        witnesses,
+    })
+}
+
+pub struct LegacyLease {
+    pub facts: erpx_commercial_server::public::purchases::LegacyCompanyModuleAccess,
+    pub deadline: i64,
+    pub witnesses_json: String,
+}
+
+fn legacy_deadline_min(boundaries: &[i64]) -> i64 {
+    boundaries.iter().copied().fold(SAFE_MAX_I64, i64::min)
+}
+
+async fn legacy_lease_assert_current(
+    connection: &mut PgConnection,
+    lease: &LegacyLease,
+    now: i64,
+) -> Result<(), Error> {
+    use sqlx::Row as _;
+    if now >= lease.deadline {
+        return Err(legacy_stale("Legacy access changed or expired. Preview again.").into());
+    }
+    let row = identity_first(
+        connection,
+        PC_LEGACY_WITNESS_VALID,
+        &[
+            Value::Number(lease.deadline.into()),
+            Value::String(lease.witnesses_json.clone()),
+            Value::String(lease.facts.company_id.clone()),
+        ],
+    )
+    .await?;
+    let valid = row
+        .as_ref()
+        .is_some_and(|row| row.try_get::<bool, _>("valid").unwrap_or(false));
+    if !valid || now >= lease.deadline {
+        return Err(legacy_stale("Legacy access changed or expired. Preview again.").into());
+    }
+    let current = legacy_company_module_access(connection, &lease.facts.company_id, now).await?;
+    if current.revision != lease.facts.revision || now >= lease.deadline {
+        return Err(legacy_stale("The reviewed Company access changed. Preview again.").into());
+    }
+    Ok(())
+}
+
+async fn legacy_lease_snapshot(
+    connection: &mut PgConnection,
+    company_id: &str,
+    now: i64,
+) -> Result<LegacyLease, Error> {
+    use sqlx::Row as _;
+    let stale = identity_first(
+        connection,
+        PC_LEGACY_DIRECTORY_STALE,
+        &[
+            Value::String(company_id.to_owned()),
+            Value::Number(now.into()),
+            Value::Number(now.into()),
+            Value::Number((now - 300_000).into()),
+        ],
+    )
+    .await?;
+    if stale.is_some() {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "LEGACY_DIRECTORY_REFRESH_REQUIRED",
+            "Refresh this Company's directory through IAM before reviewing legacy package coverage.",
+        )
+        .into());
+    }
+    let window = identity_first(
+        connection,
+        PC_LEGACY_TRANSITION_DEADLINE,
+        &[
+            Value::String(company_id.to_owned()),
+            Value::String(company_id.to_owned()),
+            Value::String(company_id.to_owned()),
+            Value::String(company_id.to_owned()),
+            Value::String(company_id.to_owned()),
+            Value::Number(now.into()),
+        ],
+    )
+    .await?;
+    let mut boundaries: Vec<i64> = Vec::new();
+    if let Some(row) = &window {
+        if let Ok(Some(deadline)) = row.try_get::<Option<i64>, _>("deadline") {
+            boundaries.push(deadline);
+        }
+    }
+    let org_deadline = {
+        let (sql, values) = erpx_organization_server::public::organization_owner_write::owner_statement(
+            "org_read_hr_transition_deadline",
+            &[
+                Value::String(company_id.to_owned()),
+                Value::String(company_id.to_owned()),
+                Value::Number(now.into()),
+            ],
+        )
+        .map_err(PgTransactionError::from)?;
+        let mut query = sqlx::QueryBuilder::new(sql.as_str());
+        for value in &values {
+            query.push_bind(value.clone());
+        }
+        query
+            .build()
+            .fetch_optional(&mut *connection)
+            .await?
+            .and_then(|row| {
+                use sqlx::Row as _;
+                row.try_get::<Option<i64>, _>("deadline").ok().flatten()
+            })
+    };
+    if let Some(deadline) = org_deadline {
+        boundaries.push(deadline);
+    }
+    let people = erpx_people_payroll_server::public::native_lane_7::next_legacy_people_transition_on(
+        connection,
+        company_id,
+        now,
+    )
+    .await
+    .map_err(PgTransactionError::from)?;
+    if let Some(deadline) = people.deadline {
+        boundaries.push(deadline);
+    }
+    boundaries.push((now / 86_400_000 + 1) * 86_400_000);
+    if boundaries.iter().any(|value| !(-SAFE_MAX_I64..=SAFE_MAX_I64).contains(value)) {
+        return Err(legacy_stale("Legacy eligibility could not be verified. Preview again.").into());
+    }
+    let deadline = legacy_deadline_min(&boundaries);
+    let facts = legacy_company_module_access(connection, company_id, now).await?;
+    let witnesses_json = format!(
+        "[{}]",
+        facts
+            .witnesses
+            .iter()
+            .map(|witness| format!(
+                "{{\"id\":{},\"version\":{}}}",
+                serde_json::to_string(&witness.assignment_id).unwrap(),
+                witness.assignment_version
+            ))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let lease = LegacyLease { facts, deadline, witnesses_json };
+    legacy_lease_assert_current(connection, &lease, now).await?;
+    Ok(lease)
+}
+
+struct LegacyReview<'a> {
+    signer: &'a PackageLifecycleReviewSigner,
+    clock: &'a CommercialClock,
+    catalogue: &'a CommercialCatalogue,
+    claims: erpx_commercial_server::public::package_review::PackageReviewClaims,
+    facts: erpx_commercial_server::public::purchases::LegacyCompanyModuleAccess,
+    input: erpx_commercial_server::public::purchases::GrantBatch,
+    token: String,
+    normalized: erpx_commercial_server::public::purchases::NormalizedGrantBatch,
+    wrote: bool,
+}
+
+impl PgPackageBatchReview for LegacyReview<'_> {
+    async fn prepare_sources(
+        &mut self,
+        connection: &mut PgConnection,
+        input: &erpx_commercial_server::public::purchases::GrantChange,
+    ) -> Result<(), PgTransactionError<BusinessError>> {
+        use sqlx::Connection as _;
+        if !connection.is_in_transaction()
+            || sqlx::query_scalar::<_, String>("SHOW transaction_isolation")
+                .fetch_one(&mut *connection)
+                .await?
+                != "serializable"
+            || !self.normalized.changes.iter().any(|change| {
+                change.expected_version == input.expected_version && change.grant == input.grant
+            })
+        {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "PACKAGE_REVIEW_INVALID",
+                "Preview this Company migration again.",
+            )
+            .into());
+        }
+        Ok(())
+    }
+    async fn verify(
+        &mut self,
+        connection: &mut PgConnection,
+        preview: &erpx_commercial_server::public::purchases::GrantBatchPreview,
+    ) -> Result<(), PgTransactionError<BusinessError>> {
+        let now = self.clock.now().get();
+        self.signer.assert_fresh(&self.claims, now)?;
+        if self.facts.revision != self.claims.authority_revision {
+            return Err(legacy_stale("Legacy access changed. Preview this Company again.").into());
+        }
+        let reviewed = &self.input.changes[0].grant;
+        let current = erpx_commercial_server::public::purchases::legacy_package_preview(
+            self.catalogue,
+            &self.facts,
+            &preview.before,
+            &erpx_commercial_server::public::purchases::LegacyPackagePreviewInput {
+                starts_at: reviewed.starts_at,
+                now,
+                reason: reviewed.reason.clone(),
+                evidence: reviewed.evidence.clone(),
+            },
+        )
+        .map_err(PgTransactionError::from)?;
+        let modified = erpx_commercial_server::public::purchases::GrantBatch {
+            company_id: self.input.company_id.clone(),
+            expected_revision: self.input.expected_revision.clone(),
+            idempotency_key: self.input.idempotency_key.clone(),
+            changes: current
+                .changes
+                .iter()
+                .map(|change| erpx_commercial_server::public::purchases::BatchChange {
+                    expected_version: change.expected_version,
+                    grant: change.grant.clone(),
+                })
+                .collect(),
+        };
+        let recomputed = erpx_commercial_server::public::package_review::package_review_request_hash(
+            self.catalogue,
+            &modified,
+        )?;
+        if !current.blockers.is_empty() || recomputed != self.claims.request_hash {
+            return Err(legacy_stale("Legacy coverage changed. Preview this Company again.").into());
+        }
+        let actor = &self.claims.actor;
+        let comparison = serde_json::json!({"source": self.facts, "before": preview.before, "after": preview.after});
+        sqlx::query(
+            "INSERT INTO company_package_review_evidence(change_set_id,company_id,actor_id,assignment_id,role_id,role_revision,authority_revision,catalogue_hash,review_hash,reviewed_at,applied_at,comparison_json) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb) ON CONFLICT DO NOTHING",
+        )
+        .bind(&self.input.idempotency_key)
+        .bind(&preview.company_id)
+        .bind(&actor.user_id)
+        .bind(&actor.assignment_id)
+        .bind(&actor.role)
+        .bind(actor.role_revision)
+        .bind(&self.claims.authority_revision)
+        .bind(&self.claims.catalogue_hash)
+        .bind(hex::encode(sha2::Sha256::digest(self.token.as_bytes())))
+        .bind(self.claims.issued_at)
+        .bind(now)
+        .bind(serde_json::to_string(&comparison).unwrap())
+        .execute(connection)
+        .await?;
+        self.wrote = true;
+        Ok(())
+    }
+    async fn retain(
+        &mut self,
+        _connection: &mut PgConnection,
+        _preview: &erpx_commercial_server::public::purchases::GrantBatchPreview,
+    ) -> Result<(), PgTransactionError<BusinessError>> {
+        self.signer.assert_fresh(&self.claims, self.clock.now().get())?;
+        Ok(())
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_package_grant(
     pool: &DatabasePool,
@@ -814,6 +1521,175 @@ async fn run_package_grant(
                     }
                     serde_json::json!({ "receipt": result })
                 }
+                PackageGrantHttpCommand::LegacyPreview(input) => {
+                    lock_legacy_module_access(&mut unit).await?;
+                    {
+                        let mut policy = PlatformPackageGrantPolicy::new(
+                            control,
+                            authority,
+                            clock,
+                            holding.clone(),
+                            company.clone(),
+                        );
+                        policy.authorize(&mut unit, &holding, &company).await?;
+                    }
+                    let now = clock.now().get();
+                    let lease = legacy_lease_snapshot(&mut unit, company.as_str(), now).await?;
+                    let before = {
+                        let mut reader = PgCompanyPurchaseReader::new(
+                            holding.clone(),
+                            company.clone(),
+                            &mut unit,
+                            catalogue,
+                        );
+                        use erpx_commercial_server::public::purchases::CompanyPurchaseReadPort as _;
+                        reader.read(&company).await?.grants
+                    };
+                    let comparison = erpx_commercial_server::public::purchases::legacy_package_preview(
+                        catalogue,
+                        &lease.facts,
+                        &before,
+                        &erpx_commercial_server::public::purchases::LegacyPackagePreviewInput {
+                            starts_at: now,
+                            now,
+                            reason: input.reason.clone(),
+                            evidence: input.evidence.clone(),
+                        },
+                    )
+                    .map_err(PgTransactionError::from)?;
+                    if !comparison.blockers.is_empty() || comparison.changes.is_empty() {
+                        legacy_lease_assert_current(&mut unit, &lease, clock.now().get()).await?;
+                        serde_json::json!({"comparison": comparison, "request": null, "review": null})
+                    } else {
+                        let request = erpx_commercial_server::public::purchases::GrantBatch {
+                            company_id: company.as_str().to_owned(),
+                            expected_revision: erpx_commercial_server::public::purchases::package_grant_revision(
+                                company.as_str(),
+                                &before,
+                            )?,
+                            idempotency_key: uuid::Uuid::new_v4().to_string(),
+                            changes: comparison
+                                .changes
+                                .iter()
+                                .map(|change| erpx_commercial_server::public::purchases::BatchChange {
+                                    expected_version: change.expected_version,
+                                    grant: change.grant.clone(),
+                                })
+                                .collect(),
+                        };
+                        {
+                            let mut policy = PlatformPackageGrantPolicy::new(
+                                control,
+                                authority,
+                                clock,
+                                holding.clone(),
+                                company.clone(),
+                            );
+                            PgPackageGrantCommands::new(
+                                holding.clone(),
+                                company.clone(),
+                                &mut unit,
+                                catalogue,
+                                &mut policy,
+                                clock,
+                            )
+                            .preview_batch(&request, &mut PreviewOnlyReview)
+                            .await?;
+                        }
+                        legacy_lease_assert_current(&mut unit, &lease, clock.now().get()).await?;
+                        let legacy_signer = signer.legacy_migration()?;
+                        let review = legacy_signer.issue(
+                            catalogue,
+                            review_actor(authority),
+                            holding.as_str(),
+                            &request,
+                            &lease.facts.revision,
+                            clock.now().get(),
+                        )?;
+                        serde_json::json!({"comparison": comparison, "request": request, "review": review})
+                    }
+                }
+                PackageGrantHttpCommand::LegacyApply { input, token } => {
+                    let actor = review_actor(authority);
+                    let legacy_signer = signer.legacy_migration()?;
+                    let claims = legacy_signer.read(
+                        token,
+                        catalogue,
+                        &actor,
+                        holding.as_str(),
+                        input,
+                        clock.now().get(),
+                    )?;
+                    lock_legacy_module_access(&mut unit).await?;
+                    let lease =
+                        legacy_lease_snapshot(&mut unit, company.as_str(), clock.now().get()).await?;
+                    if lease.facts.revision != claims.authority_revision {
+                        return Err(legacy_stale(
+                            "Legacy access changed. Preview this Company again.",
+                        )
+                        .into());
+                    }
+                    let normalized =
+                        erpx_commercial_server::public::purchases::normalize_grant_batch(
+                            catalogue, input,
+                        )?;
+                    let mut legacy_review = LegacyReview {
+                        signer: &legacy_signer,
+                        clock,
+                        catalogue,
+                        claims: claims.clone(),
+                        facts: lease.facts.clone(),
+                        input: input.clone(),
+                        token: token.clone(),
+                        normalized,
+                        wrote: false,
+                    };
+                    let result = {
+                        let mut policy = PlatformPackageGrantPolicy::new(
+                            control,
+                            authority,
+                            clock,
+                            holding.clone(),
+                            company.clone(),
+                        );
+                        PgPackageGrantCommands::new(
+                            holding.clone(),
+                            company.clone(),
+                            &mut unit,
+                            catalogue,
+                            &mut policy,
+                            clock,
+                        )
+                        .apply_batch(input, &mut legacy_review)
+                        .await?
+                    };
+                    if legacy_review.wrote {
+                        legacy_review.retain(&mut unit, &result).await?;
+                    }
+                    {
+                        let mut policy = PlatformPackageGrantPolicy::new(
+                            control,
+                            authority,
+                            clock,
+                            holding.clone(),
+                            company.clone(),
+                        );
+                        policy.authorize(&mut unit, &holding, &company).await?;
+                    }
+                    legacy_lease_assert_current(&mut unit, &lease, clock.now().get()).await?;
+                    legacy_signer.assert_fresh(&claims, clock.now().get())?;
+                    {
+                        let mut policy = PlatformPackageGrantPolicy::new(
+                            control,
+                            authority,
+                            clock,
+                            holding.clone(),
+                            company.clone(),
+                        );
+                        policy.authorize(&mut unit, &holding, &company).await?;
+                    }
+                    serde_json::json!({ "receipt": result })
+                }
             };
             authority
                 .require_current(control, clock.now().get())
@@ -838,4 +1714,72 @@ fn _package_grant_router(
     targets: Vec<erpx_commercial_server::public::purchases::PackageGrantsHttpTarget>,
 ) -> Result<axum::Router, BusinessError> {
     erpx_commercial_server::public::purchases::package_grants_router(targets)
+}
+
+#[cfg(test)]
+mod legacy_lease_tests {
+    use super::*;
+    use erpx_commercial_server::public::purchases::{
+        LegacyModuleCompatibility, LegacyModuleWitness, LegacyRoutineAccess,
+    };
+
+    #[test]
+    fn lease_deadline_min_and_safe_bounds() {
+        assert_eq!(legacy_deadline_min(&[]), SAFE_MAX_I64);
+        assert_eq!(legacy_deadline_min(&[SAFE_MAX_I64]), SAFE_MAX_I64);
+        assert_eq!(legacy_deadline_min(&[500, 300, 400]), 300);
+        assert_eq!(legacy_deadline_min(&[SAFE_MAX_I64, 42]), 42);
+    }
+
+    /// Revision canonicalization matches the TS `JSON.stringify` oracle
+    /// (bun harness output pinned below) including routineAccess key order.
+    #[test]
+    fn lease_revision_source_matches_typescript_canonical_json() {
+        let witnesses = vec![
+            LegacyModuleWitness {
+                assignment_id: "asg-1".into(),
+                assignment_version: 2,
+                role_id: "sales_operator".into(),
+                role_revision: 5,
+                scope_kind: "holding".into(),
+                scope_node_id: None,
+                modules: vec!["sales".into(), "crm".into()],
+                valid_until: 1893456000000,
+                identity_version: 7,
+                hr_appointment_version: None,
+                compatibility: vec![LegacyModuleCompatibility {
+                    label: "commerce".into(),
+                    modules: vec!["sales".into()],
+                    source: "published-permission-policy/v1".into(),
+                }],
+                routine_access: Some(LegacyRoutineAccess {
+                    source: "operations/original-routines/v1".into(),
+                    active_staff: true,
+                    retained_templates: 3,
+                    revision: "abc123".into(),
+                }),
+            },
+            LegacyModuleWitness {
+                assignment_id: "asg-2".into(),
+                assignment_version: 1,
+                role_id: "hr_admin".into(),
+                role_revision: 9,
+                scope_kind: "branch".into(),
+                scope_node_id: Some("branch-1".into()),
+                modules: Vec::new(),
+                valid_until: 1893456000000,
+                identity_version: 0,
+                hr_appointment_version: Some(4),
+                compatibility: Vec::new(),
+                routine_access: None,
+            },
+        ];
+        let source = legacy_revision_source("company-1", false, &witnesses);
+        let expected = r#"{"companyId":"company-1","beta":false,"witnesses":[{"assignmentId":"asg-1","assignmentVersion":2,"roleId":"sales_operator","roleRevision":5,"scopeKind":"holding","scopeNodeId":null,"modules":["sales","crm"],"validUntil":1893456000000,"identityVersion":7,"hrAppointmentVersion":null,"routineAccess":{"source":"operations/original-routines/v1","activeStaff":true,"retainedTemplates":3,"revision":"abc123"},"compatibility":[{"label":"commerce","modules":["sales"],"source":"published-permission-policy/v1"}]},{"assignmentId":"asg-2","assignmentVersion":1,"roleId":"hr_admin","roleRevision":9,"scopeKind":"branch","scopeNodeId":"branch-1","modules":[],"validUntil":1893456000000,"identityVersion":0,"hrAppointmentVersion":4,"compatibility":[]}]}"#;
+        assert_eq!(source, expected);
+        assert_eq!(
+            hex::encode(sha2::Sha256::digest(source.as_bytes())),
+            "cd5d4bd1669a88964b3f0cc954766dec74e21293125be5f0b4137d698aa9267b"
+        );
+    }
 }
