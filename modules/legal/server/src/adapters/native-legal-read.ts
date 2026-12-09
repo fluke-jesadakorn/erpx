@@ -504,6 +504,18 @@ export const LEGAL_RD_WORK_ROWS_N_ENF_PROD = 'legal_rd_work_rows_n_enf_prod';
 export const LEGAL_RD_WORK_ROWS_N_MGR_PROD = 'legal_rd_work_rows_n_mgr_prod';
 export const LEGAL_RD_WORK_ROWS_R_ENF_PROD = 'legal_rd_work_rows_r_enf_prod';
 export const LEGAL_RD_WORK_ROWS_R_MGR_PROD = 'legal_rd_work_rows_r_mgr_prod';
+export const LEGAL_RD_WORK_ROWS_N_ENF_BUILT = 'legal_rd_work_rows_n_enf_built';
+export const LEGAL_RD_WORK_ROWS_N_MGR_BUILT = 'legal_rd_work_rows_n_mgr_built';
+export const LEGAL_RD_WORK_ROWS_R_ENF_BUILT = 'legal_rd_work_rows_r_enf_built';
+export const LEGAL_RD_WORK_ROWS_R_MGR_BUILT = 'legal_rd_work_rows_r_mgr_built';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT = 'legal_rd_record_workspace_guard_n_true_enf_built';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT = 'legal_rd_record_workspace_guard_r_true_enf_built';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT = 'legal_rd_record_workspace_guard_n_true_mgr_built';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_BUILT = 'legal_rd_record_workspace_guard_r_true_mgr_built';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT = 'legal_rd_record_workspace_guard_n_false_enf_built';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_BUILT = 'legal_rd_record_workspace_guard_r_false_enf_built';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_BUILT = 'legal_rd_record_workspace_guard_n_false_mgr_built';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT = 'legal_rd_record_workspace_guard_r_false_mgr_built';
 export const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF_PROD = 'legal_rd_evidence_obligation_point_n_enf_prod';
 export const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR_PROD = 'legal_rd_evidence_obligation_point_n_mgr_prod';
 export const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF_PROD = 'legal_rd_evidence_obligation_point_r_enf_prod';
@@ -678,6 +690,28 @@ const RECORD_ENG_KINDS = new Set([
   LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG,
 ]);
 
+/** Built-artifact record kinds: prod templates with the scheduled segment
+ * slotted, scoped to `legal_native.company_id`. */
+const RECORD_BUILT_KINDS = new Set([
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_BUILT,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_BUILT,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_BUILT,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT,
+]);
+
+/** Built-artifact work kinds: prod ANY templates with the scheduled
+ * segment slotted; idsText bind stays at position 1. */
+const WORK_BUILT_KINDS = new Set([
+  LEGAL_RD_WORK_ROWS_N_ENF_BUILT,
+  LEGAL_RD_WORK_ROWS_N_MGR_BUILT,
+  LEGAL_RD_WORK_ROWS_R_ENF_BUILT,
+  LEGAL_RD_WORK_ROWS_R_MGR_BUILT,
+]);
+
 /** Work-purchases ANY kinds: variable IN-list collapsed to one
  * comma-joined text bind at position 1, validated token-wise below. */
 const WORK_KINDS = new Set([
@@ -781,7 +815,7 @@ function validateEngScheduled(scheduled: string, subject = 'i.company_id'): bool
   if (scheduled.split(FENCE_MARKER).length - 1 > 1) return false;
   const banChecked = scheduled.split(FENCE_MARKER).join('');
   if (banChecked.includes(';') || banChecked.includes('--') || banChecked.includes('/*') || banChecked.includes('*/')) return false;
-  if (!scheduled.startsWith(`(${SEL} ((`)) return false;
+  if (!scheduled.startsWith(`(${SEL} (`)) return false;
   if (!scheduled.endsWith(`${subject}::text company_id) engineering_subject)`)) return false;
   const run = engLiteral(scheduled, "engineering.run_id='");
   const fingerprint = engLiteral(scheduled, "engineering.source_fingerprint='");
@@ -806,11 +840,26 @@ function validateEngScheduled(scheduled: string, subject = 'i.company_id'): bool
     identity = scheduled.slice(fenceIdx + ' OR ('.length, engIdx);
     if (!validateRosterIdentity(identity)) return false;
   } else return false;
-  const accepted = scheduled.slice(`(${SEL} ((`.length, orIdx);
+  const accepted = scheduled.slice(`(${SEL} (`.length, orIdx);
   if (!accepted.startsWith(`EXISTS(${SEL} 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND `)) return false;
-  const expected = `(${SEL} ((${accepted} OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='${run}' AND engineering.source_fingerprint='${fingerprint}' AND engineering.software_version='${version}' AND engineering.release_manifest_sha256='${manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (${SEL} ${subject}::text company_id) engineering_subject)`;
+  const expected = `(${SEL} (${accepted} OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='${run}' AND engineering.source_fingerprint='${fingerprint}' AND engineering.software_version='${version}' AND engineering.release_manifest_sha256='${manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (${SEL} ${subject}::text company_id) engineering_subject)`;
   return expected === scheduled;
 }
+/** TS mirror of the Rust built-segment reconstruction: stamp format and
+ * segment shape only; the Rust planner remains authoritative. */
+function validateBuiltScheduled(scheduled: string, subject: string): boolean {
+  if (!scheduled || scheduled.length > 32768) return false;
+  if (scheduled.includes(';') || scheduled.includes('--') || scheduled.includes('/*') || scheduled.includes('*/')) return false;
+  const prefix = `EXISTS(${SEL} 1 FROM company_feature_rollouts f WHERE f.company_id=${subject} AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(${SEL} 1 FROM company_release_acceptances release`;
+  if (!scheduled.startsWith(prefix) || !scheduled.endsWith('END))')) return false;
+  const stamps = [...scheduled.matchAll(/release\.software_version='([^']+)'/g)].map(m => m[1]);
+  if (stamps.length !== 2 || stamps[0] !== stamps[1] || !/^release-[0-9a-f]{64}$/.test(stamps[0] ?? '')) return false;
+  return scheduled.includes('company_legal_release_revisions')
+    && scheduled.includes('company_release_revisions')
+    && scheduled.includes(`release.scope_version='legal-th-operations-v1'`)
+    && scheduled.includes(`release.scope_version='thai-hotel-v1-crm-analytics'`);
+}
+
 function validIdListText(value: string | number | null): boolean {
   if (typeof value !== 'string' || !value.length || value.length > 1_048_576) return false;
   return value.split(',').every(token => token.length >= 1 && token.length <= MAX_VALUE);
@@ -820,6 +869,26 @@ function plannedStatement(
   kind: string,
   values: readonly (string | number | null)[],
 ): Readonly<{ sql: string; values: readonly (string | number | null)[] }> {
+  if (WORK_BUILT_KINDS.has(kind) || RECORD_BUILT_KINDS.has(kind)) {
+    const template = statement(KINDS, kind);
+    if ((template.match(/__BUILT_SCHEDULED__/g) ?? []).length !== 1) invalid();
+    const placeholders = (template.match(/\?/g) ?? []).length;
+    if (values.length !== placeholders + 1) invalid();
+    const scheduled = values[placeholders];
+    const workBuilt = WORK_BUILT_KINDS.has(kind);
+    if (typeof scheduled !== 'string' || !validateBuiltScheduled(scheduled, workBuilt ? 'i.company_id' : 'legal_native.company_id')) invalid();
+    const binds = values.slice(0, placeholders);
+    if (workBuilt && !validIdListText(binds[1])) invalid();
+    for (const [index, value] of binds.entries()) {
+      if (workBuilt && index === 1 || value === null) continue;
+      if (typeof value === 'string') {
+        if (!value.length || value.length > MAX_VALUE) invalid();
+      } else if (!Number.isSafeInteger(value) || value < 0) invalid();
+    }
+    const sql = template.split('__BUILT_SCHEDULED__').join(scheduled);
+    if (sql.length > MAX_SQL) invalid();
+    return { sql, values: binds };
+  }
   if (WORK_KINDS.has(kind)) {
     const sql = statement(KINDS, kind);
     if (values.length !== (sql.match(/\?/g) ?? []).length || values.length < 2) invalid();

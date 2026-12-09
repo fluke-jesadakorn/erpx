@@ -626,6 +626,18 @@ pub const LEGAL_RD_WORK_ROWS_N_ENF_PROD: &str = "legal_rd_work_rows_n_enf_prod";
 pub const LEGAL_RD_WORK_ROWS_N_MGR_PROD: &str = "legal_rd_work_rows_n_mgr_prod";
 pub const LEGAL_RD_WORK_ROWS_R_ENF_PROD: &str = "legal_rd_work_rows_r_enf_prod";
 pub const LEGAL_RD_WORK_ROWS_R_MGR_PROD: &str = "legal_rd_work_rows_r_mgr_prod";
+pub const LEGAL_RD_WORK_ROWS_N_ENF_BUILT: &str = "legal_rd_work_rows_n_enf_built";
+pub const LEGAL_RD_WORK_ROWS_N_MGR_BUILT: &str = "legal_rd_work_rows_n_mgr_built";
+pub const LEGAL_RD_WORK_ROWS_R_ENF_BUILT: &str = "legal_rd_work_rows_r_enf_built";
+pub const LEGAL_RD_WORK_ROWS_R_MGR_BUILT: &str = "legal_rd_work_rows_r_mgr_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT: &str = "legal_rd_record_workspace_guard_n_true_enf_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT: &str = "legal_rd_record_workspace_guard_r_true_enf_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT: &str = "legal_rd_record_workspace_guard_n_true_mgr_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_BUILT: &str = "legal_rd_record_workspace_guard_r_true_mgr_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT: &str = "legal_rd_record_workspace_guard_n_false_enf_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_BUILT: &str = "legal_rd_record_workspace_guard_r_false_enf_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_BUILT: &str = "legal_rd_record_workspace_guard_n_false_mgr_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT: &str = "legal_rd_record_workspace_guard_r_false_mgr_built";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD: &str = "legal_rd_integrations_records_n_enf_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD: &str = "legal_rd_integrations_records_n_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD: &str = "legal_rd_integrations_records_r_enf_prod";
@@ -640,7 +652,7 @@ pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str = "legal_rd_integratio
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str = "legal_rd_integrations_calendar_r_mgr_prod";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 540] = [
+pub const LEGAL_RD_KINDS: [&str; 552] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -1164,6 +1176,18 @@ pub const LEGAL_RD_KINDS: [&str; 540] = [
     LEGAL_RD_WORK_ROWS_N_MGR_PROD,
     LEGAL_RD_WORK_ROWS_R_ENF_PROD,
     LEGAL_RD_WORK_ROWS_R_MGR_PROD,
+    LEGAL_RD_WORK_ROWS_N_ENF_BUILT,
+    LEGAL_RD_WORK_ROWS_N_MGR_BUILT,
+    LEGAL_RD_WORK_ROWS_R_ENF_BUILT,
+    LEGAL_RD_WORK_ROWS_R_MGR_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT,
     LEGAL_RD_DESTRUCTION_HELD,
     LEGAL_RD_ENROLLMENT_SHARE_OPEN,
     LEGAL_RD_ENROLLMENT_SHARE_ENF,
@@ -1410,6 +1434,71 @@ const WORK_KINDS: [&str; 8] = [
     LEGAL_RD_WORK_ROWS_R_ENF_PROD,
     LEGAL_RD_WORK_ROWS_R_MGR_PROD,
 ];
+/// Built-artifact work kinds: prod ANY templates with the scheduled segment
+/// slotted; binds keep the idsText bind at position 1.
+const WORK_BUILT_KINDS: [&str; 4] = [
+    LEGAL_RD_WORK_ROWS_N_ENF_BUILT,
+    LEGAL_RD_WORK_ROWS_N_MGR_BUILT,
+    LEGAL_RD_WORK_ROWS_R_ENF_BUILT,
+    LEGAL_RD_WORK_ROWS_R_MGR_BUILT,
+];
+
+/// Built-artifact record kinds: prod templates with the scheduled segment
+/// slotted, scoped to `legal_native.company_id`.
+const RECORD_BUILT_KINDS: [&str; 8] = [
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_BUILT,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT,
+];
+
+/// Built-artifact rollout CASE template (copied from PMS `ROLLOUT_ACTIVE`,
+/// placeholder renamed): the legal branch uses the legal release scope and
+/// revisions table, the else branch the hotel scope; `__LEGAL_RELEASE__` is
+/// substituted from the compiled artifact stamp during validation only.
+const BUILT_ROLLOUT_ACTIVE_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__LEGAL_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__LEGAL_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT release.company_id::text AS id) scope_company)
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))))) END)"#;
+
 
 fn artifact_version() -> &'static str {
     static VERSION: OnceLock<String> = OnceLock::new();
@@ -1522,7 +1611,7 @@ fn validate_eng_scheduled(scheduled: &str, artifact: &str, subject: &str) -> boo
     {
         return false;
     }
-    const PREFIX: &str = "(SELECT ((";
+    const PREFIX: &str = "(SELECT (";
     if !scheduled.starts_with(PREFIX)
         || !scheduled.ends_with(&format!(
             "FROM (SELECT {subject}::text company_id) engineering_subject)"
@@ -1576,7 +1665,7 @@ fn validate_eng_scheduled(scheduled: &str, artifact: &str, subject: &str) -> boo
     ) {
         return false;
     }
-    let expected = format!("(SELECT (({accepted} OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT {subject}::text company_id) engineering_subject)");
+    let expected = format!("(SELECT ({accepted} OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT {subject}::text company_id) engineering_subject)");
     expected == scheduled
 }
 
@@ -1624,6 +1713,75 @@ fn plan_eng(
     })
 }
 
+fn is_release_stamp(value: &str) -> bool {
+    value
+        .strip_prefix("release-")
+        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+
+/// Validate one built-artifact scheduled segment by byte-equality against
+/// reconstruction from the compiled artifact stamp. Fails closed while the
+/// artifact is unbuilt (no valid stamp exists).
+fn validate_built_scheduled(scheduled: &str, artifact: &str, subject: &str) -> bool {
+    if !is_release_stamp(artifact) {
+        return false;
+    }
+    if scheduled.is_empty() || scheduled.len() > 32768 {
+        return false;
+    }
+    if scheduled.contains(';') || scheduled.contains("--") || scheduled.contains("/*") || scheduled.contains("*/") {
+        return false;
+    }
+    let expected = format!(
+        "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={subject} AND f.module_id='legal' AND {})",
+        BUILT_ROLLOUT_ACTIVE_TEMPLATE.replace("__LEGAL_RELEASE__", artifact)
+    );
+    scheduled == expected
+}
+
+/// Plan one built-artifact template kind. The trailing scheduled bind is
+/// validated and stripped; returned binds are the template binds unchanged
+/// (work kinds keep their idsText bind at position 1).
+fn plan_built(
+    kind: &str,
+    values: &[Value],
+    artifact: &str,
+) -> Result<LegalReadStatement, BusinessError> {
+    let template = legal_read_plan_sql(kind).ok_or_else(invalid)?;
+    if template.matches("__BUILT_SCHEDULED__").count() != 1 {
+        return Err(invalid());
+    }
+    let binds = template.matches('?').count();
+    if values.len() != binds + 1 {
+        return Err(invalid());
+    }
+    let scheduled = values[binds].as_str().ok_or_else(invalid)?;
+    let record = RECORD_BUILT_KINDS.contains(&kind);
+    let subject = if record {
+        "legal_native.company_id"
+    } else {
+        "i.company_id"
+    };
+    if !validate_built_scheduled(scheduled, artifact, subject) {
+        return Err(invalid());
+    }
+    let head = &values[..binds];
+    if WORK_BUILT_KINDS.contains(&kind) {
+        if head.len() < 2 || !valid_read_value(&head[0]) || !valid_id_list_text(&head[1]) {
+            return Err(invalid());
+        }
+        if !head[2..].iter().all(valid_read_value) {
+            return Err(invalid());
+        }
+    } else if !head.iter().all(valid_read_value) {
+        return Err(invalid());
+    }
+    Ok(LegalReadStatement {
+        sql: template.replace("__BUILT_SCHEDULED__", scheduled),
+        values: head.to_vec(),
+    })
+}
+
 /// Validate the work-purchases ANY text bind: a non-empty comma-joined id
 /// list whose every token is a non-empty bounded id (DB-generated ids never
 /// contain commas).
@@ -1659,6 +1817,9 @@ pub fn plan_legal_read(kind: &str, values: &[Value]) -> Result<LegalReadStatemen
                 sql: package_obligation_plan_sql().to_owned(),
                 values: values.to_vec(),
             })
+        }
+        kind if WORK_BUILT_KINDS.contains(&kind) || RECORD_BUILT_KINDS.contains(&kind) => {
+            plan_built(kind, values, artifact_version())
         }
         kind if ENG_KINDS.contains(&kind) => plan_eng(kind, values, artifact_version()),
         kind if WORK_KINDS.contains(&kind) => {
@@ -1873,7 +2034,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "cbac1afb1a8f4cf2974ad44074ab70685efd825b109b1106fc05c755d089f84d"
+            "c8c8081f99e7aaeee1d725e8519af6df31118aeb09c0be217b719d4e5d00bbac"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -2350,6 +2511,10 @@ mod tests {
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD,
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG,
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_BUILT,
             ]
             .contains(&kind)
             {
@@ -2365,6 +2530,10 @@ mod tests {
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD,
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG,
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_BUILT,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_BUILT,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT,
             ]
             .contains(&kind)
             {
@@ -2374,6 +2543,8 @@ mod tests {
                 LEGAL_RD_WORK_ROWS_N_MGR,
                 LEGAL_RD_WORK_ROWS_N_ENF_PROD,
                 LEGAL_RD_WORK_ROWS_N_MGR_PROD,
+                LEGAL_RD_WORK_ROWS_N_ENF_BUILT,
+                LEGAL_RD_WORK_ROWS_N_MGR_BUILT,
             ]
             .contains(&kind)
             {
@@ -2383,6 +2554,8 @@ mod tests {
                 LEGAL_RD_WORK_ROWS_R_MGR,
                 LEGAL_RD_WORK_ROWS_R_ENF_PROD,
                 LEGAL_RD_WORK_ROWS_R_MGR_PROD,
+                LEGAL_RD_WORK_ROWS_R_ENF_BUILT,
+                LEGAL_RD_WORK_ROWS_R_MGR_BUILT,
             ]
             .contains(&kind)
             {
@@ -2641,7 +2814,7 @@ mod tests {
         const ACCEPTED: &str = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
         let fp = "a".repeat(64);
         let mf = "b".repeat(64);
-        let scheduled_record = format!("(SELECT (({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT legal_native.company_id::text company_id) engineering_subject)");
+        let scheduled_record = format!("(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT legal_native.company_id::text company_id) engineering_subject)");
         let scheduled_i = scheduled_record.replace(
             "legal_native.company_id::text",
             "i.company_id::text",
@@ -2683,6 +2856,177 @@ mod tests {
     }
 
     #[test]
+    fn built_plan_assembles_the_analytic_census_and_fails_closed() {
+        let stamp = format!("release-{}", "f".repeat(64));
+        let scheduled = |subject: &str| {
+            format!(
+                "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={subject} AND f.module_id='legal' AND {})",
+                BUILT_ROLLOUT_ACTIVE_TEMPLATE.replace("__LEGAL_RELEASE__", &stamp)
+            )
+        };
+        // Record built assembly matches the analytic census concrete SQL.
+        let mut record_values = values(json!(["row", "c", "b", "b", "d", "d", "user", "asg", "user", "legal_counsel"]));
+        record_values.push(json!(scheduled("legal_native.company_id")));
+        let planned = plan_built(
+            LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+            &record_values,
+            &stamp,
+        )
+        .unwrap();
+        assert_eq!(
+            digest(&planned.sql),
+            "6a4306cd3e1c67a79652c4bdb673b6dc6fcb9b69acff3126357059ecd6e2e385"
+        );
+        assert_eq!(planned.values.len(), 10);
+        assert!(!planned.sql.contains("__BUILT_SCHEDULED__"));
+        // Work built assembly (idsText bind preserved at position 1).
+        let mut work_values = values(json!(["user", "a,b,c", "c", "b", "b", "d", "d", "user"]));
+        work_values.push(json!(scheduled("i.company_id")));
+        let planned_work = plan_built(LEGAL_RD_WORK_ROWS_N_ENF_BUILT, &work_values, &stamp).unwrap();
+        assert_eq!(
+            digest(&planned_work.sql),
+            "60e2af1997f6985501d80688e2f3822660d9ee3ef8f9b04ebed18acdebb764cd"
+        );
+        assert_eq!(planned_work.values.len(), 8);
+        // Wrong stamp: scheduled built for a different artifact stamp fails.
+        let other = format!("release-{}", "e".repeat(64));
+        let wrong = scheduled("legal_native.company_id").replace(&stamp, &other);
+        let mut wrong_values = values(json!(["row", "c", "b", "b", "d", "d", "user", "asg", "user", "legal_counsel"]));
+        wrong_values.push(json!(wrong));
+        assert!(
+            plan_built(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT, &wrong_values, &stamp)
+                .is_err()
+        );
+        // Injection and malformed stamps fail closed.
+        let mut injected = scheduled("legal_native.company_id");
+        injected.push_str("; DROP TABLE legal_items");
+        let mut injected_values = values(json!(["row", "c", "b", "b", "d", "d", "user", "asg", "user", "legal_counsel"]));
+        injected_values.push(json!(injected));
+        assert!(
+            plan_built(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT, &injected_values, &stamp)
+                .is_err()
+        );
+        assert!(
+            plan_built(
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+                &record_values,
+                "release-XYZ"
+            )
+            .is_err()
+        );
+        // Unbuilt artifact: built kinds fail closed through the public planner
+        // and through an explicit unbuilt artifact parameter.
+        assert!(plan_legal_read(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT, &record_values).is_err());
+        assert!(
+            plan_built(
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+                &record_values,
+                "unbuilt"
+            )
+            .is_err()
+        );
+        // Wrong subject: i-scoped scheduled must not validate for record kinds.
+        let mut wrong_subject = values(json!(["row", "c", "b", "b", "d", "d", "user", "asg", "user", "legal_counsel"]));
+        wrong_subject.push(json!(scheduled("i.company_id")));
+        assert!(
+            plan_built(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT, &wrong_subject, &stamp)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn producer_form_scheduled_validates_for_each_eng_family() {
+        // Direct composition of scheduledFeaturePredicate's eng form:
+        // `(SELECT (${accepted} OR ${engineering}) FROM (SELECT ${expr}::text company_id) engineering_subject)`
+        // with accepted=EXISTS(...) and engineering=(${identity} AND EXISTS(...)).
+        const ACCEPTED: &str = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
+        let fp = "a".repeat(64);
+        let mf = "b".repeat(64);
+        let artifact = format!("release-{fp}");
+        let scheduled = |subject: &str| {
+            format!("(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT {subject}::text company_id) engineering_subject)")
+        };
+        let binds = |n: usize| (0..n).map(|i| json!(format!("b{i}"))).collect::<Vec<_>>();
+        let with_trailing = |n: usize, dim: &str, sched: &str| {
+            let mut v = binds(n);
+            v.push(json!(dim));
+            v.push(json!(sched));
+            v
+        };
+        let sched_i = scheduled("i.company_id");
+        // Integrations family: enf and mgr dims.
+        let enf = plan_eng(
+            LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
+            &with_trailing(10, "enf", &sched_i),
+            &artifact,
+        )
+        .unwrap();
+        assert!(enf.sql.contains(&sched_i));
+        let mgr = plan_eng(
+            LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
+            &with_trailing(10, "mgr", &sched_i),
+            &artifact,
+        )
+        .unwrap();
+        assert!(mgr.sql.contains(&format!("({sched_i} OR i.kind IN ('rule','template'))")));
+        // Enrollment + continuation families.
+        assert!(
+            plan_eng(
+                LEGAL_RD_ENROLLMENT_SHARE_ENG,
+                &with_trailing(2, "enf", &sched_i),
+                &artifact
+            )
+            .is_ok()
+        );
+        assert!(
+            plan_eng(
+                LEGAL_RD_ENROLLMENT_CONTINUATION_ENG,
+                &with_trailing(3, "enf", &sched_i),
+                &artifact
+            )
+            .is_ok()
+        );
+        // Evidence + retention families.
+        assert!(
+            plan_eng(
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG,
+                &with_trailing(7, "enf", &sched_i),
+                &artifact
+            )
+            .is_ok()
+        );
+        assert!(
+            plan_eng(
+                LEGAL_RD_RETENTION_SOURCE_ACCESS_N_ENG,
+                &with_trailing(7, "enf", &sched_i),
+                &artifact
+            )
+            .is_ok()
+        );
+        // Record family scopes the subject to legal_native.
+        assert!(
+            plan_eng(
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG,
+                &with_trailing(10, "enf", &scheduled("legal_native.company_id")),
+                &artifact
+            )
+            .is_ok()
+        );
+        // The old double-paren fixture form is rejected for every family.
+        let double_paren = sched_i.replacen("(SELECT (", "(SELECT ((", 1);
+        for (kind, n) in [
+            (LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, 10),
+            (LEGAL_RD_ENROLLMENT_SHARE_ENG, 2),
+            (LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG, 7),
+        ] {
+            assert!(
+                plan_eng(kind, &with_trailing(n, "enf", &double_paren), &artifact).is_err(),
+                "{kind} must reject double-paren scheduled"
+            );
+        }
+    }
+
+    #[test]
     fn fixed_read_plan_accepts_exact_payloads_and_rejects_wrong_arity_or_values() {
         for kind in LEGAL_RD_KINDS {
             let count = legal_read_plan_bind_count(kind).unwrap();
@@ -2700,6 +3044,12 @@ mod tests {
             if ENG_KINDS.contains(&kind) {
                 // Engineering kinds additionally require [dim, scheduled]
                 // trailing values; covered by the dedicated planner test.
+                assert!(plan_legal_read(kind, &planned).is_err(), "{kind}");
+                continue;
+            }
+            if WORK_BUILT_KINDS.contains(&kind) || RECORD_BUILT_KINDS.contains(&kind) {
+                // Built kinds additionally require the trailing scheduled
+                // bind; covered by the dedicated planner test.
                 assert!(plan_legal_read(kind, &planned).is_err(), "{kind}");
                 continue;
             }
@@ -2735,7 +3085,7 @@ mod tests {
 
     #[test]
     fn engineering_planner_assembles_the_census_statements() {
-        const SCHEDULED: &str = "(SELECT ((EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
+        const SCHEDULED: &str = "(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
         let binds: Vec<Value> = (0..10).map(|i| json!(format!("b{i}"))).collect();
         let artifact = "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let mut enf_values = binds.clone();
@@ -2743,12 +3093,12 @@ mod tests {
         enf_values.push(json!(SCHEDULED));
         let enf = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &enf_values, artifact).unwrap();
         assert_eq!(enf.values, binds);
-        assert_eq!(digest(&enf.sql), "751ffd9fa9b13eb1a2471091e645b46f47155151df077feb181216ad97f13018");
+        assert_eq!(digest(&enf.sql), "d4f7015410259d4ce7d663970e5575d037a533ed756f3bd87aaedfdc61d02b21");
         let mut mgr_values = binds.clone();
         mgr_values.push(json!("mgr"));
         mgr_values.push(json!(SCHEDULED));
         let mgr = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &mgr_values, artifact).unwrap();
-        assert_eq!(digest(&mgr.sql), "48fd8bf9c599c879472c5c0657d83c5790a398d3f89672678d7c4a36f257a704");
+        assert_eq!(digest(&mgr.sql), "71828977a18cc499a58d6c4d5aa5de1b71b86b0c51d6412929bb9b5b3a12e5bb");
         // Fail-closed rejections: bad run hex, version/fingerprint mismatch,
         // artifact mismatch, injected separator, bogus dim, short arity.
         let bad_run = SCHEDULED.replace("run_id='0123456789ab'", "run_id='ZZZZZZZZZZZZ'");
@@ -2774,7 +3124,7 @@ mod tests {
 
     #[test]
     fn tasks_engineering_planner_assembles_the_census_statements() {
-        const SCHEDULED: &str = "(SELECT ((EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
+        const SCHEDULED: &str = "(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
         let binds: Vec<Value> = (0..7).map(|i| json!(format!("b{i}"))).collect();
         let artifact = "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let mut enf_values = binds.clone();
@@ -2782,12 +3132,12 @@ mod tests {
         enf_values.push(json!(SCHEDULED));
         let enf = plan_eng(LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENG, &enf_values, artifact).unwrap();
         assert_eq!(enf.values, binds);
-        assert_eq!(digest(&enf.sql), "41ea909952af2127b307bf0b7f8992dfe76c981ea8e39e7d00dff6620487160b");
+        assert_eq!(digest(&enf.sql), "c620a5aaa20df980417be4e90466c7b7e4e62b4e6c797096334dc306c0cf379e");
         let mut mgr_values = binds.clone();
         mgr_values.push(json!("mgr"));
         mgr_values.push(json!(SCHEDULED));
         let mgr = plan_eng(LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENG, &mgr_values, artifact).unwrap();
-        assert_eq!(digest(&mgr.sql), "5de58c5cb05cb48197e9abf51fcd51a6a9176c714bf96f7962ae6d891ef39be4");
+        assert_eq!(digest(&mgr.sql), "37691c26734ef5f0ee829977d36c5acacaf5c67e873de0e49b3ff1dc35e42355");
         let bad = SCHEDULED.replace("run_id='0123456789ab'", "run_id='ZZZZZZZZZZZZ'");
         let mut v = binds.clone();
         v.push(json!("enf"));
@@ -2797,7 +3147,7 @@ mod tests {
 
     #[test]
     fn roster_engineering_planner_assembles_the_census_statements() {
-        const SCHEDULED: &str = "(SELECT ((EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333')))) AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
+        const SCHEDULED: &str = "(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333')))) AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
         let artifact = "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let binds: Vec<Value> = (0..10).map(|i| json!(format!("b{i}"))).collect();
         let mut enf_values = binds.clone();
@@ -2805,18 +3155,18 @@ mod tests {
         enf_values.push(json!(SCHEDULED));
         let enf = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &enf_values, artifact).unwrap();
         assert_eq!(enf.values, binds);
-        assert_eq!(digest(&enf.sql), "061c2157565645ccdbecf5cf8b634bfac466f65ba943b8eff93289a4821c21e6");
+        assert_eq!(digest(&enf.sql), "0b37defde2e5b17a34def814798017994a707f0770d910066fbd52cc0a425f7e");
         let mut mgr_values = binds.clone();
         mgr_values.push(json!("mgr"));
         mgr_values.push(json!(SCHEDULED));
         let mgr = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &mgr_values, artifact).unwrap();
-        assert_eq!(digest(&mgr.sql), "a7d3cadbb93a395c137eccc35752abf74816f4f09bec1e4958720411fbf73164");
+        assert_eq!(digest(&mgr.sql), "8b67a59509d1c03bd54f276bd1086e514e82f0f38296c4295e150b34b09aecbf");
         let binds14: Vec<Value> = (0..14).map(|i| json!(format!("b{i}"))).collect();
         let mut cal_values = binds14.clone();
         cal_values.push(json!("mgr"));
         cal_values.push(json!(SCHEDULED));
         let cal = plan_eng(LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENG, &cal_values, artifact).unwrap();
-        assert_eq!(digest(&cal.sql), "3a43258902eaa083f2bb50b5e9945e8030b58ce46200239f6c1f1a4c9c5d4670");
+        assert_eq!(digest(&cal.sql), "a42f3659076e7db334fbdfa8d70c1c56d46a9df65209825f2f38209c267cb82c");
         // Fail-closed rejections: bad token hex, oid leading zero, non-digit ms,
         // two-entry fence, duplicate token.
         let bad_token = SCHEDULED.replace("11111111111111111111111111111111", "gggggggggggggggggggggggggggggggg");
@@ -2841,8 +3191,8 @@ mod tests {
 
     #[test]
     fn evidence_engineering_planner_assembles_the_census_statements() {
-        const SCHEDULED_DB: &str = "(SELECT ((EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
-        const SCHEDULED_ROSTER: &str = "(SELECT ((EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333')))) AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
+        const SCHEDULED_DB: &str = "(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
+        const SCHEDULED_ROSTER: &str = "(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333')))) AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
         let artifact = "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let binds: Vec<Value> = (0..7).map(|i| json!(format!("b{i}"))).collect();
         let mut enf_values = binds.clone();
@@ -2850,12 +3200,12 @@ mod tests {
         enf_values.push(json!(SCHEDULED_DB));
         let enf = plan_eng(LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG, &enf_values, artifact).unwrap();
         assert_eq!(enf.values, binds);
-        assert_eq!(digest(&enf.sql), "48bd3f045ee04ce173f7e91dd63afae1aef01237962aa897c9c4a0b86dadb26c");
+        assert_eq!(digest(&enf.sql), "d8ad228818bf9bd7411518111b89006e7448088c22b9b1835c59962d6294ec52");
         let mut mgr_values = binds.clone();
         mgr_values.push(json!("mgr"));
         mgr_values.push(json!(SCHEDULED_ROSTER));
         let mgr = plan_eng(LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG, &mgr_values, artifact).unwrap();
-        assert_eq!(digest(&mgr.sql), "47ee546998a541947179d1a5a640c07df0da1872f08af0f7e31067d27d843c56");
+        assert_eq!(digest(&mgr.sql), "c9b9440891aed07aa1fb4daa15e67744646d0fde37ae3539533abeee3653a8b7");
         let bad = SCHEDULED_DB.replace("run_id='0123456789ab'", "run_id='ZZZZZZZZZZZZ'");
         let mut v = binds.clone();
         v.push(json!("enf"));
