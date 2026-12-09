@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33165,
+    "revision": 33172,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:46:19.061Z",
-      "expiresAt": "2026-12-09T12:16:19.061Z",
+      "heartbeatAt": "2026-12-09T11:48:37.847Z",
+      "expiresAt": "2026-12-09T12:18:37.847Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357180,6 +357180,90 @@
         "nextAction": "Work ENG templates (dim-flag, subject i.company_id already supported by generalized ENG validator) derived from ANY prod kinds slot replacement; delete work retained fallback (eng last uncovered form).",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.learning.purchases-unknown-permission",
+        "goalId": "G4",
+        "owner": "learning",
+        "title": "Learning purchases unknown-permission disposition",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/learning/server/src/adapters/purchases.ts",
+          "modules/learning/server/src/adapters/native_plan_sql.rs",
+          "modules/learning/server/src/adapters/native-learning-plan.ts",
+          "modules/learning/server/src/adapters/learning-plan-sources.json",
+          "tests/unit/learning/**"
+        ],
+        "resources": [
+          "owner:learning"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "current() unknown-permission retained render interpolates permission literal (open string); census callers for closed-set proof vs bind-parameterized single kind (permission as bind preserves semantics for any string if SQL compares literal) - delete retained render accordingly.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.learning.exec-record-eng",
+        "goalId": "G4",
+        "owner": "learning",
+        "title": "Learning exec and record ENG templates",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/learning/server/src/adapters/executive-metric-projections.ts",
+          "modules/learning/server/src/adapters/record-purchases.ts",
+          "modules/learning/server/src/adapters/native_plan_sql.rs",
+          "modules/learning/server/src/adapters/native-learning-plan.ts",
+          "modules/learning/server/src/adapters/learning-plan-sources.json",
+          "tests/unit/learning/**"
+        ],
+        "resources": [
+          "owner:learning"
+        ],
+        "claim": null,
+        "baseSha": "65f43fa23dda9d2970e49abce2d21201c5a5e074",
+        "implementedCommit": "178d0e17b57b9e2d936a9ca0ecc08d0d3235c1f2",
+        "lastPushedSha": "178d0e17b57b9e2d936a9ca0ecc08d0d3235c1f2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "178d0e17b57b9e2d936a9ca0ecc08d0d3235c1f2",
+            "before": 2,
+            "after": 0,
+            "note": "9 eng kinds (KINDS 84 -> 93, JSON 94 entries incl segment): exec enforced eng x7 (subject learning_metric_owned.company_id) + record eng x2 (learning_source.company_id). Generalized shared scheduled core plan_learning_scheduled (people-eval fn preserved via subject param). No built kinds: learning non-release => scheduled FALSE in prod regardless artifact (feature-availability.ts:37 proof), eng accepted=FALSE fixed. Retained arms deleted both files; purchases unchanged by design (no scheduled segment; unknown-permission tracked separately)."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "178d0e17b57b9e2d936a9ca0ecc08d0d3235c1f2",
+            "note": "28 passed incl subject/artifact/semicolon/unbuilt rejections (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "178d0e17b57b9e2d936a9ca0ecc08d0d3235c1f2",
+            "note": "worker exit 0; lead re-run no learning error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357188,21 +357272,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3264,
-      "migratedPackets": 2785,
+      "totalPackets": 3266,
+      "migratedPackets": 2786,
       "statusCounts": {
-        "pending": 49,
+        "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2785,
+        "migrated": 2786,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:46:29.435Z",
+    "updatedAt": "2026-12-09T11:49:00.203Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
