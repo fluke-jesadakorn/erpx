@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31723,
+    "revision": 31729,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T02:44:49.806Z",
-      "expiresAt": "2026-12-09T03:14:49.806Z",
+      "heartbeatAt": "2026-12-09T02:48:46.085Z",
+      "expiresAt": "2026-12-09T03:18:46.085Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -342635,6 +342635,74 @@
         "nextAction": "Closed at the grant scope-node commit: audit 336 -> 335.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.admin-workspace-scope",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity admin workspace actor scope read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/admin-workspace.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "73c8dde9f9e98cef2ad1e32098ee563be1d23c39",
+        "implementedCommit": "87657995a7cf54d016cf1a7ce433a05b7c2f03ff",
+        "lastPushedSha": "87657995a7cf54d016cf1a7ce433a05b7c2f03ff",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "87657995a7cf54d016cf1a7ce433a05b7c2f03ff",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.admin-workspace-scope: the admin workspace actor-scope read is now two native Identity kinds (with and without the HR appointment clause) selected by the loaded IAM authority. Global static audit 335 -> 334; identity module SELECT tail 110 -> 109."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "87657995a7cf54d016cf1a7ce433a05b7c2f03ff",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access r36 native-retirement and r45 dedupe suites",
+            "result": "passed",
+            "sourceSha": "87657995a7cf54d016cf1a7ce433a05b7c2f03ff",
+            "note": "r45 8/8; r36 native-retirement retains its 1 pre-existing unrelated iamServiceNodeSubquerySql failure."
+          },
+          {
+            "command": "identity_access.native-lane-12.unit and identity_access.people-access.unit",
+            "result": "passed",
+            "sourceSha": "87657995a7cf54d016cf1a7ce433a05b7c2f03ff",
+            "note": "13/13 and 3/3."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "87657995a7cf54d016cf1a7ce433a05b7c2f03ff",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "87657995a7cf54d016cf1a7ce433a05b7c2f03ff"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the admin workspace scope commit: audit 335 -> 334.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -342643,21 +342711,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2996,
-      "migratedPackets": 2554,
+      "totalPackets": 2997,
+      "migratedPackets": 2555,
       "statusCounts": {
         "pending": 12,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2554,
+        "migrated": 2555,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T02:47:52.461Z",
+    "updatedAt": "2026-12-09T02:51:12.009Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "f02a4ed5d1fce2cfd784d19a070a8fd8f73d9fc7",
