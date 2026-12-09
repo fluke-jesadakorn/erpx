@@ -4052,6 +4052,49 @@ const SQL_RD_BENEFITS_PACKAGE_OBLIGATIONS: &str = r#"WITH scope AS(SELECT ?::tex
  ORDER BY kind,id"#;
 const READ_RD_BENEFITS_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeReadStatement { kind: RD_BENEFITS_PACKAGE_OBLIGATIONS, sql: SQL_RD_BENEFITS_PACKAGE_OBLIGATIONS, bind_count: 1 };
 
+pub const RD_PAYROLL_NOTIFICATION_CORRECTION_DENIED: &str = "people_payroll_payroll_notification_correction_denied";
+const SQL_PAYROLL_NOTIFICATION_CORRECTION_DENIED: &str = r#"SELECT authorized.target_id target FROM (SELECT ?::text id,?::text company_id) payroll_input LEFT JOIN LATERAL (WITH payroll_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.run_id target_id FROM hr_payroll_corrections s JOIN hr_payroll_runs r ON r.id=s.run_id AND r.company_id=s.company_id CROSS JOIN payroll_source_clock WHERE s.id=payroll_input.id AND s.company_id=payroll_input.company_id AND (FALSE) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=payroll_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=payroll_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-payroll' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=payroll_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=payroll_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) LIMIT 1) authorized ON TRUE"#;
+const READ_PAYROLL_NOTIFICATION_CORRECTION_DENIED: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_NOTIFICATION_CORRECTION_DENIED, sql: SQL_PAYROLL_NOTIFICATION_CORRECTION_DENIED, bind_count: 2 };
+pub const RD_PAYROLL_NOTIFICATION_CORRECTION_AUTHORIZED: &str = "people_payroll_payroll_notification_correction_authorized";
+const SQL_PAYROLL_NOTIFICATION_CORRECTION_AUTHORIZED: &str = r#"SELECT authorized.target_id target FROM (SELECT ?::text id,?::text company_id) payroll_input LEFT JOIN LATERAL (WITH payroll_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.run_id target_id FROM hr_payroll_corrections s JOIN hr_payroll_runs r ON r.id=s.run_id AND r.company_id=s.company_id CROSS JOIN payroll_source_clock WHERE s.id=payroll_input.id AND s.company_id=payroll_input.company_id AND ((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'payroll.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,NULL::text branch_id,NULL::text department_id) payroll_actor_scope) AND (?::text IS NULL OR NULL::text=?) AND (?::text IS NULL OR NULL::text=?)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=payroll_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=payroll_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-payroll' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=payroll_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=payroll_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) LIMIT 1) authorized ON TRUE"#;
+const READ_PAYROLL_NOTIFICATION_CORRECTION_AUTHORIZED: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_NOTIFICATION_CORRECTION_AUTHORIZED, sql: SQL_PAYROLL_NOTIFICATION_CORRECTION_AUTHORIZED, bind_count: 9 };
+pub const RD_PAYROLL_NOTIFICATION_ADVANCE_DENIED: &str = "people_payroll_payroll_notification_advance_denied";
+const SQL_PAYROLL_NOTIFICATION_ADVANCE_DENIED: &str = r#"SELECT authorized.target_id target FROM (SELECT ?::text id,?::text company_id) payroll_input LEFT JOIN LATERAL (WITH payroll_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.id target_id FROM hr_payroll_advances s JOIN hr_engagements payroll_engagement ON payroll_engagement.id=s.engagement_id AND payroll_engagement.company_id=s.company_id JOIN hr_people p ON p.id=s.person_id AND p.id=payroll_engagement.person_id AND p.company_id=s.company_id CROSS JOIN payroll_source_clock WHERE s.id=payroll_input.id AND s.company_id=payroll_input.company_id AND (((p.user_id=? AND (SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active') AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,payroll_engagement.branch_id branch_id,payroll_engagement.department_id department_id) payroll_actor_scope) AND (?::text IS NULL OR payroll_engagement.branch_id=?) AND (?::text IS NULL OR payroll_engagement.department_id=?)) OR (FALSE))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=payroll_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=payroll_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-payroll' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=payroll_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=payroll_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) LIMIT 1) authorized ON TRUE"#;
+const READ_PAYROLL_NOTIFICATION_ADVANCE_DENIED: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_NOTIFICATION_ADVANCE_DENIED, sql: SQL_PAYROLL_NOTIFICATION_ADVANCE_DENIED, bind_count: 10 };
+pub const RD_PAYROLL_NOTIFICATION_ADVANCE_AUTHORIZED: &str = "people_payroll_payroll_notification_advance_authorized";
+const SQL_PAYROLL_NOTIFICATION_ADVANCE_AUTHORIZED: &str = r#"SELECT authorized.target_id target FROM (SELECT ?::text id,?::text company_id) payroll_input LEFT JOIN LATERAL (WITH payroll_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.id target_id FROM hr_payroll_advances s JOIN hr_engagements payroll_engagement ON payroll_engagement.id=s.engagement_id AND payroll_engagement.company_id=s.company_id JOIN hr_people p ON p.id=s.person_id AND p.id=payroll_engagement.person_id AND p.company_id=s.company_id CROSS JOIN payroll_source_clock WHERE s.id=payroll_input.id AND s.company_id=payroll_input.company_id AND (((p.user_id=? AND (SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active') AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,payroll_engagement.branch_id branch_id,payroll_engagement.department_id department_id) payroll_actor_scope) AND (?::text IS NULL OR payroll_engagement.branch_id=?) AND (?::text IS NULL OR payroll_engagement.department_id=?)) OR ((SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=payroll_actor_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'payroll.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=payroll_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=payroll_actor_scope.department_id)) FROM (SELECT s.company_id company_id,NULL::text branch_id,NULL::text department_id) payroll_actor_scope) AND (?::text IS NULL OR NULL::text=?) AND (?::text IS NULL OR NULL::text=?)))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=payroll_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=payroll_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-payroll' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=payroll_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=payroll_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) LIMIT 1) authorized ON TRUE"#;
+const READ_PAYROLL_NOTIFICATION_ADVANCE_AUTHORIZED: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_NOTIFICATION_ADVANCE_AUTHORIZED, sql: SQL_PAYROLL_NOTIFICATION_ADVANCE_AUTHORIZED, bind_count: 17 };
+pub const RD_PAYROLL_RECORD_ACTUAL: &str = "people_payroll_payroll_record_actual";
+const SQL_PAYROLL_RECORD_ACTUAL: &str = r#"SELECT 1 FROM (SELECT ?::text id) payroll_input WHERE EXISTS(SELECT 1 FROM hr_payroll_runs s WHERE s.id=payroll_input.id) OR EXISTS(SELECT 1 FROM hr_payroll_corrections s WHERE s.id=payroll_input.id) OR EXISTS(SELECT 1 FROM hr_payroll_advances s WHERE s.id=payroll_input.id) OR EXISTS(SELECT 1 FROM hr_payroll_final_pay_preparations s WHERE s.id=payroll_input.id) OR EXISTS(SELECT 1 FROM hr_payment_batches s WHERE s.id=payroll_input.id AND s.source_type='payroll')"#;
+const READ_PAYROLL_RECORD_ACTUAL: NativeReadStatement = NativeReadStatement { kind: RD_PAYROLL_RECORD_ACTUAL, sql: SQL_PAYROLL_RECORD_ACTUAL, bind_count: 1 };
+pub const RD_PEOPLE_RECORD_ACTUAL: &str = "people_payroll_people_record_actual";
+const SQL_PEOPLE_RECORD_ACTUAL: &str = r#"SELECT 1 FROM(SELECT ?::text id) people_input WHERE EXISTS(SELECT 1 FROM hr_people s WHERE s.id=people_input.id) OR EXISTS(SELECT 1 FROM hr_engagements s WHERE s.id=people_input.id) OR EXISTS(SELECT 1 FROM hr_compensation_revisions s WHERE s.id=people_input.id) OR EXISTS(SELECT 1 FROM people_lifecycle_cases s WHERE s.id=people_input.id) OR EXISTS(SELECT 1 FROM people_preparation_tasks s WHERE s.id=people_input.id AND s.clearance_type IS NOT NULL)"#;
+const READ_PEOPLE_RECORD_ACTUAL: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_RECORD_ACTUAL, sql: SQL_PEOPLE_RECORD_ACTUAL, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
     READ_RD_LEAVE_REPORT_2,
@@ -4647,6 +4690,12 @@ const READS: &[NativeReadStatement] = &[
     READ_EXPENSE_BATCH_RECEIPT_CURRENT,
     READ_PEOPLE_ACCESS_PEOPLE,
     READ_RD_BENEFITS_PACKAGE_OBLIGATIONS,
+    READ_PAYROLL_NOTIFICATION_CORRECTION_DENIED,
+    READ_PAYROLL_NOTIFICATION_CORRECTION_AUTHORIZED,
+    READ_PAYROLL_NOTIFICATION_ADVANCE_DENIED,
+    READ_PAYROLL_NOTIFICATION_ADVANCE_AUTHORIZED,
+    READ_PAYROLL_RECORD_ACTUAL,
+    READ_PEOPLE_RECORD_ACTUAL,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -4986,7 +5035,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 594);
+        assert_eq!(READS.len(), 600);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -5011,7 +5060,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 594);
+        assert_eq!(READS.len(), 600);
     }
 
     #[test]
@@ -5205,4 +5254,28 @@ mod tests {
         assert!(!upper.contains("FOR SHARE"));
         assert!(is_read(RD_BENEFITS_PACKAGE_OBLIGATIONS));
     }
+    #[test]
+    fn payroll_people_record_purchase_reads_are_ledger_free_and_bounded() {
+        for (kind, binds) in [
+            (RD_PAYROLL_NOTIFICATION_CORRECTION_DENIED, 2usize),
+            (RD_PAYROLL_NOTIFICATION_CORRECTION_AUTHORIZED, 9usize),
+            (RD_PAYROLL_NOTIFICATION_ADVANCE_DENIED, 10usize),
+            (RD_PAYROLL_NOTIFICATION_ADVANCE_AUTHORIZED, 17usize),
+            (RD_PAYROLL_RECORD_ACTUAL, 1usize),
+            (RD_PEOPLE_RECORD_ACTUAL, 1usize),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE "));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            assert!(is_read(kind));
+        }
+    }
+
 }

@@ -614,6 +614,12 @@ export const PEOPLE_PAYROLL_RD_ATTACHMENT_PERSON = 'people_payroll_rd_attachment
 export const PEOPLE_PAYROLL_RD_ATTACHMENT_PROVISION = 'people_payroll_rd_attachment_provision';
 export const PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_PEOPLE = 'people_payroll_rd_people_access_people';
 export const PEOPLE_PAYROLL_RD_BENEFITS_PACKAGE_OBLIGATIONS = 'people_payroll_rd_benefits_package_obligations';
+export const PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_CORRECTION_DENIED = 'people_payroll_rd_payroll_notification_correction_denied';
+export const PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_CORRECTION_AUTHORIZED = 'people_payroll_rd_payroll_notification_correction_authorized';
+export const PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_ADVANCE_DENIED = 'people_payroll_rd_payroll_notification_advance_denied';
+export const PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_ADVANCE_AUTHORIZED = 'people_payroll_rd_payroll_notification_advance_authorized';
+export const PEOPLE_PAYROLL_RD_PAYROLL_RECORD_ACTUAL = 'people_payroll_rd_payroll_record_actual';
+export const PEOPLE_PAYROLL_RD_PEOPLE_RECORD_ACTUAL = 'people_payroll_rd_people_record_actual';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

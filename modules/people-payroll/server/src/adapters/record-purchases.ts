@@ -1,3 +1,4 @@
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_CORRECTION_DENIED,PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_CORRECTION_AUTHORIZED,PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_ADVANCE_DENIED,PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_ADVANCE_AUTHORIZED,PEOPLE_PAYROLL_RD_PAYROLL_RECORD_ACTUAL,PEOPLE_PAYROLL_RD_PEOPLE_RECORD_ACTUAL} from './native-people-payroll-read';
 import { PP_RD21_CLOCK_NOW_MS_SQL } from './pp-read-tail-r21-sources';
 import { ppRd28SourceExistsByIdSql } from './pp-read-tail-r28-sources';
 import { PP_RD24_TARGET_ID_SQL } from './pp-read-tail-r24-sources';
@@ -67,13 +68,13 @@ async function payrollSourceReadScopeBase(database:SqlDatabase,actor:WorkContext
 }
 export async function payrollNotificationTarget(database:SqlDatabase,actor:WorkContext,kind:"correction"|"advance",id:string){
  if(await peoplePackageEnforcementMode()!=="enforced")return undefined;
- const query=visible(actor,[kind],"payroll_input.id","payroll_input.company_id",true);
- return (await database.prepare(`SELECT authorized.target_id target FROM (SELECT ?::text id,?::text company_id) payroll_input LEFT JOIN LATERAL (${query.sql} LIMIT 1) authorized ON TRUE`).bind(id,actor.companyId,...query.args).first<string>("target"))??null;
+ const query=visible(actor,[kind],"payroll_input.id","payroll_input.company_id",true),privileged=!actor.branchId&&!actor.departmentId&&hasPermission(actor,"payroll.read"),readKind=kind==="correction"?(privileged?PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_CORRECTION_AUTHORIZED:PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_CORRECTION_DENIED):(privileged?PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_ADVANCE_AUTHORIZED:PEOPLE_PAYROLL_RD_PAYROLL_NOTIFICATION_ADVANCE_DENIED);
+ return (await nativePeoplePayrollReadAll<{target:string}>(readKind,[id,actor.companyId,...query.args],database).then(result=>result.results[0]?.target??null))??null;
 }
 export async function requirePayrollWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  await requireExpenseWorkspaceRecordRead(database,actor,moduleId,id);
  const mode=await peoplePackageEnforcementMode();if(moduleId!=="people_payroll"||mode==="disabled")return;
- const actual=await database.prepare(`SELECT 1 FROM (SELECT ?::text id) payroll_input WHERE ${actualSource("payroll_input.id")}`).bind(id).first();if(!actual)return;
+ const actual=await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_PAYROLL_RECORD_ACTUAL,[id],database).then(result=>result.results[0]??null);if(!actual)return;
  const query=visible(actor,allKinds,"payroll_input.id","payroll_input.company_id",false);
  const allowed=await database.prepare(`SELECT 1 FROM (SELECT ?::text id,?::text company_id) payroll_input WHERE EXISTS(${query.sql})`).bind(id,actor.companyId,...query.args).first();
  if(!allowed)throw new ApiError(404,"PAYROLL_RECORD_NOT_FOUND","The Payroll source was not found in this workspace.");
@@ -113,7 +114,7 @@ export async function peopleSourceReadScope(database:SqlDatabase,actor:WorkConte
 }
 export async function requirePeopleWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await peoplePackageEnforcementMode();if(moduleId!=="people_payroll"||mode==="disabled")return;
- const actual=await database.prepare(`SELECT 1 FROM(SELECT ?::text id) people_input WHERE ${baseActual("people_input.id")}`).bind(id).first();if(!actual)return;
+ const actual=await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_PEOPLE_RECORD_ACTUAL,[id],database).then(result=>result.results[0]??null);if(!actual)return;
  const query=baseVisible(actor,baseKinds,"people_input.id","people_input.company_id",mode==="enforced");if(!await database.prepare(`SELECT 1 FROM(SELECT ?::text id,?::text company_id)people_input WHERE EXISTS(${query.sql})`).bind(id,actor.companyId,...query.args).first())throw new ApiError(404,"PEOPLE_RECORD_NOT_FOUND","The actual People source was not found in this workspace.");
 }
 export async function peopleClearanceNotificationTarget(database:SqlDatabase,actor:WorkContext,id:string){
