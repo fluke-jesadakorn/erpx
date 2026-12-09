@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33343,
+    "revision": 33344,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -358711,6 +358711,57 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.runtime.ready-routes",
+        "goalId": "G4",
+        "owner": "shared.integration",
+        "title": "Delete legacy Next ready routes after native operator readiness verification",
+        "kind": "migration",
+        "status": "pending",
+        "scope": "Delete the 22 legacy apps/*/src/app/api/ready/route.ts files plus platform/workplace ready route listed in cutover.runtime.public-operator-readiness retainedLegacy, only after native readiness is verified across development gateway, compiled release and direct standalone/probe entrypoints (same condition recorded per retained entry). One milestone deletion; platform/workplace route goes with the same verification.",
+        "allowedPaths": [
+          "apps/account/src/app/api/ready/route.ts",
+          "apps/admin/src/app/api/ready/route.ts",
+          "apps/assets/src/app/api/ready/route.ts",
+          "apps/booking/src/app/api/ready/route.ts",
+          "apps/finance/src/app/api/ready/route.ts",
+          "apps/forms/src/app/api/ready/route.ts",
+          "apps/launcher/src/app/api/ready/route.ts",
+          "apps/learn/src/app/api/ready/route.ts",
+          "apps/legal-portal/src/app/api/ready/route.ts",
+          "apps/legal/src/app/api/ready/route.ts",
+          "apps/manufacturing/src/app/api/ready/route.ts",
+          "apps/people/src/app/api/ready/route.ts",
+          "apps/pms/src/app/api/ready/route.ts",
+          "apps/portal/src/app/api/ready/route.ts",
+          "apps/pos/src/app/api/ready/route.ts",
+          "apps/projects/src/app/api/ready/route.ts",
+          "apps/recruit/src/app/api/ready/route.ts",
+          "apps/sales/src/app/api/ready/route.ts",
+          "apps/service/src/app/api/ready/route.ts",
+          "apps/supply/src/app/api/ready/route.ts",
+          "apps/support/src/app/api/ready/route.ts",
+          "platform/workplace/src/routes/api/ready/route.ts"
+        ],
+        "resources": [
+          "owner:platform-runtime"
+        ],
+        "dependsOn": [
+          "cutover.runtime.public-operator-readiness"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "After cutover.runtime.public-operator-readiness migrates, verify native readiness (gateway/release/standalone+probe), then delete the 22 legacy ready routes in one milestone and run the strict audit + ready-route checks.",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358719,10 +358770,10 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3291,
+      "totalPackets": 3292,
       "migratedPackets": 2815,
       "statusCounts": {
-        "pending": 46,
+        "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
@@ -358733,7 +358784,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:34:38.009Z",
+    "updatedAt": "2026-12-09T12:34:55.090Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
