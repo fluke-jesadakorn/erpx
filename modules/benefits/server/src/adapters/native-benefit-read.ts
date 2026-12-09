@@ -219,7 +219,10 @@ export function readBenefitReadReply(value: unknown, expected: number): Planned 
 
 export function createBenefitOwnerReadClient(cfg: BenefitOwnerReadConfig, transport: Transport) {
   return async function plan(kind: string, values: readonly unknown[]): Promise<Planned> {
-    if (!/^[a-z0-9_]{1,120}$/.test(kind) || values.length > 64)
+    // Cap 72: widest benefits plan is the auth+hr drilldown (67 binds,
+    // 69 with two ENG scheduled values); request bodies stay far under
+    // the 64 KiB route limit.
+    if (!/^[a-z0-9_]{1,120}$/.test(kind) || values.length > 72)
       return unavailable('BENEFIT_OWNER_READ_INVALID', 'Use one bounded Benefits owner read.');
     let response: { status: number; value: unknown };
     try {
@@ -360,6 +363,10 @@ export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS = {
   noperm_noauth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_noauth_hr_rev',
   noperm_auth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_nohr_norev',
   noperm_auth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_nohr_rev',
+  perm_auth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_auth_hr_rev',
+  perm_auth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_auth_hr_norev',
+  noperm_auth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_hr_rev',
+  noperm_auth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_hr_norev',
 } as const;
 
 /** Native successors of the actual-Benefits workspace-record read.
@@ -635,4 +642,11 @@ export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENG_KINDS = {
   noperm_noauth_hr: 'benefits_rd_exec_metric_active_elections_eng_noperm_noauth_hr',
   noperm_auth_nohr: 'benefits_rd_exec_metric_active_elections_eng_noperm_auth_nohr',
   noperm_auth_hr: 'benefits_rd_exec_metric_active_elections_eng_noperm_auth_hr',
+} as const;
+
+export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENG_KINDS = {
+  perm_auth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_eng_perm_auth_hr_rev',
+  perm_auth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_eng_perm_auth_hr_norev',
+  noperm_auth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_eng_noperm_auth_hr_rev',
+  noperm_auth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_eng_noperm_auth_hr_norev',
 } as const;

@@ -7,14 +7,14 @@ import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shar
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import { nativeBenefitReadPlan, validateEngScheduled, RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENFORCED_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENG_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_OPEN, RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_ENFORCED_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_ENG_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_OPEN } from "@erpx/benefits-server/adapters/native-benefit-read";
+import { nativeBenefitReadPlan, validateEngScheduled, RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENFORCED_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENG_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_OPEN, RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENG_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_ENFORCED_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_ENG_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_OPEN } from "@erpx/benefits-server/adapters/native-benefit-read";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 /** Executive metric main-read kinds (9 census statements per metric in
  * `native_owner_read_sql.rs`) plus the active-elections enforced source
- * kinds (12 of 16 census shapes; the auth+hr shapes bind 65/67 values,
- * over the 64-bind bridge/service cap, and keep the retained private
- * composition). Dispatch is exact: a kind is selected only when the
+ * kinds (all 16 census shapes; the auth+hr shapes bind 65/67 values
+ * under the raised 72-bind bridge/service cap, with ENG templates for
+ * their FALSE/engineering scheduled forms). Dispatch is exact: a kind is selected only when the
  * rendered scope would be byte-identical to the registered statement —
  * the open scope, or an enforced scope whose permission segment,
  * current-assignment bind count (22/26/28/32 scope args) and trailing
@@ -52,6 +52,7 @@ const activeSourceKind = (scopeWhere: string, scopeArgsLength: number, mainBinds
         22: { current: 'noauth_nohr', mainBinds: 23, privateArgs: 22 },
         26: { current: 'noauth_hr', mainBinds: 27, privateArgs: 26 },
         28: { current: 'auth_nohr', mainBinds: 29, privateArgs: 28 },
+        32: { current: 'auth_hr', mainBinds: 33, privateArgs: 32 },
     };
     const shape = shapes[scopeArgsLength];
     if (!shape || mainBindsLength !== shape.mainBinds) return '';
@@ -68,6 +69,14 @@ const execEngKind=(where:string,argsLength:number,id:MetricId):string=>{
     if(!current||!permitted)return '';
     const kinds:Record<string,string>=id==="active-benefit-elections"?RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENG_KINDS:RD_EXEC_METRIC_PUBLISHED_PLANS_ENG_KINDS;
     return kinds[`${permitted}_${current}`]??'';
+};
+const activeSourceEngKind = (scopeWhere: string, scopeArgsLength: number, mainBindsLength: number, privateWhere: string, privateArgsLength: number): string => {
+    if (scopeArgsLength !== 32 || mainBindsLength !== 33) return '';
+    const permitted = scopeWhere.includes('workforce_actor_scope WHERE TRUE AND ') ? 'perm' : scopeWhere.includes('workforce_actor_scope WHERE FALSE AND ') ? 'noperm' : '';
+    const review = privateWhere.includes("benefit_source.kind='election' AND iam_role_allows(?,?,'benefits.review')") ? 'rev' : privateWhere.includes("benefit_source.kind='election' AND FALSE") ? 'norev' : '';
+    if (!permitted || !review || privateArgsLength !== 32 + (review === 'rev' ? 2 : 0)) return '';
+    const kinds: Record<string, string> = RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENG_KINDS;
+    return kinds[`${permitted}_auth_hr_${review}`] ?? '';
 };
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, _breakdown: Breakdown): Promise<MetricSnapshot> {
     void _breakdown;
@@ -107,6 +116,14 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
             if(sourceKind){
                 const sourcePlanned=await nativeBenefitReadPlan(sourceKind, [...plannedValues, ...privateScope.args]);
                 return readMetricSources(sourceDb, id, sourcePlanned.sql, [...sourcePlanned.values], group, raw, description, reported);
+            }
+            const engSourceKind=activeSourceEngKind(scope.where, scope.args.length, plannedValues.length, privateScope.where, privateScope.args.length);
+            if(engSourceKind){
+                const schedMain=scheduledFeaturePredicate('workforce_actor_scope.company_id','benefits'),schedPriv=scheduledFeaturePredicate('benefit_source.company_id','benefits');
+                if(validateEngScheduled(schedMain,'workforce_actor_scope.company_id')&&validateEngScheduled(schedPriv,'benefit_source.company_id')){
+                    const engPlanned=await nativeBenefitReadPlan(engSourceKind, [...plannedValues, ...privateScope.args, schedMain, schedPriv]);
+                    return readMetricSources(sourceDb, id, engPlanned.sql, [...engPlanned.values], group, raw, description, reported);
+                }
             }
         }
         const sourceSql=privateScope?plannedSql.replace(" GROUP BY e.status",` AND ${privateScope.where} GROUP BY e.status`):plannedSql;

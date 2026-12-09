@@ -209,7 +209,9 @@ fn plan_read_body(body: &[u8]) -> Result<serde_json::Value, BusinessError> {
         .get("values")
         .and_then(serde_json::Value::as_array)
         .ok_or_else(malformed)?;
-    if values.len() > 64 {
+    // Cap 72 mirrors the bridge: widest plan is the auth+hr drilldown
+    // (67 binds, 69 with two ENG scheduled values), far under BODY_LIMIT.
+    if values.len() > 72 {
         return Err(malformed());
     }
     if is_eng(kind) {
@@ -322,6 +324,7 @@ mod tests {
     };
     use crate::adapters::native_owner_read_sql::{
         RD_ATTACHMENT_BENEFIT_DEPENDENTS, RD_ATTACHMENT_BENEFIT_ELECTIONS,
+        RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENG_PERM_AUTH_HR_REV,
         RD_WORKSPACE_RECORD_ENG_PERM_REV_NOAUTH_NOHR,
         RD_WORKSPACE_RECORD_READ_PERM_REV_NOAUTH_NOHR,
         WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT, WRITE_ATTACHMENT_VERSION_STEP_ELECTION,
@@ -422,6 +425,22 @@ mod tests {
         let mut bad = binds.clone();
         bad.push(serde_json::json!("FALSE; DROP"));
         assert!(plan_read_body(&body(RD_WORKSPACE_RECORD_ENG_PERM_REV_NOAUTH_NOHR, &bad)).is_err());
+    }
+
+    #[test]
+    fn plans_the_registered_drilldown_eng_kind_at_raised_cap() {
+        let mut values: Vec<serde_json::Value> = (0..67).map(|_| serde_json::json!("x")).collect();
+        values.push(serde_json::json!("FALSE"));
+        values.push(serde_json::json!("FALSE"));
+        let reply = plan_read_body(&body(
+            RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENG_PERM_AUTH_HR_REV,
+            &values,
+        ))
+        .expect("allowed drilldown eng plan at 69 values");
+        let statements = reply["statements"].as_array().expect("one statement");
+        assert_eq!(statements[0]["values"].as_array().expect("binds").len(), 67);
+        assert!(statements[0]["sql"].as_str().expect("sql").contains("AND FALSE) AND e.status<>"));
+        assert!(statements[0]["sql"].as_str().expect("sql").contains("AND FALSE) GROUP BY"));
     }
 
     #[test]
