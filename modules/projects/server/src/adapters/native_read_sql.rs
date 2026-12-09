@@ -2169,6 +2169,322 @@ const SQL_RD_EXEC_POSTED_COST_SEARCH_ENFORCED_QUERY_CURSOR: &str = r#"SELECT a.i
 const READ_RD_EXEC_POSTED_COST_SEARCH_ENFORCED_QUERY_CURSOR: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_POSTED_COST_SEARCH_ENFORCED_QUERY_CURSOR, sql: SQL_RD_EXEC_POSTED_COST_SEARCH_ENFORCED_QUERY_CURSOR, bind_count: 22 };
 
 
+/// Native successors of the two audit-flagged Projects collaboration-home
+/// audience reads in `collaboration-home-sources.ts`
+/// (`socialProjectAudienceOptions` and `socialProjectAudienceSource`).
+/// Census (`.scratch/dev/render/projects-collab-home-census-r2.ts`, helpers
+/// imported from the source file): site 1 varies by purchase-probe mode
+/// (open `TRUE` arm with no role bind/scheduled/permitted arm, vs enforced
+/// carrying the `records.read` TRUE/FALSE arm, the fixed projects.wbs
+/// history purchase probe and one role bind), by `actor.authority` presence
+/// (active-work-context arm, +6 binds) and by `iam.hrAppointmentVersion`
+/// presence (HR-seat arm, +4 binds): 4 open + 8 enforced = 12 kinds. Site 2
+/// runs only in enforced mode, so it registers the same 8 enforced variants
+/// with the trailing project-id bind: 12 + 8 = 20 kinds total. The
+/// scheduled-feature predicate for `projects` renders `TRUE` outside
+/// production (the census environment, as in the earlier Projects
+/// registrations); any other render (production `FALSE`, or the dynamic
+/// engineering-verification shape) is not a fixed kind and stays on the
+/// retained TypeScript fallback behind exact gated dispatch in the caller.
+/// Binds keep the retired order exactly: company/branch/department, the
+/// current-assignment scope args, owner/member user ids, then the role bind
+/// (enforced only), then the project id (site 2 only).
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_OPEN: &str = "projects_rd_social_audience_options_open";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_OPEN, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN, bind_count: 21 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR: &str = "projects_rd_social_audience_options_open_hr";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR, bind_count: 25 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH: &str = "projects_rd_social_audience_options_open_auth";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH, bind_count: 27 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH_HR: &str = "projects_rd_social_audience_options_open_auth_hr";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH_HR: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH_HR: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH_HR, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH_HR, bind_count: 31 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF: &str = "projects_rd_social_audience_options_enf";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF, bind_count: 22 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR: &str = "projects_rd_social_audience_options_enf_hr";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR, bind_count: 26 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH: &str = "projects_rd_social_audience_options_enf_auth";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH, bind_count: 28 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR: &str = "projects_rd_social_audience_options_enf_auth_hr";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR, bind_count: 32 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM: &str = "projects_rd_social_audience_options_enf_noperm";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM, bind_count: 22 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR: &str = "projects_rd_social_audience_options_enf_noperm_hr";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR, bind_count: 26 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH: &str = "projects_rd_social_audience_options_enf_noperm_auth";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH, bind_count: 28 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR: &str = "projects_rd_social_audience_options_enf_noperm_auth_hr";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR, bind_count: 32 };
+
+pub const RD_SOCIAL_AUDIENCE_SOURCE_ENF: &str = "projects_rd_social_audience_source_enf";
+const SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text image
+      FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') AND p.id=?"#;
+const READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_SOURCE_ENF, sql: SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF, bind_count: 23 };
+
+pub const RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR: &str = "projects_rd_social_audience_source_enf_hr";
+const SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text image
+      FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') AND p.id=?"#;
+const READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR, sql: SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR, bind_count: 27 };
+
+pub const RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH: &str = "projects_rd_social_audience_source_enf_auth";
+const SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text image
+      FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') AND p.id=?"#;
+const READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH, sql: SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH, bind_count: 29 };
+
+pub const RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR: &str = "projects_rd_social_audience_source_enf_auth_hr";
+const SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text image
+      FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') AND p.id=?"#;
+const READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR, sql: SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR, bind_count: 33 };
+
+pub const RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM: &str = "projects_rd_social_audience_source_enf_noperm";
+const SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text image
+      FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') AND p.id=?"#;
+const READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM, sql: SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM, bind_count: 23 };
+
+pub const RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR: &str = "projects_rd_social_audience_source_enf_noperm_hr";
+const SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text image
+      FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') AND p.id=?"#;
+const READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR, sql: SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR, bind_count: 27 };
+
+pub const RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH: &str = "projects_rd_social_audience_source_enf_noperm_auth";
+const SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text image
+      FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') AND p.id=?"#;
+const READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH, sql: SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH, bind_count: 29 };
+
+pub const RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR: &str = "projects_rd_social_audience_source_enf_noperm_auth_hr";
+const SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text image
+      FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND TRUE AND iam_role_allows(?::text,p.company_id,'records.read') AND p.id=?"#;
+const READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR, sql: SQL_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR, bind_count: 33 };
 const READS: &[NativeReadStatement] = &[
     READ_FINAL_ROOT_MEMBERS,
     READ_FINAL_ROOT_PROJECTS,
@@ -2248,6 +2564,26 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXEC_POSTED_COST_SEARCH_ENFORCED_QUERY,
     READ_RD_EXEC_POSTED_COST_SEARCH_ENFORCED_CURSOR,
     READ_RD_EXEC_POSTED_COST_SEARCH_ENFORCED_QUERY_CURSOR,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH_HR,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR,
+    READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF,
+    READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR,
+    READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH,
+    READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR,
+    READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM,
+    READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR,
+    READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH,
+    READ_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -2577,7 +2913,7 @@ mod tests {
         assert!(read_statement(RD_PEOPLE_EVALUATION_PROJECT_IMAGE_RECORDS_FINANCE).unwrap().sql.contains("AND TRUE AND EXISTS(SELECT 1 FROM assignments g"));
         assert!(read_statement(RD_PEOPLE_EVALUATION_PROJECT_IMAGE_NONE).unwrap().sql.contains("AND FALSE AND EXISTS(SELECT 1 FROM assignments g"));
         assert!(read_statement(RD_PEOPLE_EVALUATION_PROJECT_ROWS_OPEN).unwrap().sql.ends_with("AND TRUE ORDER BY evaluation_project.updated_at DESC LIMIT 100"));
-        assert_eq!(READS.len(), 78);
+        assert_eq!(READS.len(), 98);
     }
 
     #[test]
@@ -2636,7 +2972,46 @@ mod tests {
         assert!(read_statement(RD_EXEC_MILESTONE_SEARCH_ENFORCED).unwrap().sql.contains("project_metric_owned"));
         assert!(read_statement(RD_EXEC_POSTED_COST_READ_ENFORCED).unwrap().sql.contains("finance.read"));
         assert!(read_statement(RD_EXEC_POSTED_COST_READ_OPEN).unwrap().sql.contains("j.journal_number"));
-        assert_eq!(READS.len(), 78);
+        assert_eq!(READS.len(), 98);
     }
 
+    #[test]
+    fn social_audience_reads_match_the_retired_renders() {
+        let cases = [
+            (RD_SOCIAL_AUDIENCE_OPTIONS_OPEN, 1580, 21usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR, 2659, 25usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH, 1826, 27usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH_HR, 2905, 31usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF, 2191, 22usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR, 3270, 26usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH, 2437, 28usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR, 3516, 32usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM, 2192, 22usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR, 3271, 26usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH, 2438, 28usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR, 3517, 32usize),
+            (RD_SOCIAL_AUDIENCE_SOURCE_ENF, 2331, 23usize),
+            (RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR, 3410, 27usize),
+            (RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH, 2577, 29usize),
+            (RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR, 3656, 33usize),
+            (RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM, 2332, 23usize),
+            (RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR, 3411, 27usize),
+            (RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH, 2578, 29usize),
+            (RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR, 3657, 33usize),
+        ];
+        for (kind, len, binds) in cases {
+            let read = read_statement(kind).expect("social audience read");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql.len(), len, "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+        }
+        assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_OPEN).unwrap().sql.contains("SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock"));
+        assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_ENF).unwrap().sql.contains("AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id"));
+        assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM).unwrap().sql.contains("AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id"));
+        assert!(read_statement(RD_SOCIAL_AUDIENCE_SOURCE_ENF).unwrap().sql.ends_with("AND p.id=?"));
+        assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH).unwrap().sql.contains("active_work_contexts"));
+        assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR).unwrap().sql.contains("s.kind='hr'"));
+        assert_eq!(READS.len(), 98);
+    }
 }

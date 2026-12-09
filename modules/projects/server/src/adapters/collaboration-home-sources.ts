@@ -14,7 +14,7 @@ import {projectAssignmentScopeSql} from '@erpx/projects-server/adapters/package-
 import {membersJsonSql} from '@erpx/projects-server/adapters/social-purchase-sources';
 import {staffProjectByRefHead} from './read-tail-r34';
 import {clockNowMsHead} from './read-tail-r41';
-import {nativeProjectReadAll,PROJECTS_RD_COLLABORATION_HOME_PROJECTS} from './native-projects-read';
+import {nativeProjectReadAll,nativeProjectReadFirst,PROJECTS_RD_COLLABORATION_HOME_PROJECTS,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR} from './native-projects-read';
 
 /** Owner-local fixed SQL for the Projects collaboration-home read family. The
  * selected-audience and home reads reuse the owner's shared membership,
@@ -34,6 +34,25 @@ function audienceScope(actor:StaffActor,enforced:boolean){
       args:[actor.companyId,actor.branchId,actor.departmentId,...current.args,actor.userId,actor.userId,...(enforced?[actor.role]:[])]};
 }
 
+/** Census dispatch for the native audience reads (see the Rust registry
+ * block): the kind splits on enforced mode, the records.read arm, current
+ * work-context authority and the HR appointment version, mirroring the
+ * fragment conditions in audienceScope/currentAssignmentReadScope exactly.
+ * Any scheduled-feature render other than the fixed TRUE text keeps the
+ * retained TypeScript statement at each site verbatim, so every other
+ * production render keeps its original semantics. */
+function audienceOptionsKind(actor:StaffActor,enforced:boolean){
+    if(enforced&&scheduledFeaturePredicate('p.company_id','projects')!=='TRUE')return null;
+    const auth=!!actor.authority,hr=actor.iam?.hrAppointmentVersion!==undefined;
+    if(!enforced)return auth?(hr?PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH_HR:PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH):(hr?PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR:PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN);
+    return hasPermission(actor,'records.read')?(auth?(hr?PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR:PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH):(hr?PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR:PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF)):(auth?(hr?PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR:PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH):(hr?PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR:PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM));
+}
+function audienceSourceKind(actor:StaffActor){
+    if(scheduledFeaturePredicate('p.company_id','projects')!=='TRUE')return null;
+    const auth=!!actor.authority,hr=actor.iam?.hrAppointmentVersion!==undefined;
+    return hasPermission(actor,'records.read')?(auth?(hr?PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR:PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH):(hr?PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR:PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF)):(auth?(hr?PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR:PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH):(hr?PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR:PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM));
+}
+
 /** A Social audience is a member reference, not Project management. Keep the
  * original owner/member scope, with current selected authority and purchased
  * history checked in the source statement before its limit. */
@@ -41,6 +60,8 @@ export async function socialProjectAudienceOptions(db:SqlDatabase,actor:StaffAct
     const mode=await projectsPackageEnforcementMode();
     if(mode==='shadow')await readPurchasedAccess(db,mode,{companyId:actor.companyId,capability:'projects.wbs'});
     const scope=audienceScope(actor,mode==='enforced');
+    const kind=audienceOptionsKind(actor,mode==='enforced');
+    if(kind)return (await nativeProjectReadAll<{id:string;title:string}>(kind,scope.args,db)).results;
     return (await db.prepare(`${projectAudienceClock}
       ${projectsIdTitleOptions} CROSS JOIN project_audience_clock
       ${workforceActorScope}
@@ -59,7 +80,8 @@ export async function socialProjectAudienceSource(db:SqlDatabase,actor:StaffActo
     }
     await checkPurchasedCapability(db,mode,{companyId:actor.companyId,capability:'projects.wbs',purpose:'history'});
     const scope=audienceScope(actor,true);
-    const row=await db.prepare(`${projectAudienceClock}
+    const kind=audienceSourceKind(actor);
+    const row=kind?await nativeProjectReadFirst<{image:string}>(kind,[...scope.args,id],db):await db.prepare(`${projectAudienceClock}
       SELECT jsonb_build_object('project',to_jsonb(p),${membersJsonSql})::text image
       FROM staff_projects p CROSS JOIN project_audience_clock
       ${workforceActorScope}
