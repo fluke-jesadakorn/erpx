@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31630,
+    "revision": 31635,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -341396,6 +341396,80 @@
         ],
         "retainedLegacy": [],
         "blocker": null
+      },
+      {
+        "id": "retire.support.portal-attachment-incident-guard",
+        "goalId": "G4",
+        "owner": "support",
+        "title": "Support portal attachment incident version guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/support/server/src/adapters/attachments-portal-facts.ts",
+          "modules/support/server/src/adapters/native-support-read.ts",
+          "modules/support/server/src/adapters/native_support_read_sql.rs",
+          "tests/unit/support/**"
+        ],
+        "resources": [
+          "owner:support"
+        ],
+        "claim": null,
+        "baseSha": "4d00ca32f28a9a9faa5ca3065fa7e820b30ce7b8",
+        "implementedCommit": "47fb51b6d0d167555ae2bfc96037804ac31e6789",
+        "lastPushedSha": "47fb51b6d0d167555ae2bfc96037804ac31e6789",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "47fb51b6d0d167555ae2bfc96037804ac31e6789",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.support.portal-attachment-incident-guard: the portal attachment support-incident version guard is now the native Support kind support_gd_attachment_incident_version with a 3-bind condition. Global static audit 370 -> 369; support module SELECT tokens 10 -> 9."
+          },
+          {
+            "command": "cargo test -p erpx-support-server --lib",
+            "result": "passed",
+            "sourceSha": "47fb51b6d0d167555ae2bfc96037804ac31e6789",
+            "note": "135 passed; the new guard kind is allow-listed."
+          },
+          {
+            "command": "support read-tail r18/r19/r20/r21/r22/r23/r24/r25/r26/r29/r43/r44/r45/r46 SELECT pins",
+            "result": "passed",
+            "sourceSha": "47fb51b6d0d167555ae2bfc96037804ac31e6789",
+            "note": "All 14 suites pass after decrementing the module SELECT pin from 10/11 to 9/10."
+          },
+          {
+            "command": "support.native-support-read.unit and support.native-support-transport.unit",
+            "result": "passed",
+            "sourceSha": "47fb51b6d0d167555ae2bfc96037804ac31e6789",
+            "note": "35/35 and 5/5."
+          },
+          {
+            "command": "customer_authority.rust-portal-support.unit and support.rust-service-teams.unit",
+            "result": "passed",
+            "sourceSha": "47fb51b6d0d167555ae2bfc96037804ac31e6789",
+            "note": "4/4 and 4/4."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "47fb51b6d0d167555ae2bfc96037804ac31e6789",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "47fb51b6d0d167555ae2bfc96037804ac31e6789"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the portal attachment incident guard commit: audit 370 -> 369.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -341404,21 +341478,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2978,
-      "migratedPackets": 2537,
+      "totalPackets": 2979,
+      "migratedPackets": 2538,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2537,
+        "migrated": 2538,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T01:33:17.309Z",
+    "updatedAt": "2026-12-09T01:43:22.304Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f",
