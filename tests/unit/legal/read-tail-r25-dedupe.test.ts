@@ -70,15 +70,15 @@ describe('legal read-tail r25 parameterized family dedupe', () => {
     expect(rust).toContain('render_legal_member_edit_exists');
     expect(rust).toContain('render_legal_jsonb_agg_by_item');
     expect(rust).toContain('435206d2b50d517fc159f385c28867f259b718f6d5a52005431e4d8c4480ee50');
-    expect(access).toContain('legalMemberEditExistsSql("em")');
+    expect(access).toContain('LEGAL_RD_MEMBER_EDIT_POINT');
     expect(access).not.toContain(memberEdit('em'));
-    expect(work).toContain('legalMemberEditExistsSql("editor")');
+    expect(work).toContain('LEGAL_RD_WORK_ROWS_N_ENG');
     expect(work).not.toContain(memberEdit('editor'));
     for (const file of [purchases, canonical]) {
       expect(file).not.toMatch(/\(SELECT jsonb_agg\(to_jsonb\(\w+\) ORDER BY \w+\.\w+\) FROM legal_\w+ \w+ WHERE \w+\.item_id=i\.id\)/);
     }
-    expect(purchases).toContain('legalJsonbAggByItemSql("ap","legal_approvals","cycle")');
-    expect(canonical).toContain('legalJsonbAggByItemSql("h","legal_holds")');
+    expect(purchases).toContain('LEGAL_RD_PURCHASE_AUTHORITY_APPROVE');
+    expect(canonical).toContain('LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE');
   });
 
   it('keeps the work-purchases filter sources and row read in the native contract', async () => {
@@ -87,8 +87,9 @@ describe('legal read-tail r25 parameterized family dedupe', () => {
       src('work_purchases.rs'),
     ]);
     expect(work.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(work).toContain('work-purchases-sources.json');
-    expect(work).toContain('fill(contract.rows');
+    expect(work).toContain('nativeLegalReadAll');
+    expect(work).toContain('WORK_ENG_KINDS');
+    expect(work).not.toContain('database.prepare');
     expect(workContract.recordSource).toBe(
       "SELECT id work_id,id item_id,'record' source FROM legal_items",
     );
@@ -130,6 +131,6 @@ describe('legal read-tail r25 parameterized family dedupe', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(103);
-    expect(total).toBe(25);
+    expect(total).toBe(18);
   });
 });
