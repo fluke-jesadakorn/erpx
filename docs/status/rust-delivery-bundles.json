@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31581,
+    "revision": 31587,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T00:45:29.571Z",
-      "expiresAt": "2026-12-09T01:15:29.571Z",
+      "heartbeatAt": "2026-12-09T00:49:18.458Z",
+      "expiresAt": "2026-12-09T01:19:18.458Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -340863,6 +340863,73 @@
         "nextAction": "Closed at the accrual company commit: audit 388 -> 387; rows helper retained under retire.people-payroll.leave-self-service-rows.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.payroll-other-remittance-reads",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance payroll other remittance reference and journal reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/payroll-other-remittance-facts.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "60c1d5843faac0fb559c7fdb9a0852b86b2d454a",
+        "implementedCommit": "5f13fca1aaa25c2c65ef797ed9cd081c68d43abc",
+        "lastPushedSha": "5f13fca1aaa25c2c65ef797ed9cd081c68d43abc",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5f13fca1aaa25c2c65ef797ed9cd081c68d43abc",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.finance.payroll-other-remittance-reads: the nine reference image reads (charts/accounts/periods/money/scales/rates/rules/mappings/remittances) and the journal source image are native Finance kinds. Global static audit 386 -> 384; finance SELECT pin 698 -> 697; read registry 779 -> 789."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "5f13fca1aaa25c2c65ef797ed9cd081c68d43abc"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "5f13fca1aaa25c2c65ef797ed9cd081c68d43abc",
+            "note": "229 passed; all ten reads are allow-listed."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "5f13fca1aaa25c2c65ef797ed9cd081c68d43abc",
+            "note": "190/190 passed with read registry 789."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "5f13fca1aaa25c2c65ef797ed9cd081c68d43abc",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "5f13fca1aaa25c2c65ef797ed9cd081c68d43abc"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the payroll-other remittance commit: audit 386 -> 384.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -340871,21 +340938,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2970,
-      "migratedPackets": 2529,
+      "totalPackets": 2971,
+      "migratedPackets": 2530,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2529,
+        "migrated": 2530,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T00:48:05.309Z",
+    "updatedAt": "2026-12-09T00:52:27.152Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "9ab2efeeb3c0aeff487367dcede6f7c6ffe4fae5",
