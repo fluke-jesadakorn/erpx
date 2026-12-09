@@ -1,9 +1,7 @@
-import {ppRd61HolidayCalendarsByCompanySql} from './pp-read-tail-r61-sources';
 import {PP_LOCK_ENGAGEMENT_ROW, PP_LOCK_LEAVE_POLICY_ASSIGNMENT_ROW, PP_LOCK_LEAVE_REQUEST_OWNED_ROW, ppLockFirst} from './pp-lock-tail-r68-native';
 import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
-import {ppRd38SinglePredTail} from './pp-read-tail-r38-sources';
 import {ppRd36ThreePred} from './pp-read-tail-r36-sources';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_LEAVE_ACCRUAL_COMPANIES, PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS, PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS, PEOPLE_PAYROLL_RD_LEAVE_BALANCE_EFFECT, PEOPLE_PAYROLL_RD_LEAVE_PREVIEW_TYPE, PEOPLE_PAYROLL_RD_LEAVE_NORMALIZE_LEGACY, PEOPLE_PAYROLL_RD_LEAVE_CALENDAR_EXISTS, PEOPLE_PAYROLL_RD_LEAVE_POLICY_VERSION_ROW} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_LEAVE_ACCRUAL_COMPANIES,PEOPLE_PAYROLL_RD_LEAVE_REPORT_1,PEOPLE_PAYROLL_RD_LEAVE_REPORT_2,PEOPLE_PAYROLL_RD_LEAVE_REPORT_3,PEOPLE_PAYROLL_RD_LEAVE_REPORT_4,PEOPLE_PAYROLL_RD_LEAVE_REPORT_5,PEOPLE_PAYROLL_RD_LEAVE_REPORT_6,PEOPLE_PAYROLL_RD_LEAVE_REPORT_7,PEOPLE_PAYROLL_RD_LEAVE_REPORT_8,PEOPLE_PAYROLL_RD_LEAVE_REPORT_9,PEOPLE_PAYROLL_RD_LEAVE_REPORT_10,PEOPLE_PAYROLL_RD_LEAVE_REPORT_11,PEOPLE_PAYROLL_RD_LEAVE_REPORT_12,PEOPLE_PAYROLL_RD_LEAVE_REPORT_13,PEOPLE_PAYROLL_RD_LEAVE_REPORT_14,PEOPLE_PAYROLL_RD_LEAVE_REPORT_15, PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS, PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS, PEOPLE_PAYROLL_RD_LEAVE_BALANCE_EFFECT, PEOPLE_PAYROLL_RD_LEAVE_PREVIEW_TYPE, PEOPLE_PAYROLL_RD_LEAVE_NORMALIZE_LEGACY, PEOPLE_PAYROLL_RD_LEAVE_CALENDAR_EXISTS, PEOPLE_PAYROLL_RD_LEAVE_POLICY_VERSION_ROW} from './native-people-payroll-read';
 import { ppRd27LeaveRequestListSql, ppRd27IdByIdCompanySql } from './pp-read-tail-r27-sources';
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -30,16 +28,10 @@ import { type Policy, type LeaveType, leaveListFilterSchema, type LeaveListRow, 
 import { createLeaveSelfServiceApplication, type LeaveSelfServicePorts, type LeaveSelfServiceRepository } from '@erpx/people-payroll-server/application/leave-self-service';
 import { leaveEmployeeFacts } from '@erpx/operations-server/public/leave-self-service-facts';
 export { leaveAdminSchema, leaveEditSchema, leaveListFilterSchema, type LeaveCalendarMonth } from '@erpx/people-payroll-server/domain/leave-self-service';
-async function rows<T>(db: SqlDatabase, sql: string, ...args: unknown[]) {
-    return (await db.prepare(sql).bind(...args).all<T>()).results;
-}
 function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfServicePorts<SqlStatement> {
     let database = provided!;
     const r: LeaveSelfServiceRepository<SqlStatement> = { readPolicyForMatches(companyId: string, engagement_id: string, date: string, date2: string, date3: string, date4: string) {
-            return rows<Policy>(database, `SELECT a.id assignment_id,p.id policy_version_id,p.name policy_name,p.version policy_version,p.timezone,p.workweek_json,p.allow_negative,a.holiday_calendar_id
-    FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id AND p.company_id=a.company_id
-    WHERE a.company_id=? AND a.engagement_id=? AND p.status='active' AND a.effective_from<=? AND (a.effective_to IS NULL OR a.effective_to>=?)
-    AND p.effective_from<=? AND (p.effective_to IS NULL OR p.effective_to>=?) ORDER BY a.effective_from DESC,p.version DESC`, companyId, engagement_id, date, date2, date3, date4);
+            return nativePeoplePayrollReadAll<Policy>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_1,[companyId, engagement_id, date, date2, date3, date4],database).then(result => result.results);
         },
         readBalanceEffect(companyId: string, engagementId: string, leaveTypeId: string, year: number) {
             return nativePeoplePayrollReadAll<{ available: number; reserved: number; used: number; accrued: number }>(PEOPLE_PAYROLL_RD_LEAVE_BALANCE_EFFECT,[companyId,engagementId,leaveTypeId,year],database).then(result=>result.results[0]);
@@ -47,43 +39,41 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
         readPreviewLeaveType(policy_version_id: string, leaveTypeId: string, companyId: string, startDate: string, endDate: string) { return nativePeoplePayrollReadAll<LeaveType>(PEOPLE_PAYROLL_RD_LEAVE_PREVIEW_TYPE,[policy_version_id,leaveTypeId,companyId,startDate,endDate],database).then(result=>result.results[0]);
         },
         readPreviewLeaveHolidays(holiday_calendar_id: string, startDate: string, endDate: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 holiday_date: string;
-            }>(database, "SELECT holiday_date FROM leave_holidays WHERE calendar_id=? AND holiday_date BETWEEN ? AND ?", holiday_calendar_id, startDate, endDate);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_2,[holiday_calendar_id, startDate, endDate],database).then(result => result.results);
         },
         readPreviewLeavePublished(companyId: string, department_id: string | null, endDate: string, startDate: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 week_start: string;
-            }>(database, `SELECT week_start FROM people_roster_weeks WHERE company_id=? AND state='published' AND department_id IS NOT DISTINCT FROM ? AND week_start::date<=?::date AND week_start::date+6>=?::date`, companyId, department_id, endDate, startDate);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_3,[companyId, department_id, endDate, startDate],database).then(result => result.results);
         },
         readPreviewLeaveRosterDates(companyId: string, engagement_id: string, startDate: string, endDate: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 local_date: string;
-            }>(database, `SELECT DISTINCT s.local_date FROM people_roster_assignments a JOIN people_roster_shifts s ON s.id=a.shift_id JOIN people_roster_weeks w ON w.id=s.week_id
-    WHERE w.company_id=? AND w.state='published' AND a.engagement_id=? AND a.state='assigned' AND s.state='active' AND s.local_date BETWEEN ? AND ?`, companyId, engagement_id, startDate, endDate);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_4,[companyId, engagement_id, startDate, endDate],database).then(result => result.results);
         },
         readPreviewLeaveCandidates(companyId: string, engagement_id: string, excludeId: string | null, startDate: string, endDate: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 number: string;
                 state: string;
                 leave_date: string;
                 segment: string;
-            }>(database, `SELECT r.id,r.number,r.state,s.leave_date,s.segment FROM leave_requests r JOIN leave_day_segments s ON s.request_id=r.id
-    WHERE r.company_id=? AND r.engagement_id=? AND r.id IS DISTINCT FROM ? AND r.state IN ('pending_approval','approved') AND s.leave_date BETWEEN ? AND ?`, companyId, engagement_id, excludeId, startDate, endDate);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_5,[companyId, engagement_id, excludeId, startDate, endDate],database).then(result => result.results);
         },
         readPreviewLeaveLegacy(companyId: string, engagement_id: string, excludeId: string | null, endDate: string, startDate: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 number: string;
                 state: string;
-            }>(database, `SELECT r.id,r.number,r.state FROM leave_requests r WHERE r.company_id=? AND r.engagement_id=? AND r.id IS DISTINCT FROM ? AND r.state IN ('pending_approval','approved') AND r.start_date<=? AND coalesce(r.end_date,r.start_date)>=? AND NOT EXISTS(SELECT 1 FROM leave_day_segments s WHERE s.request_id=r.id)`, companyId, engagement_id, excludeId, endDate, startDate);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_6,[companyId, engagement_id, excludeId, endDate, startDate],database).then(result => result.results);
         },
         readPreviewLeaveApprovers(companyId: string, value: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 user_id: string;
                 legal_name: string;
-            }>(database, "SELECT user_id,legal_name FROM hr_people WHERE company_id=? AND user_id=ANY(?::text[])", companyId, value);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_7,[companyId, value],database).then(result => result.results);
         },
         readSaveSelfServiceLeaveEffect(engagement_id: string) { return ppLockFirst(PP_LOCK_ENGAGEMENT_ROW, [engagement_id], database); },
         readSaveSelfServiceLeaveRow(id: string, companyId: string, userId: string) {
@@ -121,11 +111,11 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
         },
         stageAdministerLeaveEffect5(id: string, calendarId: string, date: string, name: string, calendarId2: string, companyId: string) { return nativePpStatement('leave_ss_stmt_10').bind(id, calendarId, date, name, calendarId2, companyId); },
         readAdministerLeaveOverlaps(companyId: string, engagementId: string, value: string, effectiveFrom: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 policy_key: string;
                 effective_from: string;
-            }>(database, `SELECT a.id,p.policy_key,a.effective_from FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND a.effective_from<=? AND coalesce(a.effective_to,'9999-12-31')>=?`, companyId, engagementId, value, effectiveFrom);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_8,[companyId, engagementId, value, effectiveFrom],database).then(result => result.results);
         },
         stageAdministerLeaveEffect6(value: string, id: string) { return nativePpStatement('leave_ss_stmt_11').bind(value, id); },
         readAdministerLeaveEffect6(policyVersionId: string, companyId: string) { return nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_LEAVE_POLICY_VERSION_ROW,[policyVersionId,companyId],database).then(result=>result.results[0]); },
@@ -139,7 +129,7 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
         stageAdministerLeaveEffect8(effectiveTo: string, id: string, companyId: string) { return nativePpStatement('leave_ss_stmt_13').bind(effectiveTo, id, companyId); },
         stageAdministerLeaveEffect9(id: string, companyId: string, engagementId: string, leaveTypeId: string, units: number, effectiveDate: string, key: string, note: string, userId: string, now: number) { return nativePpStatement('leave_ss_stmt_14').bind(id, companyId, engagementId, leaveTypeId, units, effectiveDate, key, note, userId, now); },
         readRunLeaveAccrualsDue(effectiveDate: string, effectiveDate2: string, effectiveDate3: string, effectiveDate4: string, effectiveDate5: string, value: string | null, value2: string | null) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 company_id: string;
                 engagement_id: string;
                 leave_type_id: string;
@@ -152,63 +142,58 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 carryover_limit: number | null;
                 first_day: string;
                 last_day: string;
-            }>(database, `SELECT a.company_id,a.engagement_id,r.leave_type_id,a.id assignment_id,p.id policy_version_id,r.grant_kind,r.grant_units,r.accrual_units,r.accrual_period,r.carryover_limit,
- greatest(a.effective_from,p.effective_from,e.start_date) first_day,least(coalesce(a.effective_to,?),coalesce(p.effective_to,?),coalesce(e.end_date,?),?) last_day
- FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id AND p.company_id=a.company_id JOIN leave_policy_rules r ON r.policy_version_id=p.id
- JOIN hr_engagements e ON e.id=a.engagement_id AND e.company_id=a.company_id JOIN leave_types t ON t.id=r.leave_type_id AND t.company_id=a.company_id
- WHERE p.status IN ('active','retired') AND t.tracked=true AND a.effective_from<=? AND (?::text IS NULL OR a.company_id=?) AND (CASE WHEN e.worker_type='contractor' THEN r.contractor_eligible ELSE r.employee_eligible END)
- AND ${scheduledFeaturePredicate("a.company_id", "people_payroll")} ORDER BY first_day,a.id,r.leave_type_id`, effectiveDate, effectiveDate2, effectiveDate3, effectiveDate4, effectiveDate5, value, value2);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_9,[effectiveDate, effectiveDate2, effectiveDate3, effectiveDate4, effectiveDate5, value, value2],database).then(result => result.results);
         },
         stageRunLeaveAccrualsResult(value: string, company_id: string, engagement_id: string, leave_type_id: string, kind: string, units: number, date: string, value2: string, value3: string, now: number, value4: string[]) {
             return nativePpStatement('leave_ss_stmt_15')
                 .bind(value, company_id, engagement_id, leave_type_id, kind, units, date, value2, value3, now, value4[0] ?? null).run();
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities(companyId: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 name: string;
                 tracked: boolean;
-            }>(database, 'SELECT id,name,tracked FROM leave_types WHERE company_id=? ORDER BY name', companyId);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_10,[companyId],database).then(result => result.results);
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities2(companyId: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 name: string;
                 version: number;
                 effective_from: string;
                 effective_to: string | null;
-            }>(database, ppRd38SinglePredTail('id,name,version,effective_from,effective_to', 'leave_policy_versions', 'company_id', ' ORDER BY name,version DESC'), companyId);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_11,[companyId],database).then(result => result.results);
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities3(companyId: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 name: string;
-            }>(database, ppRd61HolidayCalendarsByCompanySql(' ORDER BY name'), companyId);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_12,[companyId],database).then(result => result.results);
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities4(companyId: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 name: string;
                 worker_type: string;
-            }>(database, "SELECT e.id,p.legal_name name,e.worker_type FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.company_id=? AND e.status='active' ORDER BY p.legal_name", companyId);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_13,[companyId],database).then(result => result.results);
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities5(companyId: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 name: string;
                 policy: string;
                 effective_from: string;
                 effective_to: string | null;
                 version: number;
-            }>(database, 'SELECT a.id,p.legal_name name,v.name policy,a.effective_from,a.effective_to,a.version FROM leave_policy_assignments a JOIN hr_engagements e ON e.id=a.engagement_id JOIN hr_people p ON p.id=e.person_id JOIN leave_policy_versions v ON v.id=a.policy_version_id WHERE a.company_id=? ORDER BY p.legal_name,a.effective_from DESC', companyId);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_14,[companyId],database).then(result => result.results);
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities6(companyId: string) {
-            return rows<{
+            return nativePeoplePayrollReadAll<{
                 engagement_id: string;
                 eligible: boolean;
                 version: number;
                 top_level: boolean;
-            }>(database, 'SELECT o.engagement_id,o.eligible,o.version,e.self_service_top_level top_level FROM overtime_eligibility o JOIN hr_engagements e ON e.id=o.engagement_id AND e.company_id=o.company_id WHERE o.company_id=?', companyId);
+            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_15,[companyId],database).then(result => result.results);
         } };
     return { repository: r, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, prepare: async (holding) => {
             if (!provided)

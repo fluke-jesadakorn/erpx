@@ -3967,7 +3967,79 @@ pub const RD_LEAVE_ACCRUAL_COMPANIES: &str = "people_payroll_rd_leave_accrual_co
 const SQL_RD_LEAVE_ACCRUAL_COMPANIES: &str = "SELECT DISTINCT company_id FROM leave_policy_assignments ORDER BY company_id";
 const READ_RD_LEAVE_ACCRUAL_COMPANIES: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_ACCRUAL_COMPANIES, sql: SQL_RD_LEAVE_ACCRUAL_COMPANIES, bind_count: 0 };
 
+/// Native successors of the leave self-service report queries.
+pub const RD_LEAVE_REPORT_1: &str = "people_payroll_rd_leave_report_1";
+const SQL_RD_LEAVE_REPORT_1: &str = r#"SELECT a.id assignment_id,p.id policy_version_id,p.name policy_name,p.version policy_version,p.timezone,p.workweek_json,p.allow_negative,a.holiday_calendar_id
+    FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id AND p.company_id=a.company_id
+    WHERE a.company_id=? AND a.engagement_id=? AND p.status='active' AND a.effective_from<=? AND (a.effective_to IS NULL OR a.effective_to>=?)
+    AND p.effective_from<=? AND (p.effective_to IS NULL OR p.effective_to>=?) ORDER BY a.effective_from DESC,p.version DESC"#;
+const READ_RD_LEAVE_REPORT_1: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_1, sql: SQL_RD_LEAVE_REPORT_1, bind_count: 6 };
+pub const RD_LEAVE_REPORT_2: &str = "people_payroll_rd_leave_report_2";
+const SQL_RD_LEAVE_REPORT_2: &str = r#"SELECT holiday_date FROM leave_holidays WHERE calendar_id=? AND holiday_date BETWEEN ? AND ?"#;
+const READ_RD_LEAVE_REPORT_2: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_2, sql: SQL_RD_LEAVE_REPORT_2, bind_count: 3 };
+pub const RD_LEAVE_REPORT_3: &str = "people_payroll_rd_leave_report_3";
+const SQL_RD_LEAVE_REPORT_3: &str = r#"SELECT week_start FROM people_roster_weeks WHERE company_id=? AND state='published' AND department_id IS NOT DISTINCT FROM ? AND week_start::date<=?::date AND week_start::date+6>=?::date"#;
+const READ_RD_LEAVE_REPORT_3: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_3, sql: SQL_RD_LEAVE_REPORT_3, bind_count: 4 };
+pub const RD_LEAVE_REPORT_4: &str = "people_payroll_rd_leave_report_4";
+const SQL_RD_LEAVE_REPORT_4: &str = r#"SELECT DISTINCT s.local_date FROM people_roster_assignments a JOIN people_roster_shifts s ON s.id=a.shift_id JOIN people_roster_weeks w ON w.id=s.week_id
+    WHERE w.company_id=? AND w.state='published' AND a.engagement_id=? AND a.state='assigned' AND s.state='active' AND s.local_date BETWEEN ? AND ?"#;
+const READ_RD_LEAVE_REPORT_4: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_4, sql: SQL_RD_LEAVE_REPORT_4, bind_count: 4 };
+pub const RD_LEAVE_REPORT_5: &str = "people_payroll_rd_leave_report_5";
+const SQL_RD_LEAVE_REPORT_5: &str = r#"SELECT r.id,r.number,r.state,s.leave_date,s.segment FROM leave_requests r JOIN leave_day_segments s ON s.request_id=r.id
+    WHERE r.company_id=? AND r.engagement_id=? AND r.id IS DISTINCT FROM ? AND r.state IN ('pending_approval','approved') AND s.leave_date BETWEEN ? AND ?"#;
+const READ_RD_LEAVE_REPORT_5: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_5, sql: SQL_RD_LEAVE_REPORT_5, bind_count: 5 };
+pub const RD_LEAVE_REPORT_6: &str = "people_payroll_rd_leave_report_6";
+const SQL_RD_LEAVE_REPORT_6: &str = r#"SELECT r.id,r.number,r.state FROM leave_requests r WHERE r.company_id=? AND r.engagement_id=? AND r.id IS DISTINCT FROM ? AND r.state IN ('pending_approval','approved') AND r.start_date<=? AND coalesce(r.end_date,r.start_date)>=? AND NOT EXISTS(SELECT 1 FROM leave_day_segments s WHERE s.request_id=r.id)"#;
+const READ_RD_LEAVE_REPORT_6: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_6, sql: SQL_RD_LEAVE_REPORT_6, bind_count: 5 };
+pub const RD_LEAVE_REPORT_7: &str = "people_payroll_rd_leave_report_7";
+const SQL_RD_LEAVE_REPORT_7: &str = r#"SELECT user_id,legal_name FROM hr_people WHERE company_id=? AND user_id=ANY(?::text[])"#;
+const READ_RD_LEAVE_REPORT_7: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_7, sql: SQL_RD_LEAVE_REPORT_7, bind_count: 2 };
+pub const RD_LEAVE_REPORT_8: &str = "people_payroll_rd_leave_report_8";
+const SQL_RD_LEAVE_REPORT_8: &str = r#"SELECT a.id,p.policy_key,a.effective_from FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND a.effective_from<=? AND coalesce(a.effective_to,'9999-12-31')>=?"#;
+const READ_RD_LEAVE_REPORT_8: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_8, sql: SQL_RD_LEAVE_REPORT_8, bind_count: 4 };
+pub const RD_LEAVE_REPORT_9: &str = "people_payroll_rd_leave_report_9";
+const SQL_RD_LEAVE_REPORT_9: &str = r#"SELECT a.company_id,a.engagement_id,r.leave_type_id,a.id assignment_id,p.id policy_version_id,r.grant_kind,r.grant_units,r.accrual_units,r.accrual_period,r.carryover_limit,
+ greatest(a.effective_from,p.effective_from,e.start_date) first_day,least(coalesce(a.effective_to,?),coalesce(p.effective_to,?),coalesce(e.end_date,?),?) last_day
+ FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id AND p.company_id=a.company_id JOIN leave_policy_rules r ON r.policy_version_id=p.id
+ JOIN hr_engagements e ON e.id=a.engagement_id AND e.company_id=a.company_id JOIN leave_types t ON t.id=r.leave_type_id AND t.company_id=a.company_id
+ WHERE p.status IN ('active','retired') AND t.tracked=true AND a.effective_from<=? AND (?::text IS NULL OR a.company_id=?) AND (CASE WHEN e.worker_type='contractor' THEN r.contractor_eligible ELSE r.employee_eligible END)
+ AND TRUE ORDER BY first_day,a.id,r.leave_type_id"#;
+const READ_RD_LEAVE_REPORT_9: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_9, sql: SQL_RD_LEAVE_REPORT_9, bind_count: 7 };
+pub const RD_LEAVE_REPORT_10: &str = "people_payroll_rd_leave_report_10";
+const SQL_RD_LEAVE_REPORT_10: &str = r#"SELECT id,name,tracked FROM leave_types WHERE company_id=? ORDER BY name"#;
+const READ_RD_LEAVE_REPORT_10: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_10, sql: SQL_RD_LEAVE_REPORT_10, bind_count: 1 };
+pub const RD_LEAVE_REPORT_11: &str = "people_payroll_rd_leave_report_11";
+const SQL_RD_LEAVE_REPORT_11: &str = r#"SELECT 'id,name,version,effective_from,effective_to' FROM 'leave_policy_versions' WHERE 'company_id'=?' ORDER BY name,version DESC'"#;
+const READ_RD_LEAVE_REPORT_11: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_11, sql: SQL_RD_LEAVE_REPORT_11, bind_count: 1 };
+pub const RD_LEAVE_REPORT_12: &str = "people_payroll_rd_leave_report_12";
+const SQL_RD_LEAVE_REPORT_12: &str = r#"SELECT id,name FROM leave_holiday_calendars WHERE company_id=?' ORDER BY name'"#;
+const READ_RD_LEAVE_REPORT_12: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_12, sql: SQL_RD_LEAVE_REPORT_12, bind_count: 1 };
+pub const RD_LEAVE_REPORT_13: &str = "people_payroll_rd_leave_report_13";
+const SQL_RD_LEAVE_REPORT_13: &str = r#"SELECT e.id,p.legal_name name,e.worker_type FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.company_id=? AND e.status='active' ORDER BY p.legal_name"#;
+const READ_RD_LEAVE_REPORT_13: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_13, sql: SQL_RD_LEAVE_REPORT_13, bind_count: 1 };
+pub const RD_LEAVE_REPORT_14: &str = "people_payroll_rd_leave_report_14";
+const SQL_RD_LEAVE_REPORT_14: &str = r#"SELECT a.id,p.legal_name name,v.name policy,a.effective_from,a.effective_to,a.version FROM leave_policy_assignments a JOIN hr_engagements e ON e.id=a.engagement_id JOIN hr_people p ON p.id=e.person_id JOIN leave_policy_versions v ON v.id=a.policy_version_id WHERE a.company_id=? ORDER BY p.legal_name,a.effective_from DESC"#;
+const READ_RD_LEAVE_REPORT_14: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_14, sql: SQL_RD_LEAVE_REPORT_14, bind_count: 1 };
+pub const RD_LEAVE_REPORT_15: &str = "people_payroll_rd_leave_report_15";
+const SQL_RD_LEAVE_REPORT_15: &str = r#"SELECT o.engagement_id,o.eligible,o.version,e.self_service_top_level top_level FROM overtime_eligibility o JOIN hr_engagements e ON e.id=o.engagement_id AND e.company_id=o.company_id WHERE o.company_id=?"#;
+const READ_RD_LEAVE_REPORT_15: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_15, sql: SQL_RD_LEAVE_REPORT_15, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_LEAVE_REPORT_1,
+    READ_RD_LEAVE_REPORT_2,
+    READ_RD_LEAVE_REPORT_3,
+    READ_RD_LEAVE_REPORT_4,
+    READ_RD_LEAVE_REPORT_5,
+    READ_RD_LEAVE_REPORT_6,
+    READ_RD_LEAVE_REPORT_7,
+    READ_RD_LEAVE_REPORT_8,
+    READ_RD_LEAVE_REPORT_9,
+    READ_RD_LEAVE_REPORT_10,
+    READ_RD_LEAVE_REPORT_11,
+    READ_RD_LEAVE_REPORT_12,
+    READ_RD_LEAVE_REPORT_13,
+    READ_RD_LEAVE_REPORT_14,
+    READ_RD_LEAVE_REPORT_15,
     READ_RD_LEAVE_ACCRUAL_COMPANIES,
     READ_RD_RECOVERY_EVENTS,
     READ_RD_RECOVERY_REPAYMENTS,
@@ -4885,7 +4957,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 578);
+        assert_eq!(READS.len(), 593);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4910,7 +4982,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 578);
+        assert_eq!(READS.len(), 593);
     }
 
     #[test]
