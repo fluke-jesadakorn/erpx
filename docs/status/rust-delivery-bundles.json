@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32165,
+    "revision": 32171,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:14:21.589Z",
-      "expiresAt": "2026-12-09T06:44:21.589Z",
+      "heartbeatAt": "2026-12-09T06:15:34.090Z",
+      "expiresAt": "2026-12-09T06:45:34.090Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346910,6 +346910,57 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.document-owner-guard",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance document owner guard assertions",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/document-purchases.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "87ef31d42b70f0ac1e2eb2cfa0bf73836e569ce3",
+        "implementedCommit": "de509ca6ff10267811e783538ee3b768e89aade9",
+        "lastPushedSha": "de509ca6ff10267811e783538ee3b768e89aade9",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "de509ca6ff10267811e783538ee3b768e89aade9",
+            "before": 1,
+            "after": 0,
+            "note": "32 owner-guard kinds native via assertionPlan (READS 868 -> 900, SELECT pin 600 -> 593); dispatch verified over 150 combos. L122/L261 remain under retire.finance.document-purchases-rest."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "de509ca6ff10267811e783538ee3b768e89aade9",
+            "note": "230 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "de509ca6ff10267811e783538ee3b768e89aade9",
+            "note": "worker exit 0; lead re-run no finance error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346918,21 +346969,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3079,
-      "migratedPackets": 2627,
+      "totalPackets": 3080,
+      "migratedPackets": 2628,
       "statusCounts": {
         "pending": 22,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2627,
+        "migrated": 2628,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:14:35.503Z",
+    "updatedAt": "2026-12-09T06:15:46.448Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
