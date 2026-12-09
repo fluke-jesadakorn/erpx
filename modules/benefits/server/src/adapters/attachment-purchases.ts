@@ -16,7 +16,7 @@ import {requirePeopleCurrentAuthority} from "@erpx/people-payroll-server/public/
 import {benefitAttachmentPeopleSources as people} from "@erpx/people-payroll-server/public/benefits-owner-facts";
 import {benefitSourceReadLocks} from "@erpx/benefits-server/adapters/purchases";
 import {benefitAttachmentSourceSelect,benefitSourceProbe,workforceActorScopeProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
-import {nativeBenefitReadFirst,nativeBenefitGuard,BENEFIT_ATTACHMENT_POLICY_KINDS,GUARD_FILE_SOURCE_PLAN_MANAGE_KINDS,type BenefitAttachmentPolicyVariant,RD_ATTACHMENT_DEPENDENT_SOURCE,RD_ATTACHMENT_ELECTION_SOURCE,RD_ATTACHMENT_PLAN_SOURCE} from "@erpx/benefits-server/adapters/native-benefit-read";
+import {nativeBenefitReadFirst,nativeBenefitGuard,BENEFIT_ATTACHMENT_POLICY_KINDS,GUARD_FILE_SOURCE_PLAN_MANAGE_KINDS,GUARD_FILE_SOURCE_DEPENDENT_MANAGE_KINDS,GUARD_FILE_SOURCE_ELECTION_MANAGE_DOCUMENT_KINDS,type BenefitAttachmentPolicyVariant,RD_ATTACHMENT_DEPENDENT_SOURCE,RD_ATTACHMENT_ELECTION_SOURCE,RD_ATTACHMENT_PLAN_SOURCE} from "@erpx/benefits-server/adapters/native-benefit-read";
 const tables={benefit_plan:"benefit_plans",benefit_dependent:"benefit_dependents",benefit_election:"benefit_elections"} as const;
 type Target=keyof typeof tables;
 const scopeReads={benefit_plan:RD_ATTACHMENT_PLAN_SOURCE,benefit_dependent:RD_ATTACHMENT_DEPENDENT_SOURCE,benefit_election:RD_ATTACHMENT_ELECTION_SOURCE} as const;
@@ -75,10 +75,25 @@ function planFileSourceGuardKind(targetType:Target,manager:boolean,allowedArgsLe
  const current=currentArgsLength===16?"noauth_nohr":currentArgsLength===20?"noauth_hr":currentArgsLength===22?"auth_nohr":currentArgsLength===26?"auth_hr":"";
  return current?GUARD_FILE_SOURCE_PLAN_MANAGE_KINDS[`${manager?"manager":"self"}_${current}`]:"";
 }
+/** Exact dispatch for the native dependent-manage and
+ * election-manage-document file-source guard kinds: only those target
+ * variants (placement binds present, self bind present) with the
+ * manager/self allowed-args length and a census current-assignment
+ * length (16/20/22/26) selects a kind. Election-manage-other shapes keep
+ * the retained assertion builder below: their self branch renders FALSE
+ * with no placeholder while `access` still pushes the user bind, so the
+ * retained condition is placeholder-inexact (binds = placeholders + 1)
+ * and no native kind is registered for them in this slice. */
+function manageFileSourceGuardKind(targetType:Target,purposeKey:string,manager:boolean,allowedArgsLength:number,currentArgsLength:number){
+ const kinds=targetType==="benefit_dependent"?GUARD_FILE_SOURCE_DEPENDENT_MANAGE_KINDS:targetType==="benefit_election"&&purposeKey==="election_document"?GUARD_FILE_SOURCE_ELECTION_MANAGE_DOCUMENT_KINDS:null;
+ if(!kinds||allowedArgsLength!==(manager?3:1))return "";
+ const current=currentArgsLength===16?"noauth_nohr":currentArgsLength===20?"noauth_hr":currentArgsLength===22?"auth_nohr":currentArgsLength===26?"auth_hr":"";
+ return current?kinds[`${manager?"manager":"self"}_${current}`]:"";
+}
 export async function benefitAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly BenefitAttachmentPurchase[]){
  const mode=await peoplePackageEnforcementMode();if(!scopes.length||mode==="disabled")return;
  const unique=[...new Map(scopes.map(scope=>[`${scope.companyId}:${scope.targetType}:${scope.targetId}:${scope.purposeKey}`,scope])).values()],boundaries=unique.map(scope=>{const key=`benefit-file-purchase:${randomUUID()}`;return {key,companyId:scope.companyId,boundary:purchaseCommandBoundary(database,mode,key,scope)!};});
- const guards=async (phase:string)=>(await Promise.all(unique.map(async scope=>{const actor=scope.actor,key=`benefit-file-${phase}:${randomUUID()}`,allowed=access(actor,scope.targetType,scope.purposeKey),current=currentAssignmentReadScope(actor,"workforce_actor_scope"),placement=scope.targetType==="benefit_plan"?{where:"TRUE",args:[]}:{where:"(?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)",args:[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]},guardKind=planFileSourceGuardKind(scope.targetType,allowed.manager,allowed.args.length,current.args.length),guardBinds=[scope.targetId,scope.companyId,scope.witness,...allowed.args,...placement.args,actor.companyId,actor.branchId,actor.departmentId,...current.args];
+ const guards=async (phase:string)=>(await Promise.all(unique.map(async scope=>{const actor=scope.actor,key=`benefit-file-${phase}:${randomUUID()}`,allowed=access(actor,scope.targetType,scope.purposeKey),current=currentAssignmentReadScope(actor,"workforce_actor_scope"),placement=scope.targetType==="benefit_plan"?{where:"TRUE",args:[]}:{where:"(?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)",args:[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]},guardKind=planFileSourceGuardKind(scope.targetType,allowed.manager,allowed.args.length,current.args.length)||manageFileSourceGuardKind(scope.targetType,scope.purposeKey,allowed.manager,allowed.args.length,current.args.length),guardBinds=[scope.targetId,scope.companyId,scope.witness,...allowed.args,...placement.args,actor.companyId,actor.branchId,actor.departmentId,...current.args];
  return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),guardKind?nativeBenefitGuard(database,guardKind,key,"benefit-file-source",guardBinds):assertion(database,key,"benefit-file-source",`EXISTS(${benefitFileSourceProbe(scope.targetType)} image=? AND ${allowed.where} AND ${placement.where} AND EXISTS(${workforceActorScopeProbe}) workforce_actor_scope WHERE ${current.where}))`,guardBinds),await nativeClearCommandAssertions(database, actor.companyId, key)];}))).flat();
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...await guards("before")],after:[...financeDeferredEffectStatements(database),...await guards("after"),...boundaries.flatMap(item=>item.boundary.after),...await Promise.all(boundaries.map(item=>nativeClearCommandAssertions(database, item.companyId, item.key)))],observe:mode==="shadow"?observePurchaseResults:undefined};
 }

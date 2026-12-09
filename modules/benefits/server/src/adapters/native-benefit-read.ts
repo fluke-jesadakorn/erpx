@@ -396,3 +396,32 @@ export const GUARD_FILE_SOURCE_PLAN_MANAGE_KINDS = {
   self_auth_nohr: 'benefits_guard_file_source_plan_manage_self_auth_nohr',
   self_auth_hr: 'benefits_guard_file_source_plan_manage_self_auth_hr',
 } as const;
+
+/** Native successors of the dependent-manage attachment file-source
+ * command guard. Binds are `[target_id, company_id, witness,
+ * ...manager_args_or_user_id, ...placement_args, company_id,
+ * branch_id, department_id, ...current_assignment_args]`. */
+export const GUARD_FILE_SOURCE_DEPENDENT_MANAGE_KINDS = {
+  manager_noauth_nohr: 'benefits_guard_file_source_dependent_manage_manager_noauth_nohr',
+  manager_noauth_hr: 'benefits_guard_file_source_dependent_manage_manager_noauth_hr',
+  manager_auth_nohr: 'benefits_guard_file_source_dependent_manage_manager_auth_nohr',
+  manager_auth_hr: 'benefits_guard_file_source_dependent_manage_manager_auth_hr',
+  self_noauth_nohr: 'benefits_guard_file_source_dependent_manage_self_noauth_nohr',
+  self_noauth_hr: 'benefits_guard_file_source_dependent_manage_self_noauth_hr',
+  self_auth_nohr: 'benefits_guard_file_source_dependent_manage_self_auth_nohr',
+  self_auth_hr: 'benefits_guard_file_source_dependent_manage_self_auth_hr',
+} as const;
+
+/** Native successors of the election-manage-document attachment
+ * file-source command guard. Same bind order as the dependent-manage
+ * guard kinds above. */
+export const GUARD_FILE_SOURCE_ELECTION_MANAGE_DOCUMENT_KINDS = {
+  manager_noauth_nohr: 'benefits_guard_file_source_election_manage_document_manager_noauth_nohr',
+  manager_noauth_hr: 'benefits_guard_file_source_election_manage_document_manager_noauth_hr',
+  manager_auth_nohr: 'benefits_guard_file_source_election_manage_document_manager_auth_nohr',
+  manager_auth_hr: 'benefits_guard_file_source_election_manage_document_manager_auth_hr',
+  self_noauth_nohr: 'benefits_guard_file_source_election_manage_document_self_noauth_nohr',
+  self_noauth_hr: 'benefits_guard_file_source_election_manage_document_self_noauth_hr',
+  self_auth_nohr: 'benefits_guard_file_source_election_manage_document_self_auth_nohr',
+  self_auth_hr: 'benefits_guard_file_source_election_manage_document_self_auth_hr',
+} as const;
