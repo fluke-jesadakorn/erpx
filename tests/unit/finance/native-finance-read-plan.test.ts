@@ -728,7 +728,6 @@ const R19_OWNER_FILES = [
 ];
 const R19_CLOCK_FILES = [
   'group-purchase-sources.ts', 'document-purchases.ts',
-  'legal-setup.ts',
   'calendar-purchases.ts',
 ];
 
@@ -773,8 +772,9 @@ describe('finance read-tail r19 byte-identical SQL dedupe', () => {
       calls += (text.match(/materializedClockCteSql\(/g) ?? []).length;
     }
     // sales-posting-setup and payroll-posting-prerequisites entries retired
-    // to native reads in the one-site slice (11 files -> 2 calls removed).
-    expect(calls).toBe(5);
+    // to native reads in the one-site slice (11 files -> 2 calls removed);
+    // legal-setup entry retired to the native fragment channel (1 call).
+    expect(calls).toBe(4);
   });
 
   it('leaves the comma-joined clock CTE and lock variants inline', async () => {
@@ -1166,7 +1166,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -1372,7 +1372,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -1416,7 +1416,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -1459,7 +1459,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -1504,7 +1504,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -1581,7 +1581,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -1636,7 +1636,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -1716,7 +1716,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -1771,7 +1771,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -1873,7 +1873,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -1988,7 +1988,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -2108,7 +2108,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(377);
+    expect(total).toBe(375);
   });
 });
 
@@ -4086,10 +4086,13 @@ describe('finance one-site slice (run-20261209-g5-lead-r2)', () => {
     expect(ownerWrite).toContain('nativeStatement(db, { sql: sequencing.sql, values: sequencing.values })');
     expect(ownerWrite).not.toContain('db.prepare(sequencing.sql)');
     // legal-setup: dynamic permitted-capability OR (9 reference caps ->
-    // 511 subsets, 383 distinct) switched to the fragment channel for the
-    // dev (TRUE) and prod-unbuilt scheduled shapes; built-artifact and
-    // engineering-context shapes keep the retained fallback behind exact
-    // gates (census: 8 fragments identical across outers, binds invariant 8).
+    // 511 subsets, 383 distinct) fully native via the fragment channel
+    // (census: 8 fragments identical across outers, binds invariant 8).
+    // Retained TS fallback deleted (lead-approved): every renderer form
+    // (dev TRUE / prod-unbuilt / prod-built stamp / eng db-list / eng
+    // roster) is planner-validated, and any unmatched render selects the
+    // empty kind which the planner rejects fail-closed (422-class) before
+    // execution — drift case pinned below with no prepare remaining.
     const legal = await read('legal-setup.ts');
     expect(legal).toContain('permitted.map(([capability])=>purchasedCapabilityPredicate');
     expect(legal).toContain('nativeFinanceFragmentReadFirst');
@@ -4101,7 +4104,10 @@ describe('finance one-site slice (run-20261209-g5-lead-r2)', () => {
     expect(legal).toContain('FROM company_feature_rollouts f WHERE f.company_id=legal_setup_scope.company_id AND f.module_id=\'finance\'');
     expect(legal).toContain('engineeringVerificationPredicate("engineering_subject.company_id")');
     expect(legal).toContain('engineering==="FALSE"');
-    expect(legal).toContain('materializedClockCteSql');
+    expect(legal).toContain('?FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG:""');
+    expect(legal).not.toContain('database.prepare');
+    expect(legal).not.toContain('materializedClockCteSql');
+    expect(legal).not.toContain('FINANCE_SCOPE_BIND_SQL');
   });
   it('registers the legal-setup fragment templates and allow-list with census-identical bytes', async () => {
     const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
