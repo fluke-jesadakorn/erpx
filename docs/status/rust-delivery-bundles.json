@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33388,
+    "revision": 33394,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:48:33.064Z",
-      "expiresAt": "2026-12-09T13:18:33.064Z",
+      "heartbeatAt": "2026-12-09T12:49:43.453Z",
+      "expiresAt": "2026-12-09T13:19:43.453Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359161,6 +359161,63 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.boundary-consumers-batch3",
+        "goalId": "G4",
+        "owner": "misc",
+        "title": "Boundary consumers batch3 pms collaboration legal",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pms/server/src/adapters/counter-purchase-boundary.ts",
+          "modules/pms/server/src/adapters/property-purchase-boundary.ts",
+          "modules/pms/server/src/adapters/purchase-boundary.ts",
+          "modules/collaboration/server/src/adapters/messaging-purchases.ts",
+          "modules/collaboration/server/src/adapters/work-social-purchases.ts",
+          "modules/legal/server/src/adapters/portal-purchases.ts",
+          "modules/legal/server/src/adapters/purchases.ts",
+          "tests/unit/collaboration/**",
+          "tests/unit/pms/**",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:misc"
+        ],
+        "claim": null,
+        "baseSha": "c55300b8524d67e14e398eeac15536835008618f",
+        "implementedCommit": "70ff913f8eb78de74e46ec434aa46d226fcf6a3f",
+        "lastPushedSha": "70ff913f8eb78de74e46ec434aa46d226fcf6a3f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "70ff913f8eb78de74e46ec434aa46d226fcf6a3f",
+            "before": 14,
+            "after": 0,
+            "note": "Form R swaps at 14 sites/7 files (byte-identical exprs; messaging conditional preserved exactly - disabled boundary still executes nothing, after expression already carried boundary?.after ?? [] with observe skipped; pms after-batch interleaved iamMutationGuards descriptors now run inline via runner instead of breaking plain batch). Retained batches plain locks only. Sha pins r43/r48 legitimately moved (verified shasum)."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib",
+            "result": "passed",
+            "sourceSha": "70ff913f8eb78de74e46ec434aa46d226fcf6a3f",
+            "note": "168 passed / 2 pre-existing env-gated PG failures = baseline (lead re-verified; no Rust touched)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "70ff913f8eb78de74e46ec434aa46d226fcf6a3f",
+            "note": "worker full-tree exit 0; lead re-run no pms/collaboration/legal error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359169,21 +359226,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3299,
-      "migratedPackets": 2822,
+      "totalPackets": 3300,
+      "migratedPackets": 2823,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2822,
+        "migrated": 2823,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:48:56.357Z",
+    "updatedAt": "2026-12-09T12:49:52.496Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
