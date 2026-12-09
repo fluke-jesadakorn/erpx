@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31917,
+    "revision": 31923,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T04:58:13.034Z",
-      "expiresAt": "2026-12-09T05:28:13.034Z",
+      "heartbeatAt": "2026-12-09T04:59:42.727Z",
+      "expiresAt": "2026-12-09T05:29:42.727Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -344550,6 +344550,56 @@
         "nextAction": "Closed at records pms guard commit.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.support.actor-scope-helper",
+        "goalId": "G4",
+        "owner": "support",
+        "title": "Support actor scope CTE helper retirement",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/support/server/src/adapters/actor-scope-read-sql.ts",
+          "modules/support/server/package.json",
+          "tests/unit/support/**"
+        ],
+        "resources": [
+          "owner:support"
+        ],
+        "claim": null,
+        "baseSha": "9ec5d8487677f1fe3c5f8721cab843105da112fc",
+        "implementedCommit": "e523c291ec1f2a7cd1c46ae9de640470e4477d0f",
+        "lastPushedSha": "e523c291ec1f2a7cd1c46ae9de640470e4477d0f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e523c291ec1f2a7cd1c46ae9de640470e4477d0f",
+            "before": 1,
+            "after": 0,
+            "note": "actorScopeCteSql helper deleted (prod-unused after workforce scope native cutover); package export removed. Support SELECT totals -1."
+          },
+          {
+            "command": "cargo test -p erpx-support-server --lib",
+            "result": "passed",
+            "sourceSha": "e523c291ec1f2a7cd1c46ae9de640470e4477d0f",
+            "note": "135 passed."
+          },
+          {
+            "command": "tsc --project modules/support/server/tsconfig.json",
+            "result": "passed",
+            "sourceSha": "e523c291ec1f2a7cd1c46ae9de640470e4477d0f",
+            "note": "exit 0 (root typecheck red only from parallel marketing WIP)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at helper retirement commit.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -344558,21 +344608,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3029,
-      "migratedPackets": 2586,
+      "totalPackets": 3030,
+      "migratedPackets": 2587,
       "statusCounts": {
         "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2586,
+        "migrated": 2587,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T04:58:16.131Z",
+    "updatedAt": "2026-12-09T04:59:45.669Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
