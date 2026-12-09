@@ -341,3 +341,23 @@ export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENFORCED_KINDS = {
   noperm_auth_nohr: 'benefits_rd_exec_metric_active_elections_enforced_noperm_auth_nohr',
   noperm_auth_hr: 'benefits_rd_exec_metric_active_elections_enforced_noperm_auth_hr',
 } as const;
+
+/** Native successors of the active-benefit-elections enforced source
+ * drilldown. Binds are `[company_id, ...scope_args, ...private_args]` in
+ * the retired composition order. The auth+hr shapes (65/67 binds) are not
+ * registered here: both this client and the command-plan service cap
+ * binds at 64, so those shapes keep the retained composition. */
+export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS = {
+  perm_noauth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_noauth_nohr_norev',
+  perm_noauth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_noauth_nohr_rev',
+  perm_noauth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_noauth_hr_norev',
+  perm_noauth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_noauth_hr_rev',
+  perm_auth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_auth_nohr_norev',
+  perm_auth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_auth_nohr_rev',
+  noperm_noauth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_noauth_nohr_norev',
+  noperm_noauth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_noauth_nohr_rev',
+  noperm_noauth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_noauth_hr_norev',
+  noperm_noauth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_noauth_hr_rev',
+  noperm_auth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_nohr_norev',
+  noperm_auth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_nohr_rev',
+} as const;
