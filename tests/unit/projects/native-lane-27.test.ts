@@ -320,7 +320,7 @@ describe("native lane 27 projects actuals transport", () => {
     walk(root);
     // Before lane 27: 71. Actuals (2), handoff list/work (2) and the r30
     // visible-row head (1) are native; other owners keep the shared heads (66).
-    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
   });
 
   it("pins the native SQL and result oracle", () => {

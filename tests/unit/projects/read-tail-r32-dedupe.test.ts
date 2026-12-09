@@ -79,6 +79,6 @@ describe('Projects read-tail r32 purchase-source head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
   });
 });

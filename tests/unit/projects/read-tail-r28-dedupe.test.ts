@@ -54,7 +54,9 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     expect(src('package-obligations.ts')).toContain('export const projectAssignmentScopeSql=');
     expect(src('package-obligations.ts')).toContain('const tableRowsSql=`SELECT * FROM `;');
     expect(src('executive-metric-projections.ts')).toContain('const groupedMetricSelect =');
-    expect(src('executive-main-evidence-sources.ts')).toContain('const projectDependencyBlockerLateral =');
+    expect(src('executive-main-evidence-sources.ts')).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
+    expect(src('executive-main-evidence-sources.ts')).not.toContain('const projectDependencyBlockerLateral =');
+    expect(src('native_read_sql.rs')).toContain("SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items");
     expect(src('final-root-owner-projection-sources.ts')).toContain('const quotedProjection =');
     const chains = src('executive-evidence-chains.ts');
     expect(chains).toContain('JOIN (${sourceSql}) p ON p.id=m.project_id AND p.company_id=m.company_id');
@@ -79,7 +81,7 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
   });
 });
 

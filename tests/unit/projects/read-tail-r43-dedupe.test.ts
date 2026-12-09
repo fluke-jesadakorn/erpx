@@ -37,19 +37,19 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
   test('both executive sites delegate to the one head and keep BEFORE bytes', () => {
     const ev = src('executive-main-evidence-sources.ts');
     const co = src('executive-milestone-cohort.ts');
-    for (const s of [ev, co]) {
-      expect(s).toContain("import { projectDependencyRowsHead } from './read-tail-r43';");
-      expect(s.match(/\$\{projectDependencyRowsHead\}/g)).toHaveLength(1);
-      // The former inline literal is gone; only the renderer carries it.
-      expect(s).not.toContain('SELECT 1 FROM staff_project_milestone_dependencies ');
-    }
+    // The cohort site still delegates to the one head; the search site moved
+    // with its prepare into the native dependency kinds.
+    expect(co).toContain("import { projectDependencyRowsHead } from './read-tail-r43';");
+    expect(co.match(/\$\{projectDependencyRowsHead\}/g)).toHaveLength(1);
+    expect(co).not.toContain('SELECT 1 FROM staff_project_milestone_dependencies ');
+    expect(ev).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
+    expect(ev).not.toContain("from './read-tail-r43'");
+    expect(ev).not.toContain('SELECT 1 FROM staff_project_milestone_dependencies ');
 
     // Search-probe EXISTS witness: reconstruct the BEFORE render from the head + unchanged tail.
-    const sa = ev.indexOf('EXISTS(\n      ' + PH + 'search_dependency');
-    expect(sa).toBeGreaterThan(-1);
-    const endSearch = 'position(lower(?) in lower(prerequisite.title))>0)';
-    const sea = ev.indexOf(endSearch, sa) + endSearch.length;
-    const searchRendered = render(ev.slice(sa, sea));
+    const searchWitness = `EXISTS(\n      ${PH}search_dependency\n      JOIN staff_project_milestones prerequisite ON prerequisite.id=search_dependency.predecessor_milestone_id\n      WHERE search_dependency.company_id=p.company_id AND search_dependency.project_id=p.id\n        AND search_dependency.successor_milestone_id=m.id AND prerequisite.state<>'completed'\n        AND position(lower(?) in lower(prerequisite.title))>0)`;
+    const searchRendered = render(searchWitness);
+    expect(src('native_read_sql.rs')).toContain(searchRendered);
     expect(sha256(searchRendered)).toBe(oracle.searchWitness);
     expect(Buffer.byteLength(searchRendered)).toBe(442);
     expect(searchRendered.match(/\?/g)).toHaveLength(1);
@@ -105,7 +105,7 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
     // (one per executive witness) now share one closed, bind-free head:
     // 72-2+1 = 71. The witness tails, locks, native SQL and cross-owner
     // projections keep their own literals and are not folded.
-    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(72);
   });
 });

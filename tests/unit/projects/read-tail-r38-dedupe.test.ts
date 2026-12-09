@@ -96,8 +96,11 @@ describe('Projects read-tail r38 closed member EXISTS and evidence super-head de
   test('Rank2 const names stay as delegates and rendered SQL matches the HEAD oracles', () => {
     const ev = src('executive-main-evidence-sources.ts');
     expect(ev).toContain("import { evidenceProjectionHead } from './read-tail-r38';");
-    expect(ev).toContain("const milestoneEvidenceSelect = evidenceProjectionHead('milestone');");
-    expect(ev).toContain("const dependencyEvidenceSelect = evidenceProjectionHead('dependency');");
+    // Milestone/dependency evidence now delegates to the native exec reads.
+    expect(ev).toContain('PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN');
+    expect(ev).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
+    expect(ev).not.toContain("const milestoneEvidenceSelect = evidenceProjectionHead('milestone');");
+    expect(ev).not.toContain("const dependencyEvidenceSelect = evidenceProjectionHead('dependency');");
     expect(ev).toContain("const projectActualHoursEvidenceFrom = (sourceSql: string) => `${evidenceProjectionHead('actual-hours')}");
     expect(ev).toContain("const projectPostedCostEvidenceHead = evidenceProjectionHead('posted-cost');");
     // Four former in-file SELECT heads are gone from this file; the one head now lives in the helper.
@@ -132,9 +135,11 @@ describe('Projects read-tail r38 closed member EXISTS and evidence super-head de
         AND position(lower(?) in lower(prerequisite.title))>0)`;
     expect(src('executive-milestone-cohort.ts')).toContain(cohortWitness);
     const ev = src('executive-main-evidence-sources.ts');
-    expect(ev).toContain(searchWitness);
     // Reconstruct the BEFORE render: the sole textual difference is the head token.
     const render = (s: string) => s.split(PH).join(HEAD);
+    // The search witness moved with its site into the native dependency kinds.
+    expect(src('native_read_sql.rs')).toContain(render(searchWitness));
+    expect(ev).not.toContain(searchWitness);
     const cohortRendered = render(cohortWitness);
     const searchRendered = render(searchWitness);
     expect(sha256(cohortRendered)).toBe('526e0cb8b896231ee08212c58e2ff72897257e8e6236b57a78c0b6bd6a8df577');
@@ -148,8 +153,10 @@ describe('Projects read-tail r38 closed member EXISTS and evidence super-head de
     // Neither dependency witness was routed through the r38 member helper.
     expect(ev).not.toContain('memberExistsSql');
     expect(src('executive-milestone-cohort.ts')).not.toContain('memberExistsSql');
-    // The blocker lateral (a jsonb_agg projection, not an EXISTS) is also left alone.
-    expect(ev).toContain('const projectDependencyBlockerLateral = (sourceSql: string) =>');
+    // The blocker lateral (a jsonb_agg projection, not an EXISTS) moved with
+    // the dependency sites into the native kinds.
+    expect(src('native_read_sql.rs')).toContain("SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items");
+    expect(ev).not.toContain('const projectDependencyBlockerLateral =');
   });
 
   test('locks, native sources and prior helpers stay untouched', () => {
@@ -191,7 +198,7 @@ describe('Projects read-tail r38 closed member EXISTS and evidence super-head de
     // r37 left 88. r38 Rank1 folds five member EXISTS witnesses into one closed
     // helper (-4) and Rank2 folds four evidence heads into one closed super-head
     // (-3): 88-7 = 81. Rank3 keeps its tail inline; r43 folds only the closed head.
-    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

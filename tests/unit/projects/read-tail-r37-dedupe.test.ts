@@ -97,7 +97,8 @@ describe('Projects read-tail r37 fact union and NOT EXISTS proof dedupe', () => 
     expect(scheduled).toContain('PROJECTS_LOCK_PROJECT_SHARE');
     expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
     expect(src('executive-evidence-chains.ts')).toContain('JOIN (${sourceSql}) p ON p.id=m.project_id AND p.company_id=m.company_id');
-    expect(src('executive-main-evidence-sources.ts')).toContain('const milestoneEvidenceSelect =');
+    expect(src('executive-main-evidence-sources.ts')).toContain('PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN');
+    expect(src('executive-main-evidence-sources.ts')).not.toContain('const milestoneEvidenceSelect =');
     expect(readFileSync(resolve(srcRoot, 'adapters/project_actuals.rs'), 'utf8')).toContain('FROM staff_project_cost_allocations');
   });
 
@@ -113,7 +114,7 @@ describe('Projects read-tail r37 fact union and NOT EXISTS proof dedupe', () => 
     walk(srcRoot);
     // r36 left 93. r37 Rank1 folds the four fact UNION arms into one closed
     // helper (-3) and Rank2 folds three NOT EXISTS proofs into notExistsRow (-2).
-    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

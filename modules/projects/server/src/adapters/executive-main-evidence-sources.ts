@@ -1,37 +1,29 @@
 import {projectMetricSource} from "@erpx/projects-server/adapters/metric-purchases";
-import {projectActualHoursFrom,projectMilestoneOwnerJoin,projectMilestoneProjectJoin,projectPostedCostFrom} from "./executive-evidence-chains";
+import {projectActualHoursFrom,projectPostedCostFrom} from "./executive-evidence-chains";
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { projectDependencyBlockerCohort, projectMilestoneOverdueCohort } from "@erpx/platform-runtime-server/public/executive/project-milestone-access";
 import { projectOwnerOrMemberSql } from "@erpx/projects-server/adapters/project-read-projections";
 import { evidenceProjectionHead } from './read-tail-r38';
-import { projectDependencyRowsHead } from './read-tail-r43';
 import { ProjectMilestoneEvidenceRow, ProjectDependencyEvidenceRow, ProjectActualEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
+import { nativeProjectReadAll, nativeProjectReadFirst, PROJECTS_RD_EXEC_ACTUAL_HOURS_READ_ENFORCED, PROJECTS_RD_EXEC_ACTUAL_HOURS_READ_OPEN, PROJECTS_RD_EXEC_DEPENDENCY_READ_ENFORCED, PROJECTS_RD_EXEC_DEPENDENCY_READ_OPEN, PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_ENFORCED, PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_ENFORCED_CURSOR, PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_ENFORCED_QUERY, PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_ENFORCED_QUERY_CURSOR, PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN, PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN_CURSOR, PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN_QUERY, PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN_QUERY_CURSOR, PROJECTS_RD_EXEC_MILESTONE_READ_ENFORCED, PROJECTS_RD_EXEC_MILESTONE_READ_OPEN, PROJECTS_RD_EXEC_MILESTONE_SEARCH_ENFORCED, PROJECTS_RD_EXEC_MILESTONE_SEARCH_ENFORCED_CURSOR, PROJECTS_RD_EXEC_MILESTONE_SEARCH_ENFORCED_QUERY, PROJECTS_RD_EXEC_MILESTONE_SEARCH_ENFORCED_QUERY_CURSOR, PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN, PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN_CURSOR, PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN_QUERY, PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN_QUERY_CURSOR, PROJECTS_RD_EXEC_POSTED_COST_READ_ENFORCED, PROJECTS_RD_EXEC_POSTED_COST_READ_OPEN } from './native-projects-read';
 function projectActualScope() {
     return `p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
     AND ${projectOwnerOrMemberSql('p')}`;
 }
-/** Owner-local fixed projections for Projects executive evidence. The search
- * and by-id readers of each metric execute the identical projection column
- * list; one definition removes the redundant query text and stops the two
- * call sites from drifting apart. */
-const milestoneEvidenceSelect = evidenceProjectionHead('milestone');
-const dependencyEvidenceSelect = evidenceProjectionHead('dependency');
-/** Byte-identical work-log evidence source shared by the paged search and by-id readers. */
+/** Byte-identical work-log evidence source for the paged search reader. */
 const projectActualHoursEvidenceFrom = (sourceSql: string) => `${evidenceProjectionHead('actual-hours')}
       ${projectActualHoursFrom(sourceSql)}`;
-/** Byte-identical posted-cost projection head shared by the paged search and by-id readers. */
+/** Byte-identical posted-cost projection head for the paged search reader. */
 const projectPostedCostEvidenceHead = evidenceProjectionHead('posted-cost');
-/** Byte-identical blocker lateral shared by the milestone search and by-id readers. */
-const projectDependencyBlockerLateral = (sourceSql: string) => `FROM staff_project_milestones m JOIN (${sourceSql}) p ON p.id=m.project_id AND p.company_id=m.company_id
-    LEFT JOIN LATERAL (
-      SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items
-      FROM staff_project_milestone_dependencies dependency
-      JOIN staff_project_milestones pr ON pr.id=dependency.predecessor_milestone_id AND pr.company_id=dependency.company_id AND pr.project_id=dependency.project_id
-      WHERE dependency.company_id=p.company_id AND dependency.project_id=p.id AND dependency.successor_milestone_id=m.id AND pr.state<>'completed'
-    ) blockers ON true
-    `;
+/** Census dispatch for the native executive evidence reads: an enforced
+ * purchase source carries positional binds (3, or 6 for posted-cost) where the
+ * open source carries none, so `args.length > 0` selects the enforced kind.
+ * Search kinds additionally split on query/cursor presence. Binds keep the
+ * retired order: source args, cohort/scope values, query/cursor/id/filter
+ * values, then limit+1. The actual-evidence search prepare stays in
+ * TypeScript (16 further variants) pending its own slice. */
 export function executiveMainEvidenceSources(db: SqlDatabase) {
     return { async factsSearchProjectMilestoneEvidence(actor: WorkContext, input: {
             filters: {
@@ -51,21 +43,17 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }> {
             const projectSource=await projectMetricSource(db,actor,"overdue-project-milestones");
             const cohort = projectMilestoneOverdueCohort(actor, input.filters, referenceAt);
-            const conditions = [cohort.sql];
             const values: unknown[] = [...cohort.values];
             if (input.query) {
-                conditions.push("(position(lower(?) in lower(m.title))>0 OR position(lower(?) in lower(p.title))>0 OR position(lower(?) in lower(h.legal_name))>0 OR position(lower(?) in lower(m.state))>0)");
                 values.push(input.query, input.query, input.query, input.query);
             }
             if (cursor) {
-                conditions.push("(m.due_at,m.id)>(?,?)");
                 values.push(cursor.dueAt, cursor.id);
             }
-            const rows = (await db.prepare(`${milestoneEvidenceSelect}
-    FROM staff_project_milestones m ${projectMilestoneProjectJoin(projectSource.sql)}
-    ${projectMilestoneOwnerJoin()}
-    WHERE ${conditions.join(" AND ")} ORDER BY m.due_at,m.id LIMIT ?`)
-                .bind(...projectSource.args,...values, input.limit + 1).all<ProjectMilestoneEvidenceRow>()).results;
+            const enforced = projectSource.args.length > 0;
+            const kind = input.query ? (cursor ? (enforced ? PROJECTS_RD_EXEC_MILESTONE_SEARCH_ENFORCED_QUERY_CURSOR : PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN_QUERY_CURSOR) : (enforced ? PROJECTS_RD_EXEC_MILESTONE_SEARCH_ENFORCED_QUERY : PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN_QUERY))
+                : cursor ? (enforced ? PROJECTS_RD_EXEC_MILESTONE_SEARCH_ENFORCED_CURSOR : PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN_CURSOR) : (enforced ? PROJECTS_RD_EXEC_MILESTONE_SEARCH_ENFORCED : PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN);
+            const rows = (await nativeProjectReadAll<ProjectMilestoneEvidenceRow>(kind, [...projectSource.args,...values, input.limit + 1], db)).results;
             return { rows };
         }, async factsReadProjectMilestoneEvidence(actor: WorkContext, filters: {
             from: string;
@@ -76,10 +64,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }> {
             const projectSource=await projectMetricSource(db,actor,"overdue-project-milestones");
             const cohort = projectMilestoneOverdueCohort(actor, filters, referenceAt);
-            const row = await db.prepare(`${milestoneEvidenceSelect}
-    FROM staff_project_milestones m ${projectMilestoneProjectJoin(projectSource.sql)}
-    ${projectMilestoneOwnerJoin()}
-    WHERE ${cohort.sql} AND m.id=? LIMIT 1`).bind(...projectSource.args,...cohort.values, id).first<ProjectMilestoneEvidenceRow>();
+            const row = await nativeProjectReadFirst<ProjectMilestoneEvidenceRow>(projectSource.args.length > 0 ? PROJECTS_RD_EXEC_MILESTONE_READ_ENFORCED : PROJECTS_RD_EXEC_MILESTONE_READ_OPEN, [...projectSource.args,...cohort.values, id], db);
             return { row };
         }, async factsSearchProjectDependencyEvidence(actor: WorkContext, input: {
             filters: {
@@ -99,24 +84,17 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }> {
             const projectSource=await projectMetricSource(db,actor,"project-dependency-blockers");
             const cohort = projectDependencyBlockerCohort(actor, input.filters);
-            const conditions = [cohort.sql];
             const values: unknown[] = [...cohort.values];
             if (input.query) {
-                conditions.push(`(position(lower(?) in lower(m.title))>0 OR position(lower(?) in lower(p.title))>0 OR EXISTS(
-      ${projectDependencyRowsHead}search_dependency
-      JOIN staff_project_milestones prerequisite ON prerequisite.id=search_dependency.predecessor_milestone_id
-      WHERE search_dependency.company_id=p.company_id AND search_dependency.project_id=p.id
-        AND search_dependency.successor_milestone_id=m.id AND prerequisite.state<>'completed'
-        AND position(lower(?) in lower(prerequisite.title))>0))`);
                 values.push(input.query, input.query, input.query);
             }
             if (cursor) {
-                conditions.push("(m.due_at,m.id)>(?,?)");
                 values.push(cursor.dueAt, cursor.id);
             }
-            const rows = (await db.prepare(`${dependencyEvidenceSelect}
-    ${projectDependencyBlockerLateral(projectSource.sql)}WHERE ${conditions.join(" AND ")} ORDER BY m.due_at,m.id LIMIT ?`)
-                .bind(...projectSource.args,...values, input.limit + 1).all<ProjectDependencyEvidenceRow>()).results;
+            const enforced = projectSource.args.length > 0;
+            const kind = input.query ? (cursor ? (enforced ? PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_ENFORCED_QUERY_CURSOR : PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN_QUERY_CURSOR) : (enforced ? PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_ENFORCED_QUERY : PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN_QUERY))
+                : cursor ? (enforced ? PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_ENFORCED_CURSOR : PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN_CURSOR) : (enforced ? PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_ENFORCED : PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN);
+            const rows = (await nativeProjectReadAll<ProjectDependencyEvidenceRow>(kind, [...projectSource.args,...values, input.limit + 1], db)).results;
             return { rows };
         }, async factsReadProjectDependencyEvidence(actor: WorkContext, filters: {
             from: string;
@@ -127,9 +105,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }> {
             const projectSource=await projectMetricSource(db,actor,"project-dependency-blockers");
             const cohort = projectDependencyBlockerCohort(actor, filters);
-            const row = await db.prepare(`${dependencyEvidenceSelect}
-    ${projectDependencyBlockerLateral(projectSource.sql)}WHERE ${cohort.sql} AND m.id=? LIMIT 1`)
-                .bind(...projectSource.args,...cohort.values, id).first<ProjectDependencyEvidenceRow>();
+            const row = await nativeProjectReadFirst<ProjectDependencyEvidenceRow>(projectSource.args.length > 0 ? PROJECTS_RD_EXEC_DEPENDENCY_READ_ENFORCED : PROJECTS_RD_EXEC_DEPENDENCY_READ_OPEN, [...projectSource.args,...cohort.values, id], db);
             return { row };
         }, async factsSearchProjectActualEvidence(metric: "project-actual-hours" | "project-posted-cost", input: {
             filters: {
@@ -194,21 +170,12 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             row: ProjectActualEvidenceRow | null;
         }> {
             const projectSource=await projectMetricSource(db,actor,metric);
-            const scope = projectActualScope();
             let row: ProjectActualEvidenceRow | null;
             if (metric === "project-actual-hours") {
-                row = await db.prepare(`${projectActualHoursEvidenceFrom(projectSource.sql)}
-      WHERE ${scope} AND l.id=? AND l.state='approved' AND l.work_date BETWEEN ? AND ?
-        AND (iam_same_person(p.owner_user_id,?,p.company_id) OR iam_same_person(l.user_id,?,p.company_id)) LIMIT 1`)
-                    .bind(...projectSource.args,actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId, actor.userId, actor.userId, id, filters.from, filters.to, actor.userId, actor.userId).first<ProjectActualEvidenceRow>();
+                row = await nativeProjectReadFirst<ProjectActualEvidenceRow>(projectSource.args.length > 0 ? PROJECTS_RD_EXEC_ACTUAL_HOURS_READ_ENFORCED : PROJECTS_RD_EXEC_ACTUAL_HOURS_READ_OPEN, [...projectSource.args,actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId, actor.userId, actor.userId, id, filters.from, filters.to, actor.userId, actor.userId], db);
             }
             else {
-                row = await db.prepare(`${projectPostedCostEvidenceHead}l.id journal_line_id,ac.code account_code,ac.name account_name,
-        a.amount_minor::text amount_minor,a.state,a.version
-      ${projectPostedCostFrom(projectSource.sql)}
-      WHERE ${scope} AND a.id=? AND a.state='approved' AND j.status='posted' AND ac.category IN ('expense','other_expense')
-        AND j.currency=? AND j.entry_date BETWEEN ? AND ? LIMIT 1`)
-                    .bind(...projectSource.args,actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId, actor.userId, actor.userId, id, filters.currency, filters.from, filters.to).first<ProjectActualEvidenceRow>();
+                row = await nativeProjectReadFirst<ProjectActualEvidenceRow>(projectSource.args.length > 0 ? PROJECTS_RD_EXEC_POSTED_COST_READ_ENFORCED : PROJECTS_RD_EXEC_POSTED_COST_READ_OPEN, [...projectSource.args,actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId, actor.userId, actor.userId, id, filters.currency, filters.from, filters.to], db);
             }
             return { row };
         } };

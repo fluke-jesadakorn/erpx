@@ -618,17 +618,19 @@ describe('Native Projects command transport',()=>{
 it('keeps one fixed Projects executive-evidence projection for the search and by-id readers',async()=>{
  const {readFile}=await import('node:fs/promises');
  const source=await readFile(new URL('../../../modules/projects/server/src/adapters/executive-main-evidence-sources.ts',import.meta.url),'utf8');
- expect(source).toContain('const milestoneEvidenceSelect');
- expect(source).toContain('const dependencyEvidenceSelect');
+ expect(source).toContain('PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN');
+ expect(source).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
+ expect(source).not.toContain('const milestoneEvidenceSelect');
+ expect(source).not.toContain('const dependencyEvidenceSelect');
  const helper=await readFile(new URL('../../../modules/projects/server/src/adapters/read-tail-r38.ts',import.meta.url),'utf8');
- expect(source).toContain("const milestoneEvidenceSelect = evidenceProjectionHead('milestone');");
- expect(source).toContain("const dependencyEvidenceSelect = evidenceProjectionHead('dependency');");
+ expect(source).not.toContain("const milestoneEvidenceSelect = evidenceProjectionHead('milestone');");
+ expect(source).not.toContain("const dependencyEvidenceSelect = evidenceProjectionHead('dependency');");
  expect(helper).toContain("'milestone' | 'dependency' | 'actual-hours' | 'posted-cost'");
  expect(helper.split('m.title,m.due_at,m.owner_user_id,').length-1).toBe(1);
  expect(helper.split('m.title,m.due_at,m.state,m.version,').length-1).toBe(1);
  expect(source).not.toContain('SELECT m.id,m.project_id,p.title project_title');
- expect(source.match(/\$\{milestoneEvidenceSelect\}/g)).toHaveLength(2);
- expect(source.match(/\$\{dependencyEvidenceSelect\}/g)).toHaveLength(2);
+ expect(source.match(/PROJECTS_RD_EXEC_MILESTONE_SEARCH_/g)).toHaveLength(16);
+ expect(source.match(/PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_/g)).toHaveLength(16);
 });
 it('keeps one byte-identical literal per Projects actual-evidence and blocker family',async()=>{
  const {readFile}=await import('node:fs/promises');
@@ -636,16 +638,18 @@ it('keeps one byte-identical literal per Projects actual-evidence and blocker fa
  const count=(token:string)=>source.split(token).length-1;
  const helper=await readFile(new URL('../../../modules/projects/server/src/adapters/read-tail-r38.ts',import.meta.url),'utf8');
  expect(count('const projectActualHoursEvidenceFrom =')).toBe(1);
- expect(count('projectActualHoursEvidenceFrom(projectSource.sql)')).toBe(2);
+ expect(count('projectActualHoursEvidenceFrom(projectSource.sql)')).toBe(1);
  expect(count('const projectPostedCostEvidenceHead =')).toBe(1);
- expect(count('${projectPostedCostEvidenceHead}')).toBe(2);
- expect(count('const projectDependencyBlockerLateral =')).toBe(1);
- expect(count('projectDependencyBlockerLateral(projectSource.sql)')).toBe(2);
+ expect(count('${projectPostedCostEvidenceHead}')).toBe(1);
+ expect(count('const projectDependencyBlockerLateral =')).toBe(0);
+ expect(count('projectDependencyBlockerLateral(projectSource.sql)')).toBe(0);
  expect(helper.split('l.work_date::text work_date,l.work_date::text sort_date').length-1).toBe(1);
  expect(helper.split('j.entry_date::text entry_date,j.entry_date::text sort_date').length-1).toBe(1);
  expect(source).not.toContain('SELECT l.id,l.project_id,p.title project_title');
  expect(source).not.toContain('SELECT a.id,a.project_id,p.title project_title');
- expect(count("SELECT jsonb_agg(jsonb_build_object('id',pr.id")).toBe(1);
+ expect(count("SELECT jsonb_agg(jsonb_build_object('id',pr.id")).toBe(0);
+ const native=await readFile(new URL('../../../modules/projects/server/src/adapters/native_read_sql.rs',import.meta.url),'utf8');
+ expect(native).toContain("SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items");
 });
 it('keeps one shared definition per byte-identical Projects collaboration-home SQL family',async()=>{
  const {readFile}=await import('node:fs/promises');
