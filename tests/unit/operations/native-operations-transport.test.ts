@@ -619,6 +619,15 @@ describe('executive-metric enforced subset dispatch',()=>{
       expect(out.runtimePredicate).toBe('?'.repeat(107));
       out=await run('exception-resolution-time','enforced','disabled','disabled',107,actor,false,'month');
       expect(out.kinds).toEqual(['operations_rd_exec_metric_exception_resolution_time_month_dscope_frag']);
+      out=await run('exception-resolution-time','disabled','disabled','disabled',0,actor,false,'month','TRUE');
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_exception_resolution_time_month_dscope']);
+      expect(out.values).toHaveLength(24);
+      out=await run('exception-resolution-time','disabled','disabled','disabled',0,{...(actor as any),assignmentId:''},false,'month','TRUE');
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_exception_resolution_time_month_dscope_na']);
+      expect(out.values).toHaveLength(23);
+      out=await run('exception-resolution-time','disabled','disabled','disabled',0,{...(actor as any),assignmentId:'',departmentId:null},false,'default','TRUE');
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_exception_resolution_time_default_bscope_na']);
+      expect(out.values).toHaveLength(23);
       out=await run('open-operations-exceptions','enforced','enforced','enforced',123,{...(actor as any),departmentId:null},false,'status');
       expect(out.kinds).toEqual(['operations_rd_exec_metric_open_operations_exceptions_status_bscope_frag']);
       expect(out.values).toHaveLength(146);
