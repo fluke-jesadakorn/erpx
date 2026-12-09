@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32195,
+    "revision": 32202,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:18:37.618Z",
-      "expiresAt": "2026-12-09T06:48:37.618Z",
+      "heartbeatAt": "2026-12-09T06:23:14.841Z",
+      "expiresAt": "2026-12-09T06:53:14.841Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347173,6 +347173,57 @@
         "nextAction": "Site 2: 36 non-production variants (15 auth-present); production/engineering/handover/authority-absent/unselected shapes need gates above or decomposition. Census .scratch/dev/render/taskattach-census.ts.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.document-history-probe",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance document history probes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/document-purchases.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "f8dd87b7753f68e50f5a4a39390fb4783b6af539",
+        "implementedCommit": "bfaf9cf3dba87dddce2e4b47bcf276199c352fc9",
+        "lastPushedSha": "bfaf9cf3dba87dddce2e4b47bcf276199c352fc9",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "bfaf9cf3dba87dddce2e4b47bcf276199c352fc9",
+            "before": 1,
+            "after": 0,
+            "note": "32 history kinds native (READS 900 -> 932, binds [id,companyId] x2); dispatch verified over 54 reachable + 150 superset combos. Only L273 remains in file under retire.finance.document-purchases-rest."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "bfaf9cf3dba87dddce2e4b47bcf276199c352fc9",
+            "note": "230 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "bfaf9cf3dba87dddce2e4b47bcf276199c352fc9",
+            "note": "worker exit 0; lead re-run no finance error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347181,21 +347232,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3084,
-      "migratedPackets": 2632,
+      "totalPackets": 3085,
+      "migratedPackets": 2633,
       "statusCounts": {
         "pending": 22,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2632,
+        "migrated": 2633,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:18:45.786Z",
+    "updatedAt": "2026-12-09T06:23:22.785Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
