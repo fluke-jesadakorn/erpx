@@ -19,7 +19,7 @@ const relocatedSources = new Map(relocationInventory.moves.map(move=>[move.from,
 const extensions = ["", ".ts", ".tsx", ".mts", ".json", "/index.ts", "/index.tsx"];
 const forbiddenCorePackages = /^(?:next(?:\/|$)|react(?:\/|$)|react-dom(?:\/|$)|server-only$|node:|pg$|drizzle-orm(?:\/|$)|@aws-sdk\/)/;
 const nodePackages=new Set(builtinModules.map(name=>name.replace(/^node:/,"")));
-const forbiddenCoreNames = new Set(["SqlDatabase", "TransactionalSqlDatabase", "SqlStatement", "PostgresDatabase", "FileStore", "RuntimeEnv", "holdingResources", "runtimeEnv", "controlResources", "iamDb"]);
+const forbiddenCoreNames = new Set(["SqlDatabase", "TransactionalSqlDatabase", "SqlStatement", "PostgresDatabase", "FileStore", "RuntimeEnv", "holdingResources", "runtimeEnv", "controlResources"]);
 const frontendAmbientNames = new Set(["window", "document", "navigator", "localStorage", "sessionStorage", "indexedDB"]);
 // UPDATE requires SET; imperative workflow guidance without SET is not SQL.
 // Template heads are checked against the complete template below so interpolated targets remain guarded.
@@ -27,7 +27,7 @@ const sql = /^\s*(?:SELECT\s+(?:[\s\S]*\bFROM\b|(?:DISTINCT\s+)?(?:\d+|true|fals
 const publicEntry = /^(?:src\/server\/modules\/[^/]+\/|(?:packages\/(?:server|feature)-[^/]+|modules\/[^/]+\/(?:server|ui|iam-ui)|products\/[^/]+\/ui|platform\/(?:shared|runtime)\/(?:server|ui))\/src\/)(?:(?:index|contracts|expense)\.ts|public\/.*\.ts)$/;
 // Presentation calls semantic owner APIs; inbound HTTP/worker adapters can compose typed resources.
 const runtimeGateway = /^(?:src\/server\/(?:runtime(?:\/env)?|modules\/runtime\/(?:public\/runtime(?:\/env)?|adapters\/runtime(?:\/env)?))|(?:packages\/server-runtime|platform\/runtime\/server)\/src\/(?:public|adapters)\/runtime(?:\/env)?)\.ts$/;
-const resourceAcquisition = new Set(["holdingResources", "holdingMigrationDatabase", "runtimeEnv", "getRuntime", "controlResources", "controlDatabase", "iamDb", "iamContext", "bookingDatabase", "registeredResources", "registeredMigrationDatabase", "staffPage", "portalContext", "customerPortalContext", "PostgresDatabase"]);
+const resourceAcquisition = new Set(["holdingResources", "holdingMigrationDatabase", "runtimeEnv", "getRuntime", "controlResources", "controlDatabase", "iamContext", "bookingDatabase", "registeredResources", "registeredMigrationDatabase", "staffPage", "portalContext", "customerPortalContext", "PostgresDatabase"]);
 const resourceBinding = /^(?:CONTROL|H\d{3})(?:_READ)?_(?:DB|FILES)$/;
 const presentationSqlExports: Record<string, ReadonlySet<string>> = {
   "modules/pos/server/src/public/pos-core.ts": new Set(["one", "all", "run"]),

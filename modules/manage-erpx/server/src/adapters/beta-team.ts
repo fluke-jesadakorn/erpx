@@ -36,7 +36,7 @@ async function inward<T>(action:()=>Promise<T>){try{return await action();}catch
 // Local mirror of the identity iam-store JSON-field parse (iam-service-reads):
 // on the raw application db the reviewed-invitation `payload` arrives as a
 // JSON string; every other accept-flow execution is a native kind whose
-// relied columns are scalars, so no iamDb proxy decode is needed.
+// relied columns are scalars, so no proxy decode is needed.
 const iamJsonField = (row: Record<string, unknown>, key: string): Record<string, unknown> => typeof row[key] === "string" ? { ...row, [key]: JSON.parse(row[key] as string) } : row;
 async function exposed<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 function invitation(db:SqlDatabase,c:PoolClient):BetaInvitationRepository{return {async capacity(companyId:string,now:number){return nativeManageOwnerReadRow<{ok:boolean}>(ME_RD_BETA_TEAM_CAPACITY,[companyId,now],c);},

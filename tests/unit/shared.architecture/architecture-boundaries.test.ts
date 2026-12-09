@@ -237,8 +237,8 @@ describe("architecture enforcement", () => {
       'import * as runtime from "@erpx/platform-runtime-server/public/runtime"; runtime.holdingResources(holdingId);',
       'const runtime=await import("@/server/runtime"); runtime.holdingResources(holdingId);',
       'const runtime=require("@erpx/platform-runtime-server/public/runtime/env"); runtime.getRuntime();',
-      'import {iamDb as database} from "@erpx/identity-access-server/public/iam-db"; database(write);',
-      'holdingResources(holdingId);', 'runtimeEnv();', 'controlResources();', 'iamDb(write);',
+      'import {iamContext as database} from "@erpx/identity-access-server/public/iam-context"; database(write);',
+      'holdingResources(holdingId);', 'runtimeEnv();', 'controlResources();', 'iamContext(write);',
     ]) {
       const found = inspectSource(root, source, code).filter(issue => issue.rule === "component-runtime-composition");
       expect(found).toHaveLength(1);
@@ -246,7 +246,7 @@ describe("architecture enforcement", () => {
     }
     expect(rules(source, 'import type {RuntimeEnv} from "@erpx/platform-runtime-server/public/runtime/env";')).toEqual([]);
     expect(rules(source, 'import {type HoldingId} from "@erpx/platform-runtime-server/public/runtime";')).toEqual([]);
-    expect(rules(source, 'const description="holdingResources runtimeEnv controlResources iamDb"; owner.query({companyId});')).toEqual([]);
+    expect(rules(source, 'const description="holdingResources runtimeEnv controlResources iamContext"; owner.query({companyId});')).toEqual([]);
     expect(rules(source, 'import {currentSession} from "@erpx/identity-access-server/public/authorization"; currentSession();')).toEqual([]);
   });
   test("rejects cooked projection placeholders only when SQL is prepared or queried", () => {
