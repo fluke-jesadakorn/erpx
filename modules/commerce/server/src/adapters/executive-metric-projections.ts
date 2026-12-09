@@ -13,9 +13,13 @@ import { nativeCommerceReadPlan, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, 
 /** Census dispatch (commerce-ten-census-r2 + comfix-census): breakdown
  * collapses exactly as the branches below. sales-fulfillment-rate,
  * sales/purchase-orders, cancellations, cancellation-value and open-po are
- * registered; recent-customer-activity (dynamic customerTimelineEvents
- * source: visibility- and DB-dependent union) returns null so the retained
- * statement below runs verbatim. */
+ * registered; recent-customer-activity returns null so the retained
+ * statement below runs verbatim. Census (comfix2): its customerTimelineEvents
+ * source varies on five axes — legal_requester role, field_service module,
+ * finance.read, legal.read, and support.read AND DB support.tickets history
+ * (32 source shapes x 2 labels = 64 flat kinds, over budget; the commerce
+ * SOURCE_FRAGMENTS channel is not route-resolvable from TS), so it stays
+ * census-only pending a fragment/dynamic-planner design in customer-360. */
 function execMetricKind(id: MetricId, breakdown: Breakdown) {
     if (id === "sales-fulfillment-rate") return breakdown === "month" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH : breakdown === "status" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH : RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT;
     if (id === "sales-orders" || id === "purchase-orders") return breakdown === "status" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH : RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT;

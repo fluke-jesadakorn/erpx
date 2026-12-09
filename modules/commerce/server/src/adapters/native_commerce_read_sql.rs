@@ -2750,6 +2750,71 @@ const SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH: &str = r#"SELECT COALESCE((SELECT
       GROUP BY 1 ORDER BY 1"#;
 const READ_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH, sql: SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH, bind_count: 7 };
 
+/// Native successor for `commerce_rd_posting_setup_product_entry_scheduled` (production scheduled form: no
+/// engineering attestation, unbuilt-artifact FALSE acceptance segments).
+/// The caller gates on the exact scheduled predicate forms; any built or
+/// engineering-attested render falls back in TypeScript. Binds `[company_id, assignment_id, user_id, role, assignment_version, then (assignment_id, user_id, role) x3]`.
+pub const RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED: &str = "commerce_rd_posting_setup_product_entry_scheduled";
+const SQL_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED: &str = r#"WITH posting_entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+   SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) posting_entry_scope CROSS JOIN posting_entry_clock
+   WHERE a.id=? AND a.user_id=? AND a.company_id=posting_entry_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding'
+    AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=posting_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=posting_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=posting_entry_scope.department_id)) AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=posting_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=posting_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=posting_entry_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=posting_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=posting_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=posting_entry_scope.department_id)))
+    AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=posting_entry_scope.company_id AND f.module_id='procurement' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=posting_entry_scope.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))
+    AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=posting_entry_scope.company_id AND starts_at<=posting_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=posting_entry_scope.company_id AND retained_at<=posting_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='supply' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=posting_entry_scope.company_id AND starts_at<=posting_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=posting_entry_scope.company_id AND retained_at<=posting_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='supply' AND purchase.package_version=1)))"#;
+const READ_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED, sql: SQL_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED, bind_count: 14 };
+
+/// Native successor for `commerce_rd_service_parts_posting_entry_scheduled` (production scheduled form: no
+/// engineering attestation, unbuilt-artifact FALSE acceptance segments).
+/// The caller gates on the exact scheduled predicate forms; any built or
+/// engineering-attested render falls back in TypeScript. Binds `[company_id, branch_id, assignment_id, user_id, role, assignment_version, then (assignment_id, user_id, role) x5]`.
+pub const RD_SERVICE_PARTS_POSTING_ENTRY_SCHEDULED: &str = "commerce_rd_service_parts_posting_entry_scheduled";
+const SQL_SERVICE_PARTS_POSTING_ENTRY_SCHEDULED: &str = r#"WITH entry_scope AS(SELECT ?::text company_id,?::text branch_id,NULL::text department_id),entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT true FROM entry_scope CROSS JOIN entry_clock WHERE EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignment WHERE id=? AND user_id=? AND company_id=entry_scope.company_id AND role=? AND version=?) AND ((EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=entry_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=entry_scope.department_id))) OR entry_scope.branch_id IS NULL AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=entry_scope.department_id)) AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=entry_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=entry_scope.department_id)))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=entry_scope.company_id AND starts_at<=entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=entry_scope.company_id AND retained_at<=entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='service' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=entry_scope.company_id AND starts_at<=entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=entry_scope.company_id AND retained_at<=entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='service-parts-assets' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=entry_scope.company_id AND starts_at<=entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=entry_scope.company_id AND retained_at<=entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='service' AND parent.package_version IN (1)))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=entry_scope.company_id AND starts_at<=entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=entry_scope.company_id AND retained_at<=entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='service' AND purchase.package_version=1))) AND FALSE AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=entry_scope.company_id AND f.module_id='inventory' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=entry_scope.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))"#;
+const READ_SERVICE_PARTS_POSTING_ENTRY_SCHEDULED: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_SERVICE_PARTS_POSTING_ENTRY_SCHEDULED, sql: SQL_SERVICE_PARTS_POSTING_ENTRY_SCHEDULED, bind_count: 21 };
+
 const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_PMS_WAREHOUSE_ACTIVE,
     READ_PMS_SETTINGS_EXISTS,
@@ -2986,6 +3051,8 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH,
     READ_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS,
     READ_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH,
+    READ_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED,
+    READ_SERVICE_PARTS_POSTING_ENTRY_SCHEDULED,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -3500,7 +3567,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 235);
+        assert_eq!(STATEMENTS.len(), 237);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep
@@ -4469,6 +4536,8 @@ mod tests {
             (RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH, 449, 7usize),
             (RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS, 431, 7usize),
             (RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH, 666, 7usize),
+            (RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED, 4118, 14usize),
+            (RD_SERVICE_PARTS_POSTING_ENTRY_SCHEDULED, 6174, 21usize),
         ] {
             let statement = read_statement(kind).expect("commerce ten-site read");
             assert_eq!(statement.kind, kind);
@@ -4477,7 +4546,7 @@ mod tests {
             assert_eq!(statement.sql.matches('?').count(), binds, "{kind}");
             assert!(!statement.sql.contains(';'), "{kind}");
         }
-        assert_eq!(STATEMENTS.len(), 235);
+        assert_eq!(STATEMENTS.len(), 237);
     }
     /// The commerce fix wave attachment version-step writes keep their exact
     /// literals (census `.scratch/dev/render/comfix-census.ts`) in the
