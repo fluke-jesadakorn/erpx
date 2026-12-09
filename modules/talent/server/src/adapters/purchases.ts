@@ -10,7 +10,7 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtim
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {nativeStatement} from "@erpx/platform-runtime-server/public/native-plan";
-import {nativeTalentPlan,nativeTalentReadFirst} from "./native-talent-read";
+import {nativeTalentPlan,nativeTalentReadFirst,nativeTalentStatement} from "./native-talent-read";
 import {talentHirePeopleSourceReadLocks} from "@erpx/people-payroll-server/public/hire-purchase-sources";
 import {talentPackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
@@ -48,11 +48,11 @@ export async function talentOwnerSourceWitnessAssertion(database:SqlDatabase,key
  return assertion(database,key,step,`(${native.sql})=?`,args);
 }
 /** Synchronous original accepted-hire lease retained only for the People
- * Payroll pay-group caller, whose repository contract spreads plain statements
- * into `database.batch` and rejects non-owned descriptors. The async owner
- * paths use the native lock kind; this lease stays byte-identical until that
- * caller accepts an owner-planned statement. */
-function talentOwnerSourceTableLocks(database:SqlDatabase,handoff:boolean){return [database.prepare("LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts IN SHARE ROW EXCLUSIVE MODE"),...(handoff?talentHirePeopleSourceReadLocks(database):[])];}
+ * Payroll pay-group caller. It returns the same native owner-source lock kind
+ * as the async owner paths (`talentOwnerSourceReadLocks`) as a deferred
+ * descriptor that plans at execution time on the caller's unit; lock order
+ * (owner-source fence first, then the hired-people locks) is unchanged. */
+function talentOwnerSourceTableLocks(database:SqlDatabase,handoff:boolean){return [nativeTalentStatement(database,"talent_rd_owner_source_locks",[]),...(handoff?talentHirePeopleSourceReadLocks(database):[])];}
 export async function talentOwnerSourceReadLocks(database:SqlDatabase,companyId:string,handoff=false){const locks=companyPurchaseReadLocks(database,companyId);return [locks[0],nativeStatement(database,await nativeTalentPlan("talent_rd_owner_source_locks",[])),...(handoff?talentHirePeopleSourceReadLocks(database):[]),...locks.slice(1)];}
 /** Closed original accepted-hire source leases, before the composing owner snapshot. */
 export function hireHandoffPayGroupSourceLocks(database:SqlDatabase){return talentOwnerSourceTableLocks(database,true);}

@@ -108,15 +108,19 @@ describe('Talent read-tail follow-up native guard variants', () => {
     expect(scope).toContain("[actor.companyId,actor.branchId,actor.departmentId,...scope.args]");
   });
 
-  test('retains the synchronous accepted-hire lease because batch rejects unowned descriptors', () => {
+  test('routes the synchronous accepted-hire lease through the native lock descriptor', () => {
     const purchases = src('purchases.ts');
-    // The async owner paths plan the native lock; the People Payroll pay-group
-    // caller spreads plain statements into `database.batch`, which validates
-    // `instanceof Statement`. A lazy native descriptor would fail that check.
+    // The async owner paths plan the native lock; the synchronous People
+    // Payroll pay-group lease now returns the same registered kind as a
+    // deferred descriptor (sync signature preserved, lock order unchanged).
+    // The literal LOCK TABLE statement is byte-identical to the registered
+    // `talent_rd_owner_source_locks` plan (binds 0).
     expect(purchases).toContain('"talent_rd_owner_source_locks"');
-    expect(purchases).toContain('database.prepare("LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts IN SHARE ROW EXCLUSIVE MODE")');
-    expect(purchases).not.toContain('nativeTalentStatement');
+    expect(purchases).not.toContain('database.prepare("LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts IN SHARE ROW EXCLUSIVE MODE")');
+    expect(purchases).toContain('nativeTalentStatement(database,"talent_rd_owner_source_locks",[])');
     expect(purchases).toMatch(/export function hireHandoffPayGroupSourceLocks\(database:SqlDatabase\)\{return talentOwnerSourceTableLocks\(database,true\);\}/);
     expect(purchases).not.toMatch(/export async function hireHandoffPayGroupSourceLocks/);
+    expect(registry).toContain('pub const RD_OWNER_SOURCE_LOCKS: &str = "talent_rd_owner_source_locks"');
+    expect(registry).toContain('"LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts IN SHARE ROW EXCLUSIVE MODE"');
   });
 });

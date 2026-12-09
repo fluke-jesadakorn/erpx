@@ -54,11 +54,11 @@ describe('talent read-tail r36 standalone existence-read head family dedupe', ()
     expect(r).toContain("nativeTalentReadFirst<{capability:string;company_id:string}>('talent_rd_workspace_record_source',[id],database)");
     expect(r).toContain("nativeTalentReadFirst(permitted?'talent_rd_workspace_record_read':'talent_rd_workspace_record_read_unpermitted',[id,...sourceArgs(actor)],database)");
     // The owner source table lock is a native kind on async paths; the
-    // synchronous People Payroll lease retains its byte-identical literal
-    // because that caller's batch rejects owner-planned descriptors.
+    // synchronous People Payroll lease returns the same kind as a deferred
+    // descriptor (sync signature and lock order unchanged).
     expect(p).toContain('"talent_rd_owner_source_locks"');
-    expect(p).toContain('database.prepare("LOCK TABLE talent_requisitions');
-    expect(p).not.toContain('nativeTalentStatement');
+    expect(p).not.toContain('database.prepare("LOCK TABLE talent_requisitions');
+    expect(p).toContain('nativeTalentStatement(database,"talent_rd_owner_source_locks",[])');
     expect(r).not.toContain('LOCK TABLE');
     for (const text of [p, r]) expect(text).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|pg_advisory/i);
   });
