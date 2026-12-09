@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33325,
+    "revision": 33331,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:17:47.327Z",
-      "expiresAt": "2026-12-09T12:47:47.327Z",
+      "heartbeatAt": "2026-12-09T12:19:06.796Z",
+      "expiresAt": "2026-12-09T12:49:06.796Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358569,6 +358569,55 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.startup-binding-alias",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "PP startup-binding alias removal",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/project-worker-startup-binding.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "de4caa73a35ac3f75d476c3813e4bbc145eeacae",
+        "implementedCommit": "a70371524295a4058730dd6c5bc30b3cf1d8f8e9",
+        "lastPushedSha": "a70371524295a4058730dd6c5bc30b3cf1d8f8e9",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a70371524295a4058730dd6c5bc30b3cf1d8f8e9",
+            "before": 1,
+            "after": 0,
+            "note": "Alias iamDb(database) entries removed (raw-only registration): census proves all registrations pass raw starter tx instance and all lookups pass same instance (or provably-non-matching distinct handles by design); alias never consulted by current flows; iamDb self-cache made alias a duplicate entry for proxied inputs anyway. PP adapters iamDb-free (grep 0)."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "a70371524295a4058730dd6c5bc30b3cf1d8f8e9",
+            "note": "305 passed (lead re-verified; no Rust changes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a70371524295a4058730dd6c5bc30b3cf1d8f8e9",
+            "note": "worker exit 0; lead re-run no people-payroll error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358577,21 +358626,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3289,
-      "migratedPackets": 2812,
+      "totalPackets": 3290,
+      "migratedPackets": 2813,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2812,
+        "migrated": 2813,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:17:56.288Z",
+    "updatedAt": "2026-12-09T12:19:15.688Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
