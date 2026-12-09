@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33008,
+    "revision": 33014,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:24:48.112Z",
-      "expiresAt": "2026-12-09T11:54:48.112Z",
+      "heartbeatAt": "2026-12-09T11:25:46.983Z",
+      "expiresAt": "2026-12-09T11:55:46.983Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355404,7 +355404,7 @@
         "owner": "learning",
         "title": "Learning exec metric budgeted slice",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -355427,13 +355427,42 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "3c92b904c23a31ec2fc0d38f0fef4bff1fc60a72",
+        "implementedCommit": "33ac86b05c8f80a2b36d3cec99042e6b3346672b",
+        "lastPushedSha": "33ac86b05c8f80a2b36d3cec99042e6b3346672b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "33ac86b05c8f80a2b36d3cec99042e6b3346672b",
+            "before": 21,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/learning/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.learning.exec-eng-built",
+                "removalCondition": "Validated scheduled-fragment branch for built/eng enforced shapes; retained builder arm deleted once covered."
+              }
+            ],
+            "note": "21 kinds native (kinds 51 -> 72, digest a66bbde6). Structural dispatch proven: args.length 0=open/3=enforced + scheduled TRUE/FALSE recompute (projects precedent), no SQL string matching. Unknown shapes fail-closed kind '' 500; NaN dates safe-integer reject (was DB error). Counting: 21 fixed shapes -> 1 retained dynamic-arm site (eng/built share prepare)."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "33ac86b05c8f80a2b36d3cec99042e6b3346672b",
+            "note": "24 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "33ac86b05c8f80a2b36d3cec99042e6b3346672b",
+            "note": "worker exit 0; lead re-run no learning error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "21 fixed variants censused (open7 + enforced-nonprod7 + enforced-prod7, shas in misc12 manifest) - own budgeted slice; dispatch must be structural (args-length mode) not source.sql string-shape; eng/built enforced shapes dynamic remain fallback.",
+        "nextAction": "Closed by lead; eng/built tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -355719,6 +355748,38 @@
         "nextAction": "Closed by lead; auth_hr tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.learning.exec-eng-built",
+        "goalId": "G4",
+        "owner": "learning",
+        "title": "Learning exec metric eng and built shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/learning/server/src/adapters/executive-metric-projections.ts",
+          "modules/learning/server/src/adapters/native_plan_sql.rs",
+          "modules/learning/server/src/adapters/native-learning-plan.ts",
+          "modules/learning/server/src/adapters/learning-plan-sources.json",
+          "modules/learning/server/src/adapters/people-evaluation-facts.ts",
+          "tests/unit/learning/**"
+        ],
+        "resources": [
+          "owner:learning"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Enforced eng/built dynamic shapes retained builder (rollout EXISTS built / engineering wrapper) need validated scheduled-fragment planner branch (legal/PMS precedent in learning JSON planner). Also modules/learning people-evaluation-facts.ts (2 sites) un-sliced - census/register next (ops people-evaluation fragment precedent).",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -355727,21 +355788,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3239,
-      "migratedPackets": 2759,
+      "totalPackets": 3240,
+      "migratedPackets": 2760,
       "statusCounts": {
         "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2759,
+        "migrated": 2760,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:24:55.073Z",
+    "updatedAt": "2026-12-09T11:25:54.051Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
