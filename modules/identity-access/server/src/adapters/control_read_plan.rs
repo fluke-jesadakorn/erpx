@@ -144,6 +144,9 @@ pub const PC_EXEC_PENDING_EVIDENCE_SEARCH: &str = "pc_exec_pending_evidence_sear
 pub const PC_BRANCH_COVERS_REVIEW: &str = "pc_branch_covers_review";
 pub const PC_UM_ATTACHMENT_COMPANIES: &str = "pc_um_attachment_companies";
 pub const PC_WORKER_STARTUP_SUBJECT_OPTIONS: &str = "pc_worker_startup_subject_options";
+pub const PC_FINANCE_ATTACHMENT_REVIEW_GUARD: &str = "pc_finance_attachment_review_guard";
+pub const PC_FINANCE_ATTACHMENT_MIGRATION_GUARD: &str = "pc_finance_attachment_migration_guard";
+pub const PC_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD: &str = "pc_people_directory_member_link_guard";
 pub const PC_PMS_ASSIGNEE_SCOPE: &str = "pc_pms_assignee_scope";
 pub const PC_MESSAGING_PEOPLE: &str = "pc_messaging_people";
 pub const PC_MESSAGING_PEOPLE_TEAM: &str = "pc_messaging_people_team";
@@ -847,6 +850,9 @@ pub const SQL_EXEC_PENDING_EVIDENCE_SEARCH: &str = r#"SELECT i.id,i.campaign_id,
 pub const SQL_BRANCH_COVERS_REVIEW: &str = r#"SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=$1 AND company_id=$2 AND branch_id=$3"#;
 pub const SQL_UM_ATTACHMENT_COMPANIES: &str = r#"SELECT DISTINCT company_id FROM um_attachments ORDER BY company_id"#;
 pub const SQL_WORKER_STARTUP_SUBJECT_OPTIONS: &str = r#"SELECT id,name,email FROM "user" WHERE id = ANY(string_to_array(?::text,',')) AND (?::text = '' OR position(lower(?::text) in lower(name||' '||email))>0) ORDER BY lower(name),id LIMIT 50"#;
+pub const SQL_FINANCE_ATTACHMENT_REVIEW_GUARD: &str = r#"EXISTS(SELECT 1 FROM iam_reviews WHERE id=? AND company_id=? AND version=?)"#;
+pub const SQL_FINANCE_ATTACHMENT_MIGRATION_GUARD: &str = r#"EXISTS(SELECT 1 FROM iam_migrations WHERE id=? AND company_id=? AND version=?)"#;
+pub const SQL_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD: &str = r#"EXISTS(SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?) AND NOT EXISTS(SELECT 1 FROM (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) hr_people WHERE user_id=? AND company_id=? AND id!=? AND merged_into_id IS NULL)"#;
 pub const SQL_PMS_ASSIGNEE_SCOPE: &str = r#"SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?))"#;
 pub const SQL_MESSAGING_PEOPLE: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? "#;
 pub const SQL_MESSAGING_PEOPLE_TEAM: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND EXISTS(SELECT 1 FROM messaging_team_members tm WHERE tm.team_id=? AND tm.user_id=a.user_id)"#;
@@ -1715,6 +1721,9 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_BRANCH_COVERS_REVIEW => (SQL_BRANCH_COVERS_REVIEW, &[Bind::Text, Bind::Text, Bind::Text]),
         PC_UM_ATTACHMENT_COMPANIES => (SQL_UM_ATTACHMENT_COMPANIES, &[]),
         PC_WORKER_STARTUP_SUBJECT_OPTIONS => (SQL_WORKER_STARTUP_SUBJECT_OPTIONS, &[Bind::Text, Bind::Text, Bind::Text]),
+        PC_FINANCE_ATTACHMENT_REVIEW_GUARD => (SQL_FINANCE_ATTACHMENT_REVIEW_GUARD, &[Bind::Text, Bind::Text, Bind::Int]),
+        PC_FINANCE_ATTACHMENT_MIGRATION_GUARD => (SQL_FINANCE_ATTACHMENT_MIGRATION_GUARD, &[Bind::Text, Bind::Text, Bind::Int]),
+        PC_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD => (SQL_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD, &[Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::Text, Bind::Text, Bind::Text]),
         PC_PMS_ASSIGNEE_SCOPE => (
             SQL_PMS_ASSIGNEE_SCOPE,
             &[Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::TextOrNull],
@@ -3873,7 +3882,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 151] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 154] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -4004,6 +4013,9 @@ mod tests {
             (PC_BRANCH_COVERS_REVIEW, SQL_BRANCH_COVERS_REVIEW, "4500602e9462b8d511d5dc7544d8dc493b2d3d08d6d0a9c0492cf0cb51514d18", 221, vec![Value::from("n1"), Value::from("c1"), Value::from("b1")]),
             (PC_UM_ATTACHMENT_COMPANIES, SQL_UM_ATTACHMENT_COMPANIES, "65983cb6ee5c2734ee29a4090a91d6d33d6e8a67c7d7528df08f93307b00355d", 66, vec![]),
             (PC_WORKER_STARTUP_SUBJECT_OPTIONS, SQL_WORKER_STARTUP_SUBJECT_OPTIONS, "e314b85003b5f25fabd880272ddb070535650b0cff1ad53d364eec308aa62063", 186, vec![Value::from("u1,u2"), Value::from("a"), Value::from("a")]),
+            (PC_FINANCE_ATTACHMENT_REVIEW_GUARD, SQL_FINANCE_ATTACHMENT_REVIEW_GUARD, "fbd108733a6c537f23a6e5d834a4596c71d4b2267a79ac12ae32aa707622bd32", 75, vec![Value::from("a1"), Value::from("c1"), Value::from(1_i64)]),
+            (PC_FINANCE_ATTACHMENT_MIGRATION_GUARD, SQL_FINANCE_ATTACHMENT_MIGRATION_GUARD, "ad252408d6f2e54ffc290b8e798594586718554b9b7f9b4f1c47baea8c4350fd", 78, vec![Value::from("a1"), Value::from("c1"), Value::from(1_i64)]),
+            (PC_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD, SQL_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD, "381e3265c06f92ae3120b995f4319cd786b82faf43d044c6809d0b75f1a5c62f", 655, vec![Value::from("u1"), Value::from("c1"), Value::from(1_i64), Value::from(2_i64), Value::from("u2"), Value::from("c2"), Value::from("u3")]),
             (PC_PMS_ASSIGNEE_SCOPE, SQL_PMS_ASSIGNEE_SCOPE, "e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806", 189, vec![Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1")]),
             (PC_MESSAGING_PEOPLE, SQL_MESSAGING_PEOPLE, "4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562", 131, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_MESSAGING_PEOPLE_TEAM, SQL_MESSAGING_PEOPLE_TEAM, "4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb", 226, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("t1")]),
