@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32668,
+    "revision": 32674,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:40:50.634Z",
-      "expiresAt": "2026-12-09T10:10:50.634Z",
+      "heartbeatAt": "2026-12-09T09:41:23.382Z",
+      "expiresAt": "2026-12-09T10:11:23.382Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -351649,6 +351649,62 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.six-sites",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People-payroll six one-site reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/workflow-approval-effects.ts",
+          "modules/people-payroll/server/src/adapters/work-review-facts.ts",
+          "modules/people-payroll/server/src/adapters/technology-provisioning-facts.ts",
+          "modules/people-payroll/server/src/adapters/talent-package-obligations.ts",
+          "modules/people-payroll/server/src/adapters/self-service-product-entry.ts",
+          "modules/people-payroll/server/src/adapters/records-self-service-owned-facts.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "a2d141b0f47a7ad88e3747abe21468a8f95a99b5",
+        "implementedCommit": "10a6a7550faf7a70fafae695fe4a5accc199d4df",
+        "lastPushedSha": "10a6a7550faf7a70fafae695fe4a5accc199d4df",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "10a6a7550faf7a70fafae695fe4a5accc199d4df",
+            "before": 6,
+            "after": 0,
+            "note": "9 kinds native across 6 sites (approval leave/expense 2 + review 1 + tech 1 + talent obligations 1 + self-service entry 2 + records summary 2; READS 630 -> 639, SELECT pin 366 -> 356). Byte-verified 9/9 vs census."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "10a6a7550faf7a70fafae695fe4a5accc199d4df",
+            "note": "296 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "10a6a7550faf7a70fafae695fe4a5accc199d4df",
+            "note": "worker exit 0 twice; lead re-run no PP error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -351657,21 +351713,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3168,
-      "migratedPackets": 2707,
+      "totalPackets": 3169,
+      "migratedPackets": 2708,
       "statusCounts": {
         "pending": 31,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2707,
+        "migrated": 2708,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:40:50.641Z",
+    "updatedAt": "2026-12-09T09:41:26.094Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
