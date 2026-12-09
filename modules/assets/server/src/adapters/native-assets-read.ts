@@ -39,6 +39,16 @@ export const ASSETS_RD_RECORD_WORK_SOURCE = 'maintenance-work-record-source-read
 export const ASSETS_RD_RECORD_PLAN_SOURCE = 'maintenance-plan-record-source-read';
 export const ASSETS_RD_OWNER_SOURCE = 'asset-owner-source';
 export const ASSETS_RD_OWNER_FILE_SOURCE = 'asset-owner-file-source';
+/** Executive in-service metric breakdown kinds shared with the Rust registry
+ * in `native_read.rs` (mode x collapsed label). Active-assets and
+ * asset-condition-location share this branch. Retirements stay on the retained
+ * TypeScript fallback pending honest numeric range channels here. */
+export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT = 'asset-exec-metric-in-service-open-default';
+export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH = 'asset-exec-metric-in-service-open-branch';
+export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT = 'asset-exec-metric-in-service-open-department';
+export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT = 'asset-exec-metric-in-service-enforced-default';
+export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH = 'asset-exec-metric-in-service-enforced-branch';
+export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT = 'asset-exec-metric-in-service-enforced-department';
 export const ASSETS_GD_FILE_AUTHORITY = 'asset-file-authority-guard';
 export const ASSETS_GD_OWNER_SOURCE = 'asset-owner-source-guard';
 export const ASSETS_GD_OWNER_FILE_SOURCE = 'asset-owner-file-source-guard';
@@ -94,6 +104,12 @@ const KINDS = new Set<string>([
   ASSETS_RD_RECORD_PLAN_SOURCE,
   ASSETS_RD_OWNER_SOURCE,
   ASSETS_RD_OWNER_FILE_SOURCE,
+  ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT,
+  ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH,
+  ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT,
+  ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT,
+  ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH,
+  ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT,
 ]);
 const GUARDS = new Set<string>([
   ASSETS_GD_FILE_AUTHORITY,

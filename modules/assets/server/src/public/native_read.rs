@@ -40,6 +40,17 @@ pub const RD_RECORD_PLAN_SOURCE: &str = "maintenance-plan-record-source-read";
 pub const RD_OWNER_SOURCE: &str = "asset-owner-source";
 pub const RD_OWNER_FILE_SOURCE: &str = "asset-owner-file-source";
 
+// Executive in-service metric breakdown reads (misc12 census: mode x collapsed
+// label; active-assets and asset-condition-location share this branch).
+// Retirements stay on the retained TypeScript fallback pending honest
+// numeric range channels in this string-scope registry.
+pub const RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT: &str = "asset-exec-metric-in-service-open-default";
+pub const RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH: &str = "asset-exec-metric-in-service-open-branch";
+pub const RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT: &str = "asset-exec-metric-in-service-open-department";
+pub const RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT: &str = "asset-exec-metric-in-service-enforced-default";
+pub const RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH: &str = "asset-exec-metric-in-service-enforced-branch";
+pub const RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT: &str = "asset-exec-metric-in-service-enforced-department";
+
 /// Fixed owner guards retired from TypeScript assertions.
 pub const GD_FILE_AUTHORITY: &str = "asset-file-authority-guard";
 pub const GD_OWNER_SOURCE: &str = "asset-owner-source-guard";
@@ -365,6 +376,31 @@ const PLAN_FILE_AUTHORITY_GUARD: &str = concat!(
     " FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) asset_file_scope)"
 );
 
+const ORG_NODES_LABEL: &str = "SELECT \"id\",\"kind\",\"slug\",\"display_name\",\"parent_id\",\"company_id\",\"branch_id\",\"status\",\"hierarchy_revision\" FROM organization_nodes";
+const PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT: &str = r#"SELECT a.condition label,count(*)::text value FROM (SELECT * FROM operational_assets) a WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND a.lifecycle_status='in_service' GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=a.branch_id AND n.company_id=a.company_id),'Company-wide') label,count(*)::text value FROM (SELECT * FROM operational_assets) a WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND a.lifecycle_status='in_service' GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=a.department_id AND n.company_id=a.company_id),'Unassigned') label,count(*)::text value FROM (SELECT * FROM operational_assets) a WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND a.lifecycle_status='in_service' GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT: &str = r#"SELECT a.condition label,count(*)::text value FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM operational_assets asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) a WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND a.lifecycle_status='in_service' GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=a.branch_id AND n.company_id=a.company_id),'Company-wide') label,count(*)::text value FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM operational_assets asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) a WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND a.lifecycle_status='in_service' GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=a.department_id AND n.company_id=a.company_id),'Unassigned') label,count(*)::text value FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM operational_assets asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) a WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND a.lifecycle_status='in_service' GROUP BY 1 ORDER BY 1"#;
 const FS_LOCKS: &str = "operational_assets";
 const PKG_LOCKS: &str = "operational_assets,operational_asset_events,operational_asset_finance_links,organization_nodes,finance_assets,maintenance_work_orders,maintenance_preventive_plans,operational_inventory_consumptions";
 const CLOCK_AUTHORITY: &str = "package-clock-no-locks";
@@ -678,6 +714,60 @@ pub const PLAN_OWNER_FILE_SOURCE_GUARD_READ: ReadPlan = ReadPlan {
     authority: ATTACHMENT_LOCKS,
 };
 
+pub const PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT,
+    caller: "assets.exec-metric.in-service",
+    sql: PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: "operational_assets,organization_nodes",
+};
+pub const PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH,
+    caller: "assets.exec-metric.in-service",
+    sql: PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: NO_SCOPE,
+    cross_owner: &[ORG_NODES_LABEL],
+    authority: "operational_assets,organization_nodes",
+};
+pub const PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT,
+    caller: "assets.exec-metric.in-service",
+    sql: PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: NO_SCOPE,
+    cross_owner: &[ORG_NODES_LABEL],
+    authority: "operational_assets,organization_nodes",
+};
+pub const PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT,
+    caller: "assets.exec-metric.in-service",
+    sql: PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_metric_owned", "records.read")],
+    authority: "operational_assets,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH,
+    caller: "assets.exec-metric.in-service",
+    sql: PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_metric_owned", "records.read"), ORG_NODES_LABEL],
+    authority: "operational_assets,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT,
+    caller: "assets.exec-metric.in-service",
+    sql: PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_metric_owned", "records.read"), ORG_NODES_LABEL],
+    authority: "operational_assets,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
 pub const PLAN_ASSIGNMENT_LOCK: ReadPlan = ReadPlan {
     kind: LK_ASSIGNMENT,
     caller: "files.asset-assignment-lock",
@@ -748,6 +838,12 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_RECORD_PLAN_SOURCE_READ,
     PLAN_OWNER_SOURCE_READ,
     PLAN_OWNER_FILE_SOURCE_READ,
+    PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT_READ,
+    PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH_READ,
+    PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT_READ,
+    PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT_READ,
+    PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH_READ,
+    PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT_READ,
 ];
 pub const GUARDS: &[ReadPlan] = &[
     PLAN_FILE_AUTHORITY_GUARD_READ,
@@ -807,15 +903,15 @@ mod tests {
 
     #[test]
     fn closed_registry_has_unique_read_guard_and_lock_kinds() {
-        assert_eq!(PLANS.len(), 22);
-        assert_eq!(kinds().count(), 22);
+        assert_eq!(PLANS.len(), 28);
+        assert_eq!(kinds().count(), 28);
         assert_eq!(GUARDS.len(), 3);
         assert_eq!(LOCKS.len(), 5);
         let all = kinds()
             .chain(guard_kinds())
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 30, "kinds must be unique");
+        assert_eq!(all.len(), 36, "kinds must be unique");
         for kind in kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_read(kind), "{kind}");
@@ -944,5 +1040,31 @@ mod tests {
     fn obligation_variants_share_one_authority_body() {
         assert_ne!(PLAN_OBLIGATIONS_BASE, PLAN_OBLIGATIONS_PREVENTIVE);
         assert_eq!(PLAN_OBLIGATIONS_BASE, PLAN_OBLIGATIONS_PARTS);
+    }
+
+    #[test]
+    fn executive_in_service_metric_plans_bind_scope_in_order() {
+        let open: &[BindField] = &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId];
+        let enforced: &[BindField] = &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId];
+        for (kind, binds) in [
+            (RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT, open),
+            (RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH, open),
+            (RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT, open),
+            (RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT, enforced),
+            (RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH, enforced),
+            (RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT, enforced),
+        ] {
+            let entry = plan(kind).unwrap();
+            assert_eq!(entry.binds, binds, "{kind}");
+            assert!(entry.sql.contains("AND a.lifecycle_status='in_service'"), "{kind}");
+            assert!(entry.sql.ends_with(" GROUP BY 1 ORDER BY 1"), "{kind}");
+            for fragment in entry.cross_owner { assert!(entry.sql.contains(fragment), "{kind} missing {fragment}"); }
+        }
+        assert!(plan(RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT).unwrap().sql.contains("SELECT a.condition label"));
+        assert!(plan(RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH).unwrap().sql.contains("'Company-wide')"));
+        assert!(plan(RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT).unwrap().sql.contains("'Unassigned')"));
+        assert!(plan(RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT).unwrap().sql.contains("(SELECT * FROM operational_assets) a"));
+        assert!(plan(RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT).unwrap().sql.contains("asset_metric_owned"));
+        assert!(plan(RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT).unwrap().sql.contains(assignment_read!("asset_metric_owned", "records.read")));
     }
 }

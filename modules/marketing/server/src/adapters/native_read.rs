@@ -34,6 +34,10 @@ pub struct ReadScope<'a> {
     pub department_id: Option<&'a str>,
     /// Purchased-work candidate ids as a JSON text array; non-empty by caller guard.
     pub work_ids: Option<&'a str>,
+    /// Executive engagement range lower bound, epoch milliseconds.
+    pub from_ms: Option<i64>,
+    /// Executive engagement range upper bound (exclusive), epoch milliseconds.
+    pub to_ms: Option<i64>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -60,6 +64,8 @@ fn scope_required(field: BindField) -> BusinessError {
         BindField::UserId => "The Marketing read needs the current user.",
         BindField::Role => "The Marketing read needs the current role.",
         BindField::WorkIds => "The Marketing read needs the work ids.",
+        BindField::FromMs => "The Marketing read needs the range lower bound.",
+        BindField::ToMs => "The Marketing read needs the range upper bound.",
         BindField::BranchId | BindField::DepartmentId => unreachable!("nullable scope node"),
     };
     BusinessError::invalid("MARKETING_READ_SCOPE_REQUIRED", message)
@@ -97,6 +103,18 @@ pub fn bind(kind: &str, scope: &ReadScope<'_>) -> Result<BoundPlan, BusinessErro
             BindField::UserId => Some(required(scope.user_id)?),
             BindField::Role => Some(required(scope.role)?),
             BindField::WorkIds => Some(required(scope.work_ids)?),
+            BindField::FromMs => Some(
+                scope
+                    .from_ms
+                    .map(|value| value.to_string())
+                    .ok_or_else(|| scope_required(field))?,
+            ),
+            BindField::ToMs => Some(
+                scope
+                    .to_ms
+                    .map(|value| value.to_string())
+                    .ok_or_else(|| scope_required(field))?,
+            ),
         };
         binds.push(value);
     }
@@ -129,6 +147,8 @@ mod tests {
             branch_id: None,
             department_id: Some("department-1"),
             work_ids: Some("[\"candidate-1\"]"),
+            from_ms: Some(1_704_067_200_000),
+            to_ms: Some(1_735_689_600_000),
         }
     }
 
@@ -180,6 +200,52 @@ mod tests {
             ]
         );
         assert_eq!(bound.binds.len(), bound.sql.matches('?').count());
+    }
+
+    #[test]
+    fn executive_metric_binds_preserve_purchased_scope_and_range_order() {
+        let candidate = bind(kinds::RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH, &full_scope()).unwrap();
+        assert_eq!(
+            candidate.binds,
+            vec![
+                Some("assignment-1".to_owned()),
+                Some("user-1".to_owned()),
+                Some("owner".to_owned()),
+                Some("assignment-1".to_owned()),
+                Some("company-1".to_owned()),
+                None,
+                None,
+                Some("department-1".to_owned()),
+                Some("department-1".to_owned()),
+            ]
+        );
+        let engagement = bind(kinds::RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH, &full_scope()).unwrap();
+        assert_eq!(
+            engagement.binds,
+            vec![
+                Some("company-1".to_owned()),
+                None,
+                None,
+                Some("department-1".to_owned()),
+                Some("department-1".to_owned()),
+                Some("1704067200000".to_owned()),
+                Some("1735689600000".to_owned()),
+            ]
+        );
+        let enforced = bind(kinds::RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_STATUS, &full_scope()).unwrap();
+        assert_eq!(enforced.binds.len(), 11);
+        assert_eq!(enforced.binds[9], Some("1704067200000".to_owned()));
+        assert_eq!(enforced.binds[10], Some("1735689600000".to_owned()));
+        let missing = ReadScope {
+            from_ms: None,
+            ..full_scope()
+        };
+        assert_eq!(
+            bind(kinds::RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH, &missing)
+                .unwrap_err()
+                .code,
+            "MARKETING_READ_SCOPE_REQUIRED"
+        );
     }
 
     #[test]

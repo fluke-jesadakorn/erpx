@@ -45,6 +45,10 @@ pub struct NativeReadPlanScope {
     pub branch_id: Option<String>,
     pub department_id: Option<String>,
     pub work_ids: Option<String>,
+    /// Executive engagement range lower bound, epoch milliseconds.
+    pub from_ms: Option<i64>,
+    /// Executive engagement range upper bound (exclusive), epoch milliseconds.
+    pub to_ms: Option<i64>,
 }
 
 impl NativeReadPlanScope {
@@ -65,6 +69,8 @@ impl NativeReadPlanScope {
             branch_id: self.branch_id.as_deref(),
             department_id: self.department_id.as_deref(),
             work_ids: self.work_ids.as_deref(),
+            from_ms: self.from_ms,
+            to_ms: self.to_ms,
         }
     }
 }
@@ -381,6 +387,8 @@ mod tests {
             branch_id: None,
             department_id: Some("department-1".into()),
             work_ids: Some("[\"candidate-1\"]".into()),
+            from_ms: Some(1_704_067_200_000),
+            to_ms: Some(1_735_689_600_000),
         }
     }
 

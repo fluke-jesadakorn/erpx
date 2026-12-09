@@ -21,25 +21,33 @@ describe('marketing executive metric breakdown dedupe', () => {
     expect(marketingMetricBreakdownSql('engagements', purchased, label, scope)).toBe(engagements);
   });
 
-  it('keeps one query token in the shared renderer and no inline breakdown literal in the consumer', async () => {
+  it('keeps one query token in the shared renderer and plans the consumer on the native registry', async () => {
     const helper = await readFile(adapter('executive-metric-breakdown-sql.ts'), 'utf8');
     const source = await readFile(adapter('executive-metric-projections.ts'), 'utf8');
     expect(helper.match(/SELECT /g)).toBeNull();
     expect(helper).toContain('marketingSelectHeadSql(');
     expect(source).not.toContain('label,count(*)::text value FROM (');
     expect(source).not.toContain('label,count(*)::text value FROM marketing_engagement_events');
-    expect(source).toContain("marketingMetricBreakdownSql('candidates', purchased.sql, label, scopedAlias('c'))");
-    expect(source).toContain("marketingMetricBreakdownSql('engagements', purchased.sql, label, scopedAlias('c'))");
+    expect(source).not.toContain('marketingMetricBreakdownSql');
+    expect(source).toContain('MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS');
+    expect(source).toContain('MARKETING_RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT');
+    expect(source).toContain('MARKETING_RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH');
+    expect(source).toContain('MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH');
+    expect(source).toContain('nativeMarketingPlan(kind, scope)');
+    expect(source).toContain('await marketingMetricSource(sourceDb, a, id)');
   });
 
-  it('preserves the outer binds and routes labels through the shared helper', async () => {
+  it('preserves the outer binds through the honest scope and range channels', async () => {
     const source = await readFile(adapter('executive-metric-projections.ts'), 'utf8');
-    expect(source).toContain('values = [...purchased.args,...scopeArgs];');
-    expect(source).toContain('values = [...purchased.args,...scopeArgs, Date.parse(f.from), Date.parse(f.to) + 86400000];');
+    expect(source).toContain('companyId: a.companyId');
+    expect(source).toContain('branchId: a.branchId');
+    expect(source).toContain('departmentId: a.departmentId');
+    expect(source).toContain('{ assignmentId: a.assignmentId, userId: a.userId, role: a.role }');
+    expect(source).toContain('{ fromMs: Date.parse(f.from), toMs: Date.parse(f.to) + 86400000 }');
     expect(source).not.toContain('const branchLabel = `COALESCE((SELECT');
     expect(source).not.toContain('const departmentLabel = `COALESCE((SELECT');
-    expect(source).toContain("const branchLabel = marketingExecutiveLabelSql('branch');");
-    expect(source).toContain("const departmentLabel = marketingExecutiveLabelSql('department');");
+    expect(source).not.toContain("marketingExecutiveLabelSql('branch')");
+    expect(source).not.toContain(".prepare(sql)");
   });
 
   it('emits byte-identical branch and department label projections from one helper', async () => {

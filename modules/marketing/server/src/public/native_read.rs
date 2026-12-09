@@ -102,6 +102,27 @@ pub const RD_WORK_FILTER_TRUE_FALSE: &str = "marketing-work-filter-true-false";
 pub const RD_WORK_FILTER_FALSE_TRUE: &str = "marketing-work-filter-false-true";
 pub const RD_WORK_FILTER_FALSE_FALSE: &str = "marketing-work-filter-false-false";
 
+// Executive metric breakdown reads (misc12 census: mode x metric x collapsed label).
+// Open variants serve the plain candidate source; enforced variants inline the
+// purchased-history source. Engagement range bounds ride the honest FromMs/ToMs
+// epoch-millisecond channels, in bind order after the scope binds.
+pub const RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS: &str = "marketing-exec-metric-candidate-open-status";
+pub const RD_EXEC_METRIC_CANDIDATE_OPEN_MONTH: &str = "marketing-exec-metric-candidate-open-month";
+pub const RD_EXEC_METRIC_CANDIDATE_OPEN_BRANCH: &str = "marketing-exec-metric-candidate-open-branch";
+pub const RD_EXEC_METRIC_CANDIDATE_OPEN_DEPARTMENT: &str = "marketing-exec-metric-candidate-open-department";
+pub const RD_EXEC_METRIC_ENGAGEMENT_OPEN_STATUS: &str = "marketing-exec-metric-engagement-open-status";
+pub const RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH: &str = "marketing-exec-metric-engagement-open-month";
+pub const RD_EXEC_METRIC_ENGAGEMENT_OPEN_BRANCH: &str = "marketing-exec-metric-engagement-open-branch";
+pub const RD_EXEC_METRIC_ENGAGEMENT_OPEN_DEPARTMENT: &str = "marketing-exec-metric-engagement-open-department";
+pub const RD_EXEC_METRIC_CANDIDATE_ENFORCED_STATUS: &str = "marketing-exec-metric-candidate-enforced-status";
+pub const RD_EXEC_METRIC_CANDIDATE_ENFORCED_MONTH: &str = "marketing-exec-metric-candidate-enforced-month";
+pub const RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH: &str = "marketing-exec-metric-candidate-enforced-branch";
+pub const RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT: &str = "marketing-exec-metric-candidate-enforced-department";
+pub const RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_STATUS: &str = "marketing-exec-metric-engagement-enforced-status";
+pub const RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH: &str = "marketing-exec-metric-engagement-enforced-month";
+pub const RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH: &str = "marketing-exec-metric-engagement-enforced-branch";
+pub const RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_DEPARTMENT: &str = "marketing-exec-metric-engagement-enforced-department";
+
 /// Fixed caller-unit locks retired from TypeScript `LOCK TABLE`/`FOR SHARE`.
 pub const LK_ATTACHMENT_READ: &str = "marketing-lock-attachment-read";
 pub const LK_PACKAGE_OBLIGATION: &str = "marketing-lock-package-obligation";
@@ -136,6 +157,10 @@ pub enum BindField {
     /// Purchased-work candidate ids as a JSON text array (`workIds` channel);
     /// the caller guarantees a non-empty deduplicated list.
     WorkIds,
+    /// Executive engagement range lower bound, epoch milliseconds; bound as a PG integer.
+    FromMs,
+    /// Executive engagement range upper bound (exclusive), epoch milliseconds; bound as a PG integer.
+    ToMs,
 }
 
 /// Scope facts a kind needs from its caller before its plan can be bound.
@@ -539,6 +564,121 @@ const PLAN_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR: &str = concat!(
     " ORDER BY e.created_at DESC,e.id DESC LIMIT ?"
 );
 
+// Verbatim executive-metric breakdown statements rendered by the retired
+// TypeScript composition from the plain/purchased candidate sources, the
+// closed label variants and the company/branch/department scope predicate.
+const PLAN_RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS: &str = r#"SELECT c.status label,count(*)::text value FROM (SELECT * FROM marketing_lead_candidates) c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_CANDIDATE_OPEN_MONTH: &str = r#"SELECT to_char(to_timestamp(c.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM (SELECT * FROM marketing_lead_candidates) c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_CANDIDATE_OPEN_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=c.branch_id AND n.company_id=c.company_id),'Branch') label,count(*)::text value FROM (SELECT * FROM marketing_lead_candidates) c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_CANDIDATE_OPEN_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=c.department_id AND n.company_id=c.company_id),'Unassigned') label,count(*)::text value FROM (SELECT * FROM marketing_lead_candidates) c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_ENGAGEMENT_OPEN_STATUS: &str = r#"SELECT e.event_type label,count(*)::text value FROM marketing_engagement_events e JOIN (SELECT * FROM marketing_lead_candidates) c ON c.id=e.candidate_id WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH: &str = r#"SELECT to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM marketing_engagement_events e JOIN (SELECT * FROM marketing_lead_candidates) c ON c.id=e.candidate_id WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_ENGAGEMENT_OPEN_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=c.branch_id AND n.company_id=c.company_id),'Branch') label,count(*)::text value FROM marketing_engagement_events e JOIN (SELECT * FROM marketing_lead_candidates) c ON c.id=e.candidate_id WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_ENGAGEMENT_OPEN_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=c.department_id AND n.company_id=c.company_id),'Unassigned') label,count(*)::text value FROM marketing_engagement_events e JOIN (SELECT * FROM marketing_lead_candidates) c ON c.id=e.candidate_id WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_CANDIDATE_ENFORCED_STATUS: &str = r#"SELECT c.status label,count(*)::text value FROM (WITH marketing_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT marketing_metric_owned.* FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) marketing_metric_owned CROSS JOIN marketing_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1)))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text)))) c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_CANDIDATE_ENFORCED_MONTH: &str = r#"SELECT to_char(to_timestamp(c.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM (WITH marketing_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT marketing_metric_owned.* FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) marketing_metric_owned CROSS JOIN marketing_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1)))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text)))) c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=c.branch_id AND n.company_id=c.company_id),'Branch') label,count(*)::text value FROM (WITH marketing_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT marketing_metric_owned.* FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) marketing_metric_owned CROSS JOIN marketing_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1)))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text)))) c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=c.department_id AND n.company_id=c.company_id),'Unassigned') label,count(*)::text value FROM (WITH marketing_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT marketing_metric_owned.* FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) marketing_metric_owned CROSS JOIN marketing_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1)))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text)))) c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_STATUS: &str = r#"SELECT e.event_type label,count(*)::text value FROM marketing_engagement_events e JOIN (WITH marketing_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT marketing_metric_owned.* FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) marketing_metric_owned CROSS JOIN marketing_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1)))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text)))) c ON c.id=e.candidate_id WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH: &str = r#"SELECT to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM marketing_engagement_events e JOIN (WITH marketing_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT marketing_metric_owned.* FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) marketing_metric_owned CROSS JOIN marketing_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1)))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text)))) c ON c.id=e.candidate_id WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=c.branch_id AND n.company_id=c.company_id),'Branch') label,count(*)::text value FROM marketing_engagement_events e JOIN (WITH marketing_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT marketing_metric_owned.* FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) marketing_metric_owned CROSS JOIN marketing_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1)))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text)))) c ON c.id=e.candidate_id WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=c.department_id AND n.company_id=c.company_id),'Unassigned') label,count(*)::text value FROM marketing_engagement_events e JOIN (WITH marketing_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT marketing_metric_owned.* FROM (SELECT candidate.* FROM marketing_lead_candidates candidate
+ JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
+ JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
+ JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'
+ WHERE length(trim(candidate.consent_evidence))>=3) marketing_metric_owned CROSS JOIN marketing_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=marketing_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=marketing_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=marketing_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1)))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text)))) c ON c.id=e.candidate_id WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1"#;
 const NO_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
     company: false,
@@ -1730,6 +1870,150 @@ pub const WORK_FILTER_FALSE_FALSE_READ: ReadPlan = ReadPlan {
     cross_owner: &[],
     authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,assignments,company_package_grants,company_package_history_rights",
 };
+pub const RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS,
+    caller: "marketing.exec-metric.candidate",
+    sql: PLAN_RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,organization_nodes",
+};
+pub const RD_EXEC_METRIC_CANDIDATE_OPEN_MONTH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_CANDIDATE_OPEN_MONTH,
+    caller: "marketing.exec-metric.candidate",
+    sql: PLAN_RD_EXEC_METRIC_CANDIDATE_OPEN_MONTH,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,organization_nodes",
+};
+pub const RD_EXEC_METRIC_CANDIDATE_OPEN_BRANCH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_CANDIDATE_OPEN_BRANCH,
+    caller: "marketing.exec-metric.candidate",
+    sql: PLAN_RD_EXEC_METRIC_CANDIDATE_OPEN_BRANCH,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[ORG_NODES],
+    authority: "marketing_lead_candidates,organization_nodes",
+};
+pub const RD_EXEC_METRIC_CANDIDATE_OPEN_DEPARTMENT_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_CANDIDATE_OPEN_DEPARTMENT,
+    caller: "marketing.exec-metric.candidate",
+    sql: PLAN_RD_EXEC_METRIC_CANDIDATE_OPEN_DEPARTMENT,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[ORG_NODES],
+    authority: "marketing_lead_candidates,organization_nodes",
+};
+pub const RD_EXEC_METRIC_ENGAGEMENT_OPEN_STATUS_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_ENGAGEMENT_OPEN_STATUS,
+    caller: "marketing.exec-metric.engagement",
+    sql: PLAN_RD_EXEC_METRIC_ENGAGEMENT_OPEN_STATUS,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_engagement_events,marketing_lead_candidates,organization_nodes",
+};
+pub const RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH,
+    caller: "marketing.exec-metric.engagement",
+    sql: PLAN_RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_engagement_events,marketing_lead_candidates,organization_nodes",
+};
+pub const RD_EXEC_METRIC_ENGAGEMENT_OPEN_BRANCH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_ENGAGEMENT_OPEN_BRANCH,
+    caller: "marketing.exec-metric.engagement",
+    sql: PLAN_RD_EXEC_METRIC_ENGAGEMENT_OPEN_BRANCH,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[ORG_NODES],
+    authority: "marketing_engagement_events,marketing_lead_candidates,organization_nodes",
+};
+pub const RD_EXEC_METRIC_ENGAGEMENT_OPEN_DEPARTMENT_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_ENGAGEMENT_OPEN_DEPARTMENT,
+    caller: "marketing.exec-metric.engagement",
+    sql: PLAN_RD_EXEC_METRIC_ENGAGEMENT_OPEN_DEPARTMENT,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: COMPANY_SCOPE,
+    cross_owner: &[ORG_NODES],
+    authority: "marketing_engagement_events,marketing_lead_candidates,organization_nodes",
+};
+pub const RD_EXEC_METRIC_CANDIDATE_ENFORCED_STATUS_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_CANDIDATE_ENFORCED_STATUS,
+    caller: "marketing.exec-metric.candidate",
+    sql: PLAN_RD_EXEC_METRIC_CANDIDATE_ENFORCED_STATUS,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: ASSIGNMENT_COMPANY_SCOPE,
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const RD_EXEC_METRIC_CANDIDATE_ENFORCED_MONTH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_CANDIDATE_ENFORCED_MONTH,
+    caller: "marketing.exec-metric.candidate",
+    sql: PLAN_RD_EXEC_METRIC_CANDIDATE_ENFORCED_MONTH,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: ASSIGNMENT_COMPANY_SCOPE,
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH,
+    caller: "marketing.exec-metric.candidate",
+    sql: PLAN_RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: ASSIGNMENT_COMPANY_SCOPE,
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!(), ORG_NODES],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT,
+    caller: "marketing.exec-metric.candidate",
+    sql: PLAN_RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId],
+    scope: ASSIGNMENT_COMPANY_SCOPE,
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!(), ORG_NODES],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_STATUS_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_STATUS,
+    caller: "marketing.exec-metric.engagement",
+    sql: PLAN_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_STATUS,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: ASSIGNMENT_COMPANY_SCOPE,
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets,marketing_asset_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH,
+    caller: "marketing.exec-metric.engagement",
+    sql: PLAN_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: ASSIGNMENT_COMPANY_SCOPE,
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets,marketing_asset_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH,
+    caller: "marketing.exec-metric.engagement",
+    sql: PLAN_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: ASSIGNMENT_COMPANY_SCOPE,
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!(), ORG_NODES],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets,marketing_asset_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_DEPARTMENT_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_DEPARTMENT,
+    caller: "marketing.exec-metric.engagement",
+    sql: PLAN_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_DEPARTMENT,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: ASSIGNMENT_COMPANY_SCOPE,
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!(), ORG_NODES],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets,marketing_asset_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
 /// Fixed caller-unit locks. Statements keep the exact bytes and bind order of
 /// the retired TypeScript lock sites; the caller still owns the transaction.
 pub const ATTACHMENT_READ_LOCK: ReadPlan = ReadPlan {
@@ -1865,6 +2149,22 @@ pub const PLANS: &[ReadPlan] = &[
     WORK_FILTER_TRUE_FALSE_READ,
     WORK_FILTER_FALSE_TRUE_READ,
     WORK_FILTER_FALSE_FALSE_READ,
+    RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS_READ,
+    RD_EXEC_METRIC_CANDIDATE_OPEN_MONTH_READ,
+    RD_EXEC_METRIC_CANDIDATE_OPEN_BRANCH_READ,
+    RD_EXEC_METRIC_CANDIDATE_OPEN_DEPARTMENT_READ,
+    RD_EXEC_METRIC_ENGAGEMENT_OPEN_STATUS_READ,
+    RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH_READ,
+    RD_EXEC_METRIC_ENGAGEMENT_OPEN_BRANCH_READ,
+    RD_EXEC_METRIC_ENGAGEMENT_OPEN_DEPARTMENT_READ,
+    RD_EXEC_METRIC_CANDIDATE_ENFORCED_STATUS_READ,
+    RD_EXEC_METRIC_CANDIDATE_ENFORCED_MONTH_READ,
+    RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH_READ,
+    RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT_READ,
+    RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_STATUS_READ,
+    RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH_READ,
+    RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH_READ,
+    RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_DEPARTMENT_READ,
 ];
 
 /// The closed caller-unit lock registry, in stable wire order.
@@ -1910,12 +2210,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closed_registry_of_sixty_three_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 63);
-        assert_eq!(kinds().count(), 63);
+    fn closed_registry_of_seventy_nine_caller_unit_reads() {
+        assert_eq!(PLANS.len(), 79);
+        assert_eq!(kinds().count(), 79);
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            63,
+            79,
             "read kinds must be unique"
         );
         for kind in kinds() {
@@ -1934,7 +2234,7 @@ mod tests {
         let all = kinds()
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 70, "read and lock kinds must be unique");
+        assert_eq!(all.len(), 86, "read and lock kinds must be unique");
         for kind in lock_kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_lock(kind), "{kind}");
@@ -2397,4 +2697,58 @@ mod tests {
         assert!(plan(RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT).unwrap().sql.ends_with(" ORDER BY e.created_at DESC,e.id DESC LIMIT ?"));
     }
 
+    #[test]
+    fn executive_metric_plans_bind_scope_and_range_in_order() {
+        let open_scope: &[BindField] = &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId];
+        let enforced_scope: &[BindField] = &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId];
+        for (kind, binds) in [
+            (RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS, open_scope),
+            (RD_EXEC_METRIC_CANDIDATE_OPEN_MONTH, open_scope),
+            (RD_EXEC_METRIC_CANDIDATE_OPEN_BRANCH, open_scope),
+            (RD_EXEC_METRIC_CANDIDATE_OPEN_DEPARTMENT, open_scope),
+            (RD_EXEC_METRIC_CANDIDATE_ENFORCED_STATUS, enforced_scope),
+            (RD_EXEC_METRIC_CANDIDATE_ENFORCED_MONTH, enforced_scope),
+            (RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH, enforced_scope),
+            (RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT, enforced_scope),
+        ] {
+            let entry = plan(kind).unwrap();
+            assert_eq!(entry.binds, binds, "{kind}");
+            assert_eq!(entry.sql.matches('?').count(), binds.len(), "{kind}");
+            assert!(entry.sql.contains("label,count(*)::text value FROM"), "{kind}");
+            assert!(entry.sql.ends_with(" GROUP BY 1 ORDER BY 1"), "{kind}");
+        }
+        let engagement_open: &[BindField] = &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs];
+        let engagement_enforced: &[BindField] = &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs];
+        for (kind, binds) in [
+            (RD_EXEC_METRIC_ENGAGEMENT_OPEN_STATUS, engagement_open),
+            (RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH, engagement_open),
+            (RD_EXEC_METRIC_ENGAGEMENT_OPEN_BRANCH, engagement_open),
+            (RD_EXEC_METRIC_ENGAGEMENT_OPEN_DEPARTMENT, engagement_open),
+            (RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_STATUS, engagement_enforced),
+            (RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH, engagement_enforced),
+            (RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH, engagement_enforced),
+            (RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_DEPARTMENT, engagement_enforced),
+        ] {
+            let entry = plan(kind).unwrap();
+            assert_eq!(entry.binds, binds, "{kind}");
+            assert!(entry.sql.contains("marketing_engagement_events e JOIN"), "{kind}");
+            assert!(entry.sql.contains("AND e.created_at>=? AND e.created_at<?"), "{kind}");
+        }
+        assert!(plan(RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS).unwrap().sql.contains("SELECT c.status label"));
+        assert!(plan(RD_EXEC_METRIC_CANDIDATE_OPEN_MONTH).unwrap().sql.contains("to_char(to_timestamp(c.created_at/1000.0)"));
+        assert!(plan(RD_EXEC_METRIC_CANDIDATE_OPEN_BRANCH).unwrap().sql.contains("'Branch')"));
+        assert!(plan(RD_EXEC_METRIC_CANDIDATE_OPEN_DEPARTMENT).unwrap().sql.contains("'Unassigned')"));
+        assert!(plan(RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH).unwrap().sql.contains("to_char(to_timestamp(e.created_at/1000.0)"));
+        for kind in [RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS, RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH] {
+            assert!(plan(kind).unwrap().sql.contains("(SELECT * FROM marketing_lead_candidates)"), "{kind}");
+            assert!(!plan(kind).unwrap().sql.contains("marketing_metric_owned"), "{kind}");
+        }
+        for kind in [RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH, RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_DEPARTMENT] {
+            let entry = plan(kind).unwrap();
+            assert!(entry.sql.contains(crm_candidates!()), "{kind}");
+            assert!(entry.sql.contains(assignment_read!("marketing_metric_owned", "records.read")), "{kind}");
+            assert!(entry.sql.contains("marketing_metric_clock"), "{kind}");
+            for fragment in entry.cross_owner { assert!(entry.sql.contains(fragment), "{kind} missing {fragment}"); }
+        }
+    }
 }

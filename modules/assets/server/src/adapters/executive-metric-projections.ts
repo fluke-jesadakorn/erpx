@@ -1,6 +1,7 @@
 import {assetMetricSource} from "@erpx/assets-server/adapters/metric-purchases";
 import { finalRootOwnerProjectionSources as organizationProjectionSources } from "@erpx/organization-server/public/final-root-owner-projection-sources";
 import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -8,6 +9,7 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import {assetProjectionFromSql} from "./asset-scope-tuple";
+import {nativeAssetsPlan, type NativeAssetsReadScope, ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH, ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT, ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT, ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH, ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT, ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT} from "./native-assets-read";
 /** Owner-local fixed label projections shared by the Assets executive breakdowns.
  * Branch and department labels generate one parameterized org-node lookup literal
  * so the TS read tail carries no duplicate statement. */
@@ -20,19 +22,34 @@ export const assetNodeDisplayNameLabel = (column: "branch_id" | "department_id",
 export const assetMetricBreakdownProjectionSql = (label: string) =>
     assetProjectionFromSql(`${label} label,count(*)::text value`,"");
 export const assetBranchDisplayNameLabel = assetNodeDisplayNameLabel("branch_id", "Company-wide");
-const assetDepartmentDisplayNameLabel = assetNodeDisplayNameLabel("department_id", "Unassigned");
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const spec = specs[id], scopedAlias = (alias: string) => `${alias}.company_id=? AND (?::text IS NULL OR ${alias}.branch_id=?) AND (?::text IS NULL OR ${alias}.department_id=?)`, scopeArgs = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId];
     const source=await assetMetricSource(sourceDb,a,id);
-    let sql = '', values: unknown[] = [];
     const referenceAtOverride: number | null = null;
     if (id === "active-assets" || id === "asset-condition-location") {
-        const label = breakdown === "branch" ? assetBranchDisplayNameLabel
-            : breakdown === "department" ? assetDepartmentDisplayNameLabel
-                : "a.condition";
-        sql = `${assetMetricBreakdownProjectionSql(label)} (${source.sql}) a WHERE ${scopedAlias("a")} AND a.lifecycle_status='in_service' GROUP BY 1 ORDER BY 1`;
-        values = scopeArgs;
+        const kind = source.args.length === 3
+            ? breakdown === "branch" ? ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH
+                : breakdown === "department" ? ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT
+                    : ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT
+            : source.args.length === 0
+                ? breakdown === "branch" ? ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH
+                    : breakdown === "department" ? ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT
+                        : ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT
+                : '';
+        const scope: NativeAssetsReadScope = {
+            companyId: a.companyId,
+            branchId: a.branchId,
+            departmentId: a.departmentId,
+            ...(source.args.length === 3 ? { assignmentId: a.assignmentId, userId: a.userId, role: a.role } : {}),
+        };
+        const planned = await nativeAssetsPlan(kind, scope);
+        const rawNative = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
+        return { raw: rawNative, referenceAtOverride, source: async (group, reported) => {await assetMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, planned.sql, [...planned.values], group, rawNative, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
     }
+    // Retirements stay on the exact retained TypeScript composition: their
+    // epoch range binds have no honest numeric channel in the Assets
+    // string-scope registry yet, so this branch is the census-only fallback.
+    let sql = '', values: unknown[] = [];
     if (id === "asset-retirements") {
         const label = breakdown === "branch"
             ? assetBranchDisplayNameLabel

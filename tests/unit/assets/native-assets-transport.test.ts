@@ -205,10 +205,13 @@ it('shares one parameterized org-node label projection across the Assets executi
  expect(count(adapter,'SELECT n.display_name FROM (${organizationProjectionSources.organization_nodes})')).toBe(0);
  expect(adapter).toContain('assetProjectionFromSql("n.display_name",');
  expect(adapter).toContain('assetNodeDisplayNameLabel("branch_id", "Company-wide")');
- expect(adapter).toContain('assetNodeDisplayNameLabel("department_id", "Unassigned")');
- expect(count(adapter,'? assetBranchDisplayNameLabel')).toBe(2);
- expect(adapter).toContain('breakdown === "branch" ? assetBranchDisplayNameLabel');
- expect(adapter).toContain('breakdown === "department" ? assetDepartmentDisplayNameLabel');
+ // The in-service branch/department labels are retired to the native
+ // registry; only the retirements fallback still composes the branch label.
+ expect(adapter).not.toContain('assetDepartmentDisplayNameLabel');
+ expect(adapter).toContain('ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH');
+ expect(adapter).toContain('ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT');
+ expect(count(adapter,'? assetBranchDisplayNameLabel')).toBe(1);
+ expect(adapter).toContain('breakdown === "branch"\n            ? assetBranchDisplayNameLabel');
  expect(adapter).not.toContain("WHERE n.id=a.department_id AND n.company_id=a.company_id),'Unassigned')");
 });
 it('shares one canonical permission-probe SQL with the purchase and metric callers (52->50)',async()=>{
@@ -285,7 +288,11 @@ it('shares one canonical aggregate projection across the Assets executive breakd
  // No duplicate raw projection literal remains at either breakdown call site.
  expect(count(adapter,'`SELECT ${label} label,count(*)::text value FROM (${source.sql}) a')).toBe(0);
  expect(count(adapter,'`SELECT ${label} label,count(*)::text value FROM operational_asset_events e')).toBe(0);
- expect(count(adapter,'${assetMetricBreakdownProjectionSql(label)} (${source.sql}) a')).toBe(1);
+ // The in-service breakdown left this family for the native registry; only
+ // the retirements fallback still composes the aggregate projection in TS.
+ expect(count(adapter,'${assetMetricBreakdownProjectionSql(label)} (${source.sql}) a')).toBe(0);
+ expect(adapter).toContain('ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT');
+ expect(adapter).toContain('nativeAssetsPlan(kind, scope)');
  expect(count(adapter,'${assetMetricBreakdownProjectionSql(label)} operational_asset_events e')).toBe(1);
  // The already-shared org-node label family remains intact.
  // r32 delegates the org-node label head to assetProjectionFromSql; the raw

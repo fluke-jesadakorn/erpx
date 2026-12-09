@@ -84,12 +84,13 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
     expect(transport).toContain('export async function nativeMarketingLock(');
   });
 
-  it('keeps the 1 residual dynamic cross-owner site (filter retired in misc12)', async () => {
-    const residual: ReadonlyArray<readonly [string, string]> = [
-      ['executive-metric-projections.ts', 'sourceDb.prepare(sql)'],
-    ];
-    expect(residual).toHaveLength(1);
-    for (const [name, marker] of residual) expect(await src(name), `${name}:${marker}`).toContain(marker);
+  it('retires the last residual dynamic site to the native executive-metric registry (misc12 exec)', async () => {
+    const executiveMetric = await src('executive-metric-projections.ts');
+    expect(executiveMetric).not.toContain('sourceDb.prepare(sql)');
+    expect(executiveMetric).toContain('MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS');
+    expect(executiveMetric).toContain('MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH');
+    expect(executiveMetric).toContain('nativeMarketingPlan(kind, scope)');
+    expect(executiveMetric).toContain('fromMs: Date.parse(f.from)');
 
     // The executive evidence search reader left this family: both sites plan
     // the sixteen fixed native search variants (metric x purchased mode x

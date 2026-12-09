@@ -87,6 +87,28 @@ export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR = 'marketing-evi
 export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY = 'marketing-evidence-search-event-enforced-query';
 export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR = 'marketing-evidence-search-event-enforced-query-cursor';
 
+/** Executive metric breakdown kinds shared with the Rust registry in
+ * `native_read.rs` (mode x metric x collapsed label). Open variants serve the
+ * plain candidate source; enforced variants serve the purchased-history
+ * wrapped source. Engagement range bounds ride the honest fromMs/toMs
+ * epoch-millisecond channels in bind order after the scope binds. */
+export const MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS = 'marketing-exec-metric-candidate-open-status';
+export const MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_MONTH = 'marketing-exec-metric-candidate-open-month';
+export const MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_BRANCH = 'marketing-exec-metric-candidate-open-branch';
+export const MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_DEPARTMENT = 'marketing-exec-metric-candidate-open-department';
+export const MARKETING_RD_EXEC_METRIC_CANDIDATE_ENFORCED_STATUS = 'marketing-exec-metric-candidate-enforced-status';
+export const MARKETING_RD_EXEC_METRIC_CANDIDATE_ENFORCED_MONTH = 'marketing-exec-metric-candidate-enforced-month';
+export const MARKETING_RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH = 'marketing-exec-metric-candidate-enforced-branch';
+export const MARKETING_RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT = 'marketing-exec-metric-candidate-enforced-department';
+export const MARKETING_RD_EXEC_METRIC_ENGAGEMENT_OPEN_STATUS = 'marketing-exec-metric-engagement-open-status';
+export const MARKETING_RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH = 'marketing-exec-metric-engagement-open-month';
+export const MARKETING_RD_EXEC_METRIC_ENGAGEMENT_OPEN_BRANCH = 'marketing-exec-metric-engagement-open-branch';
+export const MARKETING_RD_EXEC_METRIC_ENGAGEMENT_OPEN_DEPARTMENT = 'marketing-exec-metric-engagement-open-department';
+export const MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_STATUS = 'marketing-exec-metric-engagement-enforced-status';
+export const MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH = 'marketing-exec-metric-engagement-enforced-month';
+export const MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH = 'marketing-exec-metric-engagement-enforced-branch';
+export const MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_DEPARTMENT = 'marketing-exec-metric-engagement-enforced-department';
+
 /** Fixed caller-unit lock kinds shared with the Rust lock registry. */
 export const MARKETING_LK_ATTACHMENT_READ = 'marketing-lock-attachment-read';
 export const MARKETING_LK_PACKAGE_OBLIGATION = 'marketing-lock-package-obligation';
@@ -124,6 +146,10 @@ export type NativeMarketingReadScope = Readonly<{
   departmentId?: string | null;
   /** Purchased-work candidate ids as a JSON text array; non-empty by caller guard. */
   workIds?: string;
+  /** Executive engagement range lower bound, epoch milliseconds. */
+  fromMs?: number;
+  /** Executive engagement range upper bound (exclusive), epoch milliseconds. */
+  toMs?: number;
 }>;
 
 export type NativeMarketingPlan = Readonly<{
@@ -196,6 +222,22 @@ const KINDS = new Set<string>([
   MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR,
   MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY,
   MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR,
+  MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS,
+  MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_MONTH,
+  MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_BRANCH,
+  MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_DEPARTMENT,
+  MARKETING_RD_EXEC_METRIC_CANDIDATE_ENFORCED_STATUS,
+  MARKETING_RD_EXEC_METRIC_CANDIDATE_ENFORCED_MONTH,
+  MARKETING_RD_EXEC_METRIC_CANDIDATE_ENFORCED_BRANCH,
+  MARKETING_RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT,
+  MARKETING_RD_EXEC_METRIC_ENGAGEMENT_OPEN_STATUS,
+  MARKETING_RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH,
+  MARKETING_RD_EXEC_METRIC_ENGAGEMENT_OPEN_BRANCH,
+  MARKETING_RD_EXEC_METRIC_ENGAGEMENT_OPEN_DEPARTMENT,
+  MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_STATUS,
+  MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH,
+  MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH,
+  MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_DEPARTMENT,
 ]);
 
 const LOCK_KINDS = new Set<string>([
@@ -260,6 +302,10 @@ export async function nativeMarketingPlan(
     throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
   }
   if (scope.version !== undefined && !Number.isSafeInteger(scope.version)) {
+    throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
+  }
+  if ((scope.fromMs !== undefined && !Number.isSafeInteger(scope.fromMs)) ||
+      (scope.toMs !== undefined && !Number.isSafeInteger(scope.toMs))) {
     throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
   }
   for (const value of [scope.assetId, scope.companyId, scope.campaignId, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.submissionKey, scope.assignmentId, scope.userId, scope.role]) {
