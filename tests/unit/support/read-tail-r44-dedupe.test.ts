@@ -61,7 +61,7 @@ describe('Support read-tail r44 bound-row image aggregate retirement', () => {
   test('retirement:ts-statements drops from the r11 AFTER=24 to 18 with the retained r43/r45 renderers', () => {
     // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
     // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-    expect(totalSelects()).toBe(9);
+    expect(totalSelects()).toBe(8);
     expect(totalSelects()).toBeLessThan(24);
   });
 });

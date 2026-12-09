@@ -3,8 +3,12 @@ import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
+const workforceCalls = vi.hoisted(() => [] as { database: unknown; actor: unknown }[]);
 vi.mock('@erpx/identity-access-server/public/record-source-authority', () => ({
-    currentAssignmentReadScope: () => ({ where: 'SCOPE_WHERE', args: ['branch', 'department'] }),
+    identityAccessWorkforceActorScope: async (database: unknown, actor: unknown) => {
+        workforceCalls.push({ database, actor });
+        return { first: async () => true };
+    },
 }));
 vi.mock('@erpx/commercial-server/public/purchase-command-boundary', () => ({
     checkPurchasedCapability: async () => true,
@@ -28,9 +32,11 @@ const portal = src('adapters/ticket-portal-unit.ts');
 const workforce = src('adapters/workforce-actor-scope-read.ts');
 
 /** Exact pre-dedupe (r25 BEFORE=54) actor-scope CTE text from HEAD. Only the CTE
- * fragment moved into the helper; outer projection, binds and WHERE are unchanged. */
+ * fragment moved into the helper; outer projection, binds and WHERE are unchanged.
+ * The workforce probe itself now delegates to identityAccessWorkforceActorScope,
+ * whose IA_WORKFORCE_ACTOR_SCOPE_* kinds render this same statement natively
+ * (19/25/23/29 binds); see identity_access read-tail-r31-dedupe pins. */
 const beforeWorkforceCte = 'SELECT ?::text company_id,?::text branch_id,?::text department_id';
-const beforeWorkforceSql = 'SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE SCOPE_WHERE';
 
 type Call = { sql: string; values: unknown[] };
 function capture() {
@@ -59,9 +65,12 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
 
     test('the workforce call site routes through the helper with no inline CTE literal', () => {
         expect(portal.match(/actorScopeCteSql\(/g) ?? []).toHaveLength(0);
-        expect(workforce.match(/actorScopeCteSql\(/g) ?? []).toHaveLength(1);
+        expect(workforce.match(/actorScopeCteSql\(/g) ?? []).toHaveLength(0);
+        expect(workforce).toContain("import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';");
+        expect(workforce).toContain('!!await (await identityAccessWorkforceActorScope(database,actor)).first()');
         expect(portal).not.toContain('scheduledFeaturePredicate');
         expect(workforce).not.toContain('(SELECT ?::text company_id,?::text branch_id');
+        expect(workforce).not.toContain('SELECT 1 FROM(');
     });
 
     test('the portal feature probe uses the exported PMS module helper', async () => {
@@ -71,12 +80,12 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
         expect(moduleChecks).toEqual([{ companyId: 'company', moduleId: 'support' }]);
     });
 
-    test('the workforce scope probe renders byte-identically, binds unchanged', async () => {
+    test('the workforce scope probe delegates to the native IA workforce scope helper unchanged', async () => {
         const { db, calls } = capture();
+        workforceCalls.length = 0;
         expect(await workforceActorScopeCurrent(db, actor)).toBe(true);
-        expect(calls).toHaveLength(1);
-        expect(calls[0].sql).toBe(beforeWorkforceSql);
-        expect(calls[0].values).toEqual(['company', 'branch', 'department', 'branch', 'department']);
+        expect(workforceCalls).toEqual([{ database: db, actor }]);
+        expect(calls).toHaveLength(0);
     });
 
     test('keeps locks, purchases, native readers and prior dedupe families intact', () => {
@@ -107,7 +116,9 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(10);
+        // The workforce probe's inline SELECT retired into the IA_WORKFORCE_*
+        // native kinds via identityAccessWorkforceActorScope (10 -> 9).
+        expect(total).toBe(9);
         expect(total).toBeLessThan(50);
     });
 });
