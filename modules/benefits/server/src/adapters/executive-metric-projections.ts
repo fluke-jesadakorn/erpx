@@ -7,8 +7,8 @@ import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shar
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import { benefitMetricCountSql } from '@erpx/benefits-server/adapters/benefits-read-sql';
-import { nativeBenefitReadPlan, RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENFORCED_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_OPEN, RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_ENFORCED_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_OPEN } from "@erpx/benefits-server/adapters/native-benefit-read";
+import { nativeBenefitReadPlan, validateEngScheduled, RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENFORCED_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENG_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_OPEN, RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_ENFORCED_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_ENG_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_OPEN } from "@erpx/benefits-server/adapters/native-benefit-read";
+import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 /** Executive metric main-read kinds (9 census statements per metric in
  * `native_owner_read_sql.rs`) plus the active-elections enforced source
@@ -23,7 +23,11 @@ import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server
  * attestation literals are deployment state owned outside Benefits, not
  * fixed text or caller binds) keeps the retained TypeScript builder
  * below and, for the source drilldown, the retained private-scope
- * composition from the planned main text. */
+ * composition from the planned main text. FALSE/engineering scheduled
+ * forms of the main read dispatch to the parameterized ENG template
+ * kinds (scheduled string revalidated and spliced by the Rust planner,
+ * company expression `workforce_actor_scope.company_id`); the source
+ * drilldown composition above is unchanged. */
 const publishedPlansKind = (where: string, argsLength: number): string => {
     if (where === 'TRUE' && argsLength === 0) return RD_EXEC_METRIC_PUBLISHED_PLANS_OPEN;
     if (!where.endsWith('AND TRUE)')) return '';
@@ -57,31 +61,42 @@ const activeSourceKind = (scopeWhere: string, scopeArgsLength: number, mainBinds
     const kinds: Record<string, string> = RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS;
     return kinds[`${permitted}_${shape.current}_${review}`] ?? '';
 };
+const execEngKind=(where:string,argsLength:number,id:MetricId):string=>{
+    if(id!=="active-benefit-elections"&&id!=="published-benefit-plans")return '';
+    const current=argsLength===22?'noauth_nohr':argsLength===26?'noauth_hr':argsLength===28?'auth_nohr':argsLength===32?'auth_hr':'';
+    const permitted=where.includes('workforce_actor_scope WHERE TRUE AND ')?'perm':where.includes('workforce_actor_scope WHERE FALSE AND ')?'noperm':'';
+    if(!current||!permitted)return '';
+    const kinds:Record<string,string>=id==="active-benefit-elections"?RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENG_KINDS:RD_EXEC_METRIC_PUBLISHED_PLANS_ENG_KINDS;
+    return kinds[`${permitted}_${current}`]??'';
+};
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, _breakdown: Breakdown): Promise<MetricSnapshot> {
     void _breakdown;
     const access=await benefitMetricHistoryAccess(sourceDb,a);if(access[id as keyof typeof access]===false)throw new ApiError(403,"METRIC_SOURCE_UNAVAILABLE","This Benefits metric requires its purchased history and current source authority.");
     const scope=await benefitMetricSourceScope(a);
     const spec = specs[id];
-    let sql = '', values: unknown[] = [], kind = '';
+    let values: unknown[] = [], kind = '';
     const referenceAtOverride: number | null = null;
     if (id === "active-benefit-elections") {
         values = [a.companyId,...scope.args];
         kind = activeElectionsKind(scope.where, scope.args.length);
-        if (!kind) sql = benefitMetricCountSql('e.status','benefit_elections','e',"status<>'cancelled'",' GROUP BY e.status ORDER BY e.status',scope.where);
     }
     if (id === "published-benefit-plans") {
         values = [a.companyId,...scope.args];
         kind = publishedPlansKind(scope.where, scope.args.length);
-        if (!kind) sql = benefitMetricCountSql("'Published plans'",'benefit_plans','',"status='published'",'',scope.where);
     }
-    let plannedSql = sql, plannedValues = values, raw: RawMetricRow[];
+    let plannedSql = '', plannedValues = values, raw: RawMetricRow[];
     if (kind) {
         const planned = await nativeBenefitReadPlan(kind, values);
         raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
         plannedSql = planned.sql;
         plannedValues = [...planned.values];
     } else {
-        raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
+        const scheduled = scheduledFeaturePredicate('workforce_actor_scope.company_id','benefits'), engKind = execEngKind(scope.where, scope.args.length, id);
+        if (!engKind || !validateEngScheduled(scheduled, 'workforce_actor_scope.company_id')) throw new ApiError(503,"BENEFIT_OWNER_READ_UNAVAILABLE","The native Benefits read service is unavailable.");
+        const planned = await nativeBenefitReadPlan(engKind, [...values, scheduled]);
+        raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
+        plannedSql = planned.sql;
+        plannedValues = [...planned.values];
     }
     return { raw, referenceAtOverride, source: async (group, reported) => {
         const current=await benefitMetricHistoryAccess(sourceDb,a);if(current[id as keyof typeof current]===false)throw new ApiError(403,"METRIC_SOURCE_UNAVAILABLE","The Benefits source authority changed.");

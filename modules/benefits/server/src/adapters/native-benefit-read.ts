@@ -603,9 +603,36 @@ export async function nativeBenefitEngReadFirst<T>(
   values: readonly unknown[],
   scheduled: string,
   db: SqlDatabase,
+  companyExpr = 'benefit_source.company_id',
 ): Promise<T | null> {
-  if (!validateEngScheduled(scheduled)) return unavailable('BENEFIT_OWNER_READ_INVALID', 'Use one bounded Benefits owner read.');
+  if (!validateEngScheduled(scheduled, companyExpr)) return unavailable('BENEFIT_OWNER_READ_INVALID', 'Use one bounded Benefits owner read.');
   const cfg = benefitOwnerReadConfiguration(process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG]);
   const statement = await createBenefitOwnerReadClient(cfg, httpPost)(kind, [...values, scheduled]);
   return executeNativeFirst<T>(db, statement);
 }
+
+/** Engineering-context exec-metric main-read template kinds
+ * (published-plans / active-elections enforced shapes). Binds are the
+ * corresponding enforced kind binds plus one trailing scheduled
+ * string, validated and spliced by the Rust planner. */
+export const RD_EXEC_METRIC_PUBLISHED_PLANS_ENG_KINDS = {
+  perm_noauth_nohr: 'benefits_rd_exec_metric_published_plans_eng_perm_noauth_nohr',
+  perm_noauth_hr: 'benefits_rd_exec_metric_published_plans_eng_perm_noauth_hr',
+  perm_auth_nohr: 'benefits_rd_exec_metric_published_plans_eng_perm_auth_nohr',
+  perm_auth_hr: 'benefits_rd_exec_metric_published_plans_eng_perm_auth_hr',
+  noperm_noauth_nohr: 'benefits_rd_exec_metric_published_plans_eng_noperm_noauth_nohr',
+  noperm_noauth_hr: 'benefits_rd_exec_metric_published_plans_eng_noperm_noauth_hr',
+  noperm_auth_nohr: 'benefits_rd_exec_metric_published_plans_eng_noperm_auth_nohr',
+  noperm_auth_hr: 'benefits_rd_exec_metric_published_plans_eng_noperm_auth_hr',
+} as const;
+
+export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENG_KINDS = {
+  perm_noauth_nohr: 'benefits_rd_exec_metric_active_elections_eng_perm_noauth_nohr',
+  perm_noauth_hr: 'benefits_rd_exec_metric_active_elections_eng_perm_noauth_hr',
+  perm_auth_nohr: 'benefits_rd_exec_metric_active_elections_eng_perm_auth_nohr',
+  perm_auth_hr: 'benefits_rd_exec_metric_active_elections_eng_perm_auth_hr',
+  noperm_noauth_nohr: 'benefits_rd_exec_metric_active_elections_eng_noperm_noauth_nohr',
+  noperm_noauth_hr: 'benefits_rd_exec_metric_active_elections_eng_noperm_noauth_hr',
+  noperm_auth_nohr: 'benefits_rd_exec_metric_active_elections_eng_noperm_auth_nohr',
+  noperm_auth_hr: 'benefits_rd_exec_metric_active_elections_eng_noperm_auth_hr',
+} as const;

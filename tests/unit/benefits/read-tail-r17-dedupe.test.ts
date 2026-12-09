@@ -31,7 +31,7 @@ describe('Benefits read-tail r17 parameterized executive metric family', () => {
     expect(src('benefits-read-sql.ts').match(/benefitMetricCountSql/g) ?? []).toHaveLength(1);
     const text = src('executive-metric-projections.ts');
     expect(text).not.toContain('count(*)::text value');
-    expect(text.match(/sql = benefitMetricCountSql\(/g) ?? []).toHaveLength(2);
+    expect(text.match(/sql = benefitMetricCountSql\(/g) ?? []).toHaveLength(0);
   });
 
   test('the generator family adds no write or lock statement', () => {
