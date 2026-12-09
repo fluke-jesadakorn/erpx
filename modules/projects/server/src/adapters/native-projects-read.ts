@@ -302,3 +302,29 @@ export const PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM = 'projects_rd_social
 export const PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR = 'projects_rd_social_audience_source_enf_noperm_hr';
 export const PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH = 'projects_rd_social_audience_source_enf_noperm_auth';
 export const PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR = 'projects_rd_social_audience_source_enf_noperm_auth_hr';
+export const PROJECTS_RD_EXEC_METRIC_PROJECTS_OPEN = 'projects_rd_exec_metric_projects_open';
+export const PROJECTS_RD_EXEC_METRIC_PROJECTS_ENFORCED = 'projects_rd_exec_metric_projects_enforced';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_DEFAULT = 'projects_rd_exec_metric_overdue_milestones_open_default';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_PROJECT = 'projects_rd_exec_metric_overdue_milestones_open_project';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_OWNER = 'projects_rd_exec_metric_overdue_milestones_open_owner';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_OTHER = 'projects_rd_exec_metric_overdue_milestones_open_other';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT = 'projects_rd_exec_metric_overdue_milestones_enforced_default';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT = 'projects_rd_exec_metric_overdue_milestones_enforced_project';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER = 'projects_rd_exec_metric_overdue_milestones_enforced_owner';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER = 'projects_rd_exec_metric_overdue_milestones_enforced_other';
+export const PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_OPEN_DEFAULT = 'projects_rd_exec_metric_dependency_blockers_open_default';
+export const PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_OPEN_PROJECT = 'projects_rd_exec_metric_dependency_blockers_open_project';
+export const PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT = 'projects_rd_exec_metric_dependency_blockers_enforced_default';
+export const PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT = 'projects_rd_exec_metric_dependency_blockers_enforced_project';
+export const PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_DEFAULT = 'projects_rd_exec_metric_actual_hours_open_default';
+export const PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_MONTH = 'projects_rd_exec_metric_actual_hours_open_month';
+export const PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_PROJECT = 'projects_rd_exec_metric_actual_hours_open_project';
+export const PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT = 'projects_rd_exec_metric_actual_hours_enforced_default';
+export const PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH = 'projects_rd_exec_metric_actual_hours_enforced_month';
+export const PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT = 'projects_rd_exec_metric_actual_hours_enforced_project';
+/** Plan one owner read and return its exact statement for callers that also
+ * hand the statement to a derived-source reader (the executive metric
+ * sources contract); the caller executes it on its own open unit. */
+export async function nativeProjectReadPlan(kind: string, values: readonly unknown[]): Promise<Planned> {
+  return plan(kind, values);
+}

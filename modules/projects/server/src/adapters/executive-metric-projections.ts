@@ -9,10 +9,37 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 import { projectDependencyBlockerCohort, projectMilestoneOverdueCohort } from '@erpx/platform-runtime-server/public/executive/project-milestone-access';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
+import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
+import { nativeProjectReadPlan, PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT, PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH, PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT, PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_DEFAULT, PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_MONTH, PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_PROJECT, PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT, PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT, PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_OPEN_DEFAULT, PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_OPEN_PROJECT, PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT, PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER, PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER, PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT, PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_DEFAULT, PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_OTHER, PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_OWNER, PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_PROJECT, PROJECTS_RD_EXEC_METRIC_PROJECTS_ENFORCED, PROJECTS_RD_EXEC_METRIC_PROJECTS_OPEN } from './native-projects-read';
 /** Byte-identical grouped metric projection shared by the dependency-blocker,
  * actual-hours and posted-cost executive metric reads. Only the closed label and
  * value expressions vary; the value/count aliases and bind order stay exact. */
 const groupedMetricSelect = (label: string, value: string) => `SELECT min(${label}) label,${value} value,count(*)::text count_value`;
+/** Census dispatch for the native grouped reads (see the Rust registry
+ * block): breakdown collapses exactly as the branches below, the enforced
+ * arm is the purchase-source args arm (exec-evidence precedent), and any
+ * scheduled-feature render other than the fixed TRUE text, the dynamic
+ * age-band shape, or the deferred posted-cost metric returns null so the
+ * retained statement below runs verbatim. */
+function execMetricKind(id: MetricId, breakdown: Breakdown, enforced: boolean) {
+    if (enforced && scheduledFeaturePredicate('project_metric_owned.company_id', 'projects') !== 'TRUE') return null;
+    if (id === 'projects') return enforced ? PROJECTS_RD_EXEC_METRIC_PROJECTS_ENFORCED : PROJECTS_RD_EXEC_METRIC_PROJECTS_OPEN;
+    if (id === 'overdue-project-milestones') {
+        if (breakdown === 'age-band') return null;
+        const shape = breakdown === 'project' ? 'PROJECT' : breakdown === 'owner' ? 'OWNER' : breakdown === 'default' ? 'DEFAULT' : 'OTHER';
+        return enforced
+            ? shape === 'PROJECT' ? PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT : shape === 'OWNER' ? PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER : shape === 'DEFAULT' ? PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT : PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER
+            : shape === 'PROJECT' ? PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_PROJECT : shape === 'OWNER' ? PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_OWNER : shape === 'DEFAULT' ? PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_DEFAULT : PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_OTHER;
+    }
+    if (id === 'project-dependency-blockers') return enforced
+        ? breakdown === 'project' ? PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT : PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT
+        : breakdown === 'project' ? PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_OPEN_PROJECT : PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_OPEN_DEFAULT;
+    if (id === 'project-actual-hours') return enforced
+        ? breakdown === 'month' ? PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH : breakdown === 'project' ? PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT : PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT
+        : breakdown === 'month' ? PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_MONTH : breakdown === 'project' ? PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_PROJECT : PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_DEFAULT;
+    return null;
+}
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const spec = specs[id], scopedAlias = (alias: string) => `${alias}.company_id=? AND (?::text IS NULL OR ${alias}.branch_id=?) AND (?::text IS NULL OR ${alias}.department_id=?)`, scopeArgs = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId];
     const projectSource=await projectMetricSource(sourceDb,a,id);
@@ -77,6 +104,8 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         values = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId, a.userId, a.userId, f.currency, f.from, f.to];
     }
     values=[...projectSource.args,...values];
-    const raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await projectMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    const kind=execMetricKind(id,breakdown,projectSource.args.length>0);
+    const planned=kind?await nativeProjectReadPlan(kind,values):null;
+    const raw=planned?(await executeNativeAll<RawMetricRow>(sourceDb,planned)).results:(await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
+    return { raw, referenceAtOverride, source: async (group, reported) => {await projectMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, planned?planned.sql:sql, planned?[...planned.values]:values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
 }
