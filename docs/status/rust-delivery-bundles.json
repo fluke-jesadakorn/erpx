@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31995,
+    "revision": 31996,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -345190,6 +345190,35 @@
         "nextAction": "Lead integrates.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-metric-fallback",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations executive metric fallback variants",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-metric-projections.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Census enforced/shadow purchase and routine scope shapes and age-band bind parameterization, register remaining variants, remove TS builder fallback.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -345198,10 +345227,10 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3043,
+      "totalPackets": 3044,
       "migratedPackets": 2599,
       "statusCounts": {
-        "pending": 13,
+        "pending": 14,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 1,
@@ -345212,7 +345241,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:38:48.392Z",
+    "updatedAt": "2026-12-09T05:39:00.985Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
