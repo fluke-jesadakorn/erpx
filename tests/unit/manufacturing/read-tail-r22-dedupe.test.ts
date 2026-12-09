@@ -99,7 +99,7 @@ describe('manufacturing read-tail r22 native detail-read cutover', () => {
       expect(oracle).toContain(' ORDER BY ');
       expect(oracle).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
-    expect(registry).toContain('assert_eq!(PLANS.len(), 58)');
+    expect(registry).toContain('assert_eq!(PLANS.len(), 79)');
     expect(registry).toContain('plan(RD_ORDER_SPECIFICATION_LINES).unwrap().sql');
   });
 

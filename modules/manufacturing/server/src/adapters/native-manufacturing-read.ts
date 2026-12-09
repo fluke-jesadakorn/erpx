@@ -76,6 +76,27 @@ export const MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS = 'purchase-workspace-r
 export const MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD = 'attachment-purchase-record';
 export const MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ = 'attachment-purchase-allowed-read';
 export const MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_WRITE = 'attachment-purchase-allowed-write';
+export const MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD = 'purchase-workspace-record';
+export const MANUFACTURING_RD_POSTING_SETUP_ENTRY = 'posting-setup-entry';
+export const MANUFACTURING_RD_POSTING_SETUP_ENTRY_SCHEDULED = 'posting-setup-entry-scheduled';
+export const MANUFACTURING_RD_METRIC_ORDERS_MONTH = 'metric-orders-month';
+export const MANUFACTURING_RD_METRIC_ORDERS_MONTH_ENFORCED = 'metric-orders-month-enforced';
+export const MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP = 'metric-orders-month-scrap';
+export const MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP_ENFORCED = 'metric-orders-month-scrap-enforced';
+export const MANUFACTURING_RD_METRIC_ORDERS_BRANCH = 'metric-orders-branch';
+export const MANUFACTURING_RD_METRIC_ORDERS_BRANCH_ENFORCED = 'metric-orders-branch-enforced';
+export const MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP = 'metric-orders-branch-scrap';
+export const MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP_ENFORCED = 'metric-orders-branch-scrap-enforced';
+export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH = 'metric-production-cost-month';
+export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH_ENFORCED = 'metric-production-cost-month-enforced';
+export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH = 'metric-production-cost-branch';
+export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH_ENFORCED = 'metric-production-cost-branch-enforced';
+export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT = 'metric-production-cost-product';
+export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT_ENFORCED = 'metric-production-cost-product-enforced';
+export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE = 'metric-production-cost-warehouse';
+export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED = 'metric-production-cost-warehouse-enforced';
+export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL = 'metric-production-cost-total';
+export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED = 'metric-production-cost-total-enforced';
 
 /** Caller-unit guard kinds. Each plans one exact read-only assertion condition
  * through the owner registry and hands it to the Workflow assertion writer. */
@@ -205,6 +226,27 @@ const KINDS = new Set<string>([
   MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD,
   MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ,
   MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_WRITE,
+  MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD,
+  MANUFACTURING_RD_POSTING_SETUP_ENTRY,
+  MANUFACTURING_RD_POSTING_SETUP_ENTRY_SCHEDULED,
+  MANUFACTURING_RD_METRIC_ORDERS_MONTH,
+  MANUFACTURING_RD_METRIC_ORDERS_MONTH_ENFORCED,
+  MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP,
+  MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP_ENFORCED,
+  MANUFACTURING_RD_METRIC_ORDERS_BRANCH,
+  MANUFACTURING_RD_METRIC_ORDERS_BRANCH_ENFORCED,
+  MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP,
+  MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP_ENFORCED,
+  MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH,
+  MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH_ENFORCED,
+  MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH,
+  MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH_ENFORCED,
+  MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT,
+  MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT_ENFORCED,
+  MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE,
+  MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED,
+  MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL,
+  MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED,
 ]);
 
 const GUARDS = new Set<string>([
@@ -348,7 +390,9 @@ export async function nativeManufacturingPlan(
   });
   const planned = await transportPlan(kind, scope);
   // Guard the response without embedding owner query text in this transport.
-  if (!/^\s*[Ss][Ee][Ll][Ee][Cc][Tt]\s/.test(planned.sql)) return unavailable();
+  // WITH admits the posting-setup CTE-headed registered read (the Rust
+  // select-only registry test allows both heads likewise).
+  if (!/^\s*(?:[Ss][Ee][Ll][Ee][Cc][Tt]|[Ww][Ii][Tt][Hh])\s/.test(planned.sql)) return unavailable();
   return planned;
 }
 

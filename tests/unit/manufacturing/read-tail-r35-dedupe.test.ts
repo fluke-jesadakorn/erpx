@@ -54,7 +54,7 @@ const FAMILY: readonly {
  * surrounding SQL are byte-unchanged beyond the delegated sum subqueries. */
 const FINANCE_AFTER_SHA256 = '8af7875e4c3da11f3b2d19d3053dffb7302c0bb1ba32d37d7840efb58edc1dbd';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r35. */
-const NATIVE_COMMAND_SHA256 = '57fbe8d4dfe99de6d7a9fb9b8b69f2c1131c1cf25af6e5bd534cf1ebb6a447a6'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard appended
+const NATIVE_COMMAND_SHA256 = 'a904d5ddc3621c53893ce9c26b0f78d466cc4e111c411bc32bae77784e0e0b71'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric appended
 const COMMAND_CALLER_SHA256 = 'd6c1fc09ddf81231443821d61359853eeda7892819caec083d2a2407e5060394';
 
 async function tsFiles(directory: URL): Promise<URL[]> {

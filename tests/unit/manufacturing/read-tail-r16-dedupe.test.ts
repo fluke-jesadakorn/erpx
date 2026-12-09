@@ -38,13 +38,13 @@ describe('manufacturing read-tail r16 parameterized family dedupe', () => {
     ];
     for (const [name, inline] of targets) {
       const text = await src(name);
-      if (name === 'purchases.ts' || name === 'attachment-purchases.ts') {
+      if (name === 'purchases.ts' || name === 'attachment-purchases.ts' || name === 'record-purchases.ts') {
         // Retired to native owner plans (RD_PURCHASE_WORKSPACE_RECORDS /
-        // RD_ATTACHMENT_PURCHASE_RECORD); the shared helper remains for the
-        // record family caller.
+        // RD_ATTACHMENT_PURCHASE_RECORD / RD_PURCHASE_WORKSPACE_RECORD); the
+        // shared helper remains for the record family caller.
         expect(text.split('from "./manufacturing-read-tail-r16-sql"').length - 1).toBe(0);
         expect(text.split('manufacturingPurchaseRecordSelect(').length - 1).toBe(0);
-        expect(text).toContain(name === 'purchases.ts' ? 'MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS' : 'MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD');
+        expect(text).toContain(name === 'purchases.ts' ? 'MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS' : name === 'attachment-purchases.ts' ? 'MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD' : 'MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD');
       } else {
         expect(text.split('from "./manufacturing-read-tail-r16-sql"').length - 1).toBe(1);
         expect(text.split('manufacturingPurchaseRecordSelect(').length - 1).toBe(1);

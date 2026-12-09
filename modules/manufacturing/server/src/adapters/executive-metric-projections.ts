@@ -10,6 +10,7 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import { manufacturingMetricBreakdownSelect } from './manufacturing-read-tail-r32-sql';
+import { nativeManufacturingReadAll, type NativeManufacturingReadScope, MANUFACTURING_RD_METRIC_ORDERS_MONTH, MANUFACTURING_RD_METRIC_ORDERS_MONTH_ENFORCED, MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP_ENFORCED, MANUFACTURING_RD_METRIC_ORDERS_BRANCH, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_ENFORCED, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH, MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH, MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT, MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE, MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL, MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED } from './native-manufacturing-read';
 /** Owner-local fixed read fragment: the organization branch display name used
  * by executive metric breakdowns. The completed-orders and production-cost
  * branch breakdowns project the same organization_nodes witness on the caller's
@@ -51,6 +52,24 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         values = [f.currency, a.companyId, a.branchId, a.branchId, Date.parse(f.from), Date.parse(f.to) + 86400000];
     }
     values=[...source.args,...values];
-    const raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
+    const enforced = source.args.length > 0;
+    let kind: string | null = null;
+    let planScope: NativeManufacturingReadScope | null = null;
+    if (id === "completed-manufacturing-orders" || id === "manufacturing-orders-with-scrap") {
+        const pair = id === "manufacturing-orders-with-scrap"
+            ? (breakdown === "branch" ? [MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP_ENFORCED] : [MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP_ENFORCED])
+            : (breakdown === "branch" ? [MANUFACTURING_RD_METRIC_ORDERS_BRANCH, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_ENFORCED] : [MANUFACTURING_RD_METRIC_ORDERS_MONTH, MANUFACTURING_RD_METRIC_ORDERS_MONTH_ENFORCED]);
+        kind = enforced ? pair[1] : pair[0];
+        planScope = { ...(enforced ? { departmentId: a.departmentId ?? undefined, assignmentId: a.assignmentId, userId: a.userId, role: a.role } : {}), companyId: a.companyId, branchId: a.branchId ?? undefined, fromMs: Date.parse(f.from), toMs: Date.parse(f.to) + 86400000 };
+    } else if (id === "production-cost") {
+        const pair = breakdown === "month" ? [MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH, MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH_ENFORCED]
+            : breakdown === "branch" ? [MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH, MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH_ENFORCED]
+                : breakdown === "product" ? [MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT, MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT_ENFORCED]
+                    : breakdown === "warehouse" ? [MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE, MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED]
+                        : [MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL, MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED];
+        kind = enforced ? pair[1] : pair[0];
+        planScope = { ...(enforced ? { departmentId: a.departmentId ?? undefined, assignmentId: a.assignmentId, userId: a.userId, role: a.role } : {}), currency: f.currency, companyId: a.companyId, branchId: a.branchId ?? undefined, fromMs: Date.parse(f.from), toMs: Date.parse(f.to) + 86400000 };
+    }
+    const raw = kind && planScope ? (await nativeManufacturingReadAll<RawMetricRow>(kind, planScope, sourceDb)).results : (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
     return { raw, referenceAtOverride, source: async (group, reported) => {await manufacturingMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
 }

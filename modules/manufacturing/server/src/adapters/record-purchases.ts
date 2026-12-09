@@ -5,11 +5,10 @@ import {assignmentReadSql} from "@erpx/identity-access-server/public/record-sour
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {manufacturingPackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
-import {manufacturingPurchaseRecordRows,requireManufacturingPurchasedRead,manufacturingClockCte,type ManufacturingPurchaseTarget} from "@erpx/manufacturing-server/adapters/purchases";
+import {requireManufacturingPurchasedRead,manufacturingClockCte,type ManufacturingPurchaseTarget} from "@erpx/manufacturing-server/adapters/purchases";
 import {manufacturingSelectedAssignmentExists,manufacturingIdSelect,manufacturingNativeProductionProbe} from "./manufacturing-read-sql-fragments";
-import {nativeManufacturingReadFirst,MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE} from "./native-manufacturing-read";
+import {nativeManufacturingReadFirst,MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE,MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD} from "./native-manufacturing-read";
 import {manufacturingPurchaseScopedSelect} from "./manufacturing-read-tail-r24-sql";
-import {manufacturingPurchaseRecordSelect} from "./manufacturing-read-tail-r16-sql";
 const nativeIds=["manufacturing_specifications","manufacturing_orders","planning_scenarios","planning_recommendations"].map(manufacturingIdSelect).join(" UNION ALL ");
 /** Actual source policy/purchase is evaluated before each consumer's limit. */
 export async function manufacturingSourceReadScope(database:SqlDatabase,actor:WorkContext,surface:"staff"|"inbox"|"records"){
@@ -21,5 +20,5 @@ export async function manufacturingSourceReadScope(database:SqlDatabase,actor:Wo
  return {where:`(NOT (${relevant}) OR ${visible})`,args:[actor.departmentId,actor.branchId,actor.branchId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,JSON.stringify(actor.modules)]};
 }
 export async function requireManufacturingWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,_moduleId:string,id:string){
- if(await manufacturingPackageEnforcementMode()==="disabled")return;const row=await database.prepare(manufacturingPurchaseRecordSelect("kind,module_id",manufacturingPurchaseRecordRows,"production_record","id=? AND company_id=?")).bind(id,actor.companyId).first<{kind:ManufacturingPurchaseTarget["kind"];module_id:"planning"|"manufacturing"}>();if(row)await requireManufacturingPurchasedRead(database,actor,{target:{kind:row.kind,id},module:row.module_id});else if(await nativeManufacturingReadFirst(MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE,{id},database))throw new ApiError(404,"PRODUCTION_SOURCE_NOT_FOUND","The original production source is unavailable in this workspace.");
+ if(await manufacturingPackageEnforcementMode()==="disabled")return;const row=await nativeManufacturingReadFirst<{kind:ManufacturingPurchaseTarget["kind"];module_id:"planning"|"manufacturing"}>(MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD,{id,companyId:actor.companyId},database);if(row)await requireManufacturingPurchasedRead(database,actor,{target:{kind:row.kind,id},module:row.module_id});else if(await nativeManufacturingReadFirst(MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE,{id},database))throw new ApiError(404,"PRODUCTION_SOURCE_NOT_FOUND","The original production source is unavailable in this workspace.");
 }
