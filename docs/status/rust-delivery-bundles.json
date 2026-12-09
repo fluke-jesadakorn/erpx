@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32880,
+    "revision": 32886,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -354223,6 +354223,119 @@
         "nextAction": "posting-setup-entry eng-context scheduled fragment needs dim-flag parameterized plan (legal precedent); executive-metric unrecognized-id fallback needs caller census -> fail-closed empty kind (talent precedent) or remaining-id registration.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.remaining-fragment-ports",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations record and people-evaluation fragment ports",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/record-purchases.ts",
+          "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+          "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "c9b8974c44c33dd6eac3e50f1d2f3fc53a2d5a3f",
+        "implementedCommit": "c0f524e0acadff855c1213f11adc84a7972f3372",
+        "lastPushedSha": "c0f524e0acadff855c1213f11adc84a7972f3372",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c0f524e0acadff855c1213f11adc84a7972f3372",
+            "before": 244,
+            "after": 8,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.operations.gated-remainders",
+                "removalCondition": "Parameterized scheduled plan for prod/eng forms; gated classes (empty/semicolon/scheduled-marker/placeholder-mismatch) stay fail-closed fallback until then."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.gated-remainders",
+                "removalCondition": "Same parameterized scheduled plan."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.gated-remainders",
+                "removalCondition": "r53 oracle harness redesign to mock native plan, then widen TRUE-noassign gate (FRAG_NA assemblable, 30 combos); prod forms via parameterized plan."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.gated-remainders",
+                "removalCondition": "Production gate only (both non-prod SQLs already native); parameterized scheduled plan."
+              }
+            ],
+            "note": "5 fragment kinds native (record x3 templates + people-eval x2; READS 514 -> 519), 945 assembly checks byte-identical. Counting: 244 distinct censused direct SQLs -> 8 retained gated fallback sites. Exec-evidence/alert files zero net diff (census-only decisions)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "c0f524e0acadff855c1213f11adc84a7972f3372",
+            "note": "149 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c0f524e0acadff855c1213f11adc84a7972f3372",
+            "note": "worker exit 0 final; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; gated remainders tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.gated-remainders",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations gated remainders",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/record-purchases.ts",
+          "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+          "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Prod/engineering scheduled forms everywhere need parameterized scheduled plan (dim-flag precedent); exec-evidence TRUE+assignment-absent (30 combos, assemblable via FRAG_NA) blocked only by r53 byte-oracle expecting captured prepare - needs oracle harness redesign to mock native plan (lead-approved test change candidate); alert production-only gate.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -354231,21 +354344,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3212,
-      "migratedPackets": 2739,
+      "totalPackets": 3214,
+      "migratedPackets": 2740,
       "statusCounts": {
-        "pending": 43,
+        "pending": 44,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2739,
+        "migrated": 2740,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:04:39.144Z",
+    "updatedAt": "2026-12-09T11:04:56.541Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
