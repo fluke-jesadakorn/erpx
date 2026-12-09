@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33336,
+    "revision": 33342,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:22:51.505Z",
-      "expiresAt": "2026-12-09T12:52:51.505Z",
+      "heartbeatAt": "2026-12-09T12:26:14.935Z",
+      "expiresAt": "2026-12-09T12:56:14.935Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358640,6 +358640,77 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity.package-exports-prune",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity package exports prune for deleted iam-db",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/package.json",
+          "apps/account/turbo.json",
+          "apps/admin/turbo.json",
+          "apps/assets/turbo.json",
+          "apps/booking/turbo.json",
+          "apps/finance/turbo.json",
+          "apps/forms/turbo.json",
+          "apps/launcher/turbo.json",
+          "apps/learn/turbo.json",
+          "apps/legal/turbo.json",
+          "apps/legal-portal/turbo.json",
+          "apps/manufacturing/turbo.json",
+          "apps/people/turbo.json",
+          "apps/pms/turbo.json",
+          "apps/portal/turbo.json",
+          "apps/pos/turbo.json",
+          "apps/projects/turbo.json",
+          "apps/recruit/turbo.json",
+          "apps/sales/turbo.json",
+          "apps/service/turbo.json",
+          "apps/supply/turbo.json",
+          "apps/support/turbo.json",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "7d78af1837478932119cde595968fb8b13fc865f",
+        "implementedCommit": "456047d720878dd30e366438c2ebe706d39b598c",
+        "lastPushedSha": "456047d720878dd30e366438c2ebe706d39b598c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "456047d720878dd30e366438c2ebe706d39b598c",
+            "before": 2,
+            "after": 0,
+            "note": "Removed 2 dangling package exports + 126 iam-db input lines across 21 turbo.json (manual prune; workspace-tasks generator output rejected for ~600-line/file pre-existing drift unrelated to iam-db - regeneration is separate future slice). bun.lock 0 iam-db mentions verified. Grep proof iam-db in package.json+turbo = 0, iamDb|decodeIam repo-wide = 0."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "456047d720878dd30e366438c2ebe706d39b598c",
+            "note": "exit 0 full tree (worker + lead re-run clean)."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "passed",
+            "sourceSha": "456047d720878dd30e366438c2ebe706d39b598c",
+            "after": 0,
+            "note": "Audit remains 0 (test-only/config slice, no production SQL touched)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358648,21 +358719,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3290,
-      "migratedPackets": 2814,
+      "totalPackets": 3291,
+      "migratedPackets": 2815,
       "statusCounts": {
         "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2814,
+        "migrated": 2815,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:23:12.847Z",
+    "updatedAt": "2026-12-09T12:26:30.755Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
