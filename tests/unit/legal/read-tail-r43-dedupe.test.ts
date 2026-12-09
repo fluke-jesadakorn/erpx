@@ -41,7 +41,7 @@ const callers: Record<string, number> = {
   'legal/portal.ts': 0,
   'legal/signing.ts': 0,
   'legal/operations.ts': 0,
-  'legal/integrations.ts': 1,
+  'legal/integrations.ts': 0, // records fallback retired to native plans
 };
 
 describe('legal read-tail r43 parameterized envelope/signer read head family', () => {

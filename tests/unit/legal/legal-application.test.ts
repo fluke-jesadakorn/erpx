@@ -704,10 +704,11 @@ it("keeps the integrations task, approval and calendar reads in the native contr
     readFile(new URL("../../../modules/legal/server/src/adapters/legal_integrations_sources.rs", import.meta.url), "utf8"),
   ]);
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
-  expect(shared).toContain("legal-integrations-sources.json");
-  expect(shared).toContain("fill(contract.tasks");
-  expect(shared).toContain("fill(contract.approvals");
-  expect(shared).toContain("fill(contract.calendarRows");
+  expect(shared).not.toContain("legal-integrations-sources.json"); // fallbacks deleted; native-only fail-closed
+  expect(shared).not.toContain("fill(contract.tasks");
+  expect(shared).not.toContain("fill(contract.approvals");
+  expect(shared).not.toContain("fill(contract.calendarRows");
+  expect(shared).toContain("NATIVE_LEGAL_READ_PLAN_INVALID");
   expect(integrationsContract.tasks).toContain("FROM {table} f JOIN legal_items i");
   expect(integrationsContract.tasks).toContain("{visibility} AND {purchase}");
   expect(integrationsContract.tasks).toContain("LIMIT 200");
