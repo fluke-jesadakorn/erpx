@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32783,
+    "revision": 32789,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:29:43.326Z",
-      "expiresAt": "2026-12-09T10:59:43.326Z",
+      "heartbeatAt": "2026-12-09T10:32:48.655Z",
+      "expiresAt": "2026-12-09T11:02:48.655Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -352876,6 +352876,64 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.collaboration.seven-sites",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Collaboration seven remaining site reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/work-task-purchase-source.ts",
+          "modules/collaboration/server/src/adapters/work-social-draft-policy.ts",
+          "modules/collaboration/server/src/adapters/social.ts",
+          "modules/collaboration/server/src/adapters/messaging-purchases.ts",
+          "modules/collaboration/server/src/adapters/messaging-attachment-purchases.ts",
+          "modules/collaboration/server/src/adapters/handover-receipts.ts",
+          "modules/collaboration/server/src/adapters/executive-metric-projections.ts",
+          "modules/collaboration/server/src/adapters/notification_statement.rs",
+          "modules/collaboration/server/src/adapters/native-owner-read.ts",
+          "tests/unit/collaboration/**",
+          "tests/catalogue/suite-manifest.json"
+        ],
+        "resources": [
+          "owner:collaboration"
+        ],
+        "claim": null,
+        "baseSha": "2d063110c9effb904627a4f97461ee3eaa94a327",
+        "implementedCommit": "db67bb76a9a8b3018cd3e6a8278679c19643835e",
+        "lastPushedSha": "db67bb76a9a8b3018cd3e6a8278679c19643835e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "db67bb76a9a8b3018cd3e6a8278679c19643835e",
+            "before": 7,
+            "after": 0,
+            "note": "8 kinds native (1 fixed + 6 splice templates + guard splice; SELECT pin 113 -> 99). Collaboration audit findings now 0 owner-wide."
+          },
+          {
+            "command": "cargo test -p erpx-collaboration-server --lib",
+            "result": "passed",
+            "sourceSha": "db67bb76a9a8b3018cd3e6a8278679c19643835e",
+            "note": "291 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "db67bb76a9a8b3018cd3e6a8278679c19643835e",
+            "note": "worker exit 0; lead re-run no collaboration error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -352884,21 +352942,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3189,
-      "migratedPackets": 2725,
+      "totalPackets": 3190,
+      "migratedPackets": 2726,
       "statusCounts": {
         "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2725,
+        "migrated": 2726,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:30:16.064Z",
+    "updatedAt": "2026-12-09T10:33:15.741Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
