@@ -21,7 +21,7 @@ export async function withCustomerPortalSharedPreviewRead<Result extends {object
  return owner.transaction(async database=>{
   await assertRequestAuthority?.();
   await lockPackageSettlementSources(database);
-  await database.batch([supportOrderAttachmentSourceLocks(database),...customerPortalSourceReadLocks(database),portalPreviewSupportSourceReadLocks(database),attachmentPrivateReadSourceLocks(database)]);
+  await database.batch([supportOrderAttachmentSourceLocks(database),...customerPortalSourceReadLocks(database),...(await portalPreviewSupportSourceReadLocks(database)),attachmentPrivateReadSourceLocks(database)]);
   await lockScheduledFeatureSources(database);
   const before=await customerPortalSharedPreviewSource(database,actor,linkId),order=before?await supportOrderAttachmentSourceImage(database,before.companyId,before.orderId):null,ticket=before?await portalPreviewSupportSourceImage(database,before.companyId,before.ticketId):null,
    checkpoint=new Set((await customerPortalPreviewReadAudits(database,actor,linkId)).map(event=>event.id)),result=await read(database),events=(await customerPortalPreviewReadAudits(database,actor,linkId)).filter(event=>!checkpoint.has(event.id));
