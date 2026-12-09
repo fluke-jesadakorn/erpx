@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33143,
+    "revision": 33149,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:43:49.604Z",
-      "expiresAt": "2026-12-09T12:13:49.604Z",
+      "heartbeatAt": "2026-12-09T11:44:28.983Z",
+      "expiresAt": "2026-12-09T12:14:28.983Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356989,6 +356989,66 @@
         "nextAction": "Shared defensive prepare(sql) line in commerce executive-metric-projections remains for foreign metric ids (unreachable for commerce-owned ids after recent-customer planner). Census remaining arms; fail-closed kind '' or delete if unreachable proven (talent/precedent).",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.maintenance.finance-consumers-routed4",
+        "goalId": "G4",
+        "owner": "maintenance",
+        "title": "Maintenance finance consumers routed batch",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/attachment-read.ts",
+          "modules/finance/server/src/adapters/service-initial-stock-journal-read.ts",
+          "modules/finance/server/src/adapters/manufacturing-initial-stock-journal-read.ts",
+          "modules/finance/server/src/adapters/pos-initial-stock-journal-read.ts",
+          "tests/unit/maintenance/**"
+        ],
+        "resources": [
+          "owner:maintenance"
+        ],
+        "claim": null,
+        "baseSha": "008bdcb007a4fce44570abbd4ea8d926c05743dc",
+        "implementedCommit": "cdb769e5fbb617a740386fd2e562cee0ddb7f5ca",
+        "lastPushedSha": "cdb769e5fbb617a740386fd2e562cee0ddb7f5ca",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "cdb769e5fbb617a740386fd2e562cee0ddb7f5ca",
+            "before": 4,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/maintenance/server/src/adapters/finance-record-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.maintenance.finance-lock-final",
+                "removalCondition": "Route refund-purchases.ts:45/:65 + tax-signature-read-parent.ts:42 via runner, then switch getter (grep-proven)."
+              }
+            ],
+            "note": "4 batch sites routed via executeWithNativeEffects at identical positions (attachment-read content tx + 3 initial-stock journal reads). All 4 lists already contained nativeFinanceLockEffect descriptors => latent CROSS_DATABASE_TRANSACTION throw today on reached paths; routing makes intended lock execution happen in order (documented behaviour fix, plain-only segments unchanged). Getter NOT switched (grep found 3 more unclaimed sites) - finance-record-sources remains sole maintenance audit site."
+          },
+          {
+            "command": "cargo test -p erpx-maintenance-server --lib",
+            "result": "passed",
+            "sourceSha": "cdb769e5fbb617a740386fd2e562cee0ddb7f5ca",
+            "note": "57 passed (lead re-verified; no Rust change)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "cdb769e5fbb617a740386fd2e562cee0ddb7f5ca",
+            "note": "worker exit 0; lead re-run no finance error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; final 3 sites tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -356997,21 +357057,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3261,
-      "migratedPackets": 2781,
+      "totalPackets": 3262,
+      "migratedPackets": 2782,
       "statusCounts": {
         "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2781,
+        "migrated": 2782,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:44:14.999Z",
+    "updatedAt": "2026-12-09T11:44:38.087Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
