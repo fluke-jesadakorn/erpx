@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32777,
+    "revision": 32783,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:20:20.213Z",
-      "expiresAt": "2026-12-09T10:50:20.213Z",
+      "heartbeatAt": "2026-12-09T10:29:43.326Z",
+      "expiresAt": "2026-12-09T10:59:43.326Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -352815,6 +352815,67 @@
         "nextAction": "executive-generation + collaboration-reply rollout guards retain TS assertion for built-artifact/engineering shapes (prod-unbuilt + open kinds registered); parameterized context plan needed, then remove fallbacks.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.batch-c-sites",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People-payroll batch C one-site reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/organization-authority-people.ts",
+          "modules/people-payroll/server/src/adapters/operations-staff-tasks-facts.ts",
+          "modules/people-payroll/server/src/adapters/operations-people-evaluation-facts.ts",
+          "modules/people-payroll/server/src/adapters/operations-leave-self-service-facts.ts",
+          "modules/people-payroll/server/src/adapters/commercial-seat-cutoff.ts",
+          "modules/people-payroll/server/src/adapters/clearance-document-sources.ts",
+          "modules/people-payroll/server/src/adapters/calendar-index-facts.ts",
+          "modules/people-payroll/server/src/adapters/calendar-appointments-facts.ts",
+          "modules/people-payroll/server/src/adapters/beta-invitation-sources.ts",
+          "modules/people-payroll/server/src/adapters/attachments-service-facts.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "360dbebfcfeb5254eb058c3850433f46fd7642fe",
+        "implementedCommit": "69a7fdc970e2d0ce80dee95c53b9b5a1b1706066",
+        "lastPushedSha": "69a7fdc970e2d0ce80dee95c53b9b5a1b1706066",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "69a7fdc970e2d0ce80dee95c53b9b5a1b1706066",
+            "before": 10,
+            "after": 0,
+            "note": "12 kinds native (9 reads + 3 attachment-owner guards; calendar pair shares 1 byte-identical kind). READS 669 -> 678, GUARDS 205 -> 208, SELECT pin 301 -> 296."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "69a7fdc970e2d0ce80dee95c53b9b5a1b1706066",
+            "note": "302 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "69a7fdc970e2d0ce80dee95c53b9b5a1b1706066",
+            "note": "worker exit 0 (twice); lead re-run no PP error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -352823,21 +352884,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3188,
-      "migratedPackets": 2724,
+      "totalPackets": 3189,
+      "migratedPackets": 2725,
       "statusCounts": {
         "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2724,
+        "migrated": 2725,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:20:20.221Z",
+    "updatedAt": "2026-12-09T10:30:16.064Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
