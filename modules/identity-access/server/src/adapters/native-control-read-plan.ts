@@ -142,6 +142,7 @@ export const PC_WORKER_STARTUP_SUBJECT_OPTIONS = 'pc_worker_startup_subject_opti
 export const PC_FINANCE_ATTACHMENT_REVIEW_GUARD = 'pc_finance_attachment_review_guard';
 export const PC_FINANCE_ATTACHMENT_MIGRATION_GUARD = 'pc_finance_attachment_migration_guard';
 export const PC_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD = 'pc_people_directory_member_link_guard';
+export const PC_GRANT_SCOPE_NODE = 'pc_grant_scope_node';
 export const PC_PMS_ASSIGNEE_SCOPE = 'pc_pms_assignee_scope';
 export const PC_MESSAGING_PEOPLE = 'pc_messaging_people';
 export const PC_MESSAGING_PEOPLE_TEAM = 'pc_messaging_people_team';
@@ -703,6 +704,7 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_FINANCE_ATTACHMENT_REVIEW_GUARD]: ['text', 'text', 'int'],
   [PC_FINANCE_ATTACHMENT_MIGRATION_GUARD]: ['text', 'text', 'int'],
   [PC_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD]: ['text', 'text', 'int', 'int', 'text', 'text', 'text'],
+  [PC_GRANT_SCOPE_NODE]: ['text', 'text', 'text'],
   [PC_PMS_ASSIGNEE_SCOPE]: ['text', 'text', 'int', 'int', 'text-or-null'],
   [PC_MESSAGING_PEOPLE]: ['text', 'int', 'int'],
   [PC_MESSAGING_PEOPLE_TEAM]: ['text', 'int', 'int', 'text'],
@@ -1025,6 +1027,7 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_FINANCE_ATTACHMENT_REVIEW_GUARD]: 'fbd108733a6c537f23a6e5d834a4596c71d4b2267a79ac12ae32aa707622bd32',
   [PC_FINANCE_ATTACHMENT_MIGRATION_GUARD]: 'ad252408d6f2e54ffc290b8e798594586718554b9b7f9b4f1c47baea8c4350fd',
   [PC_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD]: '381e3265c06f92ae3120b995f4319cd786b82faf43d044c6809d0b75f1a5c62f',
+  [PC_GRANT_SCOPE_NODE]: 'b28f88b4e3072633caadb83422d4c63404e9100f7cf88dde515749ce94451ee6',
   [PC_PMS_ASSIGNEE_SCOPE]: 'e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806',
   [PC_MESSAGING_PEOPLE]: '4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562',
   [PC_MESSAGING_PEOPLE_TEAM]: '4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb',

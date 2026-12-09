@@ -1,13 +1,11 @@
 import 'server-only';
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_ASSIGNMENT_ACTIVE_QUERY, PC_GRANT_MODULE_PERMISSIONS, PC_GRANT_PARENT_GRANTABLE, PC_GRANT_PARENT_LOCK_COMPANY, PC_GRANT_PARENT_LOCK_PLATFORM, PC_GRANT_REVIEWER_EXPIRY_COMPANY, PC_GRANT_REVIEWER_EXPIRY_PLATFORM, PC_GRANT_TARGET_MEMBER, PC_PUBLISHED_ROLE_GRANT, PC_SAME_PERSON_QUERY, planIdentityControlRead } from './native-control-read-plan';
+import { PC_ASSIGNMENT_ACTIVE_QUERY, PC_GRANT_MODULE_PERMISSIONS, PC_GRANT_PARENT_GRANTABLE, PC_GRANT_PARENT_LOCK_COMPANY, PC_GRANT_PARENT_LOCK_PLATFORM, PC_GRANT_REVIEWER_EXPIRY_COMPANY, PC_GRANT_REVIEWER_EXPIRY_PLATFORM, PC_GRANT_SCOPE_NODE, PC_GRANT_TARGET_MEMBER, PC_PUBLISHED_ROLE_GRANT, PC_SAME_PERSON_QUERY, planIdentityControlRead } from './native-control-read-plan';
 import type {PoolClient, QueryResult} from 'pg';
 import type {IamActor} from '@erpx/identity-access-server/domain/iam-actor';
 import type {IamGrantTransaction} from '@erpx/identity-access-server/application/iam-grants';
-import type {IamAssignmentFact, IamMemberFact, IamRoleFact} from '@erpx/identity-access-server/domain/iam-service';
-import {identitySnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
-const organizationSources=identitySnapshotSources();
+import type {IamAssignmentFact, IamMemberFact, IamRoleFact, IamScopeNodeFact} from '@erpx/identity-access-server/domain/iam-service';
 export function grantTransaction(c: PoolClient, actor: IamActor): IamGrantTransaction {
 return {grantSamePerson: async (facts) => {
             const { input } = facts;
@@ -51,7 +49,7 @@ grantPublishedRole: async (facts) => {
         },
 grantScopeNode: async (facts) => {
             const { input } = facts;
-            return (await c.query(`SELECT * ${organizationSources.iam_service_organization_nodes_from} WHERE id=$1 AND company_id=$2 AND kind=$3 AND status='active'`, [input.scopeNodeId, actor.companyId, input.scopeKind])).rows[0] ?? null;
+            const plan=await planIdentityControlRead(PC_GRANT_SCOPE_NODE,[input.scopeNodeId,actor.companyId,input.scopeKind]);return (await executeNativeQuery<QueryResult<IamScopeNodeFact>>(c, plan)).rows[0] ?? null;
         },
 grantModulePermissions: async (facts) => {
             const { input } = facts;
